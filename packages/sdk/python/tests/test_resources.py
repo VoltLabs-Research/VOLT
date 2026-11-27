@@ -6,6 +6,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from voltsdk.http import Page
 from voltsdk.resources.base import BaseCollection, BaseResource
 
 
@@ -16,19 +17,17 @@ class _Item(BaseResource):
 
 
 class _FakeTransport:
-    """Serves a fixed list of rows as paginated ``{data, total}`` responses."""
+    """Serves a fixed list of rows one limit/offset page at a time, as the server does."""
 
     def __init__(self, count: int) -> None:
         self.rows = [{'_id': str(i), 'value': i} for i in range(count)]
         self.calls = 0
+        self.offsets: list[int] = []
 
-    def get(self, path: str, params: dict | None = None) -> dict:
+    def get_page(self, path: str, params: dict | None = None, *, limit: int, offset: int = 0) -> Page:
         self.calls += 1
-        params = params or {}
-        page = params['page']
-        limit = params['limit']
-        start = (page - 1) * limit
-        return {'data': self.rows[start:start + limit], 'total': len(self.rows)}
+        self.offsets.append(offset)
+        return Page(items=self.rows[offset:offset + limit], total=len(self.rows), limit=limit, offset=offset)
 
 
 def _collection(count: int, page_size: int = 2) -> tuple[BaseCollection, _FakeTransport]:
@@ -70,6 +69,12 @@ class BaseCollectionTests(unittest.TestCase):
     def test_exact_multiple_of_page_size_terminates(self) -> None:
         collection, transport = _collection(4, page_size=2)
         self.assertEqual([i.value for i in collection], [0, 1, 2, 3])
+        self.assertEqual(transport.offsets, [0, 2])
+
+    def test_asks_for_each_page_by_offset(self) -> None:
+        collection, transport = _collection(5, page_size=2)
+        list(collection)
+        self.assertEqual(transport.offsets, [0, 2, 4])
 
 
 if __name__ == '__main__':

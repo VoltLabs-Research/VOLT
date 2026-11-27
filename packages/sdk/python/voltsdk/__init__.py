@@ -11,6 +11,7 @@ from .exceptions import (
     VoltNotFoundError,
     VoltPermissionError,
     VoltTimeoutError,
+    VoltValidationError,
 )
 from .plugins import (
     NetworkError,
@@ -39,7 +40,7 @@ if TYPE_CHECKING:
     from .spatial import SpatialAssembler
     from .viewer import open_in_volt
 
-__version__ = "3.1.1"
+__version__ = "4.0.0"
 
 __all__ = [
     "VoltClient",
@@ -50,6 +51,7 @@ __all__ = [
     "VoltNotFoundError",
     "VoltPermissionError",
     "VoltTimeoutError",
+    "VoltValidationError",
     "msgpack_as_df",
     "open_in_volt",
     "SpatialAssembler",

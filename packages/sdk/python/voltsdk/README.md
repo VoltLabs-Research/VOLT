@@ -63,6 +63,36 @@ analysis = traj.analyses.first()
 df = analysis.df()                     # shortcut for analysis.listings.to_dataframe()
 ```
 
+Collections ask the server one page at a time (`limit` and `offset`) as you iterate them,
+and stop at the `total` the server reports.
+
+## Errors
+
+A refused request raises a `VoltAPIError` (or one of its subclasses: `VoltValidationError`
+for 400, `VoltAuthenticationError` for 401, `VoltPermissionError` for 403,
+`VoltNotFoundError` for 404). Each one carries what the server answered:
+
+```python
+from voltsdk import VoltNotFoundError
+
+try:
+    client.trajectories.get("missing")
+except VoltNotFoundError as error:
+    error.status_code   # 404
+    error.code          # "Trajectory::NotFound"
+    error.detail        # what followed the code, when the server added it
+    error.fields        # per-field messages of a rejected body ({} otherwise)
+```
+
+`VoltConnectionError` and `VoltTimeoutError` mean the server was never reached.
+
+### Upgrading from 3.x
+
+4.0 speaks the answer format of Volt servers built on Readable: `{ "data": ... }`,
+`{ "data": [...], "meta": { "total", "limit", "offset" } }` and `{ "error": "Domain::Cause" }`.
+It cannot talk to older servers, and older SDKs cannot talk to new ones. `server_message`
+now holds the error code; read `code` instead.
+
 ## Open In Volt
 
 Use the Volt web canvas as the viewer for local GLBs, GLB sequences, or

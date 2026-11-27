@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     import pandas as pd
-    from voltsdk.http import HttpTransport
+    from voltsdk.http import HttpTransport, Page
 
 class ListingCollection:
 
@@ -21,25 +21,24 @@ class ListingCollection:
 
     def _fetch(
         self,
-        page: int = 1,
+        offset: int = 0,
         limit: int = 200,
         sort_asc: bool = True,
-    ) -> dict:
-        params = {
-            **self._params,
-            'page': page,
-            'limit': limit,
-            'sortAsc': sort_asc,
-        }
-        response = self._client.get(self._path, params=params)
-        if isinstance(response, dict):
-            self._meta = response.get('_meta', self._meta)
-        return response
+    ) -> Page:
+        page = self._client.get_page(
+            self._path,
+            {**self._params, 'sortAsc': sort_asc},
+            limit=limit,
+            offset=offset,
+        )
+        if page.extra:
+            self._meta = page.extra
+        return page
 
     @property
     def columns(self) -> list[str]:
         if self._meta is None:
-            self._fetch(page=1, limit=1)
+            self._fetch(offset=0, limit=1)
         return [c['label'] for c in (self._meta or {}).get('columns', [])]
 
     def to_dataframe(
@@ -50,17 +49,15 @@ class ListingCollection:
         import pandas as _pd
 
         all_rows: list[dict] = []
-        page = 1
+        offset = 0
         while True:
-            response = self._fetch(page=page, limit=200, sort_asc=sort_asc)
-            rows = response.get('data', []) if isinstance(response, dict) else []
-            if not rows:
+            page = self._fetch(offset=offset, limit=200, sort_asc=sort_asc)
+            if not page.items:
                 break
-            all_rows.extend(rows)
-            total_pages = response.get('totalPages', 1) if isinstance(response, dict) else 1
-            if page >= total_pages:
+            all_rows.extend(page.items)
+            offset += len(page.items)
+            if not page.has_more:
                 break
-            page += 1
 
         df = _pd.DataFrame(all_rows)
         if columns and not df.empty:

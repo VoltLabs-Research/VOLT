@@ -43,7 +43,7 @@ class BaseCollection(Generic[T]):
         self._params = params or {}
         self._page_size = page_size
         self._cache: list[T] = []
-        self._fetched_pages: int = 0
+        self._offset: int = 0
         self._reached_end: bool = False
 
     def __iter__(self) -> Iterator[T]:
@@ -75,24 +75,14 @@ class BaseCollection(Generic[T]):
     def _fetch_next_page(self) -> int:
         if self._reached_end:
             return 0
-        params = {**self._params, 'page': self._fetched_pages + 1, 'limit': self._page_size}
-        response = self._client.get(self._path, params=params)
+        page = self._client.get_page(self._path, self._params, limit=self._page_size, offset=self._offset)
 
-        if isinstance(response, dict):
-            items = response.get('data', [])
-        elif isinstance(response, list):
-            items = response
-        else:
-            items = []
-        if not isinstance(items, list):
-            items = []
-
-        for item in items:
+        for item in page.items:
             self._cache.append(self._wrap(item))
-        self._fetched_pages += 1
-        if not items or len(items) < self._page_size:
+        self._offset += len(page.items)
+        if not page.items or not page.has_more:
             self._reached_end = True
-        return len(items)
+        return len(page.items)
 
     def __repr__(self) -> str:
         return f'<{self.__class__.__name__} fetched={len(self._cache)}>'
