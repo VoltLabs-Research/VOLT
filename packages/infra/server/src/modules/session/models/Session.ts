@@ -6,7 +6,9 @@ import { SessionActivityType } from '@volt/contracts/modules/session/domain';
 
 @Entity('sessions')
 @Index(['user', 'isActive'])
-@Index(['token'], {
+// Named as TypeORM 0.3 named it. TypeORM 1.0 hashes a partial index's name differently, and
+// without the name every existing database would drop and rebuild this index on boot.
+@Index('IDX_8a18c3cde8edd5470349f6a3c8', ['token'], {
     unique: true,
     where: 'token IS NOT NULL'
 })

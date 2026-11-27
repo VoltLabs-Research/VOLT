@@ -13,13 +13,18 @@ const getDatabaseUrl = (): string => {
     return url;
 };
 
+// TypeORM 1.0 throws on null or undefined in a where; 0.3 dropped the condition. The queries were
+// written for 0.3, so they keep its behaviour until each one is checked.
+const WHERE_VALUES = { null: 'ignore', undefined: 'ignore' } as const;
+
 const buildOptions = (url: string, entities: DatabaseEntities): DataSourceOptions => {
     if(resolveDatabaseDialect(url) === 'sqlite'){
         return {
             type: 'better-sqlite3',
             database: url.slice(SQLITE_URL_SCHEME.length),
             synchronize: true,
-            entities
+            entities,
+            invalidWhereValuesBehavior: WHERE_VALUES
         };
     }
 
@@ -29,6 +34,7 @@ const buildOptions = (url: string, entities: DatabaseEntities): DataSourceOption
         url,
         synchronize: true,
         entities,
+        invalidWhereValuesBehavior: WHERE_VALUES,
         applicationName: 'volt',
         poolSize: 100
     };
