@@ -11,8 +11,10 @@ export const ERROR_CODE_MESSAGES: Record<string, string> = {
     'Http::504': 'Service temporarily unavailable',
 
     'Network::Timeout': 'Request timeout - Check your connection',
-    'Network::ConnectionError': 'Network connection error - Check your internet connection',
-    'Internal::Server::Error': 'An unexpected error occurred',
+    'Network::Unreachable': 'Network connection error - Check your internet connection',
+    'Server::Internal': 'An unexpected error occurred',
+    'RateLimit::TooManyRequests': 'Too many requests - Please try again later',
+    'Request::ValidationFailed': 'Some fields are not valid'
 };
 
 export const getErrorMessage = (code: string, fallback: string = 'Unknown error'): string => {

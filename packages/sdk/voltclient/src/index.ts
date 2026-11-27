@@ -13,9 +13,11 @@ export { staticToken, secretKey, dynamicToken } from './auth/presets';
 
 export { default as ApiError } from './errors/ApiError';
 export { ERROR_CODE_MESSAGES, getErrorMessage } from './errors/error-codes';
-export { default as extractServerCode } from './errors/extract-server-code';
+export { default as extractServerCode, extractFieldErrors } from './errors/extract-server-code';
+export type { ApiErrorDetails } from './errors/ApiError';
 
-export type { PaginatedResponse, PaginationMeta } from './pagination/PaginationResponse';
+export type { PaginatedResponse, PageMeta, PageInfo } from './pagination/PaginationResponse';
+export { pageInfo, pageQuery } from './pagination/PaginationResponse';
 
 export {
     createService,

@@ -9,8 +9,9 @@ describe('getHttpFallbackCode', () => {
         assert.equal(getHttpFallbackCode(503), 'Http::503');
     });
 
-    it('falls back to a generic server error', () => {
-        assert.equal(getHttpFallbackCode(418), 'Internal::Server::Error');
+    it('names any other status the same way', () => {
+        assert.equal(getHttpFallbackCode(418), 'Http::418');
+        assert.equal(getHttpFallbackCode(422), 'Http::422');
     });
 });
 

@@ -11,7 +11,6 @@ function echoFactory() {
         request<T>(req: HttpRequest): Promise<T> {
             requests.push(req);
             return Promise.resolve({
-                status: 'success',
                 data: { url: req.url, body: req.body, query: req.query, method: req.method }
             } as T);
         }

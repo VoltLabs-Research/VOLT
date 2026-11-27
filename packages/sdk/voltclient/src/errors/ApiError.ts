@@ -1,34 +1,35 @@
 import { getErrorMessage } from './error-codes';
 
-const PERMISSION_DENIED_CODES = new Set([
-    'Auth::Unauthorized',
-    'Authentication::Unauthorized',
-    'Authentication::User::AccessDenied',
-    'Team::AccessDenied',
-    'Team::Membership::Forbidden',
-    'Team::Ownership::Forbidden',
-    'Team::NotAuthorized',
-    'RBAC::InsufficientPermissions',
-    'Team::InsufficientPermissions',
-    'AccessControlService::Access::MissingPermissions',
-    'Container::AccessDenied',
-    'Container::Team::AccessDenied',
-    'Message::Forbidden',
-    'Message:Forbidden',
-    'Http::403'
-]);
+const BASE_CODE = /^([^:]+::[^:]+)(?::(.*))?$/s;
+
+export interface ApiErrorDetails{
+    /** The per-field messages of a body the server refused. */
+    fields?: Record<string, string>;
+};
 
 export default class ApiError extends Error {
     private handled = false;
 
+    /** The code without its detail: `Trajectory::NotFound` for `Trajectory::NotFound:t-1`. */
+    public readonly code: string;
+    /** What followed the code, when the server named it. */
+    public readonly detail: string | undefined;
+    public readonly fields: Record<string, string>;
+
     constructor(
-        public readonly code: string,
+        rawCode: string,
         public readonly status?: number,
-        public readonly originalError?: unknown
+        public readonly originalError?: unknown,
+        details: ApiErrorDetails = {}
     ) {
+        const match = BASE_CODE.exec(rawCode);
+        const code = match?.[1] ?? rawCode;
         super(getErrorMessage(code, code));
         Object.setPrototypeOf(this, new.target.prototype);
         this.name = 'ApiError';
+        this.code = code;
+        this.detail = match?.[2];
+        this.fields = details.fields ?? {};
     }
 
     getFriendlyMessage(): string {
@@ -43,15 +44,12 @@ export default class ApiError extends Error {
         return this.handled;
     }
 
+    /** A server refuses what the caller may not do with 403, whatever its code. */
     isPermissionDenied(): boolean {
-        return PERMISSION_DENIED_CODES.has(this.code);
+        return this.status === 403 || this.code === 'Http::403';
     }
 
     static isRBACError(err: unknown): boolean {
         return err instanceof ApiError && err.isPermissionDenied();
-    }
-
-    static isCodePermissionDenied(code: string): boolean {
-        return PERMISSION_DENIED_CODES.has(code);
     }
 };
