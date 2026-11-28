@@ -31,5 +31,6 @@ export interface SimulationCell extends BaseEntity{
     timestep: number;
 }
 
-export type GetSimulationCellByTrajectoryResponse = SimulationCell | null;
+// A trajectory with no cell answers 204, which reads as undefined.
+export type GetSimulationCellByTrajectoryResponse = SimulationCell | undefined;
 
