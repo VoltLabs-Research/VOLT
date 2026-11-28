@@ -27,7 +27,8 @@ export interface ActivityItem{
 export interface DailyActivity{
     _id: string;
     team: string;
-    user: string | DailyActivityUserSummary;
+    // Null once the user is deleted: the activity outlives them.
+    user: DailyActivityUserSummary | null;
     date: string;
     activity: ActivityItem[];
     minutesOnline: number;

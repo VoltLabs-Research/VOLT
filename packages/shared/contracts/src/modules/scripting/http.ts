@@ -1,5 +1,4 @@
-
-
+import type { tags } from 'typia';
 import type { ScriptingNotebookContainerResources } from './domain';
 
 export interface CreateScriptingNotebookInput{
@@ -9,7 +8,8 @@ export interface CreateScriptingNotebookInput{
 }
 
 export interface UpdateScriptingNotebookInput{
-    title?: string;
+    // Trimmed by the server, so a title of only whitespace would be empty.
+    title?: string & tags.Pattern<'\\S'>;
     teamClusterId?: string;
     containerResources?: ScriptingNotebookContainerResources;
 }

@@ -6,7 +6,8 @@ export interface Whiteboard{
     title: string;
     folder: string | null;
     payloadKey: string;
-    lastEditedBy?: Ref<User> | null;
+    // The editor itself in a list; its id when one whiteboard is read or written.
+    lastEditedBy: Ref<User> | null;
     createdAt: string;
     updatedAt: string;
 }
@@ -19,24 +20,8 @@ export interface WhiteboardFolder{
     updatedAt: string;
 }
 
-export interface CreateWhiteboardResponse{
-    _id: string;
-    title: string;
-    folder: string | null;
-    payloadKey: string;
-    createdAt: string;
-    updatedAt: string;
-}
-
-export interface UpdateWhiteboardResponse{
-    _id: string;
-    title: string;
-    updatedAt: string;
-}
-
 export interface UploadWhiteboardAssetResponse{
     assetId: string;
     uploadUrl: string;
     expiresAt: string;
 }
-

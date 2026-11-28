@@ -1,6 +1,6 @@
+import type { tags } from 'typia';
 import type { Ref } from '../../shared/base';
 import type { User } from '../auth/domain';
-import type { TeamCluster } from '../cluster/domain';
 
 export enum ScriptingNotebookScope{
     All = 'all',
@@ -8,24 +8,31 @@ export enum ScriptingNotebookScope{
     Trajectory = 'trajectory'
 }
 
-export interface ScriptingNotebookTrajectory{
+// What a notebook shows of its cluster and trajectory when it is read with them.
+export interface ScriptingNotebookTeamCluster{
     _id: string;
-    name?: string;
+    name: string;
 }
 
+export interface ScriptingNotebookTrajectory{
+    _id: string;
+    name: string;
+}
+
+// Tagged here rather than on a body: an AI tool's input takes the same type.
 export interface ScriptingNotebookContainerResources{
-    cpus: number;
-    memoryMB: number;
+    cpus: number & tags.Minimum<0.5>;
+    memoryMB: number & tags.Minimum<128>;
 }
 
 export interface ScriptingNotebook{
     _id: string;
-    teamCluster?: Ref<TeamCluster> | null;
-    containerResources?: ScriptingNotebookContainerResources | null;
+    teamCluster: Ref<ScriptingNotebookTeamCluster>;
+    containerResources: ScriptingNotebookContainerResources | null;
     title: string;
     notebookPath: string;
-    trajectory?: Ref<ScriptingNotebookTrajectory> | null;
-    createdBy?: Ref<User>;
+    trajectory: Ref<ScriptingNotebookTrajectory> | null;
+    createdBy: Ref<User>;
     lastOpenedAt?: string;
     createdAt: string;
     updatedAt: string;
@@ -36,9 +43,8 @@ export type NotebookContainerStage = 'creating' | 'starting' | 'ready';
 export interface ScriptingSessionJupyter{
     url: string;
     ready: boolean;
-    containerStage?: NotebookContainerStage;
+    containerStage: NotebookContainerStage;
 }
-
 
 export interface CreateScriptingJupyterSessionResponse{
     notebookId: string;
@@ -84,6 +90,8 @@ export interface NotebookTextCell{
     cell_type: 'markdown' | 'raw';
     source: NotebookText;
     metadata: Record<string, unknown>;
+    // The images pasted into the cell, by file name.
+    attachments?: Record<string, NotebookMimeBundle>;
 }
 
 export type NotebookCell = NotebookCodeCell | NotebookTextCell;

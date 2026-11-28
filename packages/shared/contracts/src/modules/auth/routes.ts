@@ -6,8 +6,7 @@ import type {
     CheckEmailResponse,
     OAuthProviders,
     GuestIdentity,
-    PasswordInfo,
-    DeleteAccountResponse
+    PasswordInfo
 } from './domain';
 
 export const authRoutes = {
@@ -21,5 +20,5 @@ export const authRoutes = {
     updatePassword: patch<UpdatePasswordInput, AuthSession>('/api/auth/me/password'),
     getMyAccount: get<Account>('/api/auth/me'),
     updateMyAccount: patch<UpdateAccountInput, Account>('/api/auth/me'),
-    deleteMyAccount: del<DeleteAccountResponse>('/api/auth/me')
+    deleteMyAccount: del('/api/auth/me')
 } as const;

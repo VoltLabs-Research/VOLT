@@ -1,4 +1,5 @@
 import { get, post, patch, put, del } from '@pollium/readable-contracts/routing';
+import type { PageOf } from '@pollium/readable-contracts/http';
 import type {
     CreateScriptingNotebookInput,
     UpdateScriptingNotebookInput,
@@ -16,7 +17,7 @@ import type {
 } from './domain';
 
 export const scriptingRoutes = {
-    listNotebooks: get<ScriptingNotebook>('/api/teams/:teamId/notebooks'),
+    listNotebooks: get<PageOf<ScriptingNotebook>>('/api/teams/:teamId/notebooks'),
     createNotebook: post<CreateScriptingNotebookInput, ScriptingNotebook>('/api/teams/:teamId/notebooks'),
     updateNotebook: patch<UpdateScriptingNotebookInput, ScriptingNotebook>('/api/teams/:teamId/notebooks/:notebookId'),
     getNotebook: get<ScriptingNotebookWithContent>('/api/teams/:teamId/notebooks/:notebookId'),
