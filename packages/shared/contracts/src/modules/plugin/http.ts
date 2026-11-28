@@ -13,8 +13,6 @@ export interface CreatePluginInput{
 export interface UpdatePluginInput{
     workflow?: IWorkflow;
     status?: PluginStatus;
-    
-    _allowBinaryFieldUpdate?: boolean;
 }
 
 export interface InstallRegistryPluginInput{

@@ -30,7 +30,6 @@ export interface UpdatePluginByIdInput {
     pluginId: string;
     workflow?: IWorkflow;
     status?: PluginStatus;
-    _allowBinaryFieldUpdate?: boolean;
 }
 
 const LIST_PLUGINS_DEFAULT_LIMIT = 100;
@@ -103,9 +102,7 @@ class PluginCrudService {
         if (input.workflow) {
             await this.#assertPublishable(input.workflow, plugin.id, effectiveStatus);
 
-            if (!input._allowBinaryFieldUpdate) {
-                this.#carryOverBinaryFields(plugin.props.workflow.entrypoint, input.workflow);
-            }
+            this.#carryOverBinaryFields(plugin.props.workflow.entrypoint, input.workflow);
 
             Object.assign(update, projectWorkflowColumns(new Workflow(plugin._id, input.workflow), plugin._id));
         } else if (input.status === PluginStatus.PUBLISHED) {
