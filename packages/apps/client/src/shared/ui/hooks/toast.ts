@@ -1,5 +1,4 @@
-import { getErrorMessage } from '@voltstack/voltclient';
-import { isApiError, markApiErrorHandled } from '@/shared/errors/core/report-error';
+import { markApiErrorHandled, resolveErrorTitle } from '@/shared/errors/core/report-error';
 import { sileo } from 'sileo';
 import { createCrudToastOptions, type PromiseToastOptions } from '@/shared/ui/utils/toast-options';
 import type { SileoOptions } from 'sileo';
@@ -14,13 +13,9 @@ const DEFAULT_ERROR_DESCRIPTION = 'Please try again later.';
 
 const buildErrorHandler = (base: SileoOptions) =>
     (err: unknown): SileoOptions => {
-        if (isApiError(err)) markApiErrorHandled(err);
+        markApiErrorHandled(err);
 
-        const title = isApiError(err)
-            ? getErrorMessage(err.code, base.title ?? DEFAULT_ERROR_DESCRIPTION)
-            : err instanceof Error && err.message.trim().length > 0
-                ? err.message
-                : base.title ?? DEFAULT_ERROR_DESCRIPTION;
+        const title = resolveErrorTitle(err, base.title ?? DEFAULT_ERROR_DESCRIPTION);
 
         return {
             ...base,

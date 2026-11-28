@@ -1,7 +1,7 @@
 import { clearCurrentUserQueryData, fetchCurrentUser } from '@/modules/auth/hooks/queries';
 import { clearSocketSession, updateSocketAuthToken } from '@/modules/socket/services/socket-auth-session';
 import { resetTeamSessionState } from '@/modules/team/store/team/use-team-store';
-import { tokenStorage } from '@/shared/auth/token-storage';
+import { session } from '@pollium/readable-react/session/session';
 import { create } from 'zustand';
 import authService from '@/modules/auth/api/service';
 import systemService from '@/modules/system/api/service';
@@ -52,12 +52,12 @@ export const useAuthStore = create<AuthStore>((set) => {
         hasToken: false,
 
         initializeAuth: async () => {
-            let token = tokenStorage.getToken();
+            let token = session.token;
 
             if(!token){
                 const localToken = await tryLocalAutoLogin();
                 if(localToken){
-                    tokenStorage.setToken(localToken);
+                    session.start(localToken);
                     token = localToken;
                 }
             }
@@ -78,17 +78,17 @@ export const useAuthStore = create<AuthStore>((set) => {
                 await fetchCurrentUser();
                 markSignedIn();
             }catch{
-                tokenStorage.removeToken();
+                session.end();
                 const localToken = await tryLocalAutoLogin();
                 if(localToken){
-                    tokenStorage.setToken(localToken);
+                    session.start(localToken);
                     updateSocketAuthToken(localToken);
                     try{
                         await fetchCurrentUser();
                         markSignedIn();
                         return;
                     }catch{
-                        tokenStorage.removeToken();
+                        session.end();
                     }
                 }
 
@@ -98,9 +98,9 @@ export const useAuthStore = create<AuthStore>((set) => {
 
         markAuthenticated: (token) => {
             if (token) {
-                tokenStorage.setToken(token);
+                session.start(token);
             } else {
-                tokenStorage.removeToken();
+                session.end();
             }
 
             updateSocketAuthToken(token);
@@ -113,7 +113,7 @@ export const useAuthStore = create<AuthStore>((set) => {
         },
 
         signOut: () => {
-            tokenStorage.removeToken();
+            session.end();
             clearSocketSession();
             resetTeamSessionState();
             clearCurrentUserQueryData().catch(() => undefined);

@@ -1,11 +1,10 @@
 import { renderPublicRoutes, renderGuestRoutes, renderProtectedRoutes, renderOptionalAuthRoutes } from './routes/RouteRenderer';
 import { resolveConfiguredRouteTitle } from './routes/metadata';
-import { reportHotspotDuration } from './core/http/utils/client-instrumentation';
+import { reportHotspotDuration } from './core/http/utils/trace';
 import { useFallbackPageTitle } from '@/shared/ui/hooks/use-page-title';
 import { useRouteCleanup } from '@/shared/ui/hooks/use-route-cleanup';
 import { ErrorSurface } from '@/shared/contracts/errors';
-import { getErrorMessage } from '@voltstack/voltclient';
-import { isApiError, reportError } from '@/shared/errors/core/report-error';
+import { isApiError, reportError, resolveErrorTitle } from '@/shared/errors/core/report-error';
 import { runErrorRecoveryCleanup } from '@/shared/utils/app-cleanup-registry';
 import { ensureApplicationStoreCleanupsRegistered } from '@/shared/utils/application-store-cleanups';
 import { buildErrorPath } from '@/shared/utils/error-routing';
@@ -83,7 +82,7 @@ const AppRoutes = () => {
             reportError(error, { surface: ErrorSurface.Toast });
         }
 
-        const message = isApiError(error) ? getErrorMessage(error.code, error.message) : error.message;
+        const message = resolveErrorTitle(error);
         const stack = info.componentStack ?? error.stack;
 
         runErrorRecoveryCleanup(location.pathname, '/error');

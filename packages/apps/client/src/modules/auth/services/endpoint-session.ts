@@ -1,6 +1,6 @@
 import { endpointStorage } from '@/app/core/http/utils/endpoint-storage';
 import { localStackMode } from '@/modules/local-stack/services/local-stack-mode';
-import { tokenStorage } from '@/shared/auth/token-storage';
+import { session } from '@pollium/readable-react/session/session';
 import teamStorage from '@/modules/team/services/team/team-storage';
 
 export const commitBackendEndpoint = (origin: string): void => {
@@ -17,7 +17,7 @@ export const runLocalStack = (): void => {
 export const resetBackendEndpoint = async (): Promise<void> => {
     await localStackMode.disable();
     endpointStorage.clearEndpoint();
-    tokenStorage.removeToken();
+    session.end();
     teamStorage.clearSelectedTeamId();
     window.location.assign('/connect');
 };

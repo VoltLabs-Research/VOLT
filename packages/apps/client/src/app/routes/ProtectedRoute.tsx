@@ -1,6 +1,6 @@
 import Loader from '@/shared/ui/components/Loader';
 import { useCurrentUser } from '@/modules/auth/hooks/use-current-user';
-import { reportHotspotDuration } from '@/app/core/http/utils/client-instrumentation';
+import { reportHotspotDuration } from '@/app/core/http/utils/trace';
 import {
     getClusterOnboardingRedirectPath,
     getOnboardingRedirectPath,
@@ -87,7 +87,7 @@ const ProtectedRoute = ({ mode }: ProtectedRouteProps) => {
     });
     const isClusterCheckLoading = teamClustersQuery.isLoading;
     const shouldRedirectToOnboarding = teamClustersQuery.isSuccess
-        && !hasUsableTeamCluster(teamClustersQuery.data.data);
+        && !hasUsableTeamCluster(teamClustersQuery.data.items);
     const routeReadyRef = useRef<{ key: string; startedAt: number } | null>(null);
     const routeReadyKey = `${mode}:${currentDestination}`;
     const isRouteSettled = mode === RouteMode.Protected

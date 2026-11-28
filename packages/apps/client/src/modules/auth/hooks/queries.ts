@@ -5,7 +5,7 @@ import { createQuery } from '@/shared/query/create-query';
 import { registerPreservedQueryKey } from '@/shared/utils/app-cleanup-registry';
 import service from '../api/service';
 import queryClient from '@/shared/query/query-client';
-import { tokenStorage } from '@/shared/auth/token-storage';
+import { session } from '@pollium/readable-react/session/session';
 import type {
     UpdatePasswordInput,
     SignInInput,
@@ -61,7 +61,7 @@ export const useDeleteMeMutation = createMutation<void, void>(
 export const useChangePasswordMutation = createMutation<AuthSession, UpdatePasswordInput>(
     async (data) => {
         const result = await service.changePassword(data);
-        tokenStorage.setToken(result.token);
+        session.start(result.token);
         return result;
     },
     (data) => {

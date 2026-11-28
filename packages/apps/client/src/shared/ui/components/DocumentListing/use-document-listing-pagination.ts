@@ -1,7 +1,7 @@
 import { pageInfo } from '@voltstack/voltclient';
 import type { PaginatedResponse } from '@voltstack/voltclient';
 import usePaginationParams from '@/shared/ui/hooks/use-pagination-params';
-import { isApiError, resolveErrorTitle } from '@/shared/errors/core/report-error';
+import { isAccessDeniedError, isApiError, resolveErrorTitle } from '@/shared/errors/core/report-error';
 import queryClient from '@/shared/query/query-client';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { useCallback, useRef, useEffect, useMemo } from 'react';
@@ -23,7 +23,7 @@ interface UseDocumentListingPaginationReturn<T extends { _id: string }> {
     isFetchingMore: boolean;
     hasMore: boolean;
     error: string | null;
-    errorCode: string | null;
+    isAccessDenied: boolean;
     search: string;
     handleLoadMore: () => void;
     refresh: () => void;
@@ -89,7 +89,7 @@ function useDocumentListingPagination<T extends { _id: string }, TContext = Reco
         },
         enabled,
         retry: (failureCount, error) => {
-            if (isApiError(error) && error.status !== undefined && error.status < 500) {
+            if (isApiError(error) && error.status > 0 && error.status < 500) {
                 return false;
             }
 
@@ -124,10 +124,7 @@ function useDocumentListingPagination<T extends { _id: string }, TContext = Reco
         return resolveErrorTitle(queryError, 'Failed to fetch data');
     }, [queryError]);
 
-    const errorCode = useMemo<string | null>(() => {
-        if (!queryError) return null;
-        return isApiError(queryError) ? queryError.code : null;
-    }, [queryError]);
+    const isAccessDenied = isAccessDeniedError(queryError);
 
     const hasMore = hasNextPage ?? false;
     const isFetchingMore = isFetchingNextPage;
@@ -148,7 +145,7 @@ function useDocumentListingPagination<T extends { _id: string }, TContext = Reco
         isFetchingMore,
         hasMore,
         error,
-        errorCode,
+        isAccessDenied,
         search,
         handleLoadMore,
         refresh

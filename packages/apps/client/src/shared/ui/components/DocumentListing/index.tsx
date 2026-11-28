@@ -6,7 +6,6 @@ import useListingViewPreferences from '@/shared/ui/components/DocumentListing/us
 import useSocketQueryInvalidation from '@/modules/socket/hooks/use-socket-query-invalidation';
 import { copyTextToClipboard } from '@/shared/ui/utils/copy-to-clipboard';
 import { describeSortState, getColumnAriaSort, getColumnSortIndicator } from '@/shared/ui/components/DocumentListing/sort-affordances';
-import { isAccessDeniedCode } from '@/shared/errors/core/report-error';
 import { sortData } from '@/shared/utils/sort';
 import { usePrefersReducedMotion } from '@/shared/ui/hooks/use-prefers-reduced-motion';
 
@@ -133,7 +132,7 @@ const DocumentListing = <T extends Identifiable, TContext = Record<string, never
         isFetchingMore,
         hasMore,
         error,
-        errorCode,
+        isAccessDenied,
         handleLoadMore,
         refresh
     } = useDocumentListingPagination<T, TContext>({
@@ -181,7 +180,6 @@ const DocumentListing = <T extends Identifiable, TContext = Record<string, never
         preferences.toggleSort(columnKey);
     };
 
-    const isAccessDenied = !!errorCode && isAccessDeniedCode(errorCode);
 
     const bodyProps = {
         data: sortedData,

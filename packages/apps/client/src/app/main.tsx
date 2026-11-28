@@ -7,8 +7,12 @@ import { localStackMode } from '@/modules/local-stack/services/local-stack-mode'
 import App from './App';
 import { CornerWindowControls } from '@/shared/ui/components/WindowControls';
 
+import { configure } from '@pollium/readable-react/app/config';
+import { webOptions } from './web-options';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+
+configure(webOptions);
 
 requestIdleCallbackHandle(() => {
     void import('invokers-polyfill');

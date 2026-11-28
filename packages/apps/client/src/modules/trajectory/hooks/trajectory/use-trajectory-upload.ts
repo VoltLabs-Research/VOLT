@@ -7,7 +7,7 @@ import {
 } from '@/modules/trajectory/utils/upload-file-filter';
 import trajectoryService from '@/modules/trajectory/api/services/trajectory-service';
 import { uploadClusterObjectParts } from '@/shared/api/cluster-object-upload';
-import { tokenStorage } from '@/shared/auth/token-storage';
+import { session as authSession } from '@pollium/readable-react/session/session';
 import { sileo } from 'sileo';
 import { useCallback, useRef, useState } from 'react';
 import type { CreateTrajectoryUploadSessionResponse } from '@volt/contracts/modules/trajectory/domain';
@@ -21,13 +21,6 @@ const NOTHING_TO_UPLOAD_TITLE = 'Nothing to upload';
 const NOTHING_TO_UPLOAD_DESCRIPTION = 'Every selected file was empty or a system file.';
 const SKIPPED_FILES_TITLE = 'Some files were skipped';
 const COMMIT_RETRY_DELAYS_MS = [1_000, 2_000, 4_000];
-const RETRIABLE_COMMIT_ERROR_CODES = new Set([
-    'Network::Timeout',
-    'Network::ConnectionError',
-    'Http::401',
-    'Authentication::Required',
-    'Authentication::Unauthorized'
-]);
 
 interface UseTrajectoryUploadResult {
     uploadTrajectory: (files: FileWithPath[], folderName: string) => Promise<void>;
@@ -71,12 +64,10 @@ const sleep = (ms: number): Promise<void> => new Promise((resolve) => {
     globalThis.setTimeout(resolve, ms);
 });
 
+// A commit that never arrived, or whose token expired during a long upload, goes again with the
+// token the upload started with.
 const isRetriableCommitError = (error: unknown): boolean => {
-    if (!isApiError(error)) {
-        return false;
-    }
-
-    return RETRIABLE_COMMIT_ERROR_CODES.has(error.code);
+    return isApiError(error) && (error.isNetworkError || error.status === 401);
 };
 
 export default function useTrajectoryUpload(folderId?: string | null): UseTrajectoryUploadResult {
@@ -120,7 +111,7 @@ export default function useTrajectoryUpload(folderId?: string | null): UseTrajec
         });
 
         let session: CreateTrajectoryUploadSessionResponse | null = null;
-        const authTokenSnapshot = tokenStorage.getToken();
+        const authTokenSnapshot = authSession.token;
         let commitStarted = false;
 
         try {
