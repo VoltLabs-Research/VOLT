@@ -1,4 +1,4 @@
-import { get, post, patch, del } from '../../shared/routing';
+import { get, post, patch, del } from '@pollium/readable-contracts/routing';
 import type { SignInInput, SignUpInput, UpdatePasswordInput, UpdateAccountInput } from './http';
 import type {
     AuthSession,
@@ -12,7 +12,7 @@ import type {
 
 export const authRoutes = {
     signIn: post<SignInInput, AuthSession>('/api/auth/sessions'),
-    localSignIn: post<never, AuthSession>('/api/auth/sessions/local'),
+    localSignIn: post<void, AuthSession>('/api/auth/sessions/local'),
     signUp: post<SignUpInput, AuthSession>('/api/auth/users'),
     checkEmail: get<CheckEmailResponse>('/api/auth/emails/:email/availability'),
     oauthProviders: get<OAuthProviders>('/api/auth/oauth/providers'),

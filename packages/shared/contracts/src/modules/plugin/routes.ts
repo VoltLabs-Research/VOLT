@@ -1,4 +1,4 @@
-import { get, post, patch, del } from '../../shared/routing';
+import { get, post, patch, del } from '@pollium/readable-contracts/routing';
 import type {
     ValidateWorkflowInput,
     CreatePluginInput,
@@ -55,7 +55,7 @@ export const pluginRoutes = {
     downloadBinary: get<Blob>('/api/teams/:teamId/plugins/:pluginId/binary'),
     uploadBinary: patch<UploadBinaryInput, BinaryUploadTarget>('/api/teams/:teamId/plugins/:pluginId/binary'),
     removeBinary: del('/api/teams/:teamId/plugins/:pluginId/binary'),
-    clone: post<never, ClonePluginResponse>('/api/teams/:teamId/plugins/:pluginId/clones'),
+    clone: post<void, ClonePluginResponse>('/api/teams/:teamId/plugins/:pluginId/clones'),
     get: get<Plugin>('/api/teams/:teamId/plugins/:pluginId'),
     update: patch<UpdatePluginInput, Plugin>('/api/teams/:teamId/plugins/:pluginId'),
     remove: del('/api/teams/:teamId/plugins/:pluginId'),

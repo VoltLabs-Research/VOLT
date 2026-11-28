@@ -1,4 +1,4 @@
-import { get, post, patch, del } from '../../shared/routing';
+import { get, post, patch, del } from '@pollium/readable-contracts/routing';
 import type {
     CreateWhiteboardInput,
     UpdateWhiteboardInput,

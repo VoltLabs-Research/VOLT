@@ -1,4 +1,4 @@
-import { get, post, patch, put, del } from '../../shared/routing';
+import { get, post, patch, put, del } from '@pollium/readable-contracts/routing';
 import type {
     CreateTeamInput,
     UpdateTeamInput,
@@ -38,7 +38,7 @@ import type {
 export const teamRoutes = {
     
     previewJoinByCode: get<PreviewJoinTeamResponse>('/api/teams/invite-codes/:code'),
-    joinByCode: post<never, JoinTeamResponse>('/api/teams/invite-codes/:code/memberships'),
+    joinByCode: post<void, JoinTeamResponse>('/api/teams/invite-codes/:code/memberships'),
     listUserTeams: get<Team>('/api/teams'),
     create: post<CreateTeamInput, Team>('/api/teams'),
 
@@ -48,7 +48,7 @@ export const teamRoutes = {
     remove: del('/api/teams/:teamId'),
     setDefaultForNewUsers: put<SetDefaultTeamInput, void>('/api/teams/:teamId/default-membership'),
     checkInvitePermission: get<CheckInvitePermissionResponse>('/api/teams/:teamId/invite-permission'),
-    generateInviteCode: post<never, Team>('/api/teams/:teamId/invite-codes'),
+    generateInviteCode: post<void, Team>('/api/teams/:teamId/invite-codes'),
     deleteInviteCode: del<DeleteInviteCodeResponse>('/api/teams/:teamId/invite-codes'),
 
     
@@ -92,7 +92,7 @@ export const secretKeyRoutes = {
     keyUsage: get<KeyUsageMetrics>('/api/teams/:teamId/secret-keys/:secretKeyId/usage'),
     list: get<SecretKey>('/api/teams/:teamId/secret-keys'),
     create: post<CreateSecretKeyInput, CreateSecretKeyResponse>('/api/teams/:teamId/secret-keys'),
-    revokeById: post<never, RevokeSecretKeyResponse>('/api/teams/:teamId/secret-keys/:secretKeyId/revocations'),
+    revokeById: post<void, RevokeSecretKeyResponse>('/api/teams/:teamId/secret-keys/:secretKeyId/revocations'),
     deleteById: del('/api/teams/:teamId/secret-keys/:secretKeyId')
 } as const;
 

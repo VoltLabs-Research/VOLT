@@ -1,4 +1,4 @@
-import { get, post, del } from '../../shared/routing';
+import { get, post, del } from '@pollium/readable-contracts/routing';
 import type {
     Analysis,
     RetryFailedFramesResponse,
@@ -11,7 +11,7 @@ import type {
 export const analysisRoutes = {
     listByTeamId: get<Analysis>('/api/teams/:teamId/analyses'),
     getFrameLog: get<AnalysisFrameLogResponse>('/api/teams/:teamId/analyses/:analysisId/logs/:timestep'),
-    retryFailedFrames: post<never, RetryFailedFramesResponse>('/api/teams/:teamId/analyses/:analysisId/failed-frames/retries'),
+    retryFailedFrames: post<void, RetryFailedFramesResponse>('/api/teams/:teamId/analyses/:analysisId/failed-frames/retries'),
     getById: get<Analysis>('/api/teams/:teamId/analyses/:analysisId'),
     remove: del('/api/teams/:teamId/analyses/:analysisId')
 } as const;

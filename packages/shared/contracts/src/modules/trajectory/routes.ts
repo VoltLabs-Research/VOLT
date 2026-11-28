@@ -1,4 +1,4 @@
-import { get, post, patch, del } from '../../shared/routing';
+import { get, post, patch, del } from '@pollium/readable-contracts/routing';
 import type { GetPluginExposurePanelsResponse } from '../plugin/panel';
 import type {
     CreateTrajectoryUploadSessionInput,
@@ -41,7 +41,7 @@ export const trajectoryRoutes = {
     downloadSamples: get<unknown>('/api/teams/:teamId/sample-simulations/:filename'),
     listTeamSceneArtifacts: get<SceneArtifact>('/api/teams/:teamId/scene-artifacts'),
     createUploadSession: post<CreateTrajectoryUploadSessionInput, CreateTrajectoryUploadSessionResponse>('/api/teams/:teamId/trajectories/upload-sessions'),
-    commitUploadSession: post<never, CommitTrajectoryUploadSessionResponse>('/api/teams/:teamId/trajectories/upload-sessions/:uploadSessionId/commits'),
+    commitUploadSession: post<void, CommitTrajectoryUploadSessionResponse>('/api/teams/:teamId/trajectories/upload-sessions/:uploadSessionId/commits'),
     cancelUploadSession: del('/api/teams/:teamId/trajectories/upload-sessions/:uploadSessionId'),
     list: get<Trajectory>('/api/teams/:teamId/trajectories'),
     clone: post<CloneTrajectoryInput, CloneTrajectoryResponse>('/api/teams/:teamId/trajectories/clones'),

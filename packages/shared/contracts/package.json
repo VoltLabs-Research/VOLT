@@ -8,6 +8,7 @@
     "./*": "./src/*.ts"
   },
   "dependencies": {
+    "@pollium/readable-contracts": "^0.5.0",
     "@voltstack/daemon-cluster-client": "workspace:*"
   },
   "devDependencies": {

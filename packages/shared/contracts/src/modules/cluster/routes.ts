@@ -1,5 +1,5 @@
-import { get, post, patch } from '../../shared/routing';
-import type { Endpoint } from '../../shared/routing';
+import { get, post, patch, put } from '@pollium/readable-contracts/routing';
+import type { Endpoint } from '@pollium/readable-contracts/routing';
 import type {
     CreateTeamClusterInput,
     UpdateTeamClusterRoleInput,
@@ -31,13 +31,9 @@ import type {
     ProcessTeamClusterHealthcheckResponse
 } from './domain';
 
-const head = <Output = void>(path: string): Endpoint<never, Output> => ({
+// readable-contracts has no HEAD helper: the head of an object says its size and type before a read.
+const head = (path: string): Endpoint<never, void> => ({
     method: 'HEAD',
-    path
-});
-
-const putStream = (path: string): Endpoint<never, void> => ({
-    method: 'PUT',
     path
 });
 
@@ -60,7 +56,7 @@ export const teamClusterRoutes = {
     getRemoteExplorerNode: get<GetTeamClusterRemoteExplorerNodeResponse>('/api/teams/:teamId/clusters/:teamClusterId/remote-access/explorer/node'),
     downloadRemoteExplorerObject: get<void>('/api/teams/:teamId/clusters/:teamClusterId/remote-access/explorer/object'),
 
-    regenerateEnrollmentToken: post<never, RegenerateTeamClusterEnrollmentTokenResponse>('/api/teams/:teamId/clusters/:teamClusterId/enrollment-tokens'),
+    regenerateEnrollmentToken: post<void, RegenerateTeamClusterEnrollmentTokenResponse>('/api/teams/:teamId/clusters/:teamClusterId/enrollment-tokens'),
     revealCredentials: post<RevealTeamClusterCredentialsInput, RevealTeamClusterCredentialsResponse>('/api/teams/:teamId/clusters/:teamClusterId/credentials'),
     deleteById: post<DeleteTeamClusterInput, DeleteTeamClusterResponse>('/api/teams/:teamId/clusters/:teamClusterId/delete-requests')
 } as const;
@@ -71,7 +67,8 @@ export const clusterLifecycleRoutes = {
 } as const;
 
 export const clusterObjectRoutes = {
-    write: putStream('/api/teams/:teamId/cluster-objects/:token'),
+    // The body is the object's bytes, streamed as they come.
+    write: put<never>('/api/teams/:teamId/cluster-objects/:token'),
     readHead: head('/api/teams/:teamId/cluster-objects/:token'),
     read: get<void>('/api/teams/:teamId/cluster-objects/:token')
 } as const;
