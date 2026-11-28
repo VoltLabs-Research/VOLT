@@ -20,6 +20,7 @@
     "@heroui/react": "^3.2.4",
     "@heroui/styles": "^3.2.4",
     "@monaco-editor/react": "^4.7.0",
+    "@pollium/readable-contracts": "^0.5.0",
     "@pollium/readable-react": "^0.5.0",
     "@react-three/drei": "^10.7.8",
     "@react-three/fiber": "^9.7.0",
@@ -57,7 +58,6 @@
     "three": "^0.185.1",
     "uuid": "^11.1.0",
     "xlsx": "^0.18.5",
-    "zod": "^4.4.3",
     "zundo": "^2.3.0",
     "zustand": "^5.0.6"
   },
