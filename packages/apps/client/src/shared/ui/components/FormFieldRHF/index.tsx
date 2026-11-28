@@ -1,16 +1,13 @@
 import { Controller } from 'react-hook-form';
-import DefaultFieldRenderer from './DefaultFieldRenderer';
-import InlineCanvasFieldRenderer from './InlineCanvasFieldRenderer';
+import DefaultFieldRenderer from '@/shared/ui/components/FormField/DefaultFieldRenderer';
+import InlineCanvasFieldRenderer from '@/shared/ui/components/FormField/InlineCanvasFieldRenderer';
 import type {
-    CanvasStyleProps,
-    ControlledProps,
     ControllerField,
     FieldRendererProps,
     FormFieldChangeEvent,
-    FormFieldRHFProps,
-    SyntheticChangeEvent,
-    UncontrolledProps
+    SyntheticChangeEvent
 } from '@/shared/contracts/form-field';
+import type { CanvasStyleProps, ControlledProps, FormFieldRHFProps, UncontrolledProps } from './props';
 import type { FieldValues } from 'react-hook-form';
 
 const isControlled = <TForm extends FieldValues>(
