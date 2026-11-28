@@ -1,6 +1,6 @@
 
 
-import type { EnabledModel } from './domain';
+import type { EnabledModel, TeamInvitationStatus } from './domain';
 
 export interface CreateTeamInput{
     name: string;
@@ -18,7 +18,6 @@ export interface JoinTeamByCodeInput{
 
 export interface SetDefaultTeamInput{
     enabled: boolean;
-    teamId?: string;
 }
 
 export interface UpdateTeamMemberInput{
@@ -28,7 +27,6 @@ export interface UpdateTeamMemberInput{
 export interface CreateTeamRoleInput{
     name: string;
     permissions?: string[];
-    isSystem?: boolean;
 }
 
 export interface UpdateTeamRoleInput{
@@ -42,7 +40,7 @@ export interface SendTeamInvitationInput{
 }
 
 export interface UpdateTeamInvitationInput{
-    status?: string;
+    status?: TeamInvitationStatus;
     role?: string;
     email?: string;
 }

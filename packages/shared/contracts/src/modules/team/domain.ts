@@ -4,9 +4,9 @@ import type { AIProvider } from '../ai/domain';
 
 export interface Team extends BaseEntity{
     name: string;
-    description?: string;
+    description: string | null;
     owner: User;
-    inviteCode?: string;
+    inviteCode: string | null;
 }
 
 export interface TeamRole extends BaseEntity{
@@ -17,13 +17,28 @@ export interface TeamRole extends BaseEntity{
 }
 
 export interface TeamMember extends BaseEntity{
-    team: Ref<Team>;
-    user: User;
-    role: TeamRole;
+    team: string;
+    user: string;
+    role: string;
     joinedAt: string;
 }
 
-export interface TeamMemberStats extends TeamMember{
+export interface TeamMemberRole{
+    _id: string;
+    name: string;
+    permissions: string[];
+    isSystem: boolean;
+}
+
+// A row of the members page: user and role come populated, with the member's content counts.
+export interface TeamMemberStats extends BaseEntity{
+    team: string;
+    user: User;
+    role: TeamMemberRole;
+    joinedAt: string;
+    trajectoriesCount: number;
+    analysesCount: number;
+    whiteboardsCount: number;
 }
 
 export enum TeamInvitationStatus{
@@ -33,22 +48,39 @@ export enum TeamInvitationStatus{
 }
 
 export interface TeamInvitation extends BaseEntity{
-    team: Team;
-    invitedBy: User;
+    team: string;
+    invitedBy: string;
+    invitedUser: Ref<User> | null;
     email: string;
     token: string;
     role: string;
     expiresAt: string;
+    acceptedAt: string | null;
     status: TeamInvitationStatus;
 }
 
+export interface TeamInvitationTeam{
+    _id: string;
+    name: string;
+}
+
+export interface TeamInvitationInviter{
+    _id: string;
+    firstName: string;
+    lastName: string;
+}
+
+// What the invited user sees before answering: the team and the inviter by name.
+export interface TeamInvitationDetails extends Omit<TeamInvitation, 'team' | 'invitedBy'>{
+    team: TeamInvitationTeam;
+    invitedBy: TeamInvitationInviter;
+}
+
 export interface JoinTeamResponse{
-    message: string;
     teamId: string;
 }
 
 export interface PreviewJoinTeamResponse{
-    message: string;
     teamId: string;
     teamName: string;
     ownerName: string;
@@ -63,16 +95,17 @@ export interface GetMyTeamPermissionsResponse{
     permissions: string[];
 }
 
-export interface DeleteInviteCodeResponse{
-    message: string;
+export interface SetDefaultTeamResponse{
+    defaultTeam: string | null;
+    autoJoinNewMembers: boolean;
 }
 
-export interface DeleteTeamRoleResponse{
-    success: boolean;
-}
-
-export interface TeamInvitationActionResponse{
-    message: string;
+export interface SecretKeyCreator{
+    _id: string;
+    firstName: string;
+    lastName: string;
+    email: string;
+    avatar: string | null;
 }
 
 export interface SecretKey extends BaseEntity{
@@ -81,9 +114,9 @@ export interface SecretKey extends BaseEntity{
     roleName: string;
     name: string;
     keyPrefix: string;
-    createdBy?: Ref<User>;
+    createdBy: Ref<SecretKeyCreator>;
     isActive: boolean;
-    lastUsedAt?: string;
+    lastUsedAt: string | null;
 }
 
 export interface CreateSecretKeyResponse{
@@ -112,7 +145,7 @@ export interface CurrentSecretKeyResponse{
     name: string;
     keyPrefix: string;
     isActive: boolean;
-    lastUsedAt?: string;
+    lastUsedAt: string | null;
     createdAt: string;
     updatedAt: string;
 }
@@ -137,6 +170,7 @@ export interface SecretKeyPerKeyMetric{
     roleName: string;
     isActive: boolean;
     totalRequests: number;
+    successRequests: number;
     avgResponseTime: number;
     lastRequestAt: string | null;
 }
@@ -157,6 +191,7 @@ export interface TeamUsageMetrics{
     overview: SecretKeyTeamUsageOverview;
     totalKeys: number;
     activeKeys: number;
+    revokedKeys: number;
     perKey: SecretKeyPerKeyMetric[];
     daily: SecretKeyTeamDailySeries;
     topEndpoints: SecretKeyEndpointStat[];
@@ -218,10 +253,10 @@ export interface TeamAIIntegration extends BaseEntity{
     providerName: string;
     isEnabled: boolean;
     defaultModel?: string;
-    enabledModels?: TeamAIModelMetadata[];
-    metadata?: Record<string, unknown>;
+    enabledModels: TeamAIModelMetadata[];
+    metadata: Record<string, unknown>;
     hasApiKey: boolean;
-    createdBy?: string;
+    createdBy: string;
 }
 
 export interface TeamAIProviderCatalogItem{

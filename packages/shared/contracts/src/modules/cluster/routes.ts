@@ -1,5 +1,6 @@
 import { get, post, patch, put } from '@pollium/readable-contracts/routing';
 import type { Endpoint } from '@pollium/readable-contracts/routing';
+import type { PageOf } from '@pollium/readable-contracts/http';
 import type {
     CreateTeamClusterInput,
     UpdateTeamClusterRoleInput,
@@ -38,7 +39,7 @@ const head = (path: string): Endpoint<never, void> => ({
 });
 
 export const teamClusterRoutes = {
-    list: get<TeamCluster>('/api/teams/:teamId/clusters'),
+    list: get<PageOf<TeamCluster>>('/api/teams/:teamId/clusters'),
     create: post<CreateTeamClusterInput, CreateTeamClusterResponse>('/api/teams/:teamId/clusters'),
 
     getById: get<GetTeamClusterResponse>('/api/teams/:teamId/clusters/:teamClusterId'),
@@ -46,7 +47,7 @@ export const teamClusterRoutes = {
     updateQueueConcurrency: patch<UpdateTeamClusterQueueConcurrencyInput, UpdateTeamClusterQueueConcurrencyResponse>('/api/teams/:teamId/clusters/:teamClusterId/queue-concurrency'),
     updateRole: patch<UpdateTeamClusterRoleInput, UpdateTeamClusterRoleResponse>('/api/teams/:teamId/clusters/:teamClusterId/role'),
 
-    listTransferJobs: get<ClusterTransferJob>('/api/teams/:teamId/clusters/:teamClusterId/transfers'),
+    listTransferJobs: get<PageOf<ClusterTransferJob>>('/api/teams/:teamId/clusters/:teamClusterId/transfers'),
     createTransferRequest: post<CreateTeamClusterTransferRequestInput, CreateTeamClusterTransferRequestResponse>('/api/teams/:teamId/clusters/:teamClusterId/transfers'),
 
     getResourceLimits: get<ClusterResourceLimitsResponse>('/api/teams/:teamId/clusters/:teamClusterId/resource-limits'),

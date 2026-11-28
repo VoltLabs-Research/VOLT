@@ -1,5 +1,6 @@
 
 
+import type { tags } from 'typia';
 import type {
     TeamClusterRole,
     TeamClusterRemoteAccessTarget,
@@ -7,7 +8,7 @@ import type {
 } from './domain';
 
 export interface CreateTeamClusterInput{
-    name: string;
+    name: string & tags.Pattern<'\\S'>;
 }
 
 export interface UpdateTeamClusterRoleInput{
