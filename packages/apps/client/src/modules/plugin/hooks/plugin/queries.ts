@@ -126,7 +126,7 @@ const pluginEntityCache = createEntityCacheResource<Plugin>({
     detailKey: (id) => PLUGIN_QUERY_KEYS.pluginById({ pluginId: id }),
     onUpsert: (plugin) => {
         patchPaginatedPage<Plugin>(PLUGIN_QUERY_KEYS.catalog(), (page) => {
-            if (!page.data.some((currentPlugin) => currentPlugin._id === plugin._id)) {
+            if (!page.items.some((currentPlugin) => currentPlugin._id === plugin._id)) {
                 return page;
             }
 

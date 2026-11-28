@@ -33,18 +33,6 @@ interface TeamClusterQueryKeyMap {
 
 const TEAM_CLUSTER_STALE_TIME = 5 * 60 * 1000;
 
-const getConsistentClusterPagination = (page: number, limit: number, total: number) => {
-    const totalPages = total === 0 ? 0 : Math.ceil(total / limit);
-
-    return {
-        page,
-        limit,
-        total,
-        totalPages,
-        hasMore: page < totalPages
-    };
-};
-
 export const TEAM_CLUSTER_QUERY_KEYS = buildKeys<TeamClusterQueryKeyMap>('team-clusters');
 
 export const teamClusterListQueryKeys = (teamId: string): QueryKey[] => [
@@ -106,24 +94,23 @@ const upsertTeamClusterQueryData = (teamId: string, teamCluster: TeamCluster) =>
     queryClient.setQueryData<ListTeamClustersResponse>(TEAM_CLUSTER_QUERY_KEYS.byTeam(teamId), (current) => {
         if (!current) {
             return {
-                status: 'success',
-                data: [teamCluster],
-                pagination: getConsistentClusterPagination(1, 100, 1)
+                items: [teamCluster],
+                meta: { total: 1, limit: 100, offset: 0 }
             };
         }
 
-        const existingCluster = current.data.find((cluster) => cluster._id === teamCluster._id);
+        const existingCluster = current.items.find((cluster) => cluster._id === teamCluster._id);
         const exists = Boolean(existingCluster);
         const mergedTeamCluster = mergeTeamClusterTransferState(existingCluster, teamCluster);
 
-        const total = exists ? current.pagination.total : current.pagination.total + 1;
+        const total = exists ? current.meta.total : current.meta.total + 1;
 
         return {
             ...current,
-            data: exists
-                ? current.data.map((cluster) => cluster._id === teamCluster._id ? mergedTeamCluster : cluster)
-                : [mergedTeamCluster, ...current.data],
-            pagination: getConsistentClusterPagination(current.pagination.page, current.pagination.limit, total)
+            items: exists
+                ? current.items.map((cluster) => cluster._id === teamCluster._id ? mergedTeamCluster : cluster)
+                : [mergedTeamCluster, ...current.items],
+            meta: { ...current.meta, total }
         };
     });
 };
@@ -134,14 +121,14 @@ const removeTeamClusterQueryData = (teamId: string, teamClusterId: string) => {
             return current;
         }
 
-        const nextData = current.data.filter((cluster) => cluster._id !== teamClusterId);
-        const wasRemoved = nextData.length !== current.data.length;
-        const total = wasRemoved ? Math.max(0, current.pagination.total - 1) : current.pagination.total;
+        const nextItems = current.items.filter((cluster) => cluster._id !== teamClusterId);
+        const wasRemoved = nextItems.length !== current.items.length;
+        const total = wasRemoved ? Math.max(0, current.meta.total - 1) : current.meta.total;
 
         return {
             ...current,
-            data: nextData,
-            pagination: getConsistentClusterPagination(current.pagination.page, current.pagination.limit, total)
+            items: nextItems,
+            meta: { ...current.meta, total }
         };
     });
 };

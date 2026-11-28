@@ -35,17 +35,10 @@ interface PaginatedQueryConfig<
     onRemove?: (id: string) => void;
 };
 
-const shiftTotal = (current: PaginatedResponse<unknown>, shouldRemove = false) => {
-    const total = shouldRemove
-        ? Math.max(0, current.pagination.total - 1)
-        : current.pagination.total + 1;
-
-    return {
-        ...current.pagination,
-        total,
-        totalPages: Math.ceil(total / current.pagination.limit)
-    };
-};
+const shiftTotal = (current: PaginatedResponse<unknown>, shouldRemove = false) => ({
+    ...current.meta,
+    total: shouldRemove ? Math.max(0, current.meta.total - 1) : current.meta.total + 1
+});
 
 export const createPaginatedQuery = <
     TEntity extends Identifiable,
@@ -73,7 +66,7 @@ export const createPaginatedQuery = <
     const patchAllLists = (updater: (current: PaginatedResponse<TEntity>) => PaginatedResponse<TEntity>): void => {
         queryClient.setQueriesData<PaginatedResponse<TEntity>>({
             queryKey: QUERY_KEYS.lists()
-        }, (current) => current?.data ? updater(current) : current);
+        }, (current) => current?.items ? updater(current) : current);
     };
 
     const patchAllInfiniteLists = (
@@ -93,32 +86,32 @@ export const createPaginatedQuery = <
 
     const upsert = (entity: TEntity): void => {
         patchAllLists((current) => {
-            const exists = current.data.some((currentEntity) => currentEntity._id === entity._id);
-            const nextData = exists
-                ? current.data.map((currentEntity) => currentEntity._id === entity._id ? {
+            const exists = current.items.some((currentEntity) => currentEntity._id === entity._id);
+            const nextItems = exists
+                ? current.items.map((currentEntity) => currentEntity._id === entity._id ? {
                     ...currentEntity,
                     ...entity
                 } : currentEntity)
-                : [entity, ...current.data].slice(0, current.pagination.limit);
+                : [entity, ...current.items].slice(0, current.meta.limit);
 
             return {
                 ...current,
-                data: nextData,
-                pagination: exists ? current.pagination : shiftTotal(current)
+                items: nextItems,
+                meta: exists ? current.meta : shiftTotal(current)
             };
         });
 
         patchAllInfiniteLists((current) => {
             let found = false;
             const pages = current.pages.map((page) => {
-                if (!page.data.some((currentEntity) => currentEntity._id === entity._id)) {
+                if (!page.items.some((currentEntity) => currentEntity._id === entity._id)) {
                     return page;
                 }
 
                 found = true;
                 return {
                     ...page,
-                    data: page.data.map((currentEntity) => currentEntity._id === entity._id ? {
+                    items: page.items.map((currentEntity) => currentEntity._id === entity._id ? {
                         ...currentEntity,
                         ...entity
                     } : currentEntity)
@@ -129,8 +122,8 @@ export const createPaginatedQuery = <
                 const firstPage = pages[0];
                 pages[0] = {
                     ...firstPage,
-                    data: [entity, ...firstPage.data].slice(0, firstPage.pagination.limit),
-                    pagination: shiftTotal(firstPage)
+                    items: [entity, ...firstPage.items].slice(0, firstPage.meta.limit),
+                    meta: shiftTotal(firstPage)
                 };
             }
 
@@ -151,16 +144,16 @@ export const createPaginatedQuery = <
     const remove = (id: string): void => {
         patchAllLists((current) => ({
             ...current,
-            data: current.data.filter((entity) => entity._id !== id),
-            pagination: shiftTotal(current, true)
+            items: current.items.filter((entity) => entity._id !== id),
+            meta: shiftTotal(current, true)
         }));
 
         patchAllInfiniteLists((current) => ({
             ...current,
             pages: current.pages.map((page) => ({
                 ...page,
-                data: page.data.filter((entity) => entity._id !== id),
-                pagination: shiftTotal(page, true)
+                items: page.items.filter((entity) => entity._id !== id),
+                meta: shiftTotal(page, true)
             })),
             pageParams: current.pageParams
         }));

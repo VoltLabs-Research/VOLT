@@ -9,7 +9,7 @@ const useSidebarClusters = (setSidebarOpen: (open: boolean) => void) => {
     const selectedTeamId = useSelectedTeamId();
 
     const { data } = useTeamClustersQuery(selectedTeamId ?? '');
-    const clusters = data?.data ?? [];
+    const clusters = data?.items ?? [];
 
 
 

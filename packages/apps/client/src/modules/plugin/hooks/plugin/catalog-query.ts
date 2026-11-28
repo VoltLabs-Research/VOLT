@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import pluginService from '@/modules/plugin/api/services/plugin-service';
+import { pageInfo } from '@voltstack/voltclient';
 import type { Plugin } from '@volt/contracts/modules/plugin/plugin';
 import type { QueryOptions } from '@/shared/query/create-query';
 
@@ -16,8 +17,8 @@ const fetchAllPlugins = async (): Promise<Plugin[]> => {
             page,
             limit: PAGE_SIZE
         });
-        allPlugins.push(...response.data);
-        hasMore = response.pagination.hasMore;
+        allPlugins.push(...response.items);
+        hasMore = pageInfo(response.meta).hasMore;
         page += 1;
     } while (hasMore);
 

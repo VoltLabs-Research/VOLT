@@ -1,3 +1,4 @@
+import { pageInfo } from '@voltstack/voltclient';
 import type { PaginatedResponse } from '@voltstack/voltclient';
 import usePaginationParams from '@/shared/ui/hooks/use-pagination-params';
 import { isApiError, resolveErrorTitle } from '@/shared/errors/core/report-error';
@@ -82,8 +83,10 @@ function useDocumentListingPagination<T extends { _id: string }, TContext = Reco
             return fetchDataRef.current(params);
         },
         initialPageParam: 1,
-        getNextPageParam: (lastPage) =>
-            lastPage.pagination.hasMore ? lastPage.pagination.page + 1 : undefined,
+        getNextPageParam: (lastPage) => {
+            const { hasMore, page } = pageInfo(lastPage.meta);
+            return hasMore ? page + 1 : undefined;
+        },
         enabled,
         retry: (failureCount, error) => {
             if (isApiError(error) && error.status !== undefined && error.status < 500) {
@@ -103,7 +106,7 @@ function useDocumentListingPagination<T extends { _id: string }, TContext = Reco
         const seenIds = new Set<string>();
 
         for (const page of infiniteData.pages) {
-            for (const item of page.data) {
+            for (const item of page.items) {
                 if (seenIds.has(item._id)) {
                     continue;
                 }

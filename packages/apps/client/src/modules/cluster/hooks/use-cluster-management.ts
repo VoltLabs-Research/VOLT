@@ -72,7 +72,7 @@ const useClusterManagement = () => {
                 return false;
             }
 
-            const data = query.state.data?.data ?? [];
+            const data = query.state.data?.items ?? [];
             return data.some((cluster) => isTeamClusterWaiting(cluster.status)) ? 5000 : false;
         }
     });
@@ -82,7 +82,7 @@ const useClusterManagement = () => {
     const updateRoleMutation = useUpdateTeamClusterRoleMutation();
     const createTransferRequestMutation = useCreateTeamClusterTransferRequestMutation();
 
-    const teamClusters = teamClustersQuery.data?.data;
+    const teamClusters = teamClustersQuery.data?.items;
     const clusters = useMemo(() => teamClusters ?? [], [teamClusters]);
     const resolvedSelectedClusterId = useMemo(() => {
         return resolveSelectedClusterId(selectedClusterId, clusters);

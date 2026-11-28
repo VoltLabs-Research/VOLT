@@ -7,14 +7,10 @@ interface EmptyPaginationParams {
 
 export const createEmptyPaginatedResponse = <T>(
     params: EmptyPaginationParams
-): PaginatedResponse<T> => ({
-    status: 'success',
-    data: [],
-    pagination: {
-        page: Math.max(1, Number(params.page) || 1),
-        limit: Math.max(1, Number(params.limit) || 20),
-        total: 0,
-        totalPages: 1,
-        hasMore: false
-    }
-});
+): PaginatedResponse<T> => {
+    const limit = Math.max(1, Number(params.limit) || 20);
+    return {
+        items: [],
+        meta: { total: 0, limit, offset: (Math.max(1, Number(params.page) || 1) - 1) * limit }
+    };
+};

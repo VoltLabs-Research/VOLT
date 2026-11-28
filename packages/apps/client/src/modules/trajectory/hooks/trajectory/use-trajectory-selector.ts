@@ -48,7 +48,7 @@ export default function useTrajectorySelector({ allowEmpty, emptyLabel }: UseTra
         if (!data) {
             return [];
         }
-        return data.pages.flatMap((page) => page.data);
+        return data.pages.flatMap((page) => page.items);
     }, [data]);
 
     const hasMore = hasNextPage ?? false;

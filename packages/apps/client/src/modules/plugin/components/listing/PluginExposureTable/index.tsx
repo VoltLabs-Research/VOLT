@@ -1,3 +1,4 @@
+import { pageInfo } from '@voltstack/voltclient';
 import { useCallback, useMemo, useState } from 'react';
 import DocumentListing from '@/shared/ui/components/DocumentListing';
 import PluginCompactTable from '@/modules/plugin/components/listing/PluginCompactTable';
@@ -67,15 +68,16 @@ const CompactPluginExposureTable = ({
             limit: COMPACT_PAGE_SIZE
         },
         {
-            getNextPageParam: (lastPage) => (
-                lastPage.pagination.hasMore ? lastPage.pagination.page + 1 : undefined
-            ),
+            getNextPageParam: (lastPage) => {
+                const { hasMore, page } = pageInfo(lastPage.meta);
+                return hasMore ? page + 1 : undefined;
+            },
             enabled: Boolean(pluginId && (exposureName || exposureId) && (trajectoryId || teamId))
         }
     );
 
     const rows = useMemo(
-        () => infiniteData?.pages.flatMap((page) => page.data) ?? [],
+        () => infiniteData?.pages.flatMap((page) => page.items) ?? [],
         [infiniteData]
     );
 

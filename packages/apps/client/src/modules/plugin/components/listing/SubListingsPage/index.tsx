@@ -101,14 +101,11 @@ const SubListingsPage = () => {
         }
 
         return {
-            status: 'success',
-            data: rows,
-            pagination: {
-                page: response.page,
-                limit: response.limit,
+            items: rows,
+            meta: {
                 total: response.total,
-                totalPages: response.totalPages,
-                hasMore: response.page < response.totalPages
+                limit: response.limit,
+                offset: (response.page - 1) * response.limit
             }
         };
     }, []);

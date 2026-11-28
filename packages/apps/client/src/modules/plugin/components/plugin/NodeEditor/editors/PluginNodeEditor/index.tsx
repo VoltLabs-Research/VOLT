@@ -61,7 +61,7 @@ const PluginNodeEditor = ({ node }: EditorProps) => {
     const {
         executionTeamClusters,
         teamClusterOptions
-    } = usePluginExecutionClusterOptions(teamClustersResponse?.data);
+    } = usePluginExecutionClusterOptions(teamClustersResponse?.items);
 
     const pluginNodeData: IPluginNodeData = node.data.pluginNode ?? {};
     const executionMode = pluginNodeData.executionMode ?? PluginNodeExecutionMode.MANUAL;

@@ -143,14 +143,11 @@ export default function PerAtomViewer() {
         }));
 
         return {
-            status: 'success',
-            data: rows,
-            pagination: {
-                page: result.page,
-                limit: result.limit,
+            items: rows,
+            meta: {
                 total: result.total,
-                totalPages: result.totalPages,
-                hasMore: result.page < result.totalPages
+                limit: result.limit,
+                offset: (result.page - 1) * result.limit
             }
         };
     }, []);

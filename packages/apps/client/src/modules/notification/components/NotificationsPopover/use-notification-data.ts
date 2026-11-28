@@ -10,7 +10,7 @@ const useNotificationData = () => {
     const infiniteQuery = useNotificationsInfiniteQuery();
     const markAllReadMutation = useMarkAllReadMutation();
 
-    const notifications = infiniteQuery.data?.pages.flatMap((page) => page.data) ?? [];
+    const notifications = infiniteQuery.data?.pages.flatMap((page) => page.items) ?? [];
 
     return {
         notifications,
