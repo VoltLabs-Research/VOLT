@@ -802,6 +802,9 @@ importers:
 
   packages/shared/contracts:
     dependencies:
+      '@pollium/readable-contracts':
+        specifier: ^0.5.0
+        version: 0.5.0
       '@voltstack/daemon-cluster-client':
         specifier: workspace:*
         version: link:../../sdk/daemon-cluster-client
@@ -809,9 +812,12 @@ importers:
       ai:
         specifier: 7.0.129
         version: 7.0.129(zod@4.6.7)
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
       typia:
         specifier: 12.1.1
-        version: 12.1.1(@types/node@25.9.9)(typescript@5.9.3)
+        version: 12.1.1(typescript@5.9.3)
 
   packages/shared/local-stack:
     dependencies:
@@ -2249,6 +2255,9 @@ packages:
   '@pkgjs/parseargs@0.11.0':
     resolution: {integrity: sha512-+1VkjdD0QBLPodGrJUeqarH8VAIvQODIbwh9XpP5Syisf7YoQgsJKPNFoqqLQlu+VQ/tVSshMR6loPMn8U+dPg==}
     engines: {node: '>=14'}
+
+  '@pollium/readable-contracts@0.5.0':
+    resolution: {integrity: sha512-oY2h38E439stvvtR88KbvZCzwP82F/OvhPkdsor2ICdj03vrNFPBqWz+puF1uckv/w3MgLREfHltPkEpqbZaug==}
 
   '@protobufjs/aspromise@1.1.2':
     resolution: {integrity: sha512-j+gKExEuLmKwvz3OgROXtrJ2UG2x8Ch2YZUxahh+s1F2HZ+wAceUNLkvy6zKCPVRkU++ZWQrdxsUeQXmcg4uoQ==}
@@ -9574,6 +9583,11 @@ snapshots:
   '@img/sharp-win32-x64@0.34.5':
     optional: true
 
+  '@inquirer/external-editor@1.0.3':
+    dependencies:
+      chardet: 2.2.0
+      iconv-lite: 0.7.3
+
   '@inquirer/external-editor@1.0.3(@types/node@22.20.5)':
     dependencies:
       chardet: 2.2.0
@@ -9901,6 +9915,8 @@ snapshots:
 
   '@pkgjs/parseargs@0.11.0':
     optional: true
+
+  '@pollium/readable-contracts@0.5.0': {}
 
   '@protobufjs/aspromise@1.1.2': {}
 
@@ -13600,6 +13616,26 @@ snapshots:
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
 
+  inquirer@8.2.7:
+    dependencies:
+      '@inquirer/external-editor': 1.0.3
+      ansi-escapes: 4.3.2
+      chalk: 4.1.2
+      cli-cursor: 3.1.0
+      cli-width: 3.0.0
+      figures: 3.2.0
+      lodash: 4.18.1
+      mute-stream: 0.0.8
+      ora: 5.4.1
+      run-async: 2.4.1
+      rxjs: 7.8.2
+      string-width: 4.2.3
+      strip-ansi: 6.0.1
+      through: 2.3.8
+      wrap-ansi: 6.2.0
+    transitivePeerDependencies:
+      - '@types/node'
+
   inquirer@8.2.7(@types/node@22.20.5):
     dependencies:
       '@inquirer/external-editor': 1.0.3(@types/node@22.20.5)
@@ -16538,6 +16574,22 @@ snapshots:
       commander: 10.0.1
       comment-json: 4.6.2
       inquirer: 8.2.7(@types/node@25.9.9)
+      package-manager-detector: 0.2.11
+      randexp: 0.5.3
+      typescript: 5.9.3
+    transitivePeerDependencies:
+      - '@types/node'
+
+  typia@12.1.1(typescript@5.9.3):
+    dependencies:
+      '@standard-schema/spec': 1.1.0
+      '@typia/core': 12.1.1(typescript@5.9.3)
+      '@typia/interface': 12.2.1
+      '@typia/transform': 12.1.1(typescript@5.9.3)
+      '@typia/utils': 12.2.1
+      commander: 10.0.1
+      comment-json: 4.6.2
+      inquirer: 8.2.7
       package-manager-detector: 0.2.11
       randexp: 0.5.3
       typescript: 5.9.3
