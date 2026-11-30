@@ -1,19 +1,15 @@
-import { usePendingInvitationsQuery } from '@/modules/team/hooks/invitation/queries';
 import { useSelectedTeamId } from '@/modules/team/hooks/team/use-selected-team';
-import useQueryState from '@/shared/ui/hooks/use-query-state';
+import useAllPages from '@/shared/ui/hooks/use-all-pages';
+import { teamInvitationRoutes } from '@volt/contracts/modules/team/routes';
 
+/** The selected team's pending invitations, every page of them. */
 export default function useTeamInvitationData() {
     const teamId = useSelectedTeamId();
-
-    const pendingQuery = usePendingInvitationsQuery(teamId ?? '', {
-        enabled: !!teamId
-    });
-
-    const { data, isLoading } = useQueryState(pendingQuery, 'Failed to load team invitations');
+    const pending = useAllPages(teamInvitationRoutes.list, teamId ? { path: { teamId }, query: { status: 'pending' } } : null);
 
     return {
-        invitations: data ?? [],
-        isLoading,
+        invitations: pending.items,
+        isLoading: pending.loading && pending.data === null,
         teamId
     };
 }

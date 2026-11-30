@@ -1,5 +1,5 @@
 import ArgumentFieldsRenderer from '@/modules/plugin/components/plugin/ArgumentFieldsRenderer';
-import FormFieldRHF from '@/shared/ui/components/FormFieldRHF';
+import FormField from '@/shared/ui/components/FormField';
 import SelectedTimestepsField from '@/modules/canvas/components/SelectedTimestepsField';
 import type { SelectOption } from '@/modules/plugin/contracts/select-option';
 import type { IArgumentDefinition } from '@volt/contracts/modules/plugin/workflow';
@@ -48,14 +48,14 @@ const PluginExecutionConfigFields = ({
         );
     } else if (teamClusterOptions.length > 1) {
         clusterField = (
-            <FormFieldRHF
+            <FormField
                 label='Cluster'
                 fieldType='select'
                 variant='canvas'
-                fieldKey='plugin-execution-cluster'
-                fieldValue={selectedTeamClusterId}
+                name='plugin-execution-cluster'
+                value={selectedTeamClusterId}
                 options={teamClusterOptions}
-                onFieldChange={(_, value) => onSelectedTeamClusterIdChange(value)}
+                onChange={(value) => onSelectedTeamClusterIdChange(value)}
             />
         );
     }

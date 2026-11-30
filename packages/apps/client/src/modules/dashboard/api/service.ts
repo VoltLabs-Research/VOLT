@@ -1,12 +1,4 @@
-import { createService, custom } from '@/app/core/http/utils/create-service';
-
 import type { GlobalSearchResponse } from '@volt/contracts/modules/dashboard/domain';
-import type { ApiResponse } from '@pollium/readable-contracts/http';
-
-export interface GlobalSearchInput {
-    query: string;
-    limit: number;
-}
 
 export type GlobalSearchSectionKey = keyof GlobalSearchResponse;
 
@@ -18,29 +10,3 @@ export const EMPTY_GLOBAL_SEARCH_RESULTS: GlobalSearchResponse = {
 };
 
 export const MIN_SEARCH_QUERY_LENGTH = 2;
-
-const endpoints = {
-    search: custom<GlobalSearchInput, GlobalSearchResponse>(
-        async ({ getClient }, { query, limit }) => {
-            if (query.trim().length < MIN_SEARCH_QUERY_LENGTH) {
-                return EMPTY_GLOBAL_SEARCH_RESULTS;
-            }
-
-            const response = await getClient('dashboard').get<ApiResponse<GlobalSearchResponse>>('/search', {
-                query,
-                limit
-            });
-
-            return response.data;
-        }
-    )
-};
-
-export default createService({
-    clients: {
-        dashboard: {
-            basePath: '/teams',
-            useRBAC: true
-        }
-    }
-}, endpoints);

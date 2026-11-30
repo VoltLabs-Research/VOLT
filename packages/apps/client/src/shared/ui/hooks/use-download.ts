@@ -8,8 +8,8 @@ interface DownloadOptions<TParams> {
     filename: (params: TParams, blob: Blob) => string;
 }
 
-// Reads a file with `read` and hands it to the browser, toasting how it went. The shared
-// use-blob-download takes a react-query mutation; this takes the read itself.
+// Reads a file with `read` and hands it to the browser, toasting how it went. use-blob-download,
+// which takes a react-query mutation, goes once the canvas downloads read through this.
 const useDownload = <TParams,>(
     read: (params: TParams) => Promise<Blob>,
     { toast, filename }: DownloadOptions<TParams>

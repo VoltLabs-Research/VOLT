@@ -1,4 +1,4 @@
-import { useTeamClustersQuery } from '@/modules/cluster/hooks/team-cluster/queries';
+import { useTeamClusters } from '@/modules/cluster/hooks/team-cluster/queries';
 import { useClusterStore } from '@/modules/cluster/store/use-cluster-store';
 import { resolveSelectedClusterId } from '@/modules/cluster/utils/resolve-selected-cluster-id';
 import { useSelectedTeamId } from '@/modules/team/hooks/team/use-selected-team';
@@ -9,7 +9,7 @@ export const useContainerRuntimeAvailability = (): ContainerRuntimeAvailability 
     const selectedTeamId = useSelectedTeamId();
     const selectedClusterId = useClusterStore((state) => state.selectedClusterId);
 
-    const { data } = useTeamClustersQuery(selectedTeamId ?? '');
+    const { data } = useTeamClusters(selectedTeamId);
     const clusters = data?.items ?? [];
 
     const clusterId = resolveSelectedClusterId(selectedClusterId, clusters);

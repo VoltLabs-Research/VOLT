@@ -9,6 +9,12 @@ import { TeamClusterStatus } from '@volt/contracts/modules/cluster/domain';
 import type { DeleteTeamClusterResponse } from '@volt/contracts/modules/cluster/domain';
 import type { TeamCluster } from '@volt/contracts/modules/cluster/domain';
 import Scrollable from '@/shared/ui/components/Scrollable';
+import { authCopy } from '@/modules/auth/i18n/errors';
+import { isApiError, resolveErrorTitle } from '@/shared/errors/core/report-error';
+import type { AuthErrors } from '@volt/contracts/modules/auth/errors';
+import type { ErrorCode } from '@pollium/readable-contracts/errors';
+
+const PASSWORD_INCORRECT: ErrorCode<typeof AuthErrors> = 'Auth::PasswordIncorrect';
 
 
 interface DeleteClusterModalProps {
@@ -48,6 +54,11 @@ const DeleteClusterModal = ({ teamCluster, onDelete }: DeleteClusterModalProps) 
             }
 
             handleClose();
+        } catch (failure: unknown) {
+            // The toast already said it failed; a wrong password is the field's to say.
+            if (isApiError(failure) && failure.code === PASSWORD_INCORRECT) {
+                setError(resolveErrorTitle(failure, 'That password is not right', authCopy));
+            }
         } finally {
             setIsSubmitting(false);
         }

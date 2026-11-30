@@ -4,7 +4,7 @@ import {
     getArgumentDefaultValue,
     getPrimitiveArgumentFieldValue
 } from '@/modules/plugin/utils/plugin/argument-values';
-import FormFieldRHF from '@/shared/ui/components/FormFieldRHF';
+import FormField from '@/shared/ui/components/FormField';
 import type { SelectOption } from '@/modules/plugin/contracts/select-option';
 import type { IArgumentDefinition } from '@volt/contracts/modules/plugin/workflow';
 import type { FormFieldAutocompleteOption } from '@/shared/contracts/form-field';
@@ -91,12 +91,12 @@ const PrimitiveArgumentField = ({
     return (
         <div className='flex flex-col gap-2'>
             {allowTemplateReferenceMode && (
-                <FormFieldRHF
+                <FormField
                     label='Use reference'
-                    fieldKey={`${fieldKey}-reference-mode`}
+                    name={`${fieldKey}-reference-mode`}
                     fieldType='checkbox'
-                    fieldValue={isTemplateReferenceMode}
-                    onFieldChange={(_, nextValue) => {
+                    value={isTemplateReferenceMode}
+                    onChange={(nextValue) => {
                         onChange(argument.argument, nextValue
                             ? (typeof value === 'string' ? value : '')
                             : getArgumentDefaultValue(argument));
@@ -104,16 +104,16 @@ const PrimitiveArgumentField = ({
                     variant='canvas'
                 />
             )}
-            <FormFieldRHF
+            <FormField
                 label={argument.label || argument.argument}
-                fieldKey={fieldKey}
+                name={fieldKey}
                 fieldType={isTemplateReferenceMode ? 'input' : fieldConfig.fieldType}
-                fieldValue={isTemplateReferenceMode
+                value={isTemplateReferenceMode
                     ? String(value ?? '')
                     : getPrimitiveArgumentFieldValue(argument, value)}
                 options={isTemplateReferenceMode ? undefined : fieldConfig.options}
                 inputProps={isTemplateReferenceMode ? undefined : fieldConfig.inputProps}
-                onFieldChange={(_, nextValue) => onChange(argument.argument, coerceArgumentInputValue(argument, nextValue))}
+                onChange={(nextValue) => onChange(argument.argument, coerceArgumentInputValue(argument, nextValue))}
                 variant='canvas'
                 autocomplete={autocompleteOptions?.length ? { options: autocompleteOptions } : undefined}
                 placeholder={isTemplateReferenceMode ? '{{ arguments.some-value }}' : undefined}

@@ -1,26 +1,23 @@
-import { useQuery } from '@tanstack/react-query';
-import type { QueryKey } from '@tanstack/react-query';
-import { createEntityCacheResource } from '@/shared/api/query-resources';
+// Still on react-query: the canvas reads the pipeline runs, the run and execution mutations, the
+// plugin by id (through its own access) and the plugin clusters from here, and the marketplace
+// (being edited by the user) reads the registry, the installed plugins and the install.
 import queryClient from '@/shared/query/query-client';
 import { buildCanvasDataAccess } from '@/modules/canvas/api/access/build-canvas-data-access';
 import { DEFAULT_CANVAS_ACCESS_STATE } from '@/modules/canvas/contracts/data-access';
 import { useCanvasAccessStore, withAccessMode } from '@/modules/canvas/api/access/use-canvas-access-store';
-import {
-    upsertEntityInList,
-    removeEntityFromList,
-    patchPaginatedPage,
-    batchInvalidateQueries
-} from '@/shared/query/cache-utils';
+import { batchInvalidateQueries } from '@/shared/query/cache-utils';
+import { syncPluginEntityCaches } from './catalog-query';
+import { pluginRoutes } from '@volt/contracts/modules/plugin/routes';
+import { invalidate } from '@pollium/readable-react/query/useMutation';
 import { createMutation } from '@/shared/query/create-mutation';
 import { createQuery } from '@/shared/query/create-query';
 import { buildKeys } from '@/shared/query/query-keys';
-import type { QueryOptions } from '@/shared/query/create-query';
 import type { PaginatedResponse } from '@voltstack/voltclient';
 import pluginService from '../../api/services/plugin-service';
 import type { Plugin } from '@volt/contracts/modules/plugin/plugin';
 import type { RegistryPackageSummary } from '@volt/contracts/modules/plugin/registry';
 import type { PageOf } from '@pollium/readable-contracts/http';
-import type { ClonePluginInput, DeletePipelineRunParams, DeletePluginInput, ExecutePipelineParams, ExportPluginInput, GetPluginInput, GetPluginsInput, ImportPluginInput, ListPipelineRunsInput, ListPluginTeamClustersInput, ListPluginTeamClustersResponse, SavePluginInput, SearchRegistryInput, UpdatePipelineRunParams, UpdatePluginParams, UploadBinaryParams, UploadBinaryResponse } from '../../api/services/plugin-service';
+import type { DeletePipelineRunParams, ExecutePipelineParams, GetPluginInput, GetPluginsInput, ListPipelineRunsInput, ListPluginTeamClustersInput, ListPluginTeamClustersResponse, SearchRegistryInput, UpdatePipelineRunParams } from '../../api/services/plugin-service';
 import type { InstallRegistryPluginInput } from '@volt/contracts/modules/plugin/http';
 import type { PipelineRun } from '@volt/contracts/modules/plugin/pipeline-run';
 import type { ExecutePipelineResponse } from '@volt/contracts/modules/plugin/plugin';
@@ -59,16 +56,6 @@ export const PLUGIN_QUERY_KEYS = {
     pipelineRunsList: pipelineRunKeys.list
 };
 
-const savePlugin = async (input: SavePluginInput): Promise<Plugin> => {
-    if (input.pluginId) {
-        return pluginService.update({
-            pluginId: input.pluginId,
-            workflow: input.workflow
-        });
-    }
-    return pluginService.create({ workflow: input.workflow });
-};
-
 const buildPluginByIdQueryOptions = (params: GetPluginInput) => {
     const accessState = useCanvasAccessStore.getState();
     const dataAccess = buildCanvasDataAccess({
@@ -95,22 +82,10 @@ export const fetchPluginById = (
     });
 };
 
-export const usePluginByIdQuery = (
-    params: GetPluginInput,
-    options?: QueryOptions<Plugin>
-) => {
-    return useQuery<Plugin, Error, Plugin, QueryKey>({
-        ...buildPluginByIdQueryOptions(params),
-        ...options
-    });
-};
-
 export const usePluginsCatalogQuery = createQuery<GetPluginsInput, PaginatedResponse<Plugin>>(
     (params) => PLUGIN_QUERY_KEYS.catalogList(params),
     (params) => pluginService.getAll(params)
 );
-
-export const fetchPlugins = (params: GetPluginsInput) => usePluginsCatalogQuery.fetch(params);
 
 export const usePluginTeamClustersQuery = createQuery<ListPluginTeamClustersInput, ListPluginTeamClustersResponse>(
     (params) => PLUGIN_QUERY_KEYS.teamClustersList(params),
@@ -122,61 +97,18 @@ export const useRegistrySearchQuery = createQuery<SearchRegistryInput, PageOf<Re
     (params) => pluginService.searchRegistry(params)
 );
 
-const pluginEntityCache = createEntityCacheResource<Plugin>({
-    listKey: PLUGIN_QUERY_KEYS.all,
-    detailKey: (id) => PLUGIN_QUERY_KEYS.pluginById({ pluginId: id }),
-    onUpsert: (plugin) => {
-        patchPaginatedPage<Plugin>(PLUGIN_QUERY_KEYS.catalog(), (page) => {
-            if (!page.items.some((currentPlugin) => currentPlugin._id === plugin._id)) {
-                return page;
-            }
-
-            return upsertEntityInList(page, plugin);
-        });
-    },
-    onRemove: (pluginId) => {
-        patchPaginatedPage<Plugin>(PLUGIN_QUERY_KEYS.catalog(), (page) => removeEntityFromList(page, pluginId));
-    }
-});
-
-export const syncPluginEntityCaches = (plugin: Plugin): void => {
-    pluginEntityCache.upsert(plugin);
-};
-
-const invalidatePluginEntityQueries = () => batchInvalidateQueries([
-    PLUGIN_QUERY_KEYS.catalog(),
-    PLUGIN_QUERY_KEYS.all(),
-    PLUGIN_QUERY_KEYS.byId()
+// Readable's catalog is refreshed too: the marketplace and the canvas still read the plugins with react-query.
+const invalidatePluginEntityQueries = () => Promise.all([
+    batchInvalidateQueries([PLUGIN_QUERY_KEYS.catalog(), PLUGIN_QUERY_KEYS.all(), PLUGIN_QUERY_KEYS.byId()]),
+    invalidate(pluginRoutes.list)
 ]);
 
-const managePluginEntityMutation = <TVariables, TData = Plugin>(
-    mutationFn: (variables: TVariables) => Promise<TData>,
-    applySuccess: (data: TData, variables: TVariables) => void
-) => createMutation<TData, TVariables>(mutationFn, async (data, variables) => {
-    applySuccess(data, variables);
-    await invalidatePluginEntityQueries();
-});
-
-export const useSavePluginMutation = managePluginEntityMutation<SavePluginInput>(
-    savePlugin,
-    syncPluginEntityCaches
-);
-
-export const useDeletePluginMutation = managePluginEntityMutation<DeletePluginInput, void>(
-    pluginService.delete,
-    (_data, { pluginId }) => pluginEntityCache.remove(pluginId)
-);
-
-export const useExportPluginMutation = createMutation<Blob, ExportPluginInput>(pluginService.exportPlugin);
-
-export const useImportPluginMutation = managePluginEntityMutation<ImportPluginInput>(
-    pluginService.importPlugin,
-    syncPluginEntityCaches
-);
-
-export const useInstallRegistryPluginMutation = managePluginEntityMutation<InstallRegistryPluginInput>(
+export const useInstallRegistryPluginMutation = createMutation<Plugin, InstallRegistryPluginInput>(
     pluginService.installRegistryPlugin,
-    syncPluginEntityCaches
+    async (plugin) => {
+        syncPluginEntityCaches(plugin);
+        await invalidatePluginEntityQueries();
+    }
 );
 
 export const usePipelineRunsQuery = createQuery<ListPipelineRunsInput, PaginatedResponse<PipelineRun>>(
@@ -204,18 +136,3 @@ export const useDeletePipelineRunMutation = createMutation<void, DeletePipelineR
         await batchInvalidateQueries([PLUGIN_QUERY_KEYS.pipelineRuns()]);
     }
 );
-
-export const useClonePluginMutation = managePluginEntityMutation<ClonePluginInput>(
-    pluginService.clone,
-    syncPluginEntityCaches
-);
-
-export const useUpdatePluginMutation = managePluginEntityMutation<UpdatePluginParams>(
-    pluginService.update,
-    syncPluginEntityCaches
-);
-
-export const useUploadBinaryMutation = createMutation<UploadBinaryResponse, UploadBinaryParams>(pluginService.uploadBinary);
-
-export const useDeleteBinaryMutation = createMutation<void, { pluginId: string }>(pluginService.deleteBinary);
-

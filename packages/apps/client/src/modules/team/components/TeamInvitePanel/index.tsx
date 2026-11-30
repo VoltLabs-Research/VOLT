@@ -92,11 +92,8 @@ export const TeamInvitePanel = ({
                 {activeTab === InviteTab.Share && (
                     <>
                         <InvitationEmailInput
-                            value={emailField.value}
-                            onChange={emailField.onChange}
-                            onBlur={emailField.onBlur}
+                            field={emailField}
                             onSubmit={handleSubmit}
-                            error={emailField.error}
                             isSubmitting={isSubmitting}
                             buttonState={buttonState}
                         />

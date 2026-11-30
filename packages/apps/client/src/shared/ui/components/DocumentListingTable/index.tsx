@@ -332,8 +332,9 @@ const DocumentListingTable = <T extends Identifiable>({
 
             <div className='flex min-h-0 shrink flex-col overflow-clip rounded-xl bg-canvas' style={{ minWidth: minContentWidth }}>
                 <Scrollable ref={scrollContainerRef} className='relative flex min-h-0 flex-col' role='rowgroup'>
+                    {/* dnd-kit's hidden live region would sit inside the masked scroller, which Chromium 130 paints black. */}
                     {dragAndDrop ? (
-                        <DndContext sensors={sensors} onDragEnd={dispatchDragEnd}>
+                        <DndContext sensors={sensors} onDragEnd={dispatchDragEnd} accessibility={{ container: document.body }}>
                             {rows}
                         </DndContext>
                     ) : rows}

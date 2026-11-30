@@ -1,8 +1,8 @@
-import FormFieldRHF from '@/shared/ui/components/FormFieldRHF';
+import FormField from '@/shared/ui/components/FormField';
 import { Modal } from '@/shared/ui/modal/Modal';
 import ModalFooterActions from '@/shared/ui/components/ModalFooterActions';
 import { useCallback } from 'react';
-import type { ChangeEvent, InputHTMLAttributes, KeyboardEvent } from 'react';
+import type { InputHTMLAttributes, KeyboardEvent } from 'react';
 import type { ModalFooterAction } from '@/shared/ui/components/ModalFooterActions';
 
 interface TextInputModalProps {
@@ -44,10 +44,6 @@ const TextInputModal = ({
     onCancel,
     onClose
 }: TextInputModalProps) => {
-    const handleValueChange = useCallback((event: ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
-        onValueChange(event.target.value);
-    }, [onValueChange]);
-
     const handleKeyDown = useCallback((event: KeyboardEvent<HTMLInputElement>) => {
         inputProps?.onKeyDown?.(event);
         if (event.defaultPrevented || event.key !== 'Enter') {
@@ -84,14 +80,14 @@ const TextInputModal = ({
             onClose={onClose}
             footer={<ModalFooterActions primary={primaryAction} secondary={secondaryAction} />}
         >
-            <FormFieldRHF
+            <FormField
                 label={fieldLabel}
                 placeholder={placeholder}
                 autoFocus={autoFocus}
                 value={value}
-                onChange={handleValueChange}
+                onChange={onValueChange}
                 inputProps={mergedInputProps}
-                error={error}
+                errorMessage={error}
             />
         </Modal>
     );

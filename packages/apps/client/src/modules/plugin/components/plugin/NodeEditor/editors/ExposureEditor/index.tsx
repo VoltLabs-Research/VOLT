@@ -1,6 +1,6 @@
 import FormSection from '@/shared/ui/components/FormSection';
-import FormFieldRHF from '@/shared/ui/components/FormFieldRHF';
-import useNodeEditorForm from '@/modules/plugin/components/plugin/NodeEditor/hooks/use-node-editor-form';
+import FormField from '@/shared/ui/components/FormField';
+import useNodeForm from '@/modules/plugin/components/plugin/NodeEditor/hooks/use-node-form';
 import type { EditorProps } from '@/modules/plugin/contracts/node-editors';
 
 interface ExposureEditorFormValues {
@@ -16,36 +16,33 @@ const EXPOSURE_EDITOR_DEFAULT_VALUES = {
 } satisfies ExposureEditorFormValues;
 
 const ExposureEditor = ({ node }: EditorProps) => {
-    const form = useNodeEditorForm<ExposureEditorFormValues>(node, 'exposure', EXPOSURE_EDITOR_DEFAULT_VALUES);
+    const form = useNodeForm<ExposureEditorFormValues>(node, 'exposure', EXPOSURE_EDITOR_DEFAULT_VALUES);
 
     return (
         <>
             <FormSection title='Exposure'>
-                <FormFieldRHF<ExposureEditorFormValues>
+                <FormField
                     variant='inline'
                     label='Name'
                     fieldType='input'
-                    name='name'
-                    control={form.control}
+                    {...form.field('name')}
                     placeholder='analysis_results'
                 />
             </FormSection>
 
             <FormSection title='Data'>
-                <FormFieldRHF<ExposureEditorFormValues>
+                <FormField
                     variant='inline'
                     label='Filename'
                     fieldType='input'
-                    name='results'
-                    control={form.control}
+                    {...form.field('results')}
                     placeholder='results.parquet'
                 />
-                <FormFieldRHF<ExposureEditorFormValues>
+                <FormField
                     variant='inline'
                     label='Id'
                     fieldType='input'
-                    name='id'
-                    control={form.control}
+                    {...form.field('id')}
                     placeholder='(optional) shared pipeline key'
                 />
             </FormSection>

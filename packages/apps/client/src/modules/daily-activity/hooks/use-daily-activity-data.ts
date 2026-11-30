@@ -1,50 +1,25 @@
-import { dailyActivityQuery } from './queries';
-import { useSelectedTeamId } from '@/modules/team/hooks/team/use-selected-team';
-import useAccessDenied from '@/shared/ui/hooks/use-access-denied';
-import { useEffect } from 'react';
-import type { GetDailyActivityParams } from '../api/service';
+import { dailyActivityRoutes } from '@volt/contracts/modules/daily-activity/routes';
+import { useQuery } from '@pollium/readable-react/query/useQuery';
 
-interface UseDailyActivityDataOptions extends GetDailyActivityParams {
-    refetchIntervalMs?: number;
+type DailyActivityScope = 'team' | 'self';
+
+interface UseDailyActivityDataOptions {
+    range?: number;
+    scope?: DailyActivityScope;
+    refreshMs?: number;
 };
 
 const DEFAULT_RANGE = 365;
 
-const useDailyActivityData = ({
-    range = DEFAULT_RANGE,
-    scope = 'team',
-    refetchIntervalMs
-}: UseDailyActivityDataOptions = {}) => {
-    const teamId = useSelectedTeamId();
-    const isEnabled = Boolean(teamId);
-    const { accessDenied, accessDeniedMessage, checkAccessDeniedError } = useAccessDenied();
-
-    const activityQuery = dailyActivityQuery({
-        teamId: teamId ?? '',
-        range,
-        scope
-    }, {
-        enabled: isEnabled,
-        staleTime: 0,
-        refetchOnMount: 'always',
-        refetchInterval: isEnabled ? refetchIntervalMs ?? false : false,
-        refetchIntervalInBackground: false
+/** The selected team's daily activity; the team comes from the path defaults. */
+const useDailyActivityData = ({ range = DEFAULT_RANGE, scope = 'team', refreshMs }: UseDailyActivityDataOptions = {}) => {
+    const activity = useQuery(dailyActivityRoutes.getTeamActivitySummary, { query: { range, scope } }, {
+        fresh: true,
+        staleMs: 0,
+        pollMs: refreshMs ?? false
     });
 
-    useEffect(() => {
-        if(activityQuery.error){
-            checkAccessDeniedError(activityQuery.error);
-        }
-    }, [activityQuery.error, checkAccessDeniedError]);
-
-    return {
-        activityData: activityQuery.data || [],
-        isLoading: activityQuery.isLoading,
-        error: activityQuery.error?.message ?? null,
-        accessDenied,
-        accessDeniedMessage,
-        fetchActivity: () => activityQuery.refetch()
-    };
+    return { activityData: activity.data ?? [] };
 };
 
 export default useDailyActivityData;

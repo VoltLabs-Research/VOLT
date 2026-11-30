@@ -1,6 +1,7 @@
 import '@/shared/ui/assets/stylesheets/fonts.css';
 
 import '@/shared/ui/assets/stylesheets/index.css';
+import '@/shared/ui/assets/stylesheets/scroll-shadow.css';
 import 'sileo/styles.css';
 import { boot, booting } from '@/app/boot';
 import AppFrame from '@/app/frame/AppFrame';

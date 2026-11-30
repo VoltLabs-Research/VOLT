@@ -5,7 +5,7 @@ import ClusterModalActionFooter from '@/modules/cluster/components/shared/Cluste
 import { Disclosure, Input } from '@heroui/react';
 import { Modal } from '@/shared/ui/modal/Modal';
 import { closeModal } from '@/shared/ui/modal/use-modal-store';
-import FormFieldRHF from '@/shared/ui/components/FormFieldRHF';
+import FormField from '@/shared/ui/components/FormField';
 import { useEffect, useState } from 'react';
 import type { TeamCluster } from '@volt/contracts/modules/cluster/domain';
 import type { TeamClusterQueueConcurrency, TeamClusterQueueScopeLimit, TeamClusterQueueScopeLimits, UpdateTeamClusterQueueConcurrencyResponse } from '@volt/contracts/modules/cluster/domain';
@@ -245,11 +245,11 @@ const ClusterQueueConcurrencyModal = ({ teamCluster, onSave }: ClusterQueueConcu
                 <div className='flex flex-col gap-4'>
                     {QUEUE_FIELDS.map((field) => (
                         <div className='flex flex-col gap-1' key={field.key}>
-                            <FormFieldRHF
+                            <FormField
                                 label={field.label}
                                 type='number'
                                 value={values[field.key]}
-                                onChange={(event) => handleFieldChange(field.key, event.target.value)}
+                                onChange={(value) => handleFieldChange(field.key, value)}
                                 inputProps={{
                                     min: MIN_CONCURRENCY,
                                     step: 1,

@@ -1,3 +1,4 @@
+import { authCopy } from '@/modules/auth/i18n/errors';
 import Loader from '@/shared/ui/components/Loader';
 import {
     clearPostAuthDestination,
@@ -64,7 +65,7 @@ const OAuthCallbackTemplate = () => {
                     return;
                 }
 
-                setErrorMessage(resolveErrorTitle(error, DEFAULT_OAUTH_ERROR_MESSAGE));
+                setErrorMessage(resolveErrorTitle(error, DEFAULT_OAUTH_ERROR_MESSAGE, authCopy));
                 setStatus('error');
             }
         };

@@ -1,3 +1,4 @@
+import { authCopy } from '@/modules/auth/i18n/errors';
 import FormField from '@/shared/ui/components/FormField';
 import { authRoutes } from '@volt/contracts/modules/auth/routes';
 import { useForm } from '@pollium/readable-react/forms/useForm';
@@ -40,6 +41,7 @@ const ProfileForm = ({
 
     const form = useForm(authRoutes.updateMyAccount, {
         initial: initialValues,
+        copy: authCopy,
         onDone: (_account, values) => {
             savedRef.current = { fullName: values.fullName ?? '', email: values.email ?? '' };
             failedRef.current = null;

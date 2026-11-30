@@ -1,7 +1,6 @@
 import { TEAM_AI_INTEGRATION_MODAL_ID } from '@/modules/team/contracts/modal-ids';
 import { Button } from '@heroui/react';
 import { openModal } from '@/shared/ui/modal/use-modal-store';
-import { invalidateTeamAIIntegrationsQuery } from '@/modules/team/hooks/ai-integration/queries';
 import useTeamAIIntegrationsSettings from '@/modules/team/hooks/ai-integration/use-team-ai-integrations-settings';
 import IntegrationFormModal from './IntegrationFormModal';
 import ProviderList from './ProviderList';
@@ -18,6 +17,7 @@ export default function IntegrationsSettings() {
         teamId,
         isLoading,
         integrationsError,
+        reloadIntegrations,
         configuredIntegrations,
         availableProviders,
         integrationsByProvider,
@@ -73,7 +73,7 @@ export default function IntegrationsSettings() {
                         busyProvider={busyProvider}
                         onConfigure={handleConfigureProvider}
                         onRemove={removeIntegration}
-                        onRetry={() => invalidateTeamAIIntegrationsQuery(teamId)}
+                        onRetry={reloadIntegrations}
                     />
                 )}
             </div>

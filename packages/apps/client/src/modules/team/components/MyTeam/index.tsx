@@ -3,9 +3,11 @@ import { useSelectedTeam } from '@/modules/team/hooks/team/use-selected-team';
 import { useTeamPresenceStore } from '@/modules/team/store/team/use-team-presence-store';
 import ActivityHeatmap from '@/modules/daily-activity/components/ActivityHeatmap';
 import useDailyActivityData from '@/modules/daily-activity/hooks/use-daily-activity-data';
-import { teamMembersResource } from '@/modules/team/hooks/member/queries';
+import { teamMemberCopy } from '@/modules/team/i18n/errors';
 import useTeamMemberListingActions from './use-team-member-listing-actions';
-import type { GetTeamMembersParams } from '@/modules/team/api/services/member-service';
+import useListingPages from '@/shared/ui/components/DocumentListing/use-listing-pages';
+import useSocketRefresh from '@/shared/ui/hooks/use-socket-refresh';
+import { teamMemberRoutes } from '@volt/contracts/modules/team/routes';
 import useTeamPermissions from '@/modules/team/hooks/team/use-team-permissions';
 import useTeamRoleData from '@/modules/team/hooks/role/use-team-role-data';
 import DocumentListing from '@/shared/ui/components/DocumentListing';
@@ -14,25 +16,10 @@ import { createTeamMemberColumns } from './member-columns';
 import { useMemo } from 'react';
 import type { DailyActivity } from '@volt/contracts/modules/daily-activity/domain';
 import type { TeamMemberStats } from '@volt/contracts/modules/team/domain';
-import type { SocketInvalidationConfig } from '@/shared/ui/components/DocumentListing';
 import { SOCKET_TEAM_MEMBER_EVENTS } from '@/modules/socket/events/team';
 
-const TEAM_MEMBERS_QUERY_KEY = ['team-members'] as const;
-
-const SOCKET_INVALIDATION: SocketInvalidationConfig[] = [
-    {
-        event: SOCKET_TEAM_MEMBER_EVENTS.CREATED,
-        queryKeys: [TEAM_MEMBERS_QUERY_KEY]
-    },
-    {
-        event: SOCKET_TEAM_MEMBER_EVENTS.DELETED,
-        queryKeys: [TEAM_MEMBERS_QUERY_KEY]
-    },
-    {
-        event: SOCKET_TEAM_MEMBER_EVENTS.LEFT,
-        queryKeys: [TEAM_MEMBERS_QUERY_KEY]
-    }
-];
+const MEMBER_EVENTS = [SOCKET_TEAM_MEMBER_EVENTS.CREATED, SOCKET_TEAM_MEMBER_EVENTS.DELETED, SOCKET_TEAM_MEMBER_EVENTS.LEFT];
+const MEMBER_RESOURCES = [teamMemberRoutes.list];
 
 const TEAM_ACTIVITY_LOOKBACK_DAYS = 7;
 const TEAM_ACTIVITY_REFRESH_INTERVAL_MS = 10_000;
@@ -59,10 +46,8 @@ export default function MyTeamTemplate() {
     const canInvite = canAccess(['team-invitation:create']);
 
     const { roles } = useTeamRoleData({ teamId: selectedTeam._id });
-    const { queryKey, fetchData } = useMemo(
-        () => teamMembersResource.createListingAccessors<GetTeamMembersParams>(selectedTeam._id),
-        [selectedTeam._id]
-    );
+    const rows = useListingPages(teamMemberRoutes.list, { path: { teamId: selectedTeam._id } }, { copy: teamMemberCopy });
+    useSocketRefresh(MEMBER_EVENTS, MEMBER_RESOURCES);
     const onlineUserIds = useTeamPresenceStore((state) => state.onlineUserIds);
     const hasPresenceSnapshot = useTeamPresenceStore((state) => state.hasPresenceSnapshot);
 
@@ -70,7 +55,7 @@ export default function MyTeamTemplate() {
     const { activityData: recentActivityData } = useDailyActivityData({
         range: TEAM_ACTIVITY_LOOKBACK_DAYS,
         scope: 'team',
-        refetchIntervalMs: TEAM_ACTIVITY_REFRESH_INTERVAL_MS
+        refreshMs: TEAM_ACTIVITY_REFRESH_INTERVAL_MS
     });
     const timeSpentByUser = useMemo(() => buildTimeSpentByUser(recentActivityData), [recentActivityData]);
 
@@ -117,13 +102,12 @@ export default function MyTeamTemplate() {
                 ) : (
                     <h1 className='text-2xl font-semibold tracking-[-0.01em] text-foreground'>{selectedTeam.name}</h1>
                 )}
-                queryKey={queryKey}
+                name='team-members'
+                rows={rows}
                 columns={columns}
-                fetchData={fetchData}
                 getMenuOptions={getTeamMemberMenuOptions}
                 emptyMessage='No members found in this team.'
                 headerActions={<ActivityHeatmap data={activityData} />}
-                socketInvalidation={SOCKET_INVALIDATION}
             />
         </div>
     );

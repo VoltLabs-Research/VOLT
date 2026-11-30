@@ -1,9 +1,8 @@
 import { useSelectedTeamId } from '@/modules/team/hooks/team/use-selected-team';
 import { SOCKET_TEAM_EVENTS } from '@/modules/socket/events/team';
-import { TRAJECTORY_QUERY_KEYS } from '@/modules/trajectory/hooks/trajectory/queries';
+import { refreshTrajectories, refreshTrajectoryPreview } from '@/modules/trajectory/hooks/trajectory/refresh';
 import useSocket from '@/modules/socket/hooks/use-socket';
 import useSocketEvent from '@/modules/socket/hooks/use-socket-event';
-import queryClient from '@/shared/query/query-client';
 import { useCallback, useEffect, useRef } from 'react';
 import { JobStatus } from '@volt/contracts/modules/jobs/domain';
 import useTeamJobsStore from '../store/use-team-jobs-store';
@@ -126,18 +125,12 @@ const useTeamJobs = ({ subscribe = true }: UseTeamJobsOptions = {}) => {
         }
 
         for (const trajectoryId of rasterCompletedTrajectoryIds) {
-            queryClient.invalidateQueries({
-                queryKey: TRAJECTORY_QUERY_KEYS.preview({ trajectoryId }),
-                exact: true
-            });
+            refreshTrajectoryPreview(trajectoryId);
         }
 
         if (hasTerminalNonRaster) {
             clearTimeout(trajectoryInvalidationTimer.current);
-            trajectoryInvalidationTimer.current = setTimeout(() => {
-                queryClient.invalidateQueries({ queryKey: TRAJECTORY_QUERY_KEYS.simulationGrid() });
-                queryClient.invalidateQueries({ queryKey: TRAJECTORY_QUERY_KEYS.trajectories() });
-            }, 500);
+            trajectoryInvalidationTimer.current = setTimeout(refreshTrajectories, 500);
         }
     }, [setLatestAppliedRevision]);
 

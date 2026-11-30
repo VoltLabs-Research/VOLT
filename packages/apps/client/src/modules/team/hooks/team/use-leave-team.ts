@@ -1,9 +1,12 @@
-import { useLeaveTeamMutation } from '@/modules/team/hooks/team/queries';
 import useTeamData from '@/modules/team/hooks/team/use-team-data';
 import { resetTeamScopedApplicationState, useTeamStore } from '@/modules/team/store/team/use-team-store';
 import { runAction } from '@/shared/ui/actions/run-action';
 import { confirm, ConfirmActionTone } from '@/shared/ui/hooks/use-confirm';
 import { createPromiseToastOptions } from '@/shared/ui/utils/toast-options';
+import { teamCopy } from '@/modules/team/i18n/errors';
+import { teamRoutes } from '@volt/contracts/modules/team/routes';
+import { setData } from '@pollium/readable-react/query/data';
+import { useMutation } from '@pollium/readable-react/query/useMutation';
 import { useCallback } from 'react';
 
 const LEAVE_TEAM_TOAST_OPTIONS = createPromiseToastOptions({
@@ -14,7 +17,10 @@ const LEAVE_TEAM_TOAST_OPTIONS = createPromiseToastOptions({
 
 export default function useLeaveTeam() {
     const { teams } = useTeamData();
-    const leaveTeamMutation = useLeaveTeamMutation();
+    // The team leaves the list at once; the DELETE refreshes /api/teams, and a refusal puts it back.
+    const leaveTeamMutation = useMutation(teamRoutes.leave, {
+        optimistic: (_, { path }) => setData(teamRoutes.listUserTeams, {}, (current) => current?.filter((team) => team._id !== path.teamId))
+    });
 
     return useCallback(async (teamId: string, teamName?: string) => {
         const isConfirmed = await confirm({
@@ -27,8 +33,8 @@ export default function useLeaveTeam() {
         if (!isConfirmed) return;
 
         await runAction({
-            action: () => leaveTeamMutation.mutateAsync({ teamId }),
-            toast: LEAVE_TEAM_TOAST_OPTIONS,
+            action: () => leaveTeamMutation.run({ path: { teamId } }),
+            toast: { ...LEAVE_TEAM_TOAST_OPTIONS, copy: teamCopy },
             afterSuccess: () => {
                 const state = useTeamStore.getState();
                 if (state.selectedTeamId !== teamId) return;

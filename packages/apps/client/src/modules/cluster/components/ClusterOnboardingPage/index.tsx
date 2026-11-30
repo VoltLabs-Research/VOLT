@@ -14,7 +14,7 @@ import { Button } from '@heroui/react';
 import { Modal } from '@/shared/ui/modal/Modal';
 import Scrollable from '@/shared/ui/components/Scrollable';
 import { closeModal, openModal, useModalPayload } from '@/shared/ui/modal/use-modal-store';
-import FormFieldRHF from '@/shared/ui/components/FormFieldRHF';
+import FormField from '@/shared/ui/components/FormField';
 import RecoveryState, { RecoveryStateTone } from '@/shared/ui/components/RecoveryState';
 import { useEffect, useRef, useState } from 'react';
 import { ChevronRight } from 'lucide-react';
@@ -211,13 +211,13 @@ const ClusterOnboardingPage = () => {
                             </h1>
                         </div>
                         <form className='flex flex-col gap-4' onSubmit={handleSubmit}>
-                            <FormFieldRHF
+                            <FormField
                                 label='Cluster name'
                                 placeholder='e.g., Research Lab Cluster'
                                 value={name}
-                                error={error}
-                                onChange={(event) => {
-                                    setName(event.target.value);
+                                errorMessage={error}
+                                onChange={(value) => {
+                                    setName(value);
                                     if (error) {
                                         setError(undefined);
                                     }

@@ -1,19 +1,14 @@
 import { deleteClusterDescription } from '@/modules/cluster/utils/delete-cluster-description';
 import { useClusterStore } from '@/modules/cluster/store/use-cluster-store';
-import {
-    useCreateTeamClusterTransferRequestMutation,
-    useCreateTeamClusterMutation,
-    useDeleteTeamClusterMutation,
-    
-    useTeamClustersQuery,
-    useUpdateTeamClusterQueueConcurrencyMutation,
-    useUpdateTeamClusterRoleMutation
-} from '@/modules/cluster/hooks/team-cluster/queries';
+import { useTeamClusters } from '@/modules/cluster/hooks/team-cluster/queries';
+import { clusterCopy } from '@/modules/cluster/i18n/errors';
 import { isTeamClusterWaiting } from '@/modules/cluster/utils/is-team-cluster-waiting';
 import { resolveSelectedClusterId } from '@/modules/cluster/utils/resolve-selected-cluster-id';
 import { showPromise } from '@/shared/ui/hooks/toast';
 import { useSelectedTeamId } from '@/modules/team/hooks/team/use-selected-team';
 import useRequiredSelectedTeamId from '@/modules/team/hooks/ai-integration/use-required-selected-team-id';
+import { teamClusterRoutes } from '@volt/contracts/modules/cluster/routes';
+import { useMutation } from '@pollium/readable-react/query/useMutation';
 import { useMemo } from 'react';
 import type { TeamClusterRole } from '@volt/contracts/modules/cluster/domain';
 import type { CreateTeamClusterTransferRequestResponse, DeleteTeamClusterResponse, TeamClusterQueueConcurrency, TeamClusterQueueScopeLimits } from '@volt/contracts/modules/cluster/domain';
@@ -62,28 +57,24 @@ const CREATE_CLUSTER_TRANSFER_TOAST_OPTIONS = {
     error: { title: 'Failed to queue transfer jobs' }
 };
 
+const WAITING_POLL_MS = 5000;
+
 const useClusterManagement = () => {
     const selectedTeamId = useSelectedTeamId();
     const requireSelectedTeamId = useRequiredSelectedTeamId();
     const selectedClusterId = useClusterStore((state) => state.selectedClusterId);
     const setSelectedClusterId = useClusterStore((state) => state.setSelectedClusterId);
 
-    const teamClustersQuery = useTeamClustersQuery(selectedTeamId ?? '', {
-        enabled: Boolean(selectedTeamId),
-        refetchInterval: (query) => {
-            if (document.hidden) {
-                return false;
-            }
-
-            const data = query.state.data?.items ?? [];
-            return data.some((cluster) => isTeamClusterWaiting(cluster.status)) ? 5000 : false;
-        }
+    // A cluster waiting for its daemon is polled until it connects; a hidden tab waits.
+    const teamClustersQuery = useTeamClusters(selectedTeamId, {
+        pollMs: (page) => page?.items.some((cluster) => isTeamClusterWaiting(cluster.status)) ? WAITING_POLL_MS : false
     });
-    const createMutation = useCreateTeamClusterMutation();
-    const deleteMutation = useDeleteTeamClusterMutation();
-    const updateQueueConcurrencyMutation = useUpdateTeamClusterQueueConcurrencyMutation();
-    const updateRoleMutation = useUpdateTeamClusterRoleMutation();
-    const createTransferRequestMutation = useCreateTeamClusterTransferRequestMutation();
+    // Each of these is on the clusters' branch, so its answer refreshes the team's clusters.
+    const createMutation = useMutation(teamClusterRoutes.create);
+    const deleteMutation = useMutation(teamClusterRoutes.deleteById);
+    const updateQueueConcurrencyMutation = useMutation(teamClusterRoutes.updateQueueConcurrency);
+    const updateRoleMutation = useMutation(teamClusterRoutes.updateRole);
+    const createTransferRequestMutation = useMutation(teamClusterRoutes.createTransferRequest);
 
     const teamClusters = teamClustersQuery.data?.items;
     const clusters = useMemo(() => teamClusters ?? [], [teamClusters]);
@@ -92,21 +83,20 @@ const useClusterManagement = () => {
     }, [clusters, selectedClusterId]);
 
     const createCluster = async (name: string) => {
-        const result = await showPromise(createMutation.mutateAsync({
-            teamId: requireSelectedTeamId(),
-            name
-        }), CREATE_CLUSTER_TOAST_OPTIONS);
+        const result = await showPromise(createMutation.run({
+            path: { teamId: requireSelectedTeamId() },
+            body: { name }
+        }), { ...CREATE_CLUSTER_TOAST_OPTIONS, copy: clusterCopy });
 
         setSelectedClusterId(result.teamCluster._id);
         return result;
     };
 
     const deleteCluster = async (teamClusterId: string, password: string) => {
-        return showPromise(deleteMutation.mutateAsync({
-            teamId: requireSelectedTeamId(),
-            teamClusterId,
-            password
-        }), DELETE_CLUSTER_TOAST_OPTIONS);
+        return showPromise(deleteMutation.run({
+            path: { teamId: requireSelectedTeamId(), teamClusterId },
+            body: { password }
+        }), { ...DELETE_CLUSTER_TOAST_OPTIONS, copy: clusterCopy });
     };
 
     const updateQueueConcurrency = async (
@@ -114,34 +104,30 @@ const useClusterManagement = () => {
         queueConcurrency: TeamClusterQueueConcurrency,
         queueScopeLimits: TeamClusterQueueScopeLimits
     ) => {
-        return showPromise(updateQueueConcurrencyMutation.mutateAsync({
-            teamId: requireSelectedTeamId(),
-            teamClusterId,
-            queueConcurrency,
-            queueScopeLimits
-        }), UPDATE_QUEUE_CONCURRENCY_TOAST_OPTIONS);
+        return showPromise(updateQueueConcurrencyMutation.run({
+            path: { teamId: requireSelectedTeamId(), teamClusterId },
+            body: { queueConcurrency, queueScopeLimits }
+        }), { ...UPDATE_QUEUE_CONCURRENCY_TOAST_OPTIONS, copy: clusterCopy });
     };
 
     const updateRole = async (
         teamClusterId: string,
         role: TeamClusterRole
     ) => {
-        return showPromise(updateRoleMutation.mutateAsync({
-            teamId: requireSelectedTeamId(),
-            teamClusterId,
-            role
-        }), UPDATE_CLUSTER_ROLE_TOAST_OPTIONS);
+        return showPromise(updateRoleMutation.run({
+            path: { teamId: requireSelectedTeamId(), teamClusterId },
+            body: { role }
+        }), { ...UPDATE_CLUSTER_ROLE_TOAST_OPTIONS, copy: clusterCopy });
     };
 
     const createTransferRequest = async (
         teamClusterId: string,
         destinationClusterId: string
     ) => {
-        return showPromise(createTransferRequestMutation.mutateAsync({
-            teamId: requireSelectedTeamId(),
-            teamClusterId,
-            destinationClusterId
-        }), CREATE_CLUSTER_TRANSFER_TOAST_OPTIONS);
+        return showPromise(createTransferRequestMutation.run({
+            path: { teamId: requireSelectedTeamId(), teamClusterId },
+            body: { destinationClusterId }
+        }), { ...CREATE_CLUSTER_TRANSFER_TOAST_OPTIONS, copy: clusterCopy });
     };
 
     return {
@@ -149,7 +135,7 @@ const useClusterManagement = () => {
         selectedTeamId,
         selectedClusterId: resolvedSelectedClusterId,
         setSelectedClusterId,
-        isLoading: teamClustersQuery.isLoading,
+        isLoading: teamClustersQuery.loading && teamClustersQuery.data === null,
         createCluster,
         deleteCluster,
         updateQueueConcurrency,

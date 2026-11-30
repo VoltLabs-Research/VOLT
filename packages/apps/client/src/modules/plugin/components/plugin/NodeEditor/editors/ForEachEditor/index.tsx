@@ -1,6 +1,6 @@
 import FormSection from '@/shared/ui/components/FormSection';
-import FormFieldRHF from '@/shared/ui/components/FormFieldRHF';
-import useNodeEditorForm from '@/modules/plugin/components/plugin/NodeEditor/hooks/use-node-editor-form';
+import FormField from '@/shared/ui/components/FormField';
+import useNodeForm from '@/modules/plugin/components/plugin/NodeEditor/hooks/use-node-form';
 import useNodeReferenceAutocomplete from '@/modules/plugin/hooks/plugin/use-node-reference-autocomplete';
 import type { EditorProps } from '@/modules/plugin/contracts/node-editors';
 
@@ -13,17 +13,16 @@ const FOR_EACH_EDITOR_DEFAULT_VALUES = {
 } satisfies ForEachEditorFormValues;
 
 const ForEachEditor = ({ node }: EditorProps) => {
-    const form = useNodeEditorForm<ForEachEditorFormValues>(node, 'forEach', FOR_EACH_EDITOR_DEFAULT_VALUES);
+    const form = useNodeForm<ForEachEditorFormValues>(node, 'forEach', FOR_EACH_EDITOR_DEFAULT_VALUES);
     const nodeReferenceOptions = useNodeReferenceAutocomplete(node.id);
 
     return (
         <FormSection title='Iteration'>
-            <FormFieldRHF<ForEachEditorFormValues>
+            <FormField
                 variant='inline'
                 label='Iterable Source'
                 fieldType='input'
-                name='iterableSource'
-                control={form.control}
+                {...form.field('iterableSource')}
                 placeholder='{{ Context.trajectory_dumps }}'
                 autocomplete={{ options: nodeReferenceOptions }}
             />

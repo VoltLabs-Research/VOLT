@@ -1,8 +1,7 @@
 import { Button, cn } from '@heroui/react';
 import CollapsibleSection from '@/modules/plugin/components/plugin/CollapsibleSection';
-import type { ChangeEvent } from 'react';
 import type { Node } from '@xyflow/react';
-import FormFieldRHF from '@/shared/ui/components/FormFieldRHF';
+import FormField from '@/shared/ui/components/FormField';
 import { usePluginBuilderStore } from '@/modules/plugin/store/plugin/use-plugin-builder-store';
 import type { INodeData, NodeConnectorSide } from '@volt/contracts/modules/plugin/workflow';
 import { NodeType } from '@volt/contracts/modules/plugin/enums';
@@ -96,20 +95,20 @@ const ConnectorLayoutEditor = ({ node }: ConnectorLayoutEditorProps) => {
                                 Reset
                             </Button>
                         </div>
-                        <FormFieldRHF
+                        <FormField
                             variant='inline'
                             label='Side'
                             name={`${handleDefinition.id}-side`}
                             fieldType='select'
                             value={placement.side}
-                            onChange={(event) => {
+                            onChange={(value) => {
                                 updateHandlePlacement(handleDefinition.id, {
-                                    side: event.target.value as NodeConnectorSide
+                                    side: value as NodeConnectorSide
                                 });
                             }}
                             options={CONNECTOR_SIDE_OPTIONS}
                         />
-                        <FormFieldRHF
+                        <FormField
                             variant='inline'
                             label='Offset (%)'
                             name={`${handleDefinition.id}-offset`}
@@ -121,8 +120,8 @@ const ConnectorLayoutEditor = ({ node }: ConnectorLayoutEditorProps) => {
                                 max: 100,
                                 step: 1
                             }}
-                            onChange={(event: ChangeEvent<HTMLInputElement>) => {
-                                const nextOffset = Number(event.target.value);
+                            onChange={(value) => {
+                                const nextOffset = Number(value);
                                 updateHandlePlacement(handleDefinition.id, {
                                     offset: Number.isFinite(nextOffset)
                                         ? nextOffset

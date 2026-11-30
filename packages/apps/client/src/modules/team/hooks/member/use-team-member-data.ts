@@ -1,31 +1,8 @@
-import { useAllTeamMembersQuery } from '@/modules/team/hooks/member/queries';
-import useTeamQueryState from '@/shared/ui/hooks/use-query-state';
-import { useMemo } from 'react';
+import useAllPages from '@/shared/ui/hooks/use-all-pages';
+import { teamMemberRoutes } from '@volt/contracts/modules/team/routes';
 
-interface UseTeamMemberDataOptions {
-    teamId?: string | null;
-    limit?: number;
-}
-
-export default function useTeamMemberData({ teamId, limit = 100 }: UseTeamMemberDataOptions = {}) {
-    const queryParams = useMemo(() => {
-        if (!teamId) {
-            return null;
-        }
-
-        return {
-            teamId,
-            limit
-        };
-    }, [teamId, limit]);
-
-    const membersQuery = useAllTeamMembersQuery(queryParams ?? {
-        teamId: '',
-        limit
-    }, {
-        enabled: !!queryParams
-    });
-    const queryState = useTeamQueryState(membersQuery, 'Failed to load team members');
-
-    return { members: queryState.data ?? [] };
+/** Every member of a team; waits while there is no team. */
+export default function useTeamMemberData({ teamId }: { teamId?: string | null } = {}) {
+    const members = useAllPages(teamMemberRoutes.list, teamId ? { path: { teamId } } : null);
+    return { members: members.items };
 }

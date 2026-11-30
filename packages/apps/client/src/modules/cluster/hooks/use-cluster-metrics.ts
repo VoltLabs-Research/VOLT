@@ -7,7 +7,8 @@ import {
     clusterHistoryQuery,
     clusterMetricsQuery
 } from './queries';
-import { requestClusterHistory } from '../api/service';
+import { emitWithReport } from '@/modules/socket/services/socket-emit-helpers';
+import { SOCKET_CLUSTER_METRICS_EVENTS } from '@/modules/socket/events/cluster';
 import { resolveClusterMetricId } from '../utils/resolve-cluster-metric-id';
 import { useMemo, useCallback } from 'react';
 
@@ -54,7 +55,7 @@ const useClusterMetrics = (options: { clusterId?: string | null } = {}) => {
                     return;
                 }
 
-                return requestClusterHistory(minutes, targetClusterId);
+                return emitWithReport(SOCKET_CLUSTER_METRICS_EVENTS.METRICS_HISTORY, { minutes, clusterId: targetClusterId });
             })
             .catch(console.warn);
     }, [selectedTeamId]);

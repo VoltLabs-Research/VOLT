@@ -205,7 +205,9 @@ const DocumentListingGrid = <T extends Identifiable,>({
     if(!dragAndDrop) return gridContent;
 
     return (
+        // dnd-kit's hidden live region would sit inside the masked scroller, which Chromium 130 paints black.
         <DndContext
+            accessibility={{ container: document.body }}
             sensors={sensors}
             collisionDetection={collisionDetection}
             onDragStart={handleDragStart}

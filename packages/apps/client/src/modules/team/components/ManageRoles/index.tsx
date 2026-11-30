@@ -8,30 +8,17 @@ import { RoleEditorModal, openRoleEditorModal } from '../RoleEditorModal';
 import { dateColumn } from '@/shared/ui/utils/column-presets';
 import DocumentListing from '@/shared/ui/components/DocumentListing';
 import useTip from '@/shared/tips/use-tip';
-import { teamRolesResource } from '@/modules/team/hooks/role/queries';
-import type { GetTeamRolesParams } from '@/modules/team/api/services/role-service';
-import { useCallback, useMemo, useState } from 'react';
+import { teamRoleCopy } from '@/modules/team/i18n/errors';
+import useListingPages from '@/shared/ui/components/DocumentListing/use-listing-pages';
+import useSocketRefresh from '@/shared/ui/hooks/use-socket-refresh';
+import { teamRoleRoutes } from '@volt/contracts/modules/team/routes';
+import { useCallback, useState } from 'react';
 import type { TeamRole } from '@volt/contracts/modules/team/domain';
-import type { SocketInvalidationConfig } from '@/shared/ui/components/DocumentListing';
 import type { ColumnConfig } from '@/shared/ui/components/DocumentListingTable';
 import { SOCKET_TEAM_ROLE_EVENTS } from '@/modules/socket/events/team';
 
-const TEAM_ROLES_QUERY_KEY = ['team-roles'] as const;
-
-const SOCKET_INVALIDATION: SocketInvalidationConfig[] = [
-    {
-        event: SOCKET_TEAM_ROLE_EVENTS.CREATED,
-        queryKeys: [TEAM_ROLES_QUERY_KEY]
-    },
-    {
-        event: SOCKET_TEAM_ROLE_EVENTS.DELETED,
-        queryKeys: [TEAM_ROLES_QUERY_KEY]
-    },
-    {
-        event: SOCKET_TEAM_ROLE_EVENTS.UPDATED,
-        queryKeys: [TEAM_ROLES_QUERY_KEY]
-    }
-];
+const ROLE_EVENTS = [SOCKET_TEAM_ROLE_EVENTS.CREATED, SOCKET_TEAM_ROLE_EVENTS.DELETED, SOCKET_TEAM_ROLE_EVENTS.UPDATED];
+const ROLE_RESOURCES = [teamRoleRoutes.list];
 
 const COLUMNS: ColumnConfig<TeamRole>[] = [
     {
@@ -84,10 +71,8 @@ export default function ManageRolesTemplate() {
     const canDelete = canAccess(['team-role:delete']);
     const canRead = canAccess(['team-role:read']);
 
-    const { queryKey, fetchData } = useMemo(
-        () => teamRolesResource.createListingAccessors<GetTeamRolesParams>(selectedTeam._id),
-        [selectedTeam._id]
-    );
+    const rows = useListingPages(teamRoleRoutes.list, { path: { teamId: selectedTeam._id } }, { copy: teamRoleCopy });
+    useSocketRefresh(ROLE_EVENTS, ROLE_RESOURCES);
 
     const rbacConfig = useQuery(systemRoutes.rbac, undefined, { staleMs: Infinity });
 
@@ -142,16 +127,15 @@ export default function ManageRolesTemplate() {
         <div className='h-full'>
             <DocumentListing<TeamRole>
                 title='Manage Roles'
-                queryKey={queryKey}
+                name='team-roles'
+                rows={rows}
                 columns={COLUMNS}
-                fetchData={fetchData}
                 getMenuOptions={getRoleMenuOptions}
                 emptyMessage='No roles found. Create your first custom role.'
                 createNew={canCreate ? {
                     buttonTitle: 'New Role',
                     onCreate: handleOpenCreate
                 } : undefined}
-                socketInvalidation={SOCKET_INVALIDATION}
             />
 
             <RoleEditorModal
