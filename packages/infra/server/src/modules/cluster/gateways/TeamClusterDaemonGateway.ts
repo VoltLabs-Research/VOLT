@@ -130,11 +130,11 @@ export default class TeamClusterDaemonGateway extends BaseGateway {
         @Payload() frame: CommandFrame<TeamClusterDaemonLifecycleCommand>
     ) {
         const { teamClusterId } = this.#bindingOf(connection);
-        if (frame.payload?.teamClusterId !== teamClusterId) {
-            throw ClusterDaemonErrors.Unauthorized();
+        if (!frame.payload) {
+            throw ClusterDaemonErrors.LifecycleStatusInvalid();
         }
 
-        return clusterDaemonLifecycleService.updateLifecycle(frame.payload);
+        return clusterDaemonLifecycleService.updateLifecycle(teamClusterId, frame.payload);
     }
 
     @OnMessage(TEAM_CLUSTER_DAEMON_LINK.Stream)

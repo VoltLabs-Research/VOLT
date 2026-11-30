@@ -1,7 +1,6 @@
 import type {
     ArtifactUploadJobStatusEvent,
     ArtifactUploadJobStatusReport,
-    DaemonIdentity,
     DaemonJobStatus,
     SceneArtifactUpsertBatch,
     SceneArtifactUpsertBatchEvent
@@ -10,12 +9,10 @@ import type {
 type ArtifactUploadJobStatusPayload = Omit<ArtifactUploadJobStatusReport, 'status'>;
 
 export const createArtifactUploadJobStatusMessage = (
-    context: DaemonIdentity,
     payload: ArtifactUploadJobStatusPayload,
     status: DaemonJobStatus
 ): ArtifactUploadJobStatusEvent => ({
     type: 'artifact-upload-job-status',
-    ...context,
     ...payload,
     ...(payload.error !== undefined ? { error: payload.error } : {}),
     status
@@ -29,11 +26,9 @@ export const createArtifactUploadJobStatusDedupeKey = (
 };
 
 export const createSceneArtifactUpsertBatchMessage = (
-    context: DaemonIdentity,
     payload: SceneArtifactUpsertBatch
 ): SceneArtifactUpsertBatchEvent => ({
     type: 'trajectory-scene-artifact-upsert-batch',
-    ...context,
     ...payload
 });
 

@@ -32,32 +32,32 @@ export const registerAnalysisEventMappers: EventMapperSet = (bridge: DomainEvent
             completed: AnalysisCompletedEvent,
             failed: AnalysisFailedEvent
         },
-        buildMessage: (ctx, payload, status) => status === 'started'
-            ? createAnalysisJobStatusMessage(ctx, payload)
-            : createAnalysisJobCompletionMessage(ctx, payload),
+        buildMessage: (payload, status) => status === 'started'
+            ? createAnalysisJobStatusMessage(payload)
+            : createAnalysisJobCompletionMessage(payload),
         buildDedupeKey: (payload, status) => status === 'started'
             ? createAnalysisJobStatusDedupeKey(payload)
             : createAnalysisJobCompletionDedupeKey(payload)
     });
 
-    bridge.register(AnalysisLogChunkReportedEvent, (payload, { messageContext }) => ({
+    bridge.register(AnalysisLogChunkReportedEvent, (payload) => ({
         kind: 'immediate',
-        message: createAnalysisLogChunkMessage(messageContext, payload)
+        message: createAnalysisLogChunkMessage(payload)
     }));
 
-    bridge.register(AnalysisStageStatusReportedEvent, (payload, { messageContext }) => ({
+    bridge.register(AnalysisStageStatusReportedEvent, (payload) => ({
         kind: 'buffered',
-        message: createAnalysisStageStatusMessage(messageContext, payload),
+        message: createAnalysisStageStatusMessage(payload),
         options: { dedupeKey: createAnalysisStageStatusDedupeKey(payload) }
     }));
 
-    bridge.register(DebugLogChunkReportedEvent, (payload, { messageContext }) => ({
+    bridge.register(DebugLogChunkReportedEvent, (payload) => ({
         kind: 'immediate',
-        message: createDebugLogChunkMessage(messageContext, payload)
+        message: createDebugLogChunkMessage(payload)
     }));
 
-    bridge.register(AnalysisProvenanceRecordedEvent, (payload, { messageContext }) => ({
+    bridge.register(AnalysisProvenanceRecordedEvent, (payload) => ({
         kind: 'immediate',
-        message: createAnalysisProvenanceMessage(messageContext, payload)
+        message: createAnalysisProvenanceMessage(payload)
     }));
 };

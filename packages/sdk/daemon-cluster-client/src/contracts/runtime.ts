@@ -129,9 +129,8 @@ export interface TeamClusterDaemonHeartbeatMetrics {
     cloudLatencyMs: number | null;
 };
 
+// The daemon's own reports name no cluster and carry no password: the link they ride signed it in.
 export interface TeamClusterDaemonHeartbeatCommand {
-    teamClusterId: string;
-    daemonPassword: string;
     installedVersion?: string;
     // Null until the daemon has fetched its runtime config from the server.
     runtime?: Pick<TeamClusterDaemonRuntimeConfig, 'roleConfig'> | null;
@@ -140,13 +139,6 @@ export interface TeamClusterDaemonHeartbeatCommand {
 };
 
 export interface TeamClusterDaemonLifecycleCommand {
-    teamClusterId: string;
-    daemonPassword: string;
     status: string;
     installedVersion?: string;
-};
-
-export interface TeamClusterDaemonDeleteCompletedCommand {
-    teamClusterId: string;
-    daemonPassword: string;
 };

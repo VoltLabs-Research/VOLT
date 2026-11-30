@@ -1,17 +1,11 @@
 import type { TeamClusterDaemonServerEventMessage } from '@shared/contracts/channel/server-event';
-import type { RuntimeProgressMessage } from '@shared/contracts/types/reverse-channel-runtime';
 import type { ExposureSnapshotMessage } from '@shared/contracts/types/container-types';
 
 export interface BufferedDaemonEventOptions {
     dedupeKey?: string;
 }
 
-export type ImmediateTransportMessage = ExposureSnapshotMessage | RuntimeProgressMessage | TeamClusterDaemonServerEventMessage;
-
-interface ClusterDaemonEventPublisherClient {
-    getDaemonPassword(): string;
-    getTeamClusterId(): string;
-}
+export type ImmediateTransportMessage = ExposureSnapshotMessage | TeamClusterDaemonServerEventMessage;
 
 export interface ClusterDaemonEventPublisher {
     emitBufferedMessage(
@@ -20,6 +14,4 @@ export interface ClusterDaemonEventPublisher {
     ): void;
 
     emitMessage(message: ImmediateTransportMessage): void;
-
-    client: ClusterDaemonEventPublisherClient;
 }

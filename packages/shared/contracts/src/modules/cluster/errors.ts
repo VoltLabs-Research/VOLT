@@ -56,7 +56,6 @@ export const ClusterDaemonErrors = defineErrors({
         ObjectStoreOwnerNotFound: 404,
         ObjectStoreRouteNotFound: 404,
         ObjectStoreUnauthorized: 401,
-        SceneArtifactBatchAuthMismatch: 400,
         SocketLifecycleOnly: 400,
         TrajectoryClusterMismatch: 403,
         TrajectoryNotFound: 404,

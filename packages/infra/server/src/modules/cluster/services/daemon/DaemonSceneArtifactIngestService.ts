@@ -4,7 +4,6 @@ import { AnalysisArtifactStatus } from '@modules/analysis/contracts/analysis';
 import SceneArtifact from '@modules/trajectory/models/SceneArtifact';
 import Trajectory from '@modules/trajectory/models/Trajectory';
 import { toTrajectoryLike } from '@modules/trajectory/contracts/trajectory-like';
-import teamClusterLifecycleService from '@modules/cluster/services/team-cluster/TeamClusterLifecycleService';
 import { areArtifactsSettled } from '@modules/cluster/services/daemon/analysis-artifact-state';
 import type { SceneArtifactBatchUpsertedArtifact } from '@shared/events/SceneArtifactBatchUpsertedPayload';
 import type { AnalysisExpectedArtifact } from '@shared/contracts/types/AnalysisProps';
@@ -14,7 +13,6 @@ import { ClusterDaemonErrors } from '@volt/contracts/modules/cluster/errors';
 
 export type ProcessDaemonSceneArtifactUpsertInput = SceneArtifactUpsertItem & {
     teamClusterId: string;
-    daemonPassword: string;
 };
 
 interface PreparedSceneArtifact {
@@ -47,8 +45,11 @@ const byKey = <T>(items: T[], keyOf: (item: T) => string): Map<string, T[]> => {
 };
 
 class DaemonSceneArtifactIngestService {
-    async processBatch(inputs: ProcessDaemonSceneArtifactUpsertInput[]): Promise<{ acknowledged: boolean }> {
-        const artifacts = await this.#authorize(inputs);
+    // `teamClusterId` is the cluster whose link sent the batch.
+    async processBatch(teamClusterId: string, items: SceneArtifactUpsertItem[]): Promise<{ acknowledged: boolean }> {
+        const artifacts = await this.#authorize(items.map((item) => ({
+ ...item, teamClusterId 
+})));
         if (artifacts.length) {
             await this.#upsertByObjectName(artifacts);
             await this.#markAnalysisArtifactsReady(artifacts);
@@ -59,18 +60,9 @@ class DaemonSceneArtifactIngestService {
     }
 
     async #authorize(inputs: ProcessDaemonSceneArtifactUpsertInput[]): Promise<PreparedSceneArtifact[]> {
-        const [firstInput] = inputs;
-        if (!firstInput) {
+        if (inputs.length === 0) {
             return [];
         }
-
-        for (const input of inputs) {
-            if (input.teamClusterId !== firstInput.teamClusterId || input.daemonPassword !== firstInput.daemonPassword) {
-                throw ClusterDaemonErrors.SceneArtifactBatchAuthMismatch();
-            }
-        }
-
-        await teamClusterLifecycleService.authenticateDaemonConnection(firstInput.teamClusterId, firstInput.daemonPassword);
 
         const trajectoryById = new Map(await Promise.all(
             [...new Set(inputs.map((input) => input.trajectory))].map(async (trajectoryId) => {
