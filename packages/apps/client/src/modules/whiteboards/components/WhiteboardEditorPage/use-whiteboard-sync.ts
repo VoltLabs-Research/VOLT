@@ -7,7 +7,6 @@ import {
 import useSocket from '@/modules/socket/hooks/use-socket';
 import useSocketEvent from '@/modules/socket/hooks/use-socket-event';
 import { SOCKET_WHITEBOARD_EVENTS } from '@/modules/socket/events/whiteboards';
-import type { SocketAck } from '@/modules/socket/contracts/socket-service';
 import type {
     WhiteboardAppState,
     WhiteboardElements,
@@ -48,14 +47,6 @@ interface UseWhiteboardSyncProps {
 const DELTA_DEBOUNCE_MS = 160;
 
 const CONFLICT_TOAST_THROTTLE_MS = 5000;
-
-const readAckData = <TData,>(ack: SocketAck<TData>, fallbackMessage: string): TData => {
-    if (!ack.ok || !ack.data) {
-        throw new Error(ack.error ?? fallbackMessage);
-    }
-
-    return ack.data;
-};
 
 const useWhiteboardSync = ({
     whiteboardId,
@@ -149,9 +140,8 @@ const useWhiteboardSync = ({
             elementOrder: delta.elementOrder
         };
 
-        socketService.emit<SocketAck<WhiteboardPatchAck>>(SOCKET_WHITEBOARD_EVENTS.PATCH, payload)
-            .then((ack) => {
-                const data = readAckData(ack, 'Whiteboard patch was not accepted.');
+        socketService.emit<WhiteboardPatchAck>(SOCKET_WHITEBOARD_EVENTS.PATCH, payload)
+            .then((data) => {
                 if (data.snapshot) {
                     if (!data.accepted) {
                         queuedStateRef.current = queuedState;
@@ -268,7 +258,7 @@ const useWhiteboardSync = ({
                     return;
                 }
 
-                const ack = await socketService.emit<SocketAck<WhiteboardSubscribeAck>>(
+                const data = await socketService.emit<WhiteboardSubscribeAck>(
                     SOCKET_WHITEBOARD_EVENTS.SUBSCRIBE,
                     { whiteboardId }
                 );
@@ -277,7 +267,6 @@ const useWhiteboardSync = ({
                     return;
                 }
 
-                const data = readAckData(ack, 'Whiteboard subscription failed.');
                 isSubscribedRef.current = true;
                 if (data.snapshot) {
                     applyRemoteState(data.snapshot, 'snapshot');

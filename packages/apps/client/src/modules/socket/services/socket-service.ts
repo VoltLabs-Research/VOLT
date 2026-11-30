@@ -1,250 +1,207 @@
-import SocketIOAdapter from './socket-io-adapter';
-import { session } from '@pollium/readable-react/session/session';
-import { createSocketTraceAuth } from '@/app/core/http/utils/trace';
-import { getBackendOrigin } from '@/app/core/http/utils/backend-origin';
+import { channels, type SocketChannel } from '@pollium/readable-react/live/SocketChannel';
+import { BROWSER_CHANNEL } from '@volt/contracts/modules/socket/gateway';
 import { SocketConnectionStatus } from '@/modules/socket/utils/socket-connection-status';
-import type { ISocketService } from '@/modules/socket/contracts/socket-service';
 
-type SocketAuth = Record<string, unknown>;
+type FrameListener = (data: unknown, bytes?: Uint8Array) => void;
+type Answer = (data: unknown) => unknown;
 
-class SocketUnavailableError extends Error {
-    code = 'Socket::Unavailable';
-
-    constructor(message: string, readonly cause?: unknown) {
-        super(message);
-        this.name = 'SocketUnavailableError';
-    }
+// A registration kept across channels; `off` unbinds it from the current one.
+interface Bound<T> {
+    event: string;
+    handler: T;
+    off?: () => void;
 }
 
-class SocketService implements ISocketService {
-    private static readonly EMIT_WAIT_TIMEOUT_MS = 5_000;
+interface HeldJoin {
+    type: string;
+    data: unknown;
+    leave?: string;
+    holders: number;
+    left?: () => void;
+}
 
-    private authOverrides: SocketAuth = {};
-    private appliedAuth: SocketAuth = {};
-    private connectPromise: Promise<void> | null = null;
-    private holds = 0;
-    private answers = new Map<string, (data: unknown) => unknown>();
+// A request the server has not answered by then fails with Gateway::Timeout, as an ack did.
+const REQUEST_TIMEOUT_MS = 30_000;
+// How long connect() waits for the socket before it gives up; the channel itself keeps trying.
+const CONNECT_TIMEOUT_MS = 20_000;
 
-    constructor(
-        private readonly transport: ISocketService,
-        private readonly getAuth: () => SocketAuth
-    ) {}
+const STATUS: Record<SocketChannel['status'], SocketConnectionStatus> = {
+    connecting: SocketConnectionStatus.Connecting,
+    open: SocketConnectionStatus.Connected,
+    reconnecting: SocketConnectionStatus.Reconnecting,
+    closed: SocketConnectionStatus.Disconnected
+};
 
-    // While held, nothing opens the connection: for pages that render the app's components
-    // without being the app, whose rooms have nobody in them.
-    hold(): () => void {
-        this.holds += 1;
-        return () => {
-            this.holds = Math.max(0, this.holds - 1);
-        };
-    }
+const notify = <T>(listeners: Set<(value: T) => void>, value: T): void => {
+    listeners.forEach((listener) => {
+        try {
+            listener(value);
+        } catch {
+        }
+    });
+};
 
-    // While held, the page holding the connection plays the server: it answers what the app
-    // emits, as deliver() hands the app what the server would send.
-    answer(event: string, respond: (data: unknown) => unknown): () => void {
-        this.answers.set(event, respond);
-        return () => {
-            if (this.answers.get(event) === respond) {
-                this.answers.delete(event);
-            }
-        };
-    }
+const subscribe = <T>(listeners: Set<T>, listener: T): (() => void) => {
+    listeners.add(listener);
+    return () => {
+        listeners.delete(listener);
+    };
+};
 
-    // Whether `event` reaches a server now: the real one, or the page playing it while held.
-    canReach(event: string): boolean {
-        return this.transport.isConnected() || this.answerFor(event) !== undefined;
-    }
+/**
+ * The web app's one realtime link, readable-react's SocketChannel to the server's browser channel. It
+ * opens on the first use, after the app booted (the browser stack installs the page's WebSocket then),
+ * and is let go on sign-out and when the page goes away. What modules registered (frame listeners,
+ * answers to the server's requests, joins) outlives the socket: each new channel gets all of it, and
+ * the channel itself sends the joins again on every reconnect and follows the session's token.
+ */
+class SocketService {
+    #channel: SocketChannel | null = null;
+    #offs: Array<() => void> = [];
+    #status = SocketConnectionStatus.Disconnected;
+    readonly #frames = new Set<Bound<FrameListener>>();
+    readonly #answers = new Set<Bound<Answer>>();
+    #joins = new Map<string, HeldJoin>();
+    readonly #connectionListeners = new Set<(connected: boolean) => void>();
+    readonly #statusListeners = new Set<(status: SocketConnectionStatus) => void>();
 
     connect(): Promise<void> {
-        if (this.holds > 0) {
-            return Promise.resolve();
-        }
+        const channel = this.#acquire();
+        if (channel.status === 'open') return Promise.resolve();
 
-        this.syncAuth();
-
-        if (this.transport.isConnected()) {
-            return Promise.resolve();
-        }
-
-        if (!this.connectPromise) {
-            this.connectPromise = this.transport.connect().finally(() => {
-                this.connectPromise = null;
+        return new Promise((resolve, reject) => {
+            const timer = setTimeout(() => {
+                off();
+                reject(new Error('Socket::Unavailable'));
+            }, CONNECT_TIMEOUT_MS);
+            const off = this.onConnectionStatusChange((status) => {
+                if (status !== SocketConnectionStatus.Connected && status !== SocketConnectionStatus.Disconnected && status !== SocketConnectionStatus.Error) return;
+                clearTimeout(timer);
+                off();
+                if (status === SocketConnectionStatus.Connected) resolve();
+                else reject(new Error('Socket::Unavailable'));
             });
-        }
-
-        return this.connectPromise;
+        });
     }
 
     disconnect(): void {
-        this.transport.disconnect();
+        if (!this.#channel) return;
+
+        this.#offs.splice(0).forEach((off) => off());
+        for (const bound of [...this.#frames, ...this.#answers]) bound.off = undefined;
+        for (const join of this.#joins.values()) join.left = undefined;
+        this.#channel = null;
+        channels.release(BROWSER_CHANNEL);
+        this.#setStatus(SocketConnectionStatus.Disconnected);
     }
 
     isConnected(): boolean {
-        return this.transport.isConnected();
+        return this.#status === SocketConnectionStatus.Connected;
     }
 
     getConnectionStatus(): SocketConnectionStatus {
-        return this.transport.getConnectionStatus();
+        return this.#status;
     }
 
-    on<TArgs extends unknown[]>(event: string, callback: (...args: TArgs) => void): () => void;
-    on(event: string, callback: (...args: unknown[]) => void): () => void {
-        return this.transport.on(event, callback);
+    on<T = unknown>(event: string, listener: (data: T) => void): () => void {
+        const bound: Bound<FrameListener> = { event, handler: listener as FrameListener };
+        bound.off = this.#channel?.on(event, bound.handler);
+        this.#frames.add(bound);
+
+        return () => {
+            this.#frames.delete(bound);
+            bound.off?.();
+        };
     }
 
-    deliver(event: string, ...args: unknown[]): void {
-        this.transport.deliver(event, ...args);
+    // Answers what the server asks with connection.request(); what it returns or throws is the reply.
+    answer(event: string, respond: Answer): () => void {
+        const bound: Bound<Answer> = { event, handler: respond };
+        bound.off = this.#channel?.answer(event, respond);
+        this.#answers.add(bound);
+
+        return () => {
+            this.#answers.delete(bound);
+            bound.off?.();
+        };
     }
 
-    async emit<T = unknown>(event: string, data?: unknown): Promise<T> {
-        const respond = this.answerFor(event);
-        if (respond) {
-            return respond(data) as T;
-        }
-
-        try {
-            await this.ensureConnectedForEmit(event);
-            return await this.transport.emit<T>(event, data);
-        } catch (error) {
-            if (error instanceof SocketUnavailableError) {
-                throw error;
-            }
-
-            if (error instanceof Error && error.message === 'Socket is not connected') {
-                throw this.createUnavailableError(event, this.transport.getConnectionStatus(), error);
-            }
-
-            throw error;
-        }
+    // A request: resolves with what the handler answered, rejects with its error code.
+    emit<T = unknown>(event: string, data?: object): Promise<T> {
+        return this.#acquire().request<T>(event, data, { timeoutMs: REQUEST_TIMEOUT_MS });
     }
 
-    emitWithoutAck(event: string, data?: unknown): void {
-        const respond = this.answerFor(event);
-        if (respond) {
-            respond(data);
-            return;
-        }
-
-        this.syncAuth();
-
-        if (!this.transport.isConnected()) {
-            this.connect().catch(() => undefined);
-            return;
-        }
-
-        this.transport.emitWithoutAck(event, data);
+    // A message: sent only while the socket is open, as nothing waits for it.
+    emitWithoutAck(event: string, data?: object): boolean {
+        return this.#acquire().send(event, data);
     }
 
-    updateAuth(auth: SocketAuth): void {
-        this.authOverrides = this.normalizeAuth({
-            ...this.authOverrides,
-            ...auth
-        });
+    /**
+     * Sent on every open until the returned function is called, which sends `leave` with the same
+     * fields. A join held twice is sent once and left with its last holder.
+     */
+    join(type: string, data: object, leave?: string): () => void {
+        const key = JSON.stringify([type, data, leave ?? null]);
+        const held = this.#joins.get(key) ?? { type, data, leave, holders: 0 };
+        held.holders += 1;
+        this.#joins.set(key, held);
 
-        this.syncAuth();
+        const channel = this.#acquire();
+        held.left ??= channel.join(type, data, leave);
+
+        let released = false;
+        return () => {
+            if (released) return;
+            released = true;
+            held.holders -= 1;
+            if (held.holders > 0) return;
+            this.#joins.delete(key);
+            held.left?.();
+        };
     }
 
     onConnectionChange(listener: (connected: boolean) => void): () => void {
-        return this.transport.onConnectionChange(listener);
+        return subscribe(this.#connectionListeners, listener);
     }
 
     onConnectionStatusChange(listener: (status: SocketConnectionStatus) => void): () => void {
-        return this.transport.onConnectionStatusChange(listener);
+        return subscribe(this.#statusListeners, listener);
     }
 
-    private answerFor(event: string): ((data: unknown) => unknown) | undefined {
-        return this.holds > 0 ? this.answers.get(event) : undefined;
+    #acquire(): SocketChannel {
+        if (this.#channel) return this.#channel;
+
+        const channel = channels.acquire(BROWSER_CHANNEL);
+        this.#channel = channel;
+
+        for (const bound of this.#frames) bound.off = channel.on(bound.event, bound.handler);
+        for (const bound of this.#answers) bound.off = channel.answer(bound.event, bound.handler);
+        for (const join of this.#joins.values()) join.left = channel.join(join.type, join.data, join.leave);
+
+        this.#offs.push(channel.onStatus((status) => this.#setStatus(STATUS[status])));
+        // A refusal (4401/4403 with a code) halts the channel, then reports its code; a frame's error
+        // leaves it open.
+        this.#offs.push(channel.onError(() => {
+            if (channel.status === 'closed') this.#setStatus(SocketConnectionStatus.Error);
+        }));
+
+        return channel;
     }
 
-    private syncAuth(): void {
-        const nextAuth = this.normalizeAuth({
-            ...this.getAuth(),
-            ...this.authOverrides
-        });
+    #setStatus(status: SocketConnectionStatus): void {
+        if (status === this.#status) return;
 
-        if (this.isSameAuth(this.appliedAuth, nextAuth)) {
-            return;
-        }
+        const wasConnected = this.#status === SocketConnectionStatus.Connected;
+        this.#status = status;
+        notify(this.#statusListeners, status);
 
-        this.appliedAuth = nextAuth;
-        this.transport.updateAuth(nextAuth);
+        const connected = status === SocketConnectionStatus.Connected;
+        if (connected !== wasConnected) notify(this.#connectionListeners, connected);
     }
+}
 
-    private normalizeAuth(auth: SocketAuth): SocketAuth {
-        return Object.fromEntries(
-            Object.entries(auth).filter(([, value]) => value !== undefined)
-        );
-    }
+const socketService = new SocketService();
 
-    private isSameAuth(previousAuth: SocketAuth, nextAuth: SocketAuth): boolean {
-        const previousKeys = Object.keys(previousAuth);
-        const nextKeys = Object.keys(nextAuth);
-
-        if (previousKeys.length !== nextKeys.length) {
-            return false;
-        }
-
-        return previousKeys.every((key) => previousAuth[key] === nextAuth[key]);
-    }
-
-    private async ensureConnectedForEmit(event: string): Promise<void> {
-        if (this.transport.isConnected()) {
-            return;
-        }
-
-        const status = this.transport.getConnectionStatus();
-        const timeoutError = this.createUnavailableError(event, status);
-        let timeoutId: ReturnType<typeof globalThis.setTimeout> | null = null;
-
-        try {
-            await Promise.race([
-                this.connect(),
-                new Promise<never>((_, reject) => {
-                    timeoutId = globalThis.setTimeout(() => {
-                        reject(timeoutError);
-                    }, SocketService.EMIT_WAIT_TIMEOUT_MS);
-                })
-            ]);
-        } catch (error) {
-            throw error instanceof SocketUnavailableError
-                ? error
-                : this.createUnavailableError(event, status, error);
-        } finally {
-            if (timeoutId) {
-                clearTimeout(timeoutId);
-            }
-        }
-
-        if (!this.transport.isConnected()) {
-            throw this.createUnavailableError(event, this.transport.getConnectionStatus());
-        }
-    }
-
-    private createUnavailableError(event: string, status: SocketConnectionStatus, cause?: unknown): SocketUnavailableError {
-        const state = status === SocketConnectionStatus.Reconnecting
-            ? 'reconnecting'
-            : 'offline';
-
-        return new SocketUnavailableError(`Socket unavailable while emitting "${event}" (${state}).`, cause);
-    }
-};
-
-const getInitialAuth = (): Record<string, unknown> => {
-    try {
-        const token = session.token;
-        return {
-            ...createSocketTraceAuth(),
-            ...(token ? { token } : {})
-        };
-    } catch {
-        return createSocketTraceAuth();
-    }
-};
-
-const socketTransport = new SocketIOAdapter(getBackendOrigin(), {
-    auth: getInitialAuth(),
-});
-
-const socketService = new SocketService(socketTransport, getInitialAuth);
+export type { SocketService };
 
 export default socketService;

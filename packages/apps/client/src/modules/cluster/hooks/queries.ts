@@ -1,25 +1,33 @@
-import queryClient from '@/shared/query/query-client';
-import { buildKeys } from '@/shared/query/query-keys';
-import { createSocketQuery } from '@/shared/query/create-query';
-import { registerPreservedQueryKey } from '@/shared/utils/app-cleanup-registry';
+import { create } from 'zustand';
 import type { ClusterHistoryMetric, ClusterMetrics } from '@volt/contracts/modules/cluster/domain';
 import { resolveClusterMetricId } from '../utils/resolve-cluster-metric-id';
 
 const MAX_HISTORY_POINTS = 60;
 
-type ClusterQueryKeyMap = {
-    metrics: void;
-    history: string;
-    historyLoaded: string;
-};
+interface ClusterMetricsState {
+    // The latest metrics of every cluster the socket watches.
+    metrics: ClusterMetrics[];
+    history: Record<string, ClusterMetrics[]>;
+    historyLoaded: Record<string, boolean>;
+}
 
-const CLUSTER_QUERY_KEYS = buildKeys<ClusterQueryKeyMap>('cluster');
+/**
+ * Cluster metrics exist only on the browser channel: metrics:all frames and the metrics:history
+ * request. No endpoint answers them, so they live here instead of in readable-react's answers.
+ */
+const useClusterMetricsStore = create<ClusterMetricsState>(() => ({
+    metrics: [],
+    history: {},
+    historyLoaded: {}
+}));
 
-registerPreservedQueryKey(CLUSTER_QUERY_KEYS.metrics()[0] as string);
+const NO_HISTORY: ClusterMetrics[] = [];
 
-export const clusterMetricsQuery = createSocketQuery<void, ClusterMetrics[]>(CLUSTER_QUERY_KEYS.metrics, { initialData: [] });
-export const clusterHistoryQuery = createSocketQuery<string, ClusterMetrics[]>(CLUSTER_QUERY_KEYS.history, { initialData: [] });
-export const clusterHistoryLoadedQuery = createSocketQuery<string, boolean>(CLUSTER_QUERY_KEYS.historyLoaded, { initialData: false });
+export const useClusterMetricsList = (): ClusterMetrics[] => useClusterMetricsStore((state) => state.metrics);
+
+export const useClusterHistory = (clusterId: string): ClusterMetrics[] => useClusterMetricsStore((state) => state.history[clusterId] ?? NO_HISTORY);
+
+export const isClusterHistoryLoaded = (clusterId: string): boolean => useClusterMetricsStore.getState().historyLoaded[clusterId] === true;
 
 const trimHistory = (history: ClusterMetrics[]): ClusterMetrics[] => {
     return history.length > MAX_HISTORY_POINTS
@@ -68,15 +76,18 @@ const appendClusterHistoryMetric = (
 export const setClusterMetricsQueryData = (
     clusters: ClusterMetrics[]
 ) => {
-    clusterMetricsQuery.update(undefined, (previous = []) => {
-        return mergeClusterMetrics(previous, clusters);
-    });
+    useClusterMetricsStore.setState((state) => {
+        const history = { ...state.history };
+        for (const cluster of clusters) {
+            const clusterId = resolveClusterMetricId(cluster);
+            history[clusterId] = appendClusterHistoryMetric(history[clusterId] ?? [], cluster);
+        }
 
-    for (const cluster of clusters) {
-        clusterHistoryQuery.update(resolveClusterMetricId(cluster), (previous = []) => {
-            return appendClusterHistoryMetric(previous, cluster);
-        });
-    }
+        return {
+            metrics: mergeClusterMetrics(state.metrics, clusters),
+            history
+        };
+    });
 };
 
 export const setClusterHistoryQueryData = (
@@ -86,8 +97,16 @@ export const setClusterHistoryQueryData = (
     const nextHistory = trimHistory(history);
     const latestMetric = nextHistory[nextHistory.length - 1];
 
-    clusterHistoryQuery.set(clusterId, nextHistory);
-    clusterHistoryLoadedQuery.set(clusterId, true);
+    useClusterMetricsStore.setState((state) => ({
+        history: {
+            ...state.history,
+            [clusterId]: nextHistory
+        },
+        historyLoaded: {
+            ...state.historyLoaded,
+            [clusterId]: true
+        }
+    }));
 
     if (latestMetric) {
         setClusterMetricsQueryData([latestMetric]);
@@ -95,7 +114,9 @@ export const setClusterHistoryQueryData = (
 };
 
 export const resetClusterHistoryQuery = () => {
-    queryClient.removeQueries({ queryKey: ['cluster', 'history'] });
-    queryClient.removeQueries({ queryKey: ['cluster', 'historyLoaded'] });
+    useClusterMetricsStore.setState({
+        history: {},
+        historyLoaded: {}
+    });
 };
 

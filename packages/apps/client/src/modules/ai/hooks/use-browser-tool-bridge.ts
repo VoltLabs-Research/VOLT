@@ -23,18 +23,17 @@ const useBrowserToolBridge = (): void => {
         contextRef.current = context;
     }, [context]);
 
-    useEffect(() => socketService.on<[BrowserToolInvocation, ((result: BrowserToolResult) => void) | undefined]>(
-        AI_CHAT_EVENTS.toolInvoke,
-        (invocation, answer) => {
-            void runBrowserTool(invocation, {
-                ...contextRef.current,
-                conversation: {
-                    conversationId: invocation.conversationId,
-                    teamId: invocation.teamId
-                }
-            }).then((result) => answer?.(result));
-        }
-    ), []);
+    // The server asks with a request and waits 45 s for what the tool returns.
+    useEffect(() => socketService.answer(AI_CHAT_EVENTS.toolInvoke, (data): Promise<BrowserToolResult> => {
+        const invocation = data as BrowserToolInvocation;
+        return runBrowserTool(invocation, {
+            ...contextRef.current,
+            conversation: {
+                conversationId: invocation.conversationId,
+                teamId: invocation.teamId
+            }
+        });
+    }), []);
 };
 
 export default useBrowserToolBridge;

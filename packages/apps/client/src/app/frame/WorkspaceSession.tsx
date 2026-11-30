@@ -29,29 +29,10 @@ const RealtimeEffects = () => {
     return null;
 };
 
-// A protected page keeps the live channel up through a dropped network, a hidden tab or a blur.
+// A protected page opens the live channel; it reconnects by itself when the network or the tab is back.
 const useLiveConnection = (): void => {
     useEffect(() => {
-        const ensureSocketConnection = () => {
-            socketService.connect().catch(() => undefined);
-        };
-
-        const handleVisibilityChange = () => {
-            if (document.visibilityState === 'visible') {
-                ensureSocketConnection();
-            }
-        };
-
-        ensureSocketConnection();
-        window.addEventListener('online', ensureSocketConnection);
-        window.addEventListener('focus', ensureSocketConnection);
-        document.addEventListener('visibilitychange', handleVisibilityChange);
-
-        return () => {
-            window.removeEventListener('online', ensureSocketConnection);
-            window.removeEventListener('focus', ensureSocketConnection);
-            document.removeEventListener('visibilitychange', handleVisibilityChange);
-        };
+        socketService.connect().catch(() => undefined);
     }, []);
 };
 

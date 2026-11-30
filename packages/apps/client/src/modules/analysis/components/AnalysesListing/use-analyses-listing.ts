@@ -24,7 +24,6 @@ const useAnalysesListing = () => {
     });
     const { run } = useMutation(analysisRoutes.remove);
 
-    useSocketEvent(SOCKET_ANALYSIS_EVENTS.CREATED, refreshAnalyses);
     useSocketEvent(SOCKET_ANALYSIS_EVENTS.STATUS_CHANGED, refreshAnalyses);
     useSocketEvent(SOCKET_ANALYSIS_EVENTS.DELETED, refreshAnalyses);
     useSocketEvent(SOCKET_TEAM_EVENTS.JOB_UPDATED, refreshAnalyses);

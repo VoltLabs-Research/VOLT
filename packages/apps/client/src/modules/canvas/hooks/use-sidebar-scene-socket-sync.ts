@@ -2,8 +2,7 @@ import { analysisQuery } from '@/modules/analysis/hooks/queries';
 import {
     findCachedAnalysisById,
     updateAnalysisExecutionCaches,
-    updateAnalysisStatusCaches,
-    upsertAnalysisFromSocketPayload
+    updateAnalysisStatusCaches
 } from '@/modules/analysis/services/cache';
 import { invalidateSceneArtifacts } from '@/modules/trajectory/hooks/scene-artifacts/queries';
 import { AnalysisStatus, normalizeCanvasAnalysisStatus } from '../utils/analysis-status';
@@ -11,7 +10,6 @@ import { isRunningJobStatus } from '@/modules/jobs/utils/job-status-semantics';
 import { resolveJobAnalysisId } from '../utils/analysis-job-status';
 import queryClient from '@/shared/query/query-client';
 import { SOCKET_ANALYSIS_EVENTS } from '@/modules/socket/events/analysis';
-import type { AnalysisCreatedSocketPayload } from '@/modules/socket/events/analysis';
 import { SOCKET_SCENE_ARTIFACT_EVENTS } from '@/modules/socket/events/trajectory';
 import { SOCKET_TEAM_EVENTS } from '@/modules/socket/events/team';
 import useSocketEvent from '@/modules/socket/hooks/use-socket-event';
@@ -54,18 +52,12 @@ interface UseSidebarSceneSocketSyncInput {
 
 const useSidebarSceneSocketSync = ({
     trajectoryId,
-    trajectoryName,
     analyses,
     applyDeletedAnalysisLocally,
     announceAnalysisStatus
 }: UseSidebarSceneSocketSyncInput): void => {
     const canCollaborate = useCanvasCanCollaborate();
     const enabled = !!trajectoryId && canCollaborate;
-
-    const handleAnalysisCreated = useCallback((payload: AnalysisCreatedSocketPayload) => {
-        if (payload.trajectoryId !== trajectoryId) return;
-        upsertAnalysisFromSocketPayload(payload, trajectoryName);
-    }, [trajectoryName, trajectoryId]);
 
     const handleAnalysisDeleted = useCallback((payload: AnalysisDeletedSocketPayload) => {
         if (payload.trajectoryId !== trajectoryId) return;
@@ -147,7 +139,6 @@ const useSidebarSceneSocketSync = ({
         void invalidateSceneArtifacts();
     }, [trajectoryId]);
 
-    useSocketEvent(SOCKET_ANALYSIS_EVENTS.CREATED, handleAnalysisCreated, { enabled });
     useSocketEvent(SOCKET_ANALYSIS_EVENTS.DELETED, handleAnalysisDeleted, { enabled });
     useSocketEvent(SOCKET_TEAM_EVENTS.JOB_UPDATED, handleJobUpdated, { enabled });
     useSocketEvent(SOCKET_ANALYSIS_EVENTS.STATUS_CHANGED, handleAnalysisStatusChanged, { enabled });

@@ -31,10 +31,9 @@ export default defineConfig(({ mode }) => {
         }
     }, {
         api: backendTarget,
-        // VOLT's routes carry /api, so the proxy sends them as they are.
+        // VOLT's routes carry /api, so the proxy sends them as they are, the live channel at
+        // /api/socket included, with its websocket.
         apiPrefix: '/api',
-        // The live channel is still socket.io until it moves to Readable's gateways.
-        proxy: { '/socket.io': { ws: true } },
         root: __dirname
     });
 });

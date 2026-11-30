@@ -1,9 +1,7 @@
 import { hasResolvedBackendEndpoint } from '@/app/core/http/utils/backend-origin';
 import { restoreSession } from '@/modules/auth/services/restore-session';
 import { localStackMode } from '@/modules/local-stack/services/local-stack-mode';
-import { updateSocketAuthToken } from '@/modules/socket/services/socket-auth-session';
 import { BootPending } from '@/shared/ui/components/PagePending';
-import { session } from '@pollium/readable-react/session/session';
 import { lazy, Suspense } from 'react';
 
 const LocalStackBoot = lazy(() => import('@/modules/local-stack/components/LocalStackBoot'));
@@ -25,8 +23,6 @@ export const boot = async (): Promise<void> => {
     if (hasResolvedBackendEndpoint()) {
         await restoreSession();
     }
-
-    updateSocketAuthToken(session.token);
 };
 
 // The local stack's boot screen reports its phases and starts the stack; it stays up on a failure.

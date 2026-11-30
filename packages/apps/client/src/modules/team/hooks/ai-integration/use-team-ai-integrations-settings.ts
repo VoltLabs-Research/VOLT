@@ -1,7 +1,6 @@
 import { TEAM_AI_INTEGRATION_MODAL_ID } from '@/modules/team/contracts/modal-ids';
 import { AI_INTEGRATION_RESOURCES, refreshTeamAIIntegrations } from '@/modules/team/hooks/ai-integration/queries';
 import { teamAIIntegrationCopy } from '@/modules/team/i18n/errors';
-import useTeamAIIntegrationsSocketSync from '@/modules/team/hooks/ai-integration/use-team-ai-integrations-socket-sync';
 import { useSelectedTeamId } from '@/modules/team/hooks/team/use-selected-team';
 import { ErrorSurface } from '@/shared/contracts/errors';
 import { reportError } from '@/shared/errors/core/report-error';
@@ -80,8 +79,6 @@ export default function useTeamAIIntegrationsSettings() {
     const [isSaving, setIsSaving] = useState(false);
     const [busyProvider, setBusyProvider] = useState<AIProvider | null>(null);
     const [draft, setDraft] = useState<IntegrationDraft>(EMPTY_DRAFT);
-
-    useTeamAIIntegrationsSocketSync(teamId || null);
 
     useEffect(() => {
         if (!integrationsError) return;

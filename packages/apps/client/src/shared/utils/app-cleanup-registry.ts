@@ -82,13 +82,3 @@ export const runManualAppCleanup = (
         nextPathname
     });
 };
-
-const preservedQueryPrefixes = new Set<string>();
-
-export const registerPreservedQueryKey = (prefix: string): void => {
-    preservedQueryPrefixes.add(prefix);
-};
-
-export const getPreservedQueryPrefixes = (): readonly string[] => {
-    return [...preservedQueryPrefixes];
-};

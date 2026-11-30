@@ -7,16 +7,10 @@ import useSocketEvent from '@/modules/socket/hooks/use-socket-event';
 import useSocketConnectionEffect from '@/modules/socket/hooks/use-socket-connection-effect';
 import {
     resetClusterHistoryQuery,
-    setClusterHistoryQueryData,
     setClusterMetricsQueryData
 } from '@/modules/cluster/hooks/queries';
 import { useMemo } from 'react';
-import type { ClusterMetrics, ClusterHistoryMetric } from '@volt/contracts/modules/cluster/domain';
-
-interface ClusterMetricsHistoryEvent {
-    clusterId: string;
-    history: ClusterHistoryMetric[];
-}
+import type { ClusterMetrics } from '@volt/contracts/modules/cluster/domain';
 
 export default function useTeamClusterMetricsSync(): void {
     const selectedTeamId = useSelectedTeamId();
@@ -41,9 +35,5 @@ export default function useTeamClusterMetricsSync(): void {
 
     useSocketEvent<ClusterMetrics[]>(SOCKET_CLUSTER_METRICS_EVENTS.METRICS_ALL, (clusters) => {
         setClusterMetricsQueryData(clusters);
-    }, { enabled: hasClusters });
-
-    useSocketEvent<ClusterMetricsHistoryEvent>(SOCKET_CLUSTER_METRICS_EVENTS.METRICS_HISTORY, ({ clusterId, history }) => {
-        setClusterHistoryQueryData(history, clusterId);
     }, { enabled: hasClusters });
 }

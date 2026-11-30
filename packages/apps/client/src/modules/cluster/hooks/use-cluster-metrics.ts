@@ -3,14 +3,21 @@ import { useSelectedTeamId } from '@/modules/team/hooks/team/use-selected-team';
 import { useTeamStore } from '@/modules/team/store/team/use-team-store';
 import teamSocketRoomService from '@/modules/socket/services/team-room-service';
 import {
-    clusterHistoryLoadedQuery,
-    clusterHistoryQuery,
-    clusterMetricsQuery
+    isClusterHistoryLoaded,
+    setClusterHistoryQueryData,
+    useClusterHistory,
+    useClusterMetricsList
 } from './queries';
 import { emitWithReport } from '@/modules/socket/services/socket-emit-helpers';
 import { SOCKET_CLUSTER_METRICS_EVENTS } from '@/modules/socket/events/cluster';
 import { resolveClusterMetricId } from '../utils/resolve-cluster-metric-id';
 import { useMemo, useCallback } from 'react';
+import type { ClusterHistoryMetric } from '@volt/contracts/modules/cluster/domain';
+
+interface ClusterMetricsHistory {
+    clusterId: string;
+    history: ClusterHistoryMetric[];
+}
 
 const useClusterMetrics = (options: { clusterId?: string | null } = {}) => {
     const selectedTeamId = useSelectedTeamId();
@@ -19,9 +26,8 @@ const useClusterMetrics = (options: { clusterId?: string | null } = {}) => {
     const isConnected = useClusterStore((state) => state.isConnected);
     const targetClusterId = options.clusterId ?? selectedClusterId;
 
-    const { data: clusters = [] } = clusterMetricsQuery(undefined);
-    const historyClusterId = targetClusterId ?? '';
-    const { data: history = [] } = clusterHistoryQuery(historyClusterId);
+    const clusters = useClusterMetricsList();
+    const history = useClusterHistory(targetClusterId ?? '');
 
     const metrics = useMemo(() => {
         if (!clusters.length) return null;
@@ -39,14 +45,14 @@ const useClusterMetrics = (options: { clusterId?: string | null } = {}) => {
             return;
         }
 
-        const isTargetHistoryLoaded = clusterHistoryLoadedQuery.get(targetClusterId);
+        const isTargetHistoryLoaded = isClusterHistoryLoaded(targetClusterId);
         if (isTargetHistoryLoaded) {
             return;
         }
 
         teamSocketRoomService.waitUntilSubscribed(targetTeamId)
             .then(() => {
-                if (clusterHistoryLoadedQuery.get(targetClusterId)) {
+                if (isClusterHistoryLoaded(targetClusterId)) {
                     return;
                 }
 
@@ -55,7 +61,13 @@ const useClusterMetrics = (options: { clusterId?: string | null } = {}) => {
                     return;
                 }
 
-                return emitWithReport(SOCKET_CLUSTER_METRICS_EVENTS.METRICS_HISTORY, { minutes, clusterId: targetClusterId });
+                return emitWithReport<ClusterMetricsHistory>(SOCKET_CLUSTER_METRICS_EVENTS.METRICS_HISTORY, {
+                    minutes,
+                    clusterId: targetClusterId
+                });
+            })
+            .then((answer) => {
+                if (answer) setClusterHistoryQueryData(answer.history, answer.clusterId);
             })
             .catch(console.warn);
     }, [selectedTeamId]);

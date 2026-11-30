@@ -1,5 +1,5 @@
 import queryClient from './query-client';
-import { skipToken, useQuery } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import type { FetchQueryOptions, QueryKey, UseQueryOptions } from '@tanstack/react-query';
 
 export type QueryOptions<TData> = Omit<UseQueryOptions<TData>, 'queryKey' | 'queryFn'>;
@@ -44,36 +44,6 @@ export const createQuery = <TParams, TData>(
                     queryKey: keyFn(params),
                     queryFn: () => queryFn(params)
                 };
-            }
-        }
-    );
-};
-
-export const createSocketQuery = <TParams, TData>(
-    keyFn: (params: TParams) => QueryKey,
-    config?: { initialData?: TData }
-) => {
-    return Object.assign(
-        (params: TParams, options?: QueryOptions<TData>) => useQuery({
-            ...options,
-            queryKey: keyFn(params),
-            queryFn: skipToken,
-            initialData: config?.initialData,
-            staleTime: Infinity,
-            gcTime: Infinity
-        }),
-        {
-            set(params: TParams, data: TData): void {
-                queryClient.setQueryData(keyFn(params), data);
-            },
-            get(params: TParams): TData | undefined {
-                return queryClient.getQueryData<TData>(keyFn(params));
-            },
-            update(params: TParams, updater: (current: TData | undefined) => TData): void {
-                queryClient.setQueryData<TData>(keyFn(params), updater);
-            },
-            reset(params: TParams): void {
-                queryClient.removeQueries({ queryKey: keyFn(params) });
             }
         }
     );

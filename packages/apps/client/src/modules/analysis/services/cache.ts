@@ -9,7 +9,6 @@ import queryClient from '@/shared/query/query-client';
 import type { PageOf } from '@pollium/readable-contracts/http';
 import type { Analysis } from '@volt/contracts/modules/analysis/domain';
 import type {
-    AnalysisCreatedSocketPayload,
     AnalysisStageChangedSocketPayload,
     AnalysisStatusChangedSocketPayload
 } from '@/modules/socket/events/analysis';
@@ -86,75 +85,6 @@ export const removeAnalysisCaches = (analysisId: string): void => {
 
     patchAnalysisByTrajectoryQueries(removeFromPage);
     patchCanvasAnalysesQueries(removeFromPage);
-};
-
-const upsertAnalysisCaches = (analysis: Analysis): void => {
-    analysisQuery.cache.upsert(analysis);
-
-    queryClient.getQueriesData<PageOf<Analysis>>({
-        predicate: (query) => isAnalysisByTrajectoryQueryKey(query.queryKey)
-    }).forEach(([queryKey, page]) => {
-        if (!page) return;
-        if (getQueryKeyTrajectoryId(queryKey) !== analysis.trajectory._id) return;
-
-        const exists = page.items.some((a) => a._id === analysis._id);
-        if (exists) {
-            queryClient.setQueryData<PageOf<Analysis>>(queryKey, {
-                ...page,
-                items: page.items.map((a) => a._id === analysis._id ? {
-                    ...a,
-                    ...analysis
-                } : a)
-            });
-            return;
-        }
-
-        const isFirstPage = (page.meta?.offset ?? 0) === 0;
-        if (!isFirstPage) return;
-
-        queryClient.setQueryData<PageOf<Analysis>>(queryKey, {
-            ...page,
-            items: [analysis, ...page.items].slice(0, page.meta.limit),
-            meta: {
-                ...page.meta,
-                total: page.meta.total + 1
-            }
-        });
-    });
-};
-
-export const upsertAnalysisFromSocketPayload = (data: AnalysisCreatedSocketPayload, trajectoryName: string): void => {
-    upsertAnalysisCaches({
-        _id: data.analysisId,
-        plugin: data.pluginId,
-        pluginDisplayName: data.pluginDisplayName,
-        config: data.config,
-        trajectory: {
-            _id: data.trajectoryId,
-            name: trajectoryName
-        },
-        team: data.teamId,
-        // The event names neither the creator nor the clusters; the refetch below brings them.
-        createdBy: '',
-        computeClusterId: null,
-        storageClusterId: null,
-        pipelineStageHash: null,
-        pipelineRunId: null,
-        pipelineStageIndex: null,
-        totalFrames: 0,
-        startedAt: null,
-        finishedAt: null,
-        status: data.status,
-        // A new analysis has produced nothing yet.
-        artifactStatus: data.artifactStatus ?? 'pending',
-        expectedArtifacts: data.expectedArtifacts ?? [],
-        stages: [],
-        childAnalyses: [],
-        createdAt: data.createdAt,
-        updatedAt: data.createdAt
-    });
-
-    void analysisQuery.cache.invalidate();
 };
 
 export const findCachedAnalysisById = ({ analysisId, trajectoryId, fallbackAnalyses = [] }: FindCachedAnalysisByIdInput): Analysis | undefined => {

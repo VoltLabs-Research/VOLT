@@ -1,30 +1,14 @@
 import socketService from './socket-service';
 import teamSocketRoomService from './team-room-service';
-import { session } from '@pollium/readable-react/session/session';
 
-export const updateSocketAuthToken = (token: string | null): void => {
-    socketService.updateAuth({ token: token ?? undefined });
-
-    if (token) {
-        socketService.connect().catch(() => undefined);
-    }
-};
-
+// The server reads the user's teams when the socket connects; a team joined since (an invitation, the
+// first team of onboarding) is added to that snapshot here, so the team's rooms let the socket in.
 export const refreshSocketSession = async (): Promise<void> => {
-    const token = session.token;
-
-    socketService.disconnect();
-    socketService.updateAuth({ token: token ?? undefined });
-
-    if (!token) {
-        return;
-    }
-
-    await socketService.connect().catch(() => undefined);
+    await socketService.emit('session:refresh').catch(() => undefined);
 };
 
+// The channel follows the session's token by itself; signing out lets go of it altogether.
 export const clearSocketSession = (): void => {
-    updateSocketAuthToken(null);
     teamSocketRoomService.unsubscribe();
     socketService.disconnect();
 };
