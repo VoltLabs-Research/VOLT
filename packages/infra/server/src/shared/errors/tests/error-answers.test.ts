@@ -1,13 +1,12 @@
 import { describe, expect, test } from 'vitest';
-import { useApp } from '@pollium/readable/testing/harness';
 import { expectError, request } from '@pollium/readable/testing/request';
-import { createApp } from '@/app';
+import { useVoltApp } from '@tests/app';
 import { secretKeyRoutes, teamRoleRoutes } from '@volt/contracts/modules/team/routes';
 import { trajectoryRoutes } from '@volt/contracts/modules/trajectory/routes';
 import { addMember, createTeam, createUser } from '@tests/fixtures';
 
 describe('error answers', () => {
-    const ctx = useApp({ createApp: () => createApp() });
+    const ctx = useVoltApp();
 
     test('a module error answers only its code, with its own status', async () => {
         const user = await createUser();

@@ -1,12 +1,11 @@
 import { describe, expect, test } from 'vitest';
-import { useApp } from '@pollium/readable/testing/harness';
-import { createApp } from '@/app';
+import { useVoltApp } from '@tests/app';
 import { getKeyValueStore, sweepExpiredKeyValues } from '@shared/keyvalue/KeyValueStore';
 
 const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 describe('KeyValueStore', () => {
-    useApp({ createApp: () => createApp() });
+    useVoltApp();
 
     test('sets, reads, refuses a taken key with ifNotExists and overwrites without it', async () => {
         const store = getKeyValueStore();

@@ -1,8 +1,7 @@
 import { Readable } from 'node:stream';
 import { buffer } from 'node:stream/consumers';
 import { describe, expect, test, vi } from 'vitest';
-import { useApp } from '@pollium/readable/testing/harness';
-import { createApp } from '@/app';
+import { useVoltApp } from '@tests/app';
 import objectGatewayClient from '@modules/cluster/services/object-gateway/TeamClusterObjectGatewayClient';
 import clusterObjectSignedUrlService from '@modules/cluster/services/object-store/ClusterObjectSignedUrlService';
 import { generateEntityId } from '@shared/persistence/entity-id';
@@ -24,7 +23,7 @@ const signedWriteUrl = async (contentLength: number): Promise<string> => (await 
 })).url;
 
 describe('cluster objects', () => {
-    const ctx = useApp({ createApp: () => createApp() });
+    const ctx = useVoltApp();
 
     test('hands a signed PUT to the daemon as the request stream, any content type', async () => {
         let received: Buffer | undefined;

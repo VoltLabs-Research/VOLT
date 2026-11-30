@@ -1,7 +1,6 @@
 import { describe, expect, test, vi } from 'vitest';
-import { useApp } from '@pollium/readable/testing/harness';
 import { expectError, request } from '@pollium/readable/testing/request';
-import { createApp } from '@/app';
+import { useVoltApp } from '@tests/app';
 import User from '@modules/auth/models/User';
 import SecretKey from '@modules/team/models/SecretKey';
 import SecretKeyUsageLog from '@modules/team/models/SecretKeyUsageLog';
@@ -16,7 +15,7 @@ const credentials = {
 };
 
 describe('authentication', () => {
-    const ctx = useApp({ createApp: () => createApp() });
+    const ctx = useVoltApp();
 
     const signUp = async (): Promise<string> => {
         const res = await request(ctx.app, authRoutes.signUp, {

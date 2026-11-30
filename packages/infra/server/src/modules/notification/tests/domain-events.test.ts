@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { eventBus } from '@pollium/readable/events/EventBus';
-import { useApp } from '@pollium/readable/testing/harness';
-import { createApp } from '@/app';
+import { useVoltApp } from '@tests/app';
 import Notification from '@modules/notification/models/Notification';
 import TeamMember from '@modules/team/models/TeamMember';
 import { addMember, createTeam, createUser } from '@tests/fixtures';
@@ -9,7 +8,7 @@ import { addMember, createTeam, createUser } from '@tests/fixtures';
 // The groups in each module's events/ are found by discovery and named after the domain they hear, so
 // team/events/UserEvents.ts hears 'user.deleted'.
 describe('domain events', () => {
-    useApp({ createApp: () => createApp() });
+    useVoltApp();
 
     test('an emitted event reaches the handlers of every module that hears it', async () => {
         const owner = await createUser();

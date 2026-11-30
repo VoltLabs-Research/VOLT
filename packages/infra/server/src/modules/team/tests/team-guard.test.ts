@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'vitest';
-import { useApp } from '@pollium/readable/testing/harness';
 import { expectError, request } from '@pollium/readable/testing/request';
-import { createApp } from '@/app';
+import { useVoltApp } from '@tests/app';
 import { SystemRoleNames } from '@core/constants/system-roles';
 import Team from '@modules/team/models/Team';
 import TeamRole from '@modules/team/models/TeamRole';
@@ -9,7 +8,7 @@ import { teamMemberRoutes, teamRoleRoutes, teamRoutes } from '@volt/contracts/mo
 import { addMember, createTeam, createUser } from '@tests/fixtures';
 
 describe('team guard', () => {
-    const ctx = useApp({ createApp: () => createApp() });
+    const ctx = useVoltApp();
 
     test('lets a member in to what their role grants', async () => {
         const owner = await createUser();
