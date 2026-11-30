@@ -90,9 +90,13 @@ export const reportError = (
         return HANDLED_NOOP;
     }
 
+    const title = resolveErrorTitle(error, options?.fallbackTitle, options?.copy);
+    // The fallback description goes with the fallback title. An error some copy describes says what
+    // happened by itself: a rate-limited sign-in is not followed by "check your credentials".
+    const isFallback = title === (options?.fallbackTitle ?? DEFAULT_ERROR_TITLE);
     const userError: UserFacingError = {
-        title: resolveErrorTitle(error, options?.fallbackTitle, options?.copy),
-        description: options?.fallbackDescription,
+        title,
+        description: isFallback ? options?.fallbackDescription : undefined,
         surface: options?.surface ?? ErrorSurface.Toast
     };
 
