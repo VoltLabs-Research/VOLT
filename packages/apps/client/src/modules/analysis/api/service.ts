@@ -1,6 +1,7 @@
-import { createService, paginated, get, post, del } from '@/app/core/http/utils/create-service';
+import { call } from '@pollium/readable-react/http/call';
+import { analysisRoutes } from '@volt/contracts/modules/analysis/routes';
 
-import type { PaginatedResponse } from '@voltstack/voltclient';
+import type { PageOf } from '@pollium/readable-contracts/http';
 import type { Analysis } from '@volt/contracts/modules/analysis/domain';
 import type { RetryFailedFramesResponse } from '@volt/contracts/modules/analysis/domain';
 
@@ -52,21 +53,28 @@ export interface RetryFailedFramesParams {
 
 interface DeleteAnalysisParams {
     analysisId: string;
+}
+
+// The calls the canvas data access and the analysis caches make; both still run on react-query.
+const analysisService = {
+    getAll: ({ page, limit, search }: GetAnalysesParams): Promise<PageOf<Analysis>> => (
+        call(analysisRoutes.listByTeamId, { query: { page, limit, ...(search ? { search } : {}) } })
+    ),
+    getByTrajectoryId: ({ trajectoryId, page, limit }: GetAnalysesByTrajectoryParams): Promise<PageOf<Analysis>> => (
+        call(analysisRoutes.listByTeamId, { query: { trajectoryId, page, limit } })
+    ),
+    delete: ({ analysisId }: DeleteAnalysisParams): Promise<void> => (
+        call(analysisRoutes.remove, { path: { analysisId } })
+    ),
+    retryFailedFrames: ({ analysisId }: RetryFailedFramesParams): Promise<RetryFailedFramesResponse> => (
+        call(analysisRoutes.retryFailedFrames, { path: { analysisId } })
+    ),
+    getFrameLog: ({ analysisId, timestep, afterCursor }: GetAnalysisFrameLogParams): Promise<GetAnalysisFrameLogResponse> => (
+        call(analysisRoutes.getFrameLog, {
+            path: { analysisId, timestep },
+            query: afterCursor === undefined ? {} : { afterCursor }
+        }) as Promise<GetAnalysisFrameLogResponse>
+    )
 };
 
-const endpoints = {
-    getAll: paginated<GetAnalysesParams, PaginatedResponse<Analysis>>('/analyses'),
-    getByTrajectoryId: paginated<GetAnalysesByTrajectoryParams, PaginatedResponse<Analysis>>('/analyses'),
-    delete: del<DeleteAnalysisParams>('/analyses/:analysisId'),
-    retryFailedFrames: post<RetryFailedFramesParams, RetryFailedFramesResponse>('/analyses/:analysisId/failed-frames/retries'),
-    getFrameLog: get<GetAnalysisFrameLogParams, GetAnalysisFrameLogResponse>('/analyses/:analysisId/logs/:timestep')
-};
-
-export default createService({
-    clients: {
-        default: {
-            basePath: '/teams',
-            useRBAC: true
-        }
-    }
-}, endpoints);
+export default analysisService;

@@ -8,7 +8,7 @@ import { createQuery, type QueryOptions } from '@/shared/query/create-query';
 import { useCanvasAccessMode, useCanvasDataAccess, withAccessMode } from '@/modules/canvas/api/access/use-canvas-access-store';
 import type { CanvasAccessMode } from '@/modules/canvas/contracts/data-access';
 import type { CanvasDataAccess } from '@/modules/canvas/api/access/build-canvas-data-access';
-import type { PaginatedResponse } from '@voltstack/voltclient';
+import type { PageOf } from '@pollium/readable-contracts/http';
 import type { Analysis } from '@volt/contracts/modules/analysis/domain';
 import type { GetAnalysesByTrajectoryParams, GetAnalysesParams, RetryFailedFramesParams } from '../api/service';
 import type { RetryFailedFramesResponse } from '@volt/contracts/modules/analysis/domain';
@@ -27,9 +27,9 @@ export const isAnalysisByTrajectoryQueryKey = (queryKey: readonly unknown[]): bo
 };
 
 export const patchAnalysisByTrajectoryQueries = (
-    updater: (page: PaginatedResponse<Analysis>) => PaginatedResponse<Analysis>
+    updater: (page: PageOf<Analysis>) => PageOf<Analysis>
 ): void => {
-    queryClient.setQueriesData<PaginatedResponse<Analysis>>(
+    queryClient.setQueriesData<PageOf<Analysis>>(
         {
             predicate: (query) => isAnalysisByTrajectoryQueryKey(query.queryKey)
         },
@@ -55,14 +55,14 @@ interface AnalysesByTrajectoryContext {
     params: GetAnalysesByTrajectoryParams;
 };
 
-const analysesByTrajectoryQuery = createQuery<AnalysesByTrajectoryContext, PaginatedResponse<Analysis>>(
+const analysesByTrajectoryQuery = createQuery<AnalysesByTrajectoryContext, PageOf<Analysis>>(
     ({ mode, params }) => withAccessMode(mode, KEYS.byTrajectory(params)),
     ({ dataAccess, params }) => dataAccess.getAnalysesByTrajectory(params)
 );
 
 export const useAnalysesByTrajectoryQuery = (
     params: GetAnalysesByTrajectoryParams,
-    options?: QueryOptions<PaginatedResponse<Analysis>>
+    options?: QueryOptions<PageOf<Analysis>>
 ) => {
     const mode = useCanvasAccessMode();
     const dataAccess = useCanvasDataAccess();

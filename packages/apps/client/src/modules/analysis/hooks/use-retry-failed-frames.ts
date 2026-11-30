@@ -1,4 +1,5 @@
 import { useRetryFailedFramesMutation } from './queries';
+import { analysisCopy } from '@/modules/analysis/i18n/errors';
 import { isAccessDeniedError } from '@/shared/errors/core/report-error';
 import { showPromise } from '@/shared/ui/hooks/toast';
 import { useCallback } from 'react';
@@ -26,7 +27,8 @@ const useRetryFailedFrames = () => {
                 {
                     loading: { title: 'Retrying failed frames...' },
                     success: (result) => ({ title: getRetryFailedFramesSuccessTitle(result.retriedFrames) }),
-                    error: { title: 'Failed to retry frames' }
+                    error: { title: 'Failed to retry frames' },
+                    copy: analysisCopy
                 }
             );
         } catch (error: unknown) {
