@@ -92,7 +92,8 @@ const useConversations = () => {
     return {
         teamId,
         conversations: list.data?.items ?? [],
-        isLoading: list.loading && list.data === null,
+        // A list that waits for a team is not loading.
+        isLoading: Boolean(teamId) && list.data === null && list.error === undefined,
         error: list.error ?? null,
         reload: list.reload,
         canCreate: canAccess(['ai-conversation:create']),

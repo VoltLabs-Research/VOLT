@@ -195,9 +195,7 @@ const AIConversationPanelContent = ({ conversation, teamId, onStarted, onOpenTab
                     title='Unable to load AI providers'
                     description={selection.providerCatalogError}
                     tone={RecoveryStateTone.Error}
-                    onRetry={() => {
-                        selection.loadProviderCatalog().catch(() => undefined);
-                    }}
+                    onRetry={selection.loadProviderCatalog}
                 />
             </div>
         );
