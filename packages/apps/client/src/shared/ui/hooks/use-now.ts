@@ -26,6 +26,7 @@ const subscribe = (listener: () => void): (() => void) => {
 
 const getNow = (): number => now;
 
-// The current time, every 30 s, from one timer for every caller: a relative time ("Edited 2 minutes
-// ago") drawn once stays at what it read when the card rendered.
-export const useNow = (): number => useSyncExternalStore(subscribe, getNow);
+// The current time, redrawn every 30 s from one timer for every caller: a relative time ("Edited 2
+// minutes ago") drawn once stays at what it read when the card rendered. A render between ticks reads
+// the clock itself, so something made since the last tick never reads as made in the future.
+export const useNow = (): number => Math.max(useSyncExternalStore(subscribe, getNow), Date.now());
