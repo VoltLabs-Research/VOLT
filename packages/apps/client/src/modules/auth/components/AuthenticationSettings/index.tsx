@@ -1,3 +1,4 @@
+import { authCopy } from '@/modules/auth/i18n/errors';
 import { showPromise } from '@/shared/ui/hooks/toast';
 import SettingsRow from '@/modules/auth/components/SettingsRow';
 import { Button, cn } from '@heroui/react';
@@ -34,7 +35,8 @@ const AuthenticationSettings = () => {
             {
                 loading: { title: 'Changing password...' },
                 success: { title: 'Password changed successfully' },
-                error: { title: 'Failed to change password' }
+                error: { title: 'Failed to change password' },
+                copy: authCopy
             }
         );
     };

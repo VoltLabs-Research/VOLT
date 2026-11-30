@@ -1,3 +1,4 @@
+import { authCopy } from '@/modules/auth/i18n/errors';
 import {
     clearPostAuthDestination,
     resolvePostAuthDestination,
@@ -105,7 +106,8 @@ const SignInTemplate = () => {
             reportError(error, {
                 surface: ErrorSurface.Toast,
                 fallbackTitle: stepFailures[step].title,
-                fallbackDescription: stepFailures[step].description
+                fallbackDescription: stepFailures[step].description,
+                copy: authCopy
             });
         }
     });
