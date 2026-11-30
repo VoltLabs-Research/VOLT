@@ -110,4 +110,15 @@ describe('http', () => {
         expect(malformed.statusCode).toBe(400);
         expect(malformed.json()).toEqual({ error: 'Request::Malformed' });
     });
+
+    test('answers an unknown route as Readable answers any refusal', async () => {
+        for (const url of ['/api/no-such-route', '/no-such-page']) {
+            const res = await ctx.app.inject({
+ method: 'GET', url 
+});
+
+            expect(res.statusCode).toBe(404);
+            expect(res.json()).toEqual({ error: 'Request::NotFound' });
+        }
+    });
 });
