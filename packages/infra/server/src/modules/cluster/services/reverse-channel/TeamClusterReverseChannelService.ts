@@ -1,40 +1,39 @@
 import bytePlaneResolver from '@modules/cluster/services/object-gateway/BytePlaneResolver';
-import { socketIOEmitter } from '@modules/socket/services/SocketIOEmitter';
 import type { TeamClusterReverseTunnelStream } from '@modules/cluster/services/reverse-channel/TeamClusterReverseTunnelStream';
 import type { TeamClusterReverseWebSocketStream } from '@modules/cluster/services/reverse-channel/TeamClusterReverseWebSocket';
-import type { TeamClusterDaemonMessage } from '@modules/cluster/socket/TeamClusterSocketProtocol';
 import teamClusterDaemonConnectionRegistry, {
+    type DaemonConnection,
     type ReleasedDaemonConnection
 } from '@modules/cluster/services/team-cluster/TeamClusterDaemonConnectionRegistry';
 import TeamClusterReverseAttachedSessions from '@modules/cluster/services/reverse-channel/TeamClusterReverseAttachedSessions';
-import teamClusterReverseInboundStreams from '@modules/cluster/services/reverse-channel/TeamClusterReverseInboundStreams';
 import TeamClusterReverseTunnelSessions from '@modules/cluster/services/reverse-channel/TeamClusterReverseTunnelSessions';
 import ReverseChannelPendingEntries, {
     createBufferedStream,
-    type PendingStreamEntry
+    SESSION_ATTACH_TIMEOUT_MS
 } from '@modules/cluster/services/reverse-channel/reverse-channel-pending';
 import {
-    clearPendingTimeout,
-    createCommandMessage,
-    unwrapEnvelopeBuffer,
+    bufferOf,
+    type TeamClusterDaemonCommandResult,
     type TeamClusterCommandOptions,
     type TeamClusterDaemonCommandPayload,
-    type TeamClusterDaemonInboundStreamConsumer,
     type TeamClusterReverseChannelStreamAttachment,
     type TeamClusterTunnelOpenOptions,
     type TeamClusterTunnelOpenRequest
 } from '@modules/cluster/services/reverse-channel/reverse-channel-protocol';
 import logger from '@shared/logger';
+import { Binary } from '@pollium/readable-contracts/gateway';
 import { randomUUID } from 'node:crypto';
+import type { Writable } from 'node:stream';
 import teamClusterExposureRegistryService from '@modules/cluster/services/team-cluster/TeamClusterExposureRegistryService';
 import {
-    DaemonSocketEvent,
     REVERSE_CHANNEL,
+    TEAM_CLUSTER_DAEMON_LINK,
     TEAM_CLUSTER_DAEMON_SOCKET_CHANNEL,
+    type TeamClusterDaemonCommandAnswer,
+    type TeamClusterDaemonCommandRequest,
+    type TeamClusterDaemonOutboundMessage,
     type TeamClusterDaemonSocketChannel,
-    type TeamClusterDaemonSocketResponsePayload,
-    type TeamClusterDaemonSocketStreamPayload,
-    type TeamClusterDaemonSocketStreamStatePayload
+    type TeamClusterServiceExposure
 } from '@voltstack/daemon-cluster-client';
 import { TeamClusterErrors } from '@volt/contracts/modules/cluster/errors';
 import { UpstreamError } from '@shared/errors/upstream-error';
@@ -42,133 +41,132 @@ import { UpstreamError } from '@shared/errors/upstream-error';
 const REQUEST_TIMEOUT_MS = 30_000;
 const DAEMON_CONNECTION_WAIT_TIMEOUT_MS = 30_000;
 
+// The frames the daemon sends that are part of a session or a stream: everything but its events.
+type DaemonSessionMessage = Exclude<TeamClusterDaemonOutboundMessage, { type: 'event' }>;
+
+const drainOf = (stream: Writable): Promise<void> => new Promise((resolve) => {
+    const settle = (): void => {
+        stream.off('drain', settle);
+        stream.off('close', settle);
+        resolve();
+    };
+    stream.on('drain', settle);
+    stream.on('close', settle);
+});
+
+const commandResultOf = <T>(reply: unknown): TeamClusterDaemonCommandResult<T> => (
+    reply instanceof Binary
+        ? {
+ answer: reply.data as TeamClusterDaemonCommandAnswer<T>, body: reply.bytes 
+}
+        : { answer: reply as TeamClusterDaemonCommandAnswer<T> }
+);
+
 class TeamClusterReverseChannelService {
     readonly #pending = new ReverseChannelPendingEntries();
     readonly #sessions = new TeamClusterReverseAttachedSessions({
         pending: this.#pending,
-        requireSocketId: (teamClusterId) => this.#requireDaemonSocketId(teamClusterId),
-        emitToDaemon: (socketId, payload) => {
-            this.#emitToDaemon(socketId, payload);
-        },
-        emitCommand: (socketId, requestId, command, payload) => {
-            this.#emitCommand(socketId, requestId, {
-                command,
-                payload,
-                responseType: REVERSE_CHANNEL.ResponseType.Json
-            });
-        }
+        requireConnection: (teamClusterId) => this.#requireConnection(teamClusterId),
+        askDaemon: (connection, request) => this.#ask(connection, request, SESSION_ATTACH_TIMEOUT_MS)
     });
 
     readonly #tunnels = new TeamClusterReverseTunnelSessions({
         pending: this.#pending,
-        requireSocketId: (teamClusterId, channel) => this.#requireDaemonSocketId(teamClusterId, channel),
-        emitToDaemon: (socketId, payload) => {
-            this.#emitToDaemon(socketId, payload);
-        }
+        requireConnection: (teamClusterId, plane) => this.#requireConnection(teamClusterId, plane)
     });
 
-    registerDaemonConnection(
-        socketId: string,
-        teamClusterId: string,
-        channel: TeamClusterDaemonSocketChannel = TEAM_CLUSTER_DAEMON_SOCKET_CHANNEL.Control
-    ): void {
-        const previousSocketId = teamClusterDaemonConnectionRegistry.socketIdFor(teamClusterId, channel);
-        if (previousSocketId && previousSocketId !== socketId) {
-            this.unregisterDaemonConnection(previousSocketId);
+    registerDaemonConnection(connection: DaemonConnection, teamClusterId: string, plane: TeamClusterDaemonSocketChannel): void {
+        const previous = teamClusterDaemonConnectionRegistry.connectionFor(teamClusterId, plane);
+        if (previous && previous.id !== connection.id) {
+            this.#forget(previous, new Error('Team cluster daemon connection was superseded'));
         }
 
-        teamClusterDaemonConnectionRegistry.bind(socketId, teamClusterId, channel);
+        teamClusterDaemonConnectionRegistry.bind(connection, teamClusterId, plane);
     }
 
-    unregisterDaemonConnection(socketId: string): ReleasedDaemonConnection | null {
-        const released = teamClusterDaemonConnectionRegistry.release(socketId);
+    unregisterDaemonConnection(connection: DaemonConnection): ReleasedDaemonConnection | null {
+        const released = teamClusterDaemonConnectionRegistry.release(connection);
 
         if (released?.wasBound) {
-            if (released.channel === TEAM_CLUSTER_DAEMON_SOCKET_CHANNEL.Control) {
+            if (released.plane === TEAM_CLUSTER_DAEMON_SOCKET_CHANNEL.Control) {
                 teamClusterExposureRegistryService.clearTeamCluster(released.teamClusterId);
             }
-            logger.warn(`[ReverseChannel] Daemon ${released.channel} connection unregistered socketId=${socketId} teamClusterId=${released.teamClusterId}`);
+            logger.warn(`[ReverseChannel] Daemon ${released.plane} connection unregistered connectionId=${connection.id} teamClusterId=${released.teamClusterId}`);
         }
 
-        this.#pending.rejectSocket(socketId, new Error('Team cluster daemon connection was lost'));
-
+        this.#pending.rejectConnection(connection, new Error('Team cluster daemon connection was lost'));
         return released;
     }
 
-    isRegisteredDaemonSocket(socketId: string): boolean {
-        return teamClusterDaemonConnectionRegistry.isRegistered(socketId);
+    hasDaemonConnection(teamClusterId: string, plane: TeamClusterDaemonSocketChannel): boolean {
+        return teamClusterDaemonConnectionRegistry.hasConnection(teamClusterId, plane);
     }
 
-    getRegisteredTeamClusterId(socketId: string): string | null {
-        return teamClusterDaemonConnectionRegistry.teamClusterIdFor(socketId) ?? null;
-    }
-
-    hasDaemonConnection(teamClusterId: string, channel: TeamClusterDaemonSocketChannel): boolean {
-        return teamClusterDaemonConnectionRegistry.hasConnection(teamClusterId, channel);
-    }
-
-    registerInboundStreamConsumer(
-        streamId: string,
-        consumer: TeamClusterDaemonInboundStreamConsumer
-    ): () => void {
-        return teamClusterReverseInboundStreams.register(streamId, consumer);
-    }
-
-    async command(
+    async command<T = unknown>(
         teamClusterId: string,
         payload: TeamClusterDaemonCommandPayload,
         options?: TeamClusterCommandOptions
-    ): Promise<TeamClusterDaemonSocketResponsePayload> {
-        const socketId = await this.#requireDaemonSocketId(teamClusterId);
-        const requestId = randomUUID();
-
-        return this.#pending.create({
-            correlationId: requestId,
-            entryType: 'response',
-            timeoutMs: options?.timeoutMs ?? REQUEST_TIMEOUT_MS,
-            timeoutMessage: 'Timed out waiting for daemon response',
-            createEntry: (resolve, reject, timeout) => ({
-                type: 'response',
-                socketId,
-                timeout,
-                resolve,
-                reject
-            }),
-            emitMessage: () => {
-                this.#emitCommand(socketId, requestId, payload);
-            }
-        });
+    ): Promise<TeamClusterDaemonCommandResult<T>> {
+        const connection = await this.#requireConnection(teamClusterId);
+        return this.#ask<T>(connection, {
+            command: payload.command,
+            responseType: payload.responseType,
+            payload: payload.payload
+        }, options?.timeoutMs ?? REQUEST_TIMEOUT_MS);
     }
 
     async openCommandStream(
         teamClusterId: string,
         payload: TeamClusterDaemonCommandPayload
     ): Promise<TeamClusterReverseChannelStreamAttachment> {
-        const socketId = await this.#requireDaemonSocketId(teamClusterId);
-        const requestId = randomUUID();
+        const connection = await this.#requireConnection(teamClusterId);
+        const streamId = randomUUID();
         const stream = createBufferedStream();
+        this.#pending.set(streamId, {
+ type: 'stream', connection, timeout: null, stream 
+});
+        this.#pending.touch(streamId);
 
-        return this.#pending.create({
-            correlationId: requestId,
-            entryType: 'stream',
-            timeoutMs: REQUEST_TIMEOUT_MS,
-            timeoutMessage: 'Timed out waiting for daemon stream response',
-            createEntry: (resolve, reject, timeout) => ({
-                type: 'stream',
-                socketId,
-                timeout,
-                stream,
-                resolve,
-                reject
-            }),
-            emitMessage: () => {
-                this.#emitCommand(socketId, requestId, {
-                    command: payload.command,
-                    payload: payload.payload,
-                    responseType: REVERSE_CHANNEL.ResponseType.Stream
-                });
+        try {
+            const { answer } = await this.#ask(connection, {
+                command: payload.command,
+                responseType: REVERSE_CHANNEL.ResponseType.Stream,
+                payload: payload.payload,
+                streamId
+            }, REQUEST_TIMEOUT_MS);
+            if (!answer.ok) {
+                throw new UpstreamError(TeamClusterErrors.DaemonStreamRequestFailed(), answer.status);
             }
-        });
+
+            return {
+ status: answer.status, headers: answer.headers || {}, stream 
+};
+        } catch (error: unknown) {
+            this.#pending.delete(streamId);
+            stream.destroy();
+            throw error;
+        }
+    }
+
+    // Answered once the stream has taken the chunk, so a slow reader holds the daemon back.
+    async writeStreamChunk(connection: DaemonConnection, streamId: string, chunk: Uint8Array): Promise<null> {
+        const entry = this.#pending.get(streamId);
+        if (entry?.type !== 'stream' || entry.connection.id !== connection.id || entry.stream.destroyed) {
+            throw TeamClusterErrors.DaemonStreamRequestFailed('closed');
+        }
+
+        this.#pending.touch(streamId);
+        if (!entry.stream.write(bufferOf(chunk)) || entry.drained) {
+            // Every chunk written while the stream is full waits on the same drain.
+            entry.drained ??= drainOf(entry.stream).finally(() => {
+                entry.drained = undefined;
+            });
+            await entry.drained;
+            if (entry.stream.destroyed) {
+                throw TeamClusterErrors.DaemonStreamRequestFailed('closed');
+            }
+        }
+        return null;
     }
 
     async attachWebSocket(
@@ -187,153 +185,75 @@ class TeamClusterReverseChannelService {
         return this.#tunnels.open(teamClusterId, request, options);
     }
 
-    handleMessage(socketId: string, payload: TeamClusterDaemonMessage): void {
-        const teamClusterId = teamClusterDaemonConnectionRegistry.teamClusterIdFor(socketId);
-        if (!teamClusterId) {
+    replaceExposures(teamClusterId: string, exposures: TeamClusterServiceExposure[]): void {
+        teamClusterExposureRegistryService.replaceTeamClusterExposures(teamClusterId, exposures);
+        bytePlaneResolver.clearTeamCluster(teamClusterId);
+    }
+
+    handleMessage(connection: DaemonConnection, message: DaemonSessionMessage): void {
+        if (!teamClusterDaemonConnectionRegistry.bindingOf(connection)) {
             return;
         }
 
-        switch (payload.type) {
-            case 'exposure-snapshot':
-                teamClusterExposureRegistryService.replaceTeamClusterExposures(teamClusterId, payload.exposures);
-                bytePlaneResolver.clearTeamCluster(teamClusterId);
-                return;
-
-            case 'response':
-                this.#handleResponse(payload);
-                return;
-
-            case 'stream':
-                this.#handleStreamChunk(socketId, teamClusterId, payload);
-                return;
-
+        switch (message.type) {
             case 'stream-end':
-                this.#handleStreamEnd(payload);
+                this.#handleStreamEnd(connection, message.streamId, message.message);
                 return;
 
             case 'session-data':
-                this.#sessions.handleData(payload);
+                this.#sessions.handleData(message);
                 return;
 
             case 'session-end':
-                this.#sessions.handleEnd(payload);
+                this.#sessions.handleEnd(message);
                 return;
 
             case 'tunnel-state':
-                this.#tunnels.handleState(payload);
+                this.#tunnels.handleState(message);
                 return;
 
             case 'tunnel-data':
-                this.#tunnels.handleData(payload);
+                this.#tunnels.handleData(message);
                 return;
 
             case 'tunnel-drain':
-                this.#tunnels.handleDrain(payload);
+                this.#tunnels.handleDrain(message);
                 return;
 
             case 'tunnel-close':
-                this.#tunnels.handleClose(payload);
-                return;
-
-            default:
+                this.#tunnels.handleClose(message);
                 return;
         }
     }
 
-    #handleResponse(payload: TeamClusterDaemonSocketResponsePayload): void {
-        const entry = this.#pending.get(payload.requestId);
-
-        switch (entry?.type) {
-            case 'response':
-                this.#pending.delete(payload.requestId);
-                clearPendingTimeout(entry.timeout);
-                entry.resolve(payload);
-                return;
-
-            case 'stream':
-                this.#handleStreamOpenResponse(payload, entry);
-                return;
-
-            case 'websocket':
-                this.#sessions.handleAttachResponse(payload, entry);
-                return;
-
-            default:
-                return;
-        }
-    }
-
-    #handleStreamOpenResponse(
-        payload: TeamClusterDaemonSocketResponsePayload,
-        entry: PendingStreamEntry
-    ): void {
-        clearPendingTimeout(entry.timeout);
-        entry.timeout = null;
-
-        if (!payload.ok) {
-            this.#pending.delete(payload.requestId);
-            entry.reject(new UpstreamError(TeamClusterErrors.DaemonStreamRequestFailed(), payload.status));
+    #handleStreamEnd(connection: DaemonConnection, streamId: string, message: string | undefined): void {
+        const entry = this.#pending.get(streamId);
+        if (entry?.type !== 'stream' || entry.connection.id !== connection.id) {
             return;
         }
 
-        entry.streamId = payload.streamId || payload.requestId;
-        this.#pending.touch(payload.requestId);
-        entry.resolve({
-            status: payload.status,
-            headers: payload.headers || {},
-            stream: entry.stream
-        });
-    }
-
-    #handleStreamChunk(
-        socketId: string,
-        teamClusterId: string,
-        payload: TeamClusterDaemonSocketStreamPayload
-    ): void {
-        const entry = this.#pending.get(payload.requestId);
-        if (entry?.type !== 'stream') {
-            teamClusterReverseInboundStreams.dispatchChunk(socketId, teamClusterId, payload);
+        this.#pending.delete(streamId);
+        if (message) {
+            entry.stream.destroy(new Error(message));
             return;
         }
-
-        if (entry.streamId && entry.streamId !== payload.streamId) {
-            return;
-        }
-
-        this.#pending.touch(payload.requestId);
-        if (!entry.stream.write(unwrapEnvelopeBuffer(payload.chunk))) {
-            logger.debug(`[ReverseChannel] Stream backpressure hit requestId=${payload.requestId}`);
-        }
-    }
-
-    #handleStreamEnd(payload: TeamClusterDaemonSocketStreamStatePayload): void {
-        const entry = this.#pending.get(payload.requestId);
-        if (entry?.type !== 'stream') {
-            teamClusterReverseInboundStreams.dispatchEnd(payload);
-            return;
-        }
-
-        if (entry.streamId && entry.streamId !== payload.streamId) {
-            return;
-        }
-
         entry.stream.end();
-        this.#pending.delete(payload.requestId);
     }
 
-    #emitToDaemon(socketId: string, payload: TeamClusterDaemonMessage): void {
-        socketIOEmitter.emitToSocket(socketId, DaemonSocketEvent.TeamClusterDaemonMessage, payload);
+    async #ask<T>(connection: DaemonConnection, request: TeamClusterDaemonCommandRequest, timeoutMs: number): Promise<TeamClusterDaemonCommandResult<T>> {
+        return commandResultOf<T>(await connection.request(TEAM_CLUSTER_DAEMON_LINK.Command, request, { timeoutMs }));
     }
 
-    #emitCommand(socketId: string, requestId: string, payload: TeamClusterDaemonCommandPayload): void {
-        this.#emitToDaemon(socketId, createCommandMessage(requestId, payload));
+    #forget(connection: DaemonConnection, error: Error): void {
+        teamClusterDaemonConnectionRegistry.release(connection);
+        this.#pending.rejectConnection(connection, error);
     }
 
-    #requireDaemonSocketId(
+    #requireConnection(
         teamClusterId: string,
-        channel: TeamClusterDaemonSocketChannel = TEAM_CLUSTER_DAEMON_SOCKET_CHANNEL.Control
-    ): Promise<string> {
-        return teamClusterDaemonConnectionRegistry.requireSocketId(teamClusterId, channel, DAEMON_CONNECTION_WAIT_TIMEOUT_MS);
+        plane: TeamClusterDaemonSocketChannel = TEAM_CLUSTER_DAEMON_SOCKET_CHANNEL.Control
+    ): Promise<DaemonConnection> {
+        return teamClusterDaemonConnectionRegistry.requireConnection(teamClusterId, plane, DAEMON_CONNECTION_WAIT_TIMEOUT_MS);
     }
 }
 

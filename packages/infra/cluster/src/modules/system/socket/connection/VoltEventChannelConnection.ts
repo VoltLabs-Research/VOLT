@@ -2,8 +2,6 @@ import { errorMessage } from '@shared/utilities/error-message';
 import { singleton } from '@shared/utilities/singleton';
 import { getVoltCloudConnection } from '@modules/system/socket/connection/VoltCloudConnection';
 import { logger } from '@shared/logger';
-import { encodeStreamChunk } from '@voltstack/daemon-cluster-client';
-import type { BinaryStreamPayload } from '@shared/contracts/channel/binary-messages';
 import type { TeamClusterDaemonServerEventMessage } from '@shared/contracts/channel/server-event';
 import type { RuntimeProgressMessage } from '@shared/contracts/types/reverse-channel-runtime';
 import type { ExposureSnapshotMessage } from '@shared/contracts/types/container-types';
@@ -18,7 +16,9 @@ interface BufferedEventOptions {
 
 const EVENTS_CHANNEL = 'events';
 
-const STREAM_TRANSPORTED_SERVER_EVENT_TYPES = [
+// Reports that must not be lost while the plane process is down are held here until it is back;
+// the others are only worth sending live.
+const BUFFERED_SERVER_EVENT_TYPES = [
     'analysis-log-chunk',
     'debug-log-chunk',
     'trajectory-scene-artifact-upsert-batch'
@@ -29,13 +29,13 @@ type EventTransportMessage =
     | RuntimeProgressMessage
     | TeamClusterDaemonServerEventMessage;
 
-type StreamTransportedServerEventType = typeof STREAM_TRANSPORTED_SERVER_EVENT_TYPES[number];
-type StreamTransportedServerEventMessage = Extract<
+type BufferedServerEventType = typeof BUFFERED_SERVER_EVENT_TYPES[number];
+type BufferedServerEventMessage = Extract<
     TeamClusterDaemonServerEventMessage,
-    { type: StreamTransportedServerEventType }
+    { type: BufferedServerEventType }
 >;
 
-const STREAM_TRANSPORTED_SERVER_EVENT_TYPE_SET = new Set<string>(STREAM_TRANSPORTED_SERVER_EVENT_TYPES);
+const BUFFERED_SERVER_EVENT_TYPE_SET = new Set<string>(BUFFERED_SERVER_EVENT_TYPES);
 
 export class VoltEventChannelConnection {
     private channelClient: SocketChannelProcessClient | null = null;
@@ -104,7 +104,7 @@ export class VoltEventChannelConnection {
 
     emitMessage(message: EventTransportMessage): void {
         if (!this.channelClient || !this.registered) {
-            if (this.isStreamTransportedServerEventMessage(message)) {
+            if (this.isBufferedServerEventMessage(message)) {
                 this.emitBufferedMessage(message);
                 return;
             }
@@ -115,7 +115,7 @@ export class VoltEventChannelConnection {
         try {
             this.emitEventMessage(message);
         } catch (err) {
-            if (this.isStreamTransportedServerEventMessage(message)) {
+            if (this.isBufferedServerEventMessage(message)) {
                 this.emitBufferedMessage(message);
                 return;
             }
@@ -150,30 +150,15 @@ export class VoltEventChannelConnection {
     }
 
     private emitEventMessage(message: EventTransportMessage): void {
-        if (this.isStreamTransportedServerEventMessage(message)) {
-            this.emitServerEventStream(message);
-            return;
-        }
-
-        this.channelClient?.emitMessage(message);
+        this.channelClient?.emitMessage({
+ type: 'event', event: message 
+});
     }
 
-    private emitServerEventStream(message: StreamTransportedServerEventMessage): void {
-        const serialized = Buffer.from(JSON.stringify(message), 'utf8');
-        const streamPayload: BinaryStreamPayload = {
-            type: 'stream',
-            requestId: `daemon-event-stream:${message.type}`,
-            streamId: message.type,
-            chunk: encodeStreamChunk(serialized)
-        };
-
-        this.channelClient?.emitMessage(streamPayload);
-    }
-
-    private isStreamTransportedServerEventMessage(
+    private isBufferedServerEventMessage(
         message: EventTransportMessage
-    ): message is StreamTransportedServerEventMessage {
-        return STREAM_TRANSPORTED_SERVER_EVENT_TYPE_SET.has(message.type);
+    ): message is BufferedServerEventMessage {
+        return BUFFERED_SERVER_EVENT_TYPE_SET.has(message.type);
     }
 }
 

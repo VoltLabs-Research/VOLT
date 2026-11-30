@@ -11,7 +11,7 @@ export const createReverseChannelCommandHandler = (
     commandName: string,
     execute: ReverseChannelCommandExecutor
 ): ReverseChannelHandler => ({
-    handle: async (payload, ctx) => {
+    handle: async (payload) => {
         try {
             return await execute(payload as object | undefined);
         } catch (error) {
@@ -37,7 +37,7 @@ export const createReverseChannelCommandHandler = (
                     code: 'INTERNAL_ERROR',
                     message: unhandledError.message,
                     stack: unhandledError.stack,
-                    requestId: ctx?.requestId ?? commandPayloadView?.requestId,
+                    requestId: commandPayloadView?.requestId,
                     ...createTraceLogContext(extractDaemonTraceContext(commandPayloadView))
                 },
                 'Daemon command failed with unhandled exception'

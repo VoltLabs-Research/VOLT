@@ -3,7 +3,7 @@ import { SESSION_ATTACH_TIMEOUT_MS, WEBSOCKET_BUFFERED_AMOUNT_BYTES_CAP, WEBSOCK
 import { createSessionAttachFailureResult, failSessionAttach } from '@modules/system/services/sessions/session-transitions';
 import { WebSocket } from 'ws';
 import type { CloseEvent, Data, MessageEvent } from 'ws';
-import { decodeStreamChunk, encodeStreamChunk, type TeamClusterDaemonSessionAttachPayload } from '@voltstack/daemon-cluster-client';
+import { toBytes, type TeamClusterDaemonSessionAttachPayload } from '@voltstack/daemon-cluster-client';
 import type { BinarySessionInputPayload, ReverseChannelOutboundMessage } from '@shared/contracts/channel/binary-messages';
 import type { SessionCommandResult, SessionTransitionCoordinator } from '@modules/system/services/sessions/session-transitions';
 
@@ -140,7 +140,7 @@ export class WebSocketSessionManager {
                         this.options.coordinator.emitMessage({
                             type: 'session-data',
                             sessionId: payload.sessionId,
-                            chunk: encodeStreamChunk(message.data),
+                            chunk: message.data,
                             isBinary: message.isBinary
                         });
                     } catch (error) {
@@ -228,10 +228,10 @@ export class WebSocketSessionManager {
 
         let rawBuffer: Buffer;
         try {
-            const bytes = decodeStreamChunk(payload.chunk);
+            const bytes = toBytes(payload.chunk);
             rawBuffer = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
         } catch (error) {
-            this.endSessionWithError(payload.sessionId, `Malformed websocket input envelope: ${errorMessage(error)}`);
+            this.endSessionWithError(payload.sessionId, `Malformed websocket input chunk: ${errorMessage(error)}`);
             return true;
         }
 

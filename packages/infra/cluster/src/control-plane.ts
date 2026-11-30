@@ -1,195 +1,170 @@
 import { errorMessage } from '@shared/utilities/error-message';
 import { randomUUID } from 'node:crypto';
-import { type Socket } from 'socket.io-client';
 
 import { loadConfig } from '@core/config/daemon';
-import { connectPlaneSocket, registerSignalHandlers, sendToParent } from '@shared/planes/plane-shared';
+import { connectPlaneLink, registerSignalHandlers, sendToParent } from '@shared/planes/plane-shared';
 import {
-    type TeamClusterDaemonCommandMessage,
-    type TeamClusterDaemonSocketResponsePayload,
-    DaemonSocketEvent
+    TEAM_CLUSTER_DAEMON_SOCKET_CHANNEL,
+    type DaemonLink,
+    type DaemonLinkCommandReply,
+    type TeamClusterDaemonCommandRequest,
+    type TeamClusterDaemonOutboundMessage
 } from '@voltstack/daemon-cluster-client';
-import type { ReverseChannelInboundMessage } from '@shared/contracts/channel/binary-messages';
+import type {
+    ControlPlaneChildMessage,
+    ControlPlaneParentMessage
+} from '@shared/contracts/channel/control-plane-ipc';
 
-const CONTROL_CHANNEL = 'control';
 const DEFAULT_COMMAND_TIMEOUT_MS = 180_000;
 
-type SocketResponse = TeamClusterDaemonSocketResponsePayload<{ status?: string; data?: unknown }>;
-
-type InboundControlMessage =
-    | TeamClusterDaemonCommandMessage
-    | SocketResponse
-    | Exclude<ReverseChannelInboundMessage, { type: 'response' }>;
-
-interface EmitMessage {
-    type: 'emit';
-    message: unknown;
-}
-
-interface SendCommandMessage {
-    type: 'send-command';
-    ipcRequestId: string;
-    command: string;
-    payload?: object;
-    timeoutMs?: number;
-}
-
-interface CommandResponseMessage {
-    type: 'command-response';
-    ipcRequestId: string;
-    response: SocketResponse;
-}
-
-interface PendingCommand {
-    command: string;
-    resolve: (value: unknown) => void;
+interface StreamPull {
+    resolve: (chunk: Uint8Array | null) => void;
     reject: (error: Error) => void;
-    timeout: ReturnType<typeof setTimeout>;
 }
-
-type ParentMessage = EmitMessage | SendCommandMessage | CommandResponseMessage;
 
 const config = loadConfig();
-let socket: Socket | null = null;
-let isRegistered = (): boolean => false;
-const pendingInboundCommands = new Map<string, string>();
-const pendingCommands = new Map<string, PendingCommand>();
+let link: DaemonLink | null = null;
+const pendingInboundCommands = new Map<string, (reply: DaemonLinkCommandReply) => void>();
+const streamPulls = new Map<string, StreamPull>();
 
-const sendCommand = (
-    command: string,
-    payload: object | undefined,
-    timeoutMs: number | undefined
-): Promise<unknown> => {
-    const activeSocket = socket;
-    if (!activeSocket || !isRegistered()) {
-        return Promise.reject(new Error('Control socket is not connected or not registered'));
-    }
+const send = (message: ControlPlaneChildMessage): void => sendToParent(message);
 
-    const requestId = randomUUID();
-
-    return new Promise((resolve, reject) => {
-        const timeout = setTimeout(() => {
-            pendingCommands.delete(requestId);
-            reject(new Error(`Timed out waiting for response to command "${command}"`));
-        }, timeoutMs ?? DEFAULT_COMMAND_TIMEOUT_MS);
-        timeout.unref();
-
-        pendingCommands.set(requestId, {
-            command,
-            resolve,
-            reject,
-            timeout
+// A stream answer's chunks live in the daemon process; each one is pulled from it only when the
+// link's window has room, so the server's reader paces the daemon's source.
+const pullStream = async function* (streamId: string): AsyncGenerator<Uint8Array> {
+    while (true) {
+        const chunk = await new Promise<Uint8Array | null>((resolve, reject) => {
+            streamPulls.set(streamId, {
+ resolve, reject 
+});
+            send({
+ type: 'stream-pull', streamId 
+});
         });
+        if (chunk === null) return;
+        yield chunk;
+    }
+};
 
-        activeSocket.emit(DaemonSocketEvent.TeamClusterDaemonMessage, {
-            type: 'command',
-            requestId,
-            command,
-            responseType: 'json',
-            payload
+const relayStream = (streamId: string): void => {
+    link?.sendStream(streamId, pullStream(streamId))
+        .catch((error: unknown) => {
+            send({
+ type: 'stream-cancel', streamId, message: errorMessage(error) 
+});
+        })
+        .finally(() => streamPulls.delete(streamId));
+};
+
+const answerCommand = (request: TeamClusterDaemonCommandRequest): Promise<DaemonLinkCommandReply> => {
+    const ipcRequestId = randomUUID();
+    return new Promise((resolve) => {
+        pendingInboundCommands.set(ipcRequestId, resolve);
+        send({
+            type: 'inbound-command',
+            ipcRequestId,
+            command: request.command,
+            responseType: request.responseType,
+            payload: request.payload,
+            streamId: request.streamId
         });
     });
 };
 
-const resolvePendingCommand = (response: SocketResponse): void => {
-    const pending = pendingCommands.get(response.requestId);
-    if (!pending) return;
-
-    clearTimeout(pending.timeout);
-    pendingCommands.delete(response.requestId);
-
-    if (!response.ok) {
-        pending.reject(new Error(response.message ?? `Command "${pending.command}" was rejected with status ${response.status}`));
-        return;
+const failInboundCommands = (reason: string): void => {
+    for (const resolve of pendingInboundCommands.values()) {
+        resolve({
+ answer: {
+ ok: false, status: 503, message: `Control plane link lost: ${reason}` 
+} 
+});
     }
-
-    const data = response.data;
-    pending.resolve(data && 'data' in data ? data.data : data);
+    pendingInboundCommands.clear();
+    for (const pull of streamPulls.values()) {
+        pull.reject(new Error(`Control plane link lost: ${reason}`));
+    }
+    streamPulls.clear();
 };
 
 const start = (): void => {
-    const connection = connectPlaneSocket(
+    link = connectPlaneLink(
         config,
         {
-            channel: CONTROL_CHANNEL,
+            channel: TEAM_CLUSTER_DAEMON_SOCKET_CHANNEL.Control,
             label: 'Control plane',
             notifyParent: true
         },
-        { onDisconnected: () => pendingInboundCommands.clear() }
+        { onLost: failInboundCommands }
     );
 
-    socket = connection.socket;
-    isRegistered = connection.isRegistered;
-
-    connection.socket.on(DaemonSocketEvent.TeamClusterDaemonMessage, (message: InboundControlMessage) => {
-        if (message.type === 'command') {
-            const ipcRequestId = randomUUID();
-            pendingInboundCommands.set(ipcRequestId, message.requestId);
-            sendToParent({
-                type: 'inbound-command',
-                ipcRequestId,
-                requestId: message.requestId,
-                command: message.command,
-                responseType: message.responseType,
-                payload: message.payload
-            });
-            return;
-        }
-
-        if (message.type === 'response') {
-            resolvePendingCommand(message);
-            return;
-        }
-
-        sendToParent({
-            type: 'inbound-message',
-            message
-        });
+    link.answerCommands(answerCommand);
+    link.onMessage((message) => {
+        send({
+ type: 'inbound-message', message 
+});
     });
 };
 
 const stop = (): void => {
-    isRegistered = () => false;
-    pendingInboundCommands.clear();
-    socket?.removeAllListeners();
-    socket?.close();
-    socket = null;
+    failInboundCommands('stopped');
+    link?.close();
+    link = null;
 };
 
-process.on('message', (message: ParentMessage) => {
-    if (message.type === 'emit') {
-        socket?.emit(DaemonSocketEvent.TeamClusterDaemonMessage, message.message);
-        return;
-    }
+const emit = (message: TeamClusterDaemonOutboundMessage): void => {
+    link?.send(message);
+};
 
-    if (message.type === 'send-command') {
-        sendCommand(message.command, message.payload, message.timeoutMs)
-            .then((data) => {
-                sendToParent({
-                    type: 'send-command-result',
-                    ipcRequestId: message.ipcRequestId,
-                    ok: true,
-                    data
-                });
-            })
-            .catch((error: unknown) => {
-                sendToParent({
-                    type: 'send-command-result',
-                    ipcRequestId: message.ipcRequestId,
-                    ok: false,
-                    message: errorMessage(error)
-                });
-            });
-        return;
-    }
+process.on('message', (message: ControlPlaneParentMessage) => {
+    switch (message.type) {
+        case 'emit':
+            emit(message.message);
+            return;
 
-    const requestId = pendingInboundCommands.get(message.ipcRequestId);
-    if (requestId === undefined) return;
-    pendingInboundCommands.delete(message.ipcRequestId);
-    socket?.emit(DaemonSocketEvent.TeamClusterDaemonMessage, {
-        ...message.response,
-        requestId
-    });
+        case 'send-command': {
+            const activeLink = link;
+            if (!activeLink) {
+                send({
+ type: 'send-command-result', ipcRequestId: message.ipcRequestId, ok: false, message: 'Control link is not running' 
+});
+                return;
+            }
+            activeLink.request(message.command, message.payload, message.timeoutMs ?? DEFAULT_COMMAND_TIMEOUT_MS)
+                .then((data) => {
+                    send({
+ type: 'send-command-result', ipcRequestId: message.ipcRequestId, ok: true, data 
+});
+                })
+                .catch((error: unknown) => {
+                    send({
+ type: 'send-command-result', ipcRequestId: message.ipcRequestId, ok: false, message: errorMessage(error) 
+});
+                });
+            return;
+        }
+
+        case 'command-response': {
+            const resolve = pendingInboundCommands.get(message.ipcRequestId);
+            if (!resolve) return;
+            pendingInboundCommands.delete(message.ipcRequestId);
+            resolve({
+ answer: message.answer, ...(message.body === undefined ? {} : { body: message.body }) 
+});
+            if (message.streamId) relayStream(message.streamId);
+            return;
+        }
+
+        case 'stream-chunk':
+        case 'stream-end': {
+            const pull = streamPulls.get(message.streamId);
+            if (!pull) return;
+            streamPulls.delete(message.streamId);
+            if (message.type === 'stream-chunk') pull.resolve(message.chunk);
+            else if (message.error) pull.reject(new Error(message.error));
+            else pull.resolve(null);
+            return;
+        }
+    }
 });
 
 registerSignalHandlers(stop);

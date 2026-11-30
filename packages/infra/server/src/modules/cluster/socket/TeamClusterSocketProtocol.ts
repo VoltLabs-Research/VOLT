@@ -1,18 +1,6 @@
 import type { TeamCluster } from '@modules/cluster/contracts/team-cluster';
 import type { SystemMetrics } from '@modules/system/services/SystemMetrics';
 import { TEAM_CLUSTER_EVENT } from '@shared/contracts/types/team-cluster-daemon-channel';
-import type {
-    TeamClusterDaemonHeartbeatCommand,
-    TeamClusterDaemonMessage as SdkTeamClusterDaemonMessage
-} from '@voltstack/daemon-cluster-client';
-import type { DaemonJobEvent } from '@volt/contracts/modules/cluster/daemon-events';
-
-export type TeamClusterDaemonServerEventMessage =
-    | DaemonJobEvent
-    | (TeamClusterDaemonHeartbeatCommand & { type: 'runtime-heartbeat' });
-
-export type TeamClusterDaemonMessage = SdkTeamClusterDaemonMessage | TeamClusterDaemonServerEventMessage;
-
 export const TEAM_CLUSTER_LIFECYCLE_EVENT = TEAM_CLUSTER_EVENT.lifecycleUpdated;
 export const TEAM_CLUSTER_SUBSCRIPTION_EVENT = 'subscribe_to_team_cluster';
 
