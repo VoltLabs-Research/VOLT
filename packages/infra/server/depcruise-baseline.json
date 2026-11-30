@@ -1,7 +1,6 @@
 {
-    "total": 184,
+    "total": 179,
     "counts": {
-        "no-cross-module-imports": 176,
-        "no-circular": 8
+        "no-cross-module-imports": 179
     }
 }

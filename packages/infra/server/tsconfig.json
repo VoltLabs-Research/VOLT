@@ -7,12 +7,12 @@
     "emitDecoratorMetadata": false,
     "types": ["node", "vite/client"],
     "paths": {
-      "@/*": ["${configDir}/src/*"],
-      "@core/*": ["${configDir}/src/core/*"],
-      "@modules/*": ["${configDir}/src/modules/*"],
-      "@shared/*": ["${configDir}/src/shared/*"],
-      "@tests/*": ["${configDir}/tests/*"],
-      "@volt/contracts/*": ["${configDir}/../../shared/contracts/src/*"]
+      "@/*": ["./src/*"],
+      "@core/*": ["./src/core/*"],
+      "@modules/*": ["./src/modules/*"],
+      "@shared/*": ["./src/shared/*"],
+      "@tests/*": ["./tests/*"],
+      "@volt/contracts/*": ["../../shared/contracts/src/*"]
     }
   }
 }
