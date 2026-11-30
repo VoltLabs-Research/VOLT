@@ -1,6 +1,7 @@
 import KeyValueEntry from '@shared/persistence/models/KeyValueEntry';
 import { onSqlite } from '@pollium/readable/database/dialect';
-import { advisoryLock } from '@pollium/readable/database/queries';
+import { advisoryLock, tableRef } from '@pollium/readable/database/queries';
+import KeyValueSetMember from '@shared/persistence/models/KeyValueSetMember';
 import { sqliteNow, toSqliteDateTimeOrNull } from '@shared/persistence/sqlite-time';
 import type { EntityManager } from 'typeorm';
 
@@ -33,7 +34,15 @@ const chunked = <T>(items: T[], size: number): T[][] => {
 };
 
 export abstract class KeyValueStore {
-    constructor(protected readonly manager: EntityManager) {}
+    // Named with their schema: a raw query does not go through TypeORM's, and DATABASE_SCHEMA may not be
+    // on the search path.
+    protected readonly entries: string;
+    protected readonly members: string;
+
+    constructor(protected readonly manager: EntityManager) {
+        this.entries = tableRef(manager, KeyValueEntry).table;
+        this.members = tableRef(manager, KeyValueSetMember).table;
+    }
 
     protected abstract withManager(manager: EntityManager): KeyValueStore;
 
@@ -83,7 +92,7 @@ class PostgresKeyValueStore extends KeyValueStore {
 
     async get(key: string): Promise<string | null> {
         const rows = await this.manager.query<{ value: string }[]>(
-            `SELECT value FROM key_value_entries WHERE key = $1 AND ${PG_LIVE}`,
+            `SELECT value FROM ${this.entries} WHERE key = $1 AND ${PG_LIVE}`,
             [key]
         );
 
@@ -96,7 +105,7 @@ class PostgresKeyValueStore extends KeyValueStore {
         }
 
         const rows = await this.manager.query<{ key: string; value: string }[]>(
-            `SELECT key, value FROM key_value_entries WHERE key = ANY($1) AND ${PG_LIVE}`,
+            `SELECT key, value FROM ${this.entries} WHERE key = ANY($1) AND ${PG_LIVE}`,
             [keys]
         );
 
@@ -110,7 +119,7 @@ class PostgresKeyValueStore extends KeyValueStore {
             : '';
 
         const rows = await this.manager.query<{ key: string }[]>(
-            `INSERT INTO key_value_entries AS target (key, value, "expiresAt")
+            `INSERT INTO ${this.entries} AS target (key, value, "expiresAt")
              VALUES ($1, $2, $3)
              ON CONFLICT (key) DO UPDATE
                  SET value = excluded.value, "expiresAt" = excluded."expiresAt"
@@ -125,7 +134,7 @@ class PostgresKeyValueStore extends KeyValueStore {
     async adjust(key: string, delta: number, options: KeyValueTtlOptions = {}): Promise<number> {
         const deadline = deadlineFromMs(options.ttlMs);
         const rows = await this.manager.query<{ value: string }[]>(
-            `INSERT INTO key_value_entries AS target (key, value, "expiresAt")
+            `INSERT INTO ${this.entries} AS target (key, value, "expiresAt")
              VALUES ($1, $2::text, $3)
              ON CONFLICT (key) DO UPDATE
                  SET value = ((CASE
@@ -145,7 +154,7 @@ class PostgresKeyValueStore extends KeyValueStore {
 
     async exists(key: string): Promise<boolean> {
         const rows = await this.manager.query<{ key: string }[]>(
-            `SELECT key FROM key_value_entries WHERE key = $1 AND ${PG_LIVE}`,
+            `SELECT key FROM ${this.entries} WHERE key = $1 AND ${PG_LIVE}`,
             [key]
         );
 
@@ -155,7 +164,7 @@ class PostgresKeyValueStore extends KeyValueStore {
     async expire(key: string, ttlMs: number): Promise<boolean> {
         const rows = await this.manager.query<{ key: string }[]>(
             `WITH refreshed AS (
-                 UPDATE key_value_entries SET "expiresAt" = $2
+                 UPDATE ${this.entries} SET "expiresAt" = $2
                  WHERE key = $1 AND ${PG_LIVE}
                  RETURNING key
              ) SELECT key FROM refreshed`,
@@ -172,7 +181,7 @@ class PostgresKeyValueStore extends KeyValueStore {
 
         const rows = await this.manager.query<{ key: string }[]>(
             `WITH removed AS (
-                 DELETE FROM key_value_entries WHERE key = ANY($1) AND ${PG_LIVE} RETURNING key
+                 DELETE FROM ${this.entries} WHERE key = ANY($1) AND ${PG_LIVE} RETURNING key
              ) SELECT key FROM removed`,
             [keys]
         );
@@ -182,7 +191,7 @@ class PostgresKeyValueStore extends KeyValueStore {
 
     async deleteIfValue(key: string, value: string): Promise<boolean> {
         const rows = await this.manager.query<{ key: string }[]>(
-            'WITH released AS (DELETE FROM key_value_entries WHERE key = $1 AND value = $2 RETURNING key) SELECT key FROM released',
+            `WITH released AS (DELETE FROM ${this.entries} WHERE key = $1 AND value = $2 RETURNING key) SELECT key FROM released`,
             [key, value]
         );
 
@@ -195,7 +204,7 @@ class PostgresKeyValueStore extends KeyValueStore {
         }
 
         await this.manager.query(
-            `INSERT INTO key_value_set_members (key, member, "expiresAt")
+            `INSERT INTO ${this.members} (key, member, "expiresAt")
              SELECT $1, source.member, $3 FROM unnest($2::text[]) AS source(member)
              ON CONFLICT (key, member) DO UPDATE SET "expiresAt" = excluded."expiresAt"`,
             [key, members, deadlineFromMs(options.ttlMs)]
@@ -208,14 +217,14 @@ class PostgresKeyValueStore extends KeyValueStore {
         }
 
         await this.manager.query(
-            'DELETE FROM key_value_set_members WHERE key = $1 AND member = ANY($2)',
+            `DELETE FROM ${this.members} WHERE key = $1 AND member = ANY($2)`,
             [key, members]
         );
     }
 
     async setMembers(key: string): Promise<string[]> {
         const rows = await this.manager.query<{ member: string }[]>(
-            `SELECT member FROM key_value_set_members WHERE key = $1 AND ${PG_LIVE}`,
+            `SELECT member FROM ${this.members} WHERE key = $1 AND ${PG_LIVE}`,
             [key]
         );
 
@@ -224,7 +233,7 @@ class PostgresKeyValueStore extends KeyValueStore {
 
     async setCount(key: string): Promise<number> {
         const rows = await this.manager.query<{ total: string }[]>(
-            `SELECT count(*)::text AS total FROM key_value_set_members WHERE key = $1 AND ${PG_LIVE}`,
+            `SELECT count(*)::text AS total FROM ${this.members} WHERE key = $1 AND ${PG_LIVE}`,
             [key]
         );
 
@@ -233,7 +242,7 @@ class PostgresKeyValueStore extends KeyValueStore {
 
     async setExpire(key: string, ttlMs: number): Promise<void> {
         await this.manager.query(
-            `UPDATE key_value_set_members SET "expiresAt" = $2 WHERE key = $1 AND ${PG_LIVE}`,
+            `UPDATE ${this.members} SET "expiresAt" = $2 WHERE key = $1 AND ${PG_LIVE}`,
             [key, deadlineFromMs(ttlMs)]
         );
     }
@@ -243,16 +252,16 @@ class PostgresKeyValueStore extends KeyValueStore {
             return;
         }
 
-        await this.manager.query('DELETE FROM key_value_set_members WHERE key = ANY($1)', [keys]);
+        await this.manager.query(`DELETE FROM ${this.members} WHERE key = ANY($1)`, [keys]);
     }
 
     async sweepExpired(): Promise<number> {
         const [entries, members] = await Promise.all([
             this.manager.query<{ key: string }[]>(
-                'WITH swept AS (DELETE FROM key_value_entries WHERE "expiresAt" IS NOT NULL AND "expiresAt" <= now() RETURNING key) SELECT key FROM swept'
+                `WITH swept AS (DELETE FROM ${this.entries} WHERE "expiresAt" IS NOT NULL AND "expiresAt" <= now() RETURNING key) SELECT key FROM swept`
             ),
             this.manager.query<{ key: string }[]>(
-                'WITH swept AS (DELETE FROM key_value_set_members WHERE "expiresAt" IS NOT NULL AND "expiresAt" <= now() RETURNING key) SELECT key FROM swept'
+                `WITH swept AS (DELETE FROM ${this.members} WHERE "expiresAt" IS NOT NULL AND "expiresAt" <= now() RETURNING key) SELECT key FROM swept`
             )
         ]);
 
@@ -269,7 +278,7 @@ class SqliteKeyValueStore extends KeyValueStore {
 
     async get(key: string): Promise<string | null> {
         const rows = await this.manager.query<{ value: string }[]>(
-            `SELECT value FROM key_value_entries WHERE key = ? AND ${SQLITE_LIVE}`,
+            `SELECT value FROM ${this.entries} WHERE key = ? AND ${SQLITE_LIVE}`,
             [key, sqliteNow()]
         );
 
@@ -284,7 +293,7 @@ class SqliteKeyValueStore extends KeyValueStore {
         const found = new Map<string, string>();
         for (const chunk of chunked(keys, KEY_CHUNK_SIZE)) {
             const rows = await this.manager.query<{ key: string; value: string }[]>(
-                `SELECT key, value FROM key_value_entries WHERE key IN (${placeholders(chunk.length)}) AND ${SQLITE_LIVE}`,
+                `SELECT key, value FROM ${this.entries} WHERE key IN (${placeholders(chunk.length)}) AND ${SQLITE_LIVE}`,
                 [...chunk, sqliteNow()]
             );
             for (const row of rows) {
@@ -298,14 +307,14 @@ class SqliteKeyValueStore extends KeyValueStore {
     async set(key: string, value: string, options: KeyValueWriteOptions = {}): Promise<boolean> {
         const deadline = toSqliteDateTimeOrNull(deadlineFromMs(options.ttlMs));
         const guard = options.ifNotExists
-            ? 'WHERE key_value_entries."expiresAt" IS NOT NULL AND key_value_entries."expiresAt" <= ?'
+            ? `WHERE ${this.entries}."expiresAt" IS NOT NULL AND ${this.entries}."expiresAt" <= ?`
             : '';
         const parameters = options.ifNotExists
             ? [key, value, deadline, sqliteNow()]
             : [key, value, deadline];
 
         const rows = await this.manager.query<{ key: string }[]>(
-            `INSERT INTO key_value_entries (key, value, "expiresAt")
+            `INSERT INTO ${this.entries} (key, value, "expiresAt")
              VALUES (?, ?, ?)
              ON CONFLICT (key) DO UPDATE
                  SET value = excluded.value, "expiresAt" = excluded."expiresAt"
@@ -321,16 +330,16 @@ class SqliteKeyValueStore extends KeyValueStore {
         const deadline = toSqliteDateTimeOrNull(deadlineFromMs(options.ttlMs));
         const now = sqliteNow();
         const rows = await this.manager.query<{ value: string }[]>(
-            `INSERT INTO key_value_entries (key, value, "expiresAt")
+            `INSERT INTO ${this.entries} (key, value, "expiresAt")
              VALUES (?, ?, ?)
              ON CONFLICT (key) DO UPDATE
                  SET value = CAST(((CASE
-                         WHEN key_value_entries."expiresAt" IS NOT NULL AND key_value_entries."expiresAt" <= ? THEN 0
-                         ELSE CAST(key_value_entries.value AS INTEGER)
+                         WHEN ${this.entries}."expiresAt" IS NOT NULL AND ${this.entries}."expiresAt" <= ? THEN 0
+                         ELSE CAST(${this.entries}.value AS INTEGER)
                      END) + ?) AS TEXT),
                      "expiresAt" = CASE
-                         WHEN key_value_entries."expiresAt" IS NOT NULL AND key_value_entries."expiresAt" <= ? THEN ?
-                         ELSE COALESCE(?, key_value_entries."expiresAt")
+                         WHEN ${this.entries}."expiresAt" IS NOT NULL AND ${this.entries}."expiresAt" <= ? THEN ?
+                         ELSE COALESCE(?, ${this.entries}."expiresAt")
                      END
              RETURNING value`,
             [key, String(delta), deadline, now, delta, now, deadline, deadline]
@@ -341,7 +350,7 @@ class SqliteKeyValueStore extends KeyValueStore {
 
     async exists(key: string): Promise<boolean> {
         const rows = await this.manager.query<{ key: string }[]>(
-            `SELECT key FROM key_value_entries WHERE key = ? AND ${SQLITE_LIVE}`,
+            `SELECT key FROM ${this.entries} WHERE key = ? AND ${SQLITE_LIVE}`,
             [key, sqliteNow()]
         );
 
@@ -350,7 +359,7 @@ class SqliteKeyValueStore extends KeyValueStore {
 
     async expire(key: string, ttlMs: number): Promise<boolean> {
         const rows = await this.manager.query<{ key: string }[]>(
-            `UPDATE key_value_entries SET "expiresAt" = ?
+            `UPDATE ${this.entries} SET "expiresAt" = ?
              WHERE key = ? AND ${SQLITE_LIVE}
              RETURNING key`,
             [toSqliteDateTimeOrNull(deadlineFromMs(ttlMs)), key, sqliteNow()]
@@ -367,7 +376,7 @@ class SqliteKeyValueStore extends KeyValueStore {
         const removed: string[] = [];
         for (const chunk of chunked(keys, KEY_CHUNK_SIZE)) {
             const rows = await this.manager.query<{ key: string }[]>(
-                `DELETE FROM key_value_entries WHERE key IN (${placeholders(chunk.length)}) AND ${SQLITE_LIVE} RETURNING key`,
+                `DELETE FROM ${this.entries} WHERE key IN (${placeholders(chunk.length)}) AND ${SQLITE_LIVE} RETURNING key`,
                 [...chunk, sqliteNow()]
             );
             removed.push(...rows.map((row) => row.key));
@@ -378,7 +387,7 @@ class SqliteKeyValueStore extends KeyValueStore {
 
     async deleteIfValue(key: string, value: string): Promise<boolean> {
         const rows = await this.manager.query<{ key: string }[]>(
-            'DELETE FROM key_value_entries WHERE key = ? AND value = ? RETURNING key',
+            `DELETE FROM ${this.entries} WHERE key = ? AND value = ? RETURNING key`,
             [key, value]
         );
 
@@ -393,7 +402,7 @@ class SqliteKeyValueStore extends KeyValueStore {
         const deadline = toSqliteDateTimeOrNull(deadlineFromMs(options.ttlMs));
         for (const chunk of chunked(members, KEY_CHUNK_SIZE)) {
             await this.manager.query(
-                `INSERT INTO key_value_set_members (key, member, "expiresAt")
+                `INSERT INTO ${this.members} (key, member, "expiresAt")
                  VALUES ${chunk.map(() => '(?, ?, ?)').join(', ')}
                  ON CONFLICT (key, member) DO UPDATE SET "expiresAt" = excluded."expiresAt"`,
                 chunk.flatMap((member) => [key, member, deadline])
@@ -408,7 +417,7 @@ class SqliteKeyValueStore extends KeyValueStore {
 
         for (const chunk of chunked(members, KEY_CHUNK_SIZE)) {
             await this.manager.query(
-                `DELETE FROM key_value_set_members WHERE key = ? AND member IN (${placeholders(chunk.length)})`,
+                `DELETE FROM ${this.members} WHERE key = ? AND member IN (${placeholders(chunk.length)})`,
                 [key, ...chunk]
             );
         }
@@ -416,7 +425,7 @@ class SqliteKeyValueStore extends KeyValueStore {
 
     async setMembers(key: string): Promise<string[]> {
         const rows = await this.manager.query<{ member: string }[]>(
-            `SELECT member FROM key_value_set_members WHERE key = ? AND ${SQLITE_LIVE}`,
+            `SELECT member FROM ${this.members} WHERE key = ? AND ${SQLITE_LIVE}`,
             [key, sqliteNow()]
         );
 
@@ -425,7 +434,7 @@ class SqliteKeyValueStore extends KeyValueStore {
 
     async setCount(key: string): Promise<number> {
         const rows = await this.manager.query<{ total: number }[]>(
-            `SELECT count(*) AS total FROM key_value_set_members WHERE key = ? AND ${SQLITE_LIVE}`,
+            `SELECT count(*) AS total FROM ${this.members} WHERE key = ? AND ${SQLITE_LIVE}`,
             [key, sqliteNow()]
         );
 
@@ -434,7 +443,7 @@ class SqliteKeyValueStore extends KeyValueStore {
 
     async setExpire(key: string, ttlMs: number): Promise<void> {
         await this.manager.query(
-            `UPDATE key_value_set_members SET "expiresAt" = ? WHERE key = ? AND ${SQLITE_LIVE}`,
+            `UPDATE ${this.members} SET "expiresAt" = ? WHERE key = ? AND ${SQLITE_LIVE}`,
             [toSqliteDateTimeOrNull(deadlineFromMs(ttlMs)), key, sqliteNow()]
         );
     }
@@ -446,7 +455,7 @@ class SqliteKeyValueStore extends KeyValueStore {
 
         for (const chunk of chunked(keys, KEY_CHUNK_SIZE)) {
             await this.manager.query(
-                `DELETE FROM key_value_set_members WHERE key IN (${placeholders(chunk.length)})`,
+                `DELETE FROM ${this.members} WHERE key IN (${placeholders(chunk.length)})`,
                 chunk
             );
         }
@@ -455,11 +464,11 @@ class SqliteKeyValueStore extends KeyValueStore {
     async sweepExpired(): Promise<number> {
         const now = sqliteNow();
         const entries = await this.manager.query<{ key: string }[]>(
-            'DELETE FROM key_value_entries WHERE "expiresAt" IS NOT NULL AND "expiresAt" <= ? RETURNING key',
+            `DELETE FROM ${this.entries} WHERE "expiresAt" IS NOT NULL AND "expiresAt" <= ? RETURNING key`,
             [now]
         );
         const members = await this.manager.query<{ key: string }[]>(
-            'DELETE FROM key_value_set_members WHERE "expiresAt" IS NOT NULL AND "expiresAt" <= ? RETURNING key',
+            `DELETE FROM ${this.members} WHERE "expiresAt" IS NOT NULL AND "expiresAt" <= ? RETURNING key`,
             [now]
         );
 
