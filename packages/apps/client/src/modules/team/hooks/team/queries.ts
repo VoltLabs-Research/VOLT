@@ -35,3 +35,13 @@ export const useTeamPermissionsQuery = (teamId: string | null | undefined) => {
         select: (answer) => answer.permissions
     });
 };
+
+// Read by the route guards outside React.
+export const getLoadedTeamPermissions = (teamId: string): string[] | undefined => {
+    return getData(teamRoutes.getMyPermissions, { path: { teamId } })?.permissions;
+};
+
+export const loadTeamPermissions = async (teamId: string): Promise<string[]> => {
+    const answer = await fetchQuery(teamRoutes.getMyPermissions, { path: { teamId } }, { staleMs: TEAM_BOOT_STALE_MS });
+    return answer.permissions;
+};
