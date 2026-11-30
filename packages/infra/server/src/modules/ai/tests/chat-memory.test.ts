@@ -1,4 +1,4 @@
-import { after, before, describe, test } from 'node:test';
+import { afterAll, beforeAll, describe, test } from 'vitest';
 import assert from 'node:assert/strict';
 import { MockLanguageModelV4 } from 'ai/test';
 import { dropRetiredTables } from '@core/bootstrap/drop-retired-tables';
@@ -41,12 +41,12 @@ const seed = async (conversationId: string, count: number, size: number): Promis
 describe('AI chat memory', () => {
     let harness: Harness;
 
-    before(async () => {
+    beforeAll(async () => {
         toolRegistry.register([]);
         harness = await startHarness();
     });
 
-    after(async () => {
+    afterAll(async () => {
         await harness.close();
     });
 

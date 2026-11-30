@@ -10,5 +10,8 @@ export default readableConfig({
             '@modules': source('modules'),
             '@shared': source('shared')
         }
+    },
+    test: {
+        restoreMocks: true
     }
 });

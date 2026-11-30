@@ -1,4 +1,4 @@
-import { after, before, beforeEach, describe, test } from 'node:test';
+import { afterAll, beforeAll, beforeEach, describe, test } from 'vitest';
 import assert from 'node:assert/strict';
 import typia from 'typia';
 import { isToolUIPart } from 'ai';
@@ -78,12 +78,12 @@ const say = (conversationId: string, text: string) => ({
 describe('AI chat turns', () => {
     let harness: Harness;
 
-    before(async () => {
+    beforeAll(async () => {
         toolRegistry.register([ProbeTools]);
         harness = await startHarness();
     });
 
-    after(async () => {
+    afterAll(async () => {
         await harness.close();
     });
 
@@ -123,13 +123,15 @@ describe('AI chat turns', () => {
         const page = await conversationService.messages({
             teamId: harness.teamId,
             userId: harness.userId,
-            conversationId: conversation.id,
-            limit: 2
+            conversationId: conversation.id
+        }, {
+            limit: 2,
+            offset: 0
         });
 
         assert.equal(page.total, 4);
-        assert.deepEqual(page.data.map((message) => message.role), ['assistant', 'user']);
-        assert.equal(page.data[1].parts[0].type === 'text' && page.data[1].parts[0].text, 'second');
+        assert.deepEqual(page.items.map((message) => message.role), ['assistant', 'user']);
+        assert.equal(page.items[1].parts[0].type === 'text' && page.items[1].parts[0].text, 'second');
     });
 
     test('runs a read tool inside the loop and stores its raw output', async () => {

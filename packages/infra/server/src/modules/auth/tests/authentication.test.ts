@@ -1,0 +1,133 @@
+import { describe, expect, test, vi } from 'vitest';
+import { useApp } from '@pollium/readable/testing/harness';
+import { expectError, request } from '@pollium/readable/testing/request';
+import { createApp } from '@/app';
+import User from '@modules/auth/models/User';
+import SecretKey from '@modules/team/models/SecretKey';
+import SecretKeyUsageLog from '@modules/team/models/SecretKeyUsageLog';
+import { authRoutes } from '@volt/contracts/modules/auth/routes';
+import { sessionRoutes } from '@volt/contracts/modules/session/routes';
+import { secretKeyRoutes, teamRoutes } from '@volt/contracts/modules/team/routes';
+import { bearer, createSecretKey, createTeam, createUser } from '@tests/fixtures';
+
+const credentials = {
+    email: 'ada@example.test',
+    password: 'correct horse battery'
+};
+
+describe('authentication', () => {
+    const ctx = useApp({ createApp: () => createApp() });
+
+    const signUp = async (): Promise<string> => {
+        const res = await request(ctx.app, authRoutes.signUp, {
+            body: {
+                ...credentials,
+                firstName: 'Ada',
+                lastName: 'Lovelace'
+            }
+        });
+        expect(res.status).toBe(201);
+
+        return res.data().token;
+    };
+
+    test('lets a user token with an active session in', async () => {
+        const token = await signUp();
+
+        const res = await request(ctx.app, authRoutes.getMyAccount, { headers: bearer(token) });
+
+        expect(res.status).toBe(200);
+        expect(res.data().email).toBe(credentials.email);
+    });
+
+    test('refuses a request without a token, and a token it did not sign', async () => {
+        expectError(await request(ctx.app, authRoutes.getMyAccount), 401, 'Auth::Unauthorized');
+        expectError(await request(ctx.app, authRoutes.getMyAccount, { headers: bearer('not-a-token') }), 401, 'Authentication::Unauthorized');
+    });
+
+    test('refuses the token of a revoked session and keeps the others', async () => {
+        const revoked = await signUp();
+        const signIn = await request(ctx.app, authRoutes.signIn, { body: credentials });
+        const current = signIn.data().token;
+
+        const sessions = (await request(ctx.app, sessionRoutes.getActiveSessions, { headers: bearer(current) })).data();
+        const other = sessions.find((session) => !session.isCurrent);
+        expect(other).toBeDefined();
+
+        const revoke = await request(ctx.app, sessionRoutes.revokeSession, {
+            headers: bearer(current),
+            params: { sessionId: other!._id }
+        });
+        expect(revoke.status).toBe(204);
+
+        expectError(await request(ctx.app, authRoutes.getMyAccount, { headers: bearer(revoked) }), 401, 'Authentication::Unauthorized');
+        expect((await request(ctx.app, authRoutes.getMyAccount, { headers: bearer(current) })).status).toBe(200);
+    });
+
+    test('refuses a token issued before the password changed', async () => {
+        const token = await signUp();
+        await User.update({ email: credentials.email }, { passwordChangedAt: new Date(Date.now() + 60_000) });
+
+        expectError(await request(ctx.app, authRoutes.getMyAccount, { headers: bearer(token) }), 401, 'Authentication::Unauthorized');
+    });
+
+    test('answers a wrong password with VOLT\'s own code', async () => {
+        await signUp();
+
+        const res = await request(ctx.app, authRoutes.signIn, {
+            body: {
+                ...credentials,
+                password: 'wrong password'
+            }
+        });
+
+        expect(res.status).toBe(401);
+        expect(res.json()).toEqual({ error: 'Auth::Credentials::Invalid' });
+    });
+
+    test('signs a secret key in as its team, with its role, and logs what it did', async () => {
+        const owner = await createUser();
+        const team = await createTeam(owner.id);
+        const key = await createSecretKey(team.id, owner.id);
+
+        const current = await request(ctx.app, secretKeyRoutes.current, { headers: bearer(key) });
+        expect(current.status).toBe(200);
+        expect(current.json<{ data: { team: string } }>().data.team).toBe(team.id);
+
+        await vi.waitFor(async () => {
+            expect(await SecretKeyUsageLog.countBy({ team: team.id })).toBe(1);
+        });
+        const [usage] = await SecretKeyUsageLog.findBy({ team: team.id });
+        expect(usage).toMatchObject({
+            method: 'GET',
+            path: secretKeyRoutes.current.path,
+            statusCode: 200
+        });
+        expect((await SecretKey.findOneByOrFail({ team: team.id })).lastUsedAt).not.toBeNull();
+    });
+
+    test('keeps a secret key to its own team and to what its role grants', async () => {
+        const owner = await createUser();
+        const team = await createTeam(owner.id);
+        const otherTeam = await createTeam(owner.id, 'Other');
+        const viewerKey = await createSecretKey(team.id, owner.id);
+
+        expectError(await request(ctx.app, teamRoutes.getById, {
+            headers: bearer(viewerKey),
+            params: { teamId: otherTeam.id }
+        }), 403, 'Team::AccessDenied');
+        expectError(await request(ctx.app, teamRoutes.getById, {
+            headers: bearer(viewerKey),
+            params: { teamId: team.id }
+        }), 403, 'RBAC::InsufficientPermissions');
+    });
+
+    test('refuses a revoked secret key', async () => {
+        const owner = await createUser();
+        const team = await createTeam(owner.id);
+        const key = await createSecretKey(team.id, owner.id);
+        await SecretKey.update({ team: team.id }, { isActive: false });
+
+        expectError(await request(ctx.app, secretKeyRoutes.current, { headers: bearer(key) }), 401, 'SecretKey::Invalid');
+    });
+});

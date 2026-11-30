@@ -1,5 +1,6 @@
 import { convertArrayToReadableStream, MockLanguageModelV4 } from 'ai/test';
-import { connectDatabase, disconnectDatabase } from '@core/bootstrap/connect-database';
+import { createTestApp } from '@pollium/readable/testing/harness';
+import { createApp } from '@/app';
 import User from '@modules/auth/models/User';
 import Team from '@modules/team/models/Team';
 import teamService from '@modules/team/services/TeamService';
@@ -93,12 +94,8 @@ export interface Harness {
 }
 
 export const startHarness = async (): Promise<Harness> => {
-    // Models pick their column types from DATABASE_URL when they load, so it is set by the test command.
-    if (process.env.DATABASE_URL?.startsWith('sqlite:') !== true) {
-        throw new Error('Run these tests with DATABASE_URL=sqlite::memory: (pnpm test does).');
-    }
-
-    await connectDatabase();
+    // One app for the whole file: the tests share the user, the team and the conversations they make.
+    const app = await createTestApp({ createApp: () => createApp() });
 
     const user = await User.create({
         email: `${generateEntityId()}@example.test`,
@@ -132,7 +129,7 @@ export const startHarness = async (): Promise<Harness> => {
 
             return frames;
         },
-        close: () => disconnectDatabase()
+        close: () => app.close()
     };
 
     teamService.getMyPermissions = async () => ({ permissions: harness.permissions });
