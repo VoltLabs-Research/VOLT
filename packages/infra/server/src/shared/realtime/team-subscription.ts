@@ -1,4 +1,4 @@
-import type { BrowserConnection } from '@modules/socket/services/browser-channel';
+import type { BrowserConnection } from '@shared/realtime/browser-channel';
 
 export interface TeamSubscription{
     connection: BrowserConnection;

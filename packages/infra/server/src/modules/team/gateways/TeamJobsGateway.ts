@@ -1,5 +1,5 @@
-import { BrowserChannel, BrowserGateway } from '@modules/socket/services/browser-channel';
-import { teamSubscriptions } from '@modules/socket/services/team-subscription';
+import { BrowserChannel, BrowserGateway } from '@shared/realtime/browser-channel';
+import { teamSubscriptions } from '@shared/realtime/team-subscription';
 import teamJobsService from '@modules/team/services/team-jobs/TeamJobsService';
 import logger from '@shared/logger';
 

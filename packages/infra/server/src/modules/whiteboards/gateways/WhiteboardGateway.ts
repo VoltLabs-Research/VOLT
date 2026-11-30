@@ -2,7 +2,7 @@ import { OnDisconnect, OnMessage, Payload } from '@pollium/readable/gateway/Gate
 import { Connection } from '@pollium/readable/gateway/Connection';
 import realtimeStateService from '@modules/whiteboards/services/WhiteboardRealtimeStateService';
 import type { WhiteboardAppState, WhiteboardElement } from '@modules/whiteboards/contracts/whiteboard';
-import { BrowserChannel, BrowserGateway, type BrowserConnection } from '@modules/socket/services/browser-channel';
+import { BrowserChannel, BrowserGateway, type BrowserConnection } from '@shared/realtime/browser-channel';
 import { AuthErrors } from '@volt/contracts/modules/auth/errors';
 import { TeamErrors } from '@volt/contracts/modules/team/errors';
 import { WhiteboardErrors } from '@volt/contracts/modules/whiteboards/errors';
@@ -83,28 +83,35 @@ export default class WhiteboardGateway extends BrowserGateway{
         if (!merged) throw WhiteboardErrors.NotFound();
 
         const origin = {
- senderId: user._id, clientId: payload.clientId, baseRevision: payload.baseRevision 
-};
+            senderId: user._id,
+            clientId: payload.clientId,
+            baseRevision: payload.baseRevision
+        };
         const delta = merged.changed ? {
- ...merged.delta, ...origin 
-} : undefined;
+            ...merged.delta,
+            ...origin
+        } : undefined;
         if (delta) this.connections.sendToRoomExcept(room, connection, {
- type: 'whiteboard_apply_delta', data: delta 
-});
+            type: 'whiteboard_apply_delta',
+            data: delta
+        });
 
         // A patch made on an older revision gets the whole scene back, so the tab catches up.
         const snapshot = isStalePatch ? await realtimeStateService.getSnapshot(payload.whiteboardId) : null;
         if (!snapshot) return {
- accepted: true, revision: merged.revision, delta 
-};
+            accepted: true,
+            revision: merged.revision,
+            delta
+        };
 
         return {
             accepted: merged.changed,
             revision: snapshot.revision,
             delta,
             snapshot: {
- ...snapshot, ...origin 
-}
+                ...snapshot,
+                ...origin
+            }
         };
     }
 
@@ -120,8 +127,9 @@ export default class WhiteboardGateway extends BrowserGateway{
     #sendUsers(whiteboardId: string): void{
         const room = roomOf(whiteboardId);
         this.connections.sendToRoom(room, {
- type: USERS_UPDATE, data: this.presence(room) 
-});
+            type: USERS_UPDATE,
+            data: this.presence(room)
+        });
     }
 
     async #releaseIfIdle(whiteboardId: string): Promise<void>{

@@ -6,7 +6,7 @@ import chatPresence from '@modules/ai/services/chat/ChatPresence';
 import chatStreamService, { type PreparedTurn } from '@modules/ai/services/chat/ChatStreamService';
 import { TURN_FAILED } from '@modules/ai/services/chat/ChatTurnEngine';
 import type { ChatFrame } from '@modules/ai/contracts/chat';
-import { BrowserChannel, BrowserGateway, type BrowserConnection } from '@modules/socket/services/browser-channel';
+import { BrowserChannel, BrowserGateway, type BrowserConnection } from '@shared/realtime/browser-channel';
 import { AI_CHAT_EVENTS, aiConversationRoom } from '@volt/contracts/modules/ai/socket';
 import type { ChatChunkFrame, ChatJoined, ChatJoinPayload, ChatLeavePayload, ChatSavedFrame, ChatStopPayload, ChatTurnPayload } from '@volt/contracts/modules/ai/socket';
 import logger from '@shared/logger';
@@ -50,8 +50,9 @@ export default class AIChatGateway extends BrowserGateway{
         // What a turn still running has streamed so far, before the reply, so the tab draws it first.
         for (const chunk of chatStreamService.replay(conversation.id)) {
             connection.send(AI_CHAT_EVENTS.chunk, {
- conversationId: conversation.id, chunk 
-} satisfies ChatChunkFrame);
+                conversationId: conversation.id,
+                chunk
+            } satisfies ChatChunkFrame);
         }
 
         return {
@@ -99,13 +100,16 @@ export default class AIChatGateway extends BrowserGateway{
         } catch (error: unknown) {
             logger.error(`@ai-chat-gateway: turn of conversation ${conversationId} broke: ${error instanceof Error ? error.stack ?? error.message : String(error)}`);
             await this.#broadcast(conversationId, {
- type: 'chunk', chunk: {
- type: 'error', errorText: TURN_FAILED 
-} 
-});
+                type: 'chunk',
+                chunk: {
+                    type: 'error',
+                    errorText: TURN_FAILED
+                }
+            });
             await this.#broadcast(conversationId, {
- type: 'chunk', chunk: { type: 'finish' } 
-});
+                type: 'chunk',
+                chunk: { type: 'finish' }
+            });
         }
     }
 
@@ -114,17 +118,21 @@ export default class AIChatGateway extends BrowserGateway{
 
         if (frame.type === 'chunk') {
             await this.toRoom(room, {
- type: AI_CHAT_EVENTS.chunk, data: {
- conversationId, chunk: frame.chunk 
-} satisfies ChatChunkFrame 
-});
+                type: AI_CHAT_EVENTS.chunk,
+                data: {
+                    conversationId,
+                    chunk: frame.chunk
+                } satisfies ChatChunkFrame
+            });
             return;
         }
 
         await this.toRoom(room, {
- type: AI_CHAT_EVENTS.saved, data: {
- conversationId, message: frame.message 
-} satisfies ChatSavedFrame 
-});
+            type: AI_CHAT_EVENTS.saved,
+            data: {
+                conversationId,
+                message: frame.message
+            } satisfies ChatSavedFrame
+        });
     }
 }

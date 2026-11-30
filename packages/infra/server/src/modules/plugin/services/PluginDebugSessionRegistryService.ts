@@ -1,4 +1,4 @@
-import { browserRealtime } from '@modules/socket/services/browser-channel';
+import { browserRealtime } from '@shared/realtime/browser-channel';
 import type { ExecutionLogSegment } from '@volt/contracts/modules/cluster/daemon-events';
 
 interface PluginDebugSessionRegistryEntry {

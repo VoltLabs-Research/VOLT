@@ -2,8 +2,8 @@ import { eventBus } from '@pollium/readable/events/EventBus';
 import { OnDisconnect, OnMessage, Payload } from '@pollium/readable/gateway/Gateway';
 import { Connection } from '@pollium/readable/gateway/Connection';
 import User from '@modules/auth/models/User';
-import { BrowserChannel, BrowserGateway, browserRealtime, type BrowserConnection } from '@modules/socket/services/browser-channel';
-import { teamRoom, teamSubscriptions, type TeamSubscription } from '@modules/socket/services/team-subscription';
+import { BrowserChannel, BrowserGateway, browserRealtime, type BrowserConnection } from '@shared/realtime/browser-channel';
+import { teamRoom, teamSubscriptions, type TeamSubscription } from '@shared/realtime/team-subscription';
 import teamPresenceService, { type DetachedTeamPresenceSession } from '@modules/team/services/team-member/TeamPresenceService';
 import teamRoomPresenceService from '@modules/team/services/team-member/TeamRoomPresenceService';
 import type { TeamScopedMessage } from '@volt/contracts/modules/socket/gateway';
@@ -11,8 +11,10 @@ import logger from '@shared/logger';
 
 const recordActivity = (teamId: string, userId: string, minutes: number): void => {
     if (minutes > 0) eventBus.emit('user-activity.recorded', {
- teamId, userId, minutes 
-});
+        teamId,
+        userId,
+        minutes
+    });
 };
 
 // Online and offline go to the team's room on every instance. Whether a user is still online is read
@@ -21,8 +23,9 @@ const recordActivity = (teamId: string, userId: string, minutes: number): void =
 const finalize = async (connection: BrowserConnection, session: DetachedTeamPresenceSession): Promise<void> => {
     if (session.userWentOffline && !teamRoomPresenceService.isUserOnline(session.teamId, session.userId)) {
         await browserRealtime.toRoom(teamRoom(session.teamId), 'user:offline', {
- teamId: session.teamId, userId: session.userId 
-});
+            teamId: session.teamId,
+            userId: session.userId
+        });
         if (session.userWentOfflineCompletely) await User.update({ id: session.userId }, { lastSeenAt: session.endedAt });
     }
 
@@ -37,8 +40,9 @@ const attach = async ({ connection, teamId }: TeamSubscription): Promise<void> =
     const attached = teamPresenceService.attachConnection(connection.id, teamId, userId);
     if (attached.detachedSession) await finalize(connection, attached.detachedSession);
     if (attached.userBecameOnline) await browserRealtime.toRoom(teamRoom(teamId), 'user:online', {
- teamId, userId 
-});
+        teamId,
+        userId
+    });
 
     connection.send('user:list', {
         teamId,

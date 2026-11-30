@@ -1,7 +1,7 @@
 import { OnMessage, Payload } from '@pollium/readable/gateway/Gateway';
 import { Connection } from '@pollium/readable/gateway/Connection';
-import { BrowserChannel, BrowserGateway, type BrowserConnection } from '@modules/socket/services/browser-channel';
-import { teamRoom, teamSubscriptions } from '@modules/socket/services/team-subscription';
+import { BrowserChannel, BrowserGateway, type BrowserConnection } from '@shared/realtime/browser-channel';
+import { teamRoom, teamSubscriptions } from '@shared/realtime/team-subscription';
 import { isTeamMember } from '@modules/team/services/team/team-membership-guard';
 import { addTeamToUser } from '@modules/team/services/team/user-team-links';
 import { AuthErrors } from '@volt/contracts/modules/auth/errors';
@@ -31,7 +31,9 @@ export default class TeamSubscriptionGateway extends BrowserGateway{
         connection.data.currentTeamId = teamId;
 
         await teamSubscriptions.notify({
- connection, teamId, previousTeamId: previous 
-});
+            connection,
+            teamId,
+            previousTeamId: previous
+        });
     }
 }

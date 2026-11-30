@@ -91,8 +91,9 @@ export abstract class BrowserGateway extends BaseGateway{
 
     protected async sendPresence(room: string, type: string): Promise<void>{
         await this.toRoom(room, {
- type, data: this.presence(room) 
-});
+            type,
+            data: this.presence(room)
+        });
     }
 }
 
@@ -108,22 +109,25 @@ class BrowserRealtime{
     // To the room's members on every instance, through the transport.
     async toRoom(room: string, type: string, data: unknown): Promise<void>{
         await this.#gateway?.toRoom(room, {
- type, data 
-});
+            type,
+            data
+        });
     }
 
     // To this instance's members only: for what every instance hears and sends on its own, a domain event.
     toLocalRoom(room: string, type: string, data: unknown): void{
         this.#gateway?.registry.sendToRoom(room, {
- type, data 
-});
+            type,
+            data
+        });
     }
 
     // Connection ids are this instance's.
     send(connectionId: string, type: string, data: unknown): boolean{
         return this.#gateway?.registry.sendTo(connectionId, {
- type, data 
-}) ?? false;
+            type,
+            data
+        }) ?? false;
     }
 
     request<T>(connectionId: string, type: string, data: unknown, options: RequestOptions): Promise<T>{

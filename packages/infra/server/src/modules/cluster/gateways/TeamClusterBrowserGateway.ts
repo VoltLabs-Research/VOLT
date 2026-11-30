@@ -11,7 +11,7 @@ import {
     type TeamClusterClientMetrics
 } from '@modules/cluster/services/team-cluster/team-cluster-room';
 import systemMetricsRepository from '@modules/system/services/SystemMetricsRepository';
-import { BrowserChannel, BrowserGateway, type BrowserConnection } from '@modules/socket/services/browser-channel';
+import { BrowserChannel, BrowserGateway, type BrowserConnection } from '@shared/realtime/browser-channel';
 import { TeamErrors } from '@volt/contracts/modules/team/errors';
 
 interface SubscribeToTeamClusterPayload{
@@ -68,8 +68,9 @@ export default class TeamClusterBrowserGateway extends BrowserGateway{
         if (latest) connection.send(TEAM_CLUSTER_METRICS_ALL_EVENT, [latest]);
 
         return {
- clusterId: teamCluster.id, history 
-};
+            clusterId: teamCluster.id,
+            history
+        };
     }
 
     async #readable(connection: BrowserConnection, teamClusterId: string): Promise<TeamCluster | null>{

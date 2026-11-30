@@ -1,4 +1,4 @@
-import { browserRealtime } from '@modules/socket/services/browser-channel';
+import { browserRealtime } from '@shared/realtime/browser-channel';
 import type { SystemMetrics } from '@modules/system/services/SystemMetrics';
 import type { TeamCluster } from '@modules/cluster/contracts/team-cluster';
 import type { TeamClusterStatus } from '@volt/contracts/modules/cluster/domain';

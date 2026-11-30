@@ -1,8 +1,8 @@
 import { DefineEventGroup, Event } from '@pollium/readable/events/EventBus';
 import teamJobProjectionService from '@modules/jobs/services/TeamJobProjectionService';
 import type { TeamJobSnapshot } from '@shared/contracts/types/TeamJobSnapshot';
-import { browserRealtime } from '@modules/socket/services/browser-channel';
-import { teamRoom } from '@modules/socket/services/team-subscription';
+import { browserRealtime } from '@shared/realtime/browser-channel';
+import { teamRoom } from '@shared/realtime/team-subscription';
 import logger from '@shared/logger';
 
 @DefineEventGroup('job')

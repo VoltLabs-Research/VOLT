@@ -7,7 +7,7 @@ import AIToolController from '@shared/ai/AIToolController';
 import { AITool, AIToolAccess, BrowserAITool } from '@shared/ai/tool';
 import type { AIToolScope } from '@shared/contracts/types/AiToolScope';
 import { generateEntityId } from '@shared/persistence/entity-id';
-import { browserRealtime } from '@modules/socket/services/browser-channel';
+import { browserRealtime } from '@shared/realtime/browser-channel';
 import AIMessage from '@modules/ai/models/AIMessage';
 import conversationService from '@modules/ai/services/ConversationService';
 import chatPresence from '@modules/ai/services/chat/ChatPresence';

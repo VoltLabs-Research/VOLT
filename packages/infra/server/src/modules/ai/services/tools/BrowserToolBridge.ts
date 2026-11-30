@@ -1,7 +1,7 @@
 import typia from 'typia';
 import { AI_CHAT_EVENTS } from '@volt/contracts/modules/ai/socket';
 import type { BrowserToolInvocation, BrowserToolResult } from '@volt/contracts/modules/ai/socket';
-import { browserRealtime } from '@modules/socket/services/browser-channel';
+import { browserRealtime } from '@shared/realtime/browser-channel';
 import chatPresence from '@modules/ai/services/chat/ChatPresence';
 import type { ChatToolContext } from '@modules/ai/contracts/chat';
 import logger from '@shared/logger';

@@ -1,6 +1,6 @@
 import { eventBus } from '@pollium/readable/events/EventBus';
-import { BrowserChannel, BrowserGateway, browserRealtime } from '@modules/socket/services/browser-channel';
-import { teamRoom } from '@modules/socket/services/team-subscription';
+import { BrowserChannel, BrowserGateway, browserRealtime } from '@shared/realtime/browser-channel';
+import { teamRoom } from '@shared/realtime/team-subscription';
 import logger from '@shared/logger';
 
 const BROADCAST_EVENTS = [

@@ -1,5 +1,5 @@
-import { browserRealtime } from '@modules/socket/services/browser-channel';
-import { teamRoom } from '@modules/socket/services/team-subscription';
+import { browserRealtime } from '@shared/realtime/browser-channel';
+import { teamRoom } from '@shared/realtime/team-subscription';
 import teamJobsService, { type TeamJobsInitialPayload } from './TeamJobsService';
 
 class TeamJobsRealtimeSyncService {

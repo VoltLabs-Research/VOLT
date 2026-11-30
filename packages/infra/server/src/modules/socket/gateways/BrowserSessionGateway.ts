@@ -1,7 +1,7 @@
 import { OnConnect, OnDisconnect } from '@pollium/readable/gateway/Gateway';
 import { Connection } from '@pollium/readable/gateway/Connection';
 import User from '@modules/auth/models/User';
-import { BrowserChannel, BrowserGateway, type BrowserConnection } from '@modules/socket/services/browser-channel';
+import { BrowserChannel, BrowserGateway, type BrowserConnection } from '@shared/realtime/browser-channel';
 import { resolvePublicFileUrl } from '@shared/services/FilesystemStorageService';
 import logger from '@shared/logger';
 

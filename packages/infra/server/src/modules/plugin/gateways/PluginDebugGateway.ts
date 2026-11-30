@@ -9,7 +9,7 @@ import workflowValidatorService, { WorkflowValidationMode } from '@modules/plugi
 import pluginDebugSessionRegistry from '@modules/plugin/services/PluginDebugSessionRegistryService';
 import { OnDisconnect, OnMessage, OnShutdown, Payload } from '@pollium/readable/gateway/Gateway';
 import { Connection } from '@pollium/readable/gateway/Connection';
-import { BrowserChannel, BrowserGateway, type BrowserConnection } from '@modules/socket/services/browser-channel';
+import { BrowserChannel, BrowserGateway, type BrowserConnection } from '@shared/realtime/browser-channel';
 import teamClusterSelectionService from '@modules/cluster/services/team-cluster/TeamClusterSelectionService';
 import logger from '@shared/logger';
 

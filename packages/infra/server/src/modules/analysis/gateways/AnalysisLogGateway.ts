@@ -3,7 +3,7 @@ import { Connection } from '@pollium/readable/gateway/Connection';
 import Analysis from '@modules/analysis/models/Analysis';
 import analysisExecutionLogService from '@modules/analysis/services/AnalysisExecutionLogService';
 import { ANALYSIS_LOG_EVENTS, analysisLogRoom, type AnalysisLogChunk } from '@modules/analysis/services/analysis-log-room';
-import { BrowserChannel, BrowserGateway, type BrowserConnection } from '@modules/socket/services/browser-channel';
+import { BrowserChannel, BrowserGateway, type BrowserConnection } from '@shared/realtime/browser-channel';
 import { TeamErrors } from '@volt/contracts/modules/team/errors';
 
 interface SubscribePayload{

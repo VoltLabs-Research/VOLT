@@ -2,7 +2,7 @@ import { OnDisconnect, OnMessage, Payload } from '@pollium/readable/gateway/Gate
 import { Connection } from '@pollium/readable/gateway/Connection';
 import Trajectory from '@modules/trajectory/models/Trajectory';
 import canvasWorkspaceRealtimeStateService from '@modules/trajectory/services/canvas/CanvasWorkspaceRealtimeStateService';
-import { BrowserChannel, BrowserGateway, type BrowserConnection, type BrowserUser } from '@modules/socket/services/browser-channel';
+import { BrowserChannel, BrowserGateway, type BrowserConnection, type BrowserUser } from '@shared/realtime/browser-channel';
 import { AuthErrors } from '@volt/contracts/modules/auth/errors';
 import { TeamErrors } from '@volt/contracts/modules/team/errors';
 import logger from '@shared/logger';
@@ -111,8 +111,12 @@ export default class CanvasWorkspaceGateway extends BrowserGateway{
             connection.send(SYNC_STATE, snapshot);
         } else if (ownerId !== user._id) {
             connection.send(SYNC_STATE, {
- trajectoryId, ownerId, revision: 0, state: {}, updatedAt: Date.now() 
-});
+                trajectoryId,
+                ownerId,
+                revision: 0,
+                state: {},
+                updatedAt: Date.now()
+            });
         }
 
         await this.sendPresence(next, VIEWERS);
@@ -140,8 +144,9 @@ export default class CanvasWorkspaceGateway extends BrowserGateway{
 
         const snapshot = await canvasWorkspaceRealtimeStateService.replaceSnapshot(payload.trajectoryId, payload.ownerId, payload.state ?? {});
         await this.toRoom(room, {
- type: SYNC_STATE, data: snapshot 
-}, { except: connection });
+            type: SYNC_STATE,
+            data: snapshot
+        }, { except: connection });
     }
 
     @OnMessage('canvas.workspace.patch')
@@ -193,8 +198,12 @@ export default class CanvasWorkspaceGateway extends BrowserGateway{
         await this.toRoom(room, {
             type: 'canvas.workspace.model_drag',
             data: {
- trajectoryId: payload.trajectoryId, ownerId: payload.ownerId, x: payload.x, y: payload.y, z: payload.z 
-}
+                trajectoryId: payload.trajectoryId,
+                ownerId: payload.ownerId,
+                x: payload.x,
+                y: payload.y,
+                z: payload.z
+            }
         }, { except: connection });
     }
 
@@ -214,10 +223,12 @@ export default class CanvasWorkspaceGateway extends BrowserGateway{
         context.ownedTrajectoryId = undefined;
 
         await this.toRoom(workspaceRoom(owned, user._id), {
- type: 'canvas.workspace.closed', data: {
- trajectoryId: owned, ownerId: user._id 
-} 
-});
+            type: 'canvas.workspace.closed',
+            data: {
+                trajectoryId: owned,
+                ownerId: user._id
+            }
+        });
         try {
             await canvasWorkspaceRealtimeStateService.release(owned, user._id);
         } catch (error) {
@@ -229,10 +240,12 @@ export default class CanvasWorkspaceGateway extends BrowserGateway{
     async #member(connection: BrowserConnection, trajectoryId: string): Promise<BrowserUser>{
         const user = userOf(connection);
         const trajectory = await Trajectory.findOne({
- where: { id: trajectoryId }, select: {
- id: true, team: true 
-} 
-});
+            where: { id: trajectoryId },
+            select: {
+                id: true,
+                team: true
+            }
+        });
         if (!trajectory || !user.teams.includes(trajectory.team)) throw TeamErrors.MembershipForbidden();
         return user;
     }
