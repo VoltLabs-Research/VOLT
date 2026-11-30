@@ -23,12 +23,12 @@ class Trajectory(BaseResource):
         from .analyses import AnalysisCollection as _AC
 
         team_id = self._client.team_id
-        return _AC(self._client, path=f'/analyses/{team_id}/trajectory/{self.id}')
+        return _AC(self._client, path=f'/teams/{team_id}/analyses', params={'trajectoryId': self.id})
 
     @property
     def simulation_cell(self) -> dict | None:
         team_id = self._client.team_id
-        return self._client.get(f'/simulation-cells/{team_id}/trajectories/{self.id}') or None
+        return self._client.get(f'/teams/{team_id}/trajectories/{self.id}/simulation-cell') or None
 
     @property
     def listings(self) -> TrajectoryListingProxy:
@@ -39,9 +39,10 @@ class Trajectory(BaseResource):
     def download(self, dest: str = '.') -> str:
         team_id = self._client.team_id
         return self._client.download_stream(
-            f'/trajectories/{team_id}/{self.id}/download',
+            f'/teams/{team_id}/trajectories/{self.id}/download',
             fallback_name=f'trajectory-{self.id}.zip',
             dest=dest,
+            params={'archive': 'true'},
         )
 
     def open_in_volt(
@@ -78,7 +79,7 @@ class TrajectoryCollection(BaseCollection['Trajectory']):
         team_id = client.team_id
         super().__init__(
             client,
-            path=f'/trajectories/{team_id}/',
+            path=f'/teams/{team_id}/trajectories',
             resource_cls=Trajectory,
             params=params,
             page_size=page_size,
@@ -86,7 +87,7 @@ class TrajectoryCollection(BaseCollection['Trajectory']):
 
     def get(self, trajectory_id: str) -> Trajectory:
         team_id = self._client.team_id
-        return Trajectory(self._client, self._client.get(f'/trajectories/{team_id}/{trajectory_id}'))
+        return Trajectory(self._client, self._client.get(f'/teams/{team_id}/trajectories/{trajectory_id}'))
 
     def list(self, search: str | None = None) -> list[Trajectory]:
         if search:

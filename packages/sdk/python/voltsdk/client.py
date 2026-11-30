@@ -88,7 +88,7 @@ class VoltClient:
         team_id = self._http.team_id
         return AnalysisCollection(
             self._http,
-            path=f'/analyses/{team_id}/',
+            path=f'/teams/{team_id}/analyses',
         )
 
     @property

@@ -72,6 +72,8 @@ export interface DownloadTrajectoryInput {
     userId: string;
     name?: string;
     archive?: boolean;
+    // One frame's dump; the first frame when it is not given.
+    timestep?: string;
 }
 
 export interface DownloadTrajectoryAnalysesInput {

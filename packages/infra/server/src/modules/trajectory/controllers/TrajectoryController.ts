@@ -268,14 +268,16 @@ export default class TrajectoryController extends AuthenticatedController {
         @Param('trajectoryId') trajectoryId: string,
         @CurrentUser() userId: string,
         @Query('name') name?: string,
-        @Query('archive') archive?: string
+        @Query('archive') archive?: string,
+        @Query('timestep') timestep?: string
     ){
         return trajectoryDownloadService.downloadTrajectory({
             teamId,
             trajectoryId,
             userId,
             name,
-            archive: archive === 'true'
+            archive: archive === 'true',
+            timestep
         });
     }
 

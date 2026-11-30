@@ -119,7 +119,11 @@ class TrajectoryDownloadService {
             });
         }
 
-        const objectName = buildTrajectoryDumpObjectName(trajectoryId, timesteps[0]);
+        const timestep = input.timestep ?? timesteps[0];
+        if (!timesteps.includes(timestep)) {
+            throw TrajectoryErrors.DumpNotFound();
+        }
+        const objectName = buildTrajectoryDumpObjectName(trajectoryId, timestep);
         const response = await objectGatewayClient.getStream(storageClusterId, TEAM_CLUSTER_OBJECT_STORE_BUCKET.Dumps, objectName);
 
         return createDownloadStreamResponse({
