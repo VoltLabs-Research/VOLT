@@ -2,7 +2,7 @@ import { trajectoryCopy } from '@/modules/trajectory/i18n/errors';
 import { createPromiseToastOptions } from '@/shared/ui/utils/toast-options';
 import { call } from '@pollium/readable-react/http/call';
 import { trajectoryRoutes } from '@volt/contracts/modules/trajectory/routes';
-import useDownload from './use-download';
+import useDownload from '@/shared/ui/hooks/use-download';
 
 import type { DownloadTrajectoryAnalysesInput } from '../../api/services/trajectory-service';
 
