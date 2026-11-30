@@ -63,6 +63,33 @@ describe('authentication', () => {
         expect((await request(ctx.app, authRoutes.getMyAccount, { headers: bearer(current) })).status).toBe(200);
     });
 
+    test('signing out ends the token\'s session and no other', async () => {
+        const other = await signUp();
+        const current = (await request(ctx.app, authRoutes.signIn, { body: credentials })).data().token;
+
+        expect((await request(ctx.app, authRoutes.signOut, { headers: bearer(current) })).status).toBe(204);
+
+        expectError(await request(ctx.app, authRoutes.getMyAccount, { headers: bearer(current) }), 401, 'Auth::InvalidToken');
+        expect((await request(ctx.app, authRoutes.getMyAccount, { headers: bearer(other) })).status).toBe(200);
+    });
+
+    test('changing the password ends every older session, which the sessions page stops listing', async () => {
+        const older = await signUp();
+        const changed = await request(ctx.app, authRoutes.updatePassword, {
+            headers: bearer(older),
+            body: {
+                passwordCurrent: credentials.password,
+                password: 'a brand new passphrase'
+            }
+        });
+        expect(changed.status).toBe(200);
+        const current = changed.data().token;
+
+        expectError(await request(ctx.app, authRoutes.getMyAccount, { headers: bearer(older) }), 401, 'Auth::InvalidToken');
+        const sessions = (await request(ctx.app, sessionRoutes.getActiveSessions, { headers: bearer(current) })).data();
+        expect(sessions.map((session) => session.isCurrent)).toEqual([true]);
+    });
+
     test('refuses a token issued before the password changed', async () => {
         const token = await signUp();
         await User.update({ email: credentials.email }, { passwordChangedAt: new Date(Date.now() + 60_000) });
