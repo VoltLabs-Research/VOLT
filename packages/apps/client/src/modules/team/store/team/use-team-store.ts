@@ -116,6 +116,9 @@ const isPreservedQuery = (queryKey: readonly unknown[]): boolean => {
     return getPreservedQueryPrefixes().includes(first);
 };
 
+// readable-react keeps each answer under its filled path, and every team-scoped route carries
+// :teamId, so the next team never reads the last one's; those answers go once nobody reads them.
+// What is purged here is the old query client's and the stores'.
 export const resetTeamScopedApplicationState = (): void => {
     resetTeamScopedStores();
 

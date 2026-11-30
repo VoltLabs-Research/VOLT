@@ -11,6 +11,7 @@ import { usePluginBuilderStore } from '@/modules/plugin/store/plugin/use-plugin-
 import { usePluginDebugStore } from '@/modules/plugin/store/plugin/use-plugin-debug-store';
 import { useScreenshotStore } from '@/modules/canvas/store/use-screenshot-store';
 import queryClient from '@/shared/query/query-client';
+import { clearData } from '@pollium/readable-react/query/data';
 
 type StoreResetter = () => void;
 
@@ -51,11 +52,13 @@ export const ensureApplicationStoreCleanupsRegistered = (): void => {
 
     allStoreResetters.forEach(registerStoreCleanup);
 
-    registerErrorRecoveryCleanup(() => {
+    // Recovering from a crash, or a reset, starts every answer over: readable-react's and the old
+    // query client's, for the modules not yet moved.
+    const forgetEverything = (): void => {
         queryClient.clear();
-    });
+        clearData();
+    };
 
-    registerManualAppCleanup(() => {
-        queryClient.clear();
-    });
+    registerErrorRecoveryCleanup(forgetEverything);
+    registerManualAppCleanup(forgetEverything);
 };
