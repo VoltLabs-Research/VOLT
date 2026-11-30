@@ -259,7 +259,11 @@ const requested = process.argv.slice(2);
 const selected = requested.length > 0 ? BACKENDS.filter((backend) => requested.includes(backend.name)) : BACKENDS;
 
 await mkdir(outDir, { recursive: true });
-await cp(require.resolve('@sqlite.org/sqlite-wasm/sqlite3.wasm'), path.join(outDir, 'sqlite3.wasm'));
+const sqliteWasm = require.resolve('@sqlite.org/sqlite-wasm/sqlite3.wasm');
+await cp(sqliteWasm, path.join(outDir, 'sqlite3.wasm'));
+// sqlite-wasm installs its "opfs" VFS at start, from a worker it loads next to the bundle; the
+// databases here use opfs-sahpool, but without it every backend reports the install as an error.
+await cp(path.join(path.dirname(sqliteWasm), 'sqlite3-opfs-async-proxy.js'), path.join(outDir, 'sqlite3-opfs-async-proxy.js'));
 // What a backend's machine has installed besides it (src/platform/installs.ts): directories of dist,
 // each with the install.json that says where it goes and what it holds.
 const writeInstall = async (source, target) => {
