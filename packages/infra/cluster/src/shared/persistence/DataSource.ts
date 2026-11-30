@@ -3,8 +3,8 @@ import path from 'node:path';
 import { DataSource } from 'typeorm';
 import { getConfig } from '@core/config/daemon';
 import { logger } from '@shared/logger';
-import { resolveDatabaseDialect, sqliteDatabasePath } from '@shared/persistence/dialect';
-import { serializeSqliteTransactions } from '@shared/persistence/sqlite-transactions';
+import { createDataSource } from '@pollium/readable/database/data-source';
+import { dialectOf, sqlitePath } from '@pollium/readable/database/dialect';
 
 const SQLITE_IN_MEMORY_PATH = ':memory:';
 // TypeORM 1.0 throws on null or undefined in a where; 0.3 dropped the condition. The queries were
@@ -52,53 +52,43 @@ const ensurePostgresDatabaseExists = async (url: string): Promise<void> => {
     }
 };
 
-const buildPostgresDataSource = (url: string, entities: Function[]): DataSource => new DataSource({
-    type: 'postgres',
-    url,
-    synchronize: true,
-    entities,
-    invalidWhereValuesBehavior: WHERE_VALUES,
-    applicationName: 'volt-cluster-daemon',
-    poolSize: 10
-});
-
-const buildSqliteDataSource = (databasePath: string, entities: Function[]): DataSource => new DataSource({
-    type: 'better-sqlite3',
-    database: databasePath,
-    synchronize: true,
-    entities,
-    invalidWhereValuesBehavior: WHERE_VALUES,
-    timeout: SQLITE_BUSY_TIMEOUT_MS,
-    prepareDatabase: (database: { pragma(source: string): unknown }) => {
-        database.pragma('journal_mode = WAL');
-        database.pragma('synchronous = NORMAL');
-        database.pragma('foreign_keys = ON');
-    }
-});
-
 export const connectDaemonDataSource = async (entities: Function[]): Promise<DataSource> => {
     if (dataSource?.isInitialized) {
         return dataSource;
     }
 
     const databaseUrl = getConfig().databaseUrl;
-    const dialect = resolveDatabaseDialect(databaseUrl);
+    const dialect = dialectOf(databaseUrl);
 
     if (dialect === 'sqlite') {
-        const databasePath = sqliteDatabasePath(databaseUrl);
+        const databasePath = sqlitePath(databaseUrl);
         if (databasePath !== SQLITE_IN_MEMORY_PATH) {
             await fs.mkdir(path.dirname(databasePath), { recursive: true });
         }
-        dataSource = buildSqliteDataSource(databasePath, entities);
     } else {
         await ensurePostgresDatabaseExists(databaseUrl);
-        dataSource = buildPostgresDataSource(databaseUrl, entities);
     }
 
+    // Readable's data source: one dialect switch, and SQLite transactions run one at a time.
+    dataSource = createDataSource({
+ url: databaseUrl, schema: undefined, synchronize: true 
+}, entities, undefined, {
+        invalidWhereValuesBehavior: WHERE_VALUES,
+        ...(dialect === 'sqlite'
+            ? {
+                timeout: SQLITE_BUSY_TIMEOUT_MS,
+                prepareDatabase: (database: { pragma(source: string): unknown }) => {
+                    database.pragma('journal_mode = WAL');
+                    database.pragma('synchronous = NORMAL');
+                    database.pragma('foreign_keys = ON');
+                }
+            }
+            : {
+ applicationName: 'volt-cluster-daemon', poolSize: 10 
+})
+    });
+
     await dataSource.initialize();
-    if (dialect === 'sqlite') {
-        serializeSqliteTransactions(dataSource);
-    }
     logger.info(`@daemon-datasource: connected (${dialect}) and schema synchronized`);
     return dataSource;
 };
