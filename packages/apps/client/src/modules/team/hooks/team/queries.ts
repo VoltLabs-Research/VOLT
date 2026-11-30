@@ -189,7 +189,7 @@ export const useDeleteInviteCodeMutation = createMutation<void, TeamScopedParams
                 if (team._id !== variables.teamId) return team;
                 return {
                     ...team,
-                    inviteCode: undefined
+                    inviteCode: null
                 };
             });
         });

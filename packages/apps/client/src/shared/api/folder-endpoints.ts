@@ -1,6 +1,6 @@
 import { del, get, paginated, patch, post } from '@/app/core/http/utils/create-service';
 import type { PaginatedResponse } from '@voltstack/voltclient';
-import type { Endpoint } from '@volt/contracts/shared/routing';
+import type { Endpoint } from '@pollium/readable-contracts/routing';
 
 export interface FolderCreateParams {
     title: string;

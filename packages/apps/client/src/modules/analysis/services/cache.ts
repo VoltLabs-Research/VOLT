@@ -133,10 +133,23 @@ export const upsertAnalysisFromSocketPayload = (data: AnalysisCreatedSocketPaylo
             _id: data.trajectoryId,
             name: trajectoryName
         },
+        team: data.teamId,
+        // The event names neither the creator nor the clusters; the refetch below brings them.
+        createdBy: '',
+        computeClusterId: null,
+        storageClusterId: null,
+        pipelineStageHash: null,
+        pipelineRunId: null,
+        pipelineStageIndex: null,
         totalFrames: 0,
+        startedAt: null,
+        finishedAt: null,
         status: data.status,
-        artifactStatus: data.artifactStatus,
-        expectedArtifacts: data.expectedArtifacts,
+        // A new analysis has produced nothing yet.
+        artifactStatus: data.artifactStatus ?? 'pending',
+        expectedArtifacts: data.expectedArtifacts ?? [],
+        stages: [],
+        childAnalyses: [],
         createdAt: data.createdAt,
         updatedAt: data.createdAt
     });
@@ -208,12 +221,11 @@ const ARTIFACT_STATUS_RANK: Record<string, number> = {
 
 type ArtifactStatus = Analysis['artifactStatus'];
 
-const mergeArtifactStatus = (current: ArtifactStatus, incoming: ArtifactStatus): ArtifactStatus => {
+const mergeArtifactStatus = (current: ArtifactStatus, incoming: ArtifactStatus | undefined): ArtifactStatus => {
     if (incoming === undefined) return current;
-    if (current === undefined) return incoming;
 
-    const currentRank = ARTIFACT_STATUS_RANK[current as string] ?? 0;
-    const incomingRank = ARTIFACT_STATUS_RANK[incoming as string] ?? 0;
+    const currentRank = ARTIFACT_STATUS_RANK[current] ?? 0;
+    const incomingRank = ARTIFACT_STATUS_RANK[incoming] ?? 0;
     return incomingRank >= currentRank ? incoming : current;
 };
 

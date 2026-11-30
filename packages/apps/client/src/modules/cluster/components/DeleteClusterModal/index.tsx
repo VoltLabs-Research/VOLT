@@ -1,3 +1,4 @@
+import { deleteClusterDescription } from '@/modules/cluster/utils/delete-cluster-description';
 import { DELETE_CLUSTER_MODAL_ID } from '@/modules/cluster/contracts/modal-ids';
 import ModalFooterActions from '@/shared/ui/components/ModalFooterActions';
 import { Modal } from '@/shared/ui/modal/Modal';
@@ -94,7 +95,7 @@ const DeleteClusterModal = ({ teamCluster, onDelete }: DeleteClusterModalProps) 
                 {result?.manualUninstallRequired && (
                     <>
                         <p className='text-sm text-muted'>
-                            {result.message}
+                            {deleteClusterDescription(result)}
                         </p>
                         {result.manualUninstallCommand && (
                             <Scrollable className='p-4 rounded-xl bg-foreground/4 font-mono text-xs'>

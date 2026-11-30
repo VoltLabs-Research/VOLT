@@ -1,8 +1,8 @@
-import type { ListingRow } from '@volt/contracts/modules/plugin/listing';
+import type { ListingRowData } from '@volt/contracts/modules/plugin/listing';
 import type { GetPluginListingResponse } from '@/modules/plugin/api/services/listing-service';
 
 interface RawListingData {
-    data: ListingRow[];
+    data: ListingRowData[];
     total: number;
     page: number;
     totalPages: number;

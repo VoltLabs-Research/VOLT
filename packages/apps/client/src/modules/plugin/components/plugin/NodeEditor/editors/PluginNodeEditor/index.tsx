@@ -89,7 +89,7 @@ const PluginNodeEditor = ({ node }: EditorProps) => {
     const referencedPluginIds = resolveReferencedPluginIds(selectedArgumentCandidate, selectablePlugins);
 
     const selectedTeamClusterId = resolvePluginExecutionClusterId(
-        pluginNodeData.selectedTeamClusterId ?? selectedPlugin?.teamCluster,
+        pluginNodeData.selectedTeamClusterId,
         executionTeamClusters
     );
     const normalizedSelectedTimesteps = normalizeSelectedTimesteps(pluginNodeData.selectedTimesteps, availableTimesteps);

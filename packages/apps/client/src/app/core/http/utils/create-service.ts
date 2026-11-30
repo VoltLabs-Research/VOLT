@@ -11,7 +11,7 @@ import {
     custom
 } from '@voltstack/voltclient';
 import type { MethodOpts } from '@voltstack/voltclient';
-import type { Endpoint } from '@volt/contracts/shared/routing';
+import type { Endpoint } from '@pollium/readable-contracts/routing';
 export { get, post, patch, del, paginated, request, download, custom };
 
 const API_PREFIX = '/api';

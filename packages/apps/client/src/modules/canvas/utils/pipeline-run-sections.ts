@@ -98,7 +98,7 @@ export const buildPipelineRunSections = ({
 
     const ungroupedSections = sections.filter((section) => {
         const { pipelineRunId } = section.analysis;
-        if (pipelineRunId !== undefined && knownRunIds.has(pipelineRunId)) {
+        if (pipelineRunId && knownRunIds.has(pipelineRunId)) {
             return !groupedAnalysisIds.has(section.analysis._id);
         }
         return true;

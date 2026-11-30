@@ -31,12 +31,7 @@ const getSceneArtifactAnalysisId = (item: SceneArtifact | RenderableExposurePayl
         return item.analysisId;
     }
 
-    const analysis = item.analysis;
-    if (typeof analysis === 'string') {
-        return analysis;
-    }
-
-    return analysis?._id;
+    return item.analysis ?? undefined;
 };
 
 const removeAnalysisItemsFromSceneArtifactPage = (

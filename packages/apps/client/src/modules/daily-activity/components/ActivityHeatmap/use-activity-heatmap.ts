@@ -68,7 +68,8 @@ export const getDayTooltipState = (value: ActivityHeatmapDay | null): ActivityHe
 };
 
 const getUserDisplayName = (user: DailyActivity['user']): string => {
-    if (typeof user === 'string') {
+    // A deleted user's activity outlives them.
+    if (user === null) {
         return 'Unknown user';
     }
 

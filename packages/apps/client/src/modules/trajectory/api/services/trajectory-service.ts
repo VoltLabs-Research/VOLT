@@ -14,7 +14,7 @@ import { trajectoryRoutes } from '@volt/contracts/modules/trajectory/routes';
 import type { EmptyParams } from '@voltstack/voltclient';
 import type { PaginatedResponse } from '@voltstack/voltclient';
 import type { VoltClient } from '@voltstack/voltclient';
-import type { Trajectory } from '@volt/contracts/modules/trajectory/domain';
+import type { Trajectory, TrajectoryWithFrames } from '@volt/contracts/modules/trajectory/domain';
 import type { TrajectoryFolder } from '@volt/contracts/modules/trajectory/domain';
 import type { CreateTrajectoryUploadSessionResponse } from '@volt/contracts/modules/trajectory/domain';
 import type { UpdateTrajectoryInput } from '@volt/contracts/modules/trajectory/http';
@@ -145,7 +145,7 @@ const folderEndpoints = createFolderCrudEndpoints<
 
 const endpoints = {
     getAll: paginated<GetTrajectoriesInput, PaginatedResponse<Trajectory>>(routes.path(trajectoryRoutes.list)),
-    getById: routes.route<GetTrajectoryByIdParams, Trajectory>(trajectoryRoutes.get),
+    getById: routes.route<GetTrajectoryByIdParams, TrajectoryWithFrames>(trajectoryRoutes.get),
     createUploadSession: custom<CreateTrajectoryInput, CreateTrajectoryUploadSessionResponse>(async ({ getClient }, params) => {
         const response = await getClient().request<CreateTrajectoryUploadSessionApiResponse>('POST', '/trajectories/upload-sessions', {
             body: params

@@ -11,6 +11,7 @@ import { isRunningJobStatus } from '@/modules/jobs/utils/job-status-semantics';
 import { resolveJobAnalysisId } from '../utils/analysis-job-status';
 import queryClient from '@/shared/query/query-client';
 import { SOCKET_ANALYSIS_EVENTS } from '@/modules/socket/events/analysis';
+import type { AnalysisCreatedSocketPayload } from '@/modules/socket/events/analysis';
 import { SOCKET_SCENE_ARTIFACT_EVENTS } from '@/modules/socket/events/trajectory';
 import { SOCKET_TEAM_EVENTS } from '@/modules/socket/events/team';
 import useSocketEvent from '@/modules/socket/hooks/use-socket-event';
@@ -19,18 +20,6 @@ import { useCallback } from 'react';
 
 import type { Analysis } from '@volt/contracts/modules/analysis/domain';
 import type { Job } from '@volt/contracts/modules/jobs/domain';
-
-type AnalysisCreatedSocketPayload = {
-    analysisId: string;
-    trajectoryId: string;
-    pluginId: string;
-    pluginDisplayName: string;
-    config: Record<string, unknown>;
-    status: string;
-    artifactStatus?: Analysis['artifactStatus'];
-    expectedArtifacts?: Analysis['expectedArtifacts'];
-    createdAt: string;
-};
 
 type AnalysisDeletedSocketPayload = {
     analysisId: string;

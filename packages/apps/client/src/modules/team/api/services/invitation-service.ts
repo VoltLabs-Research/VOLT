@@ -1,7 +1,7 @@
 import { createService, get, serviceRoutes } from '@/app/core/http/utils/create-service';
 import { teamInvitationRoutes } from '@volt/contracts/modules/team/routes';
 
-import type { TeamInvitation } from '@volt/contracts/modules/team/domain';
+import type { TeamInvitation, TeamInvitationDetails } from '@volt/contracts/modules/team/domain';
 
 export interface InvitationStatusInput {
     invitationId: string;
@@ -33,7 +33,7 @@ const routes = {
 };
 
 const endpoints = {
-    getDetails: routes.invitations.route<GetInvitationDetailsInput, TeamInvitation>(
+    getDetails: routes.invitations.route<GetInvitationDetailsInput, TeamInvitationDetails>(
         teamInvitationRoutes.getByIdPublic, { client: 'invitations' }
     ),
     getPending: get<GetPendingInvitationsInput, TeamInvitation[]>(

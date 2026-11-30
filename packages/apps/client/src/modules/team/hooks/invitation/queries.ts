@@ -5,7 +5,7 @@ import { buildKeys } from '@/shared/query/query-keys';
 import { createMutation } from '@/shared/query/create-mutation';
 import { createQuery } from '@/shared/query/create-query';
 import type { CancelInvitationInput, InvitationStatusInput, SendInvitationInput } from '../../api/services/invitation-service';
-import type { TeamInvitation } from '@volt/contracts/modules/team/domain';
+import type { TeamInvitation, TeamInvitationDetails } from '@volt/contracts/modules/team/domain';
 
 interface TeamInvitationQueryKeyMap {
     invitations: void;
@@ -51,7 +51,7 @@ export const usePendingInvitationsQuery = createQuery<string, TeamInvitation[]>(
     }
 );
 
-export const useInvitationDetailsQuery = createQuery<string, TeamInvitation>(
+export const useInvitationDetailsQuery = createQuery<string, TeamInvitationDetails>(
     TEAM_INVITATION_QUERY_KEYS.invitationDetailsById,
     (invitationId: string) => {
         return invitationService.getDetails({ invitationId });
