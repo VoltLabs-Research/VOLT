@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'vitest';
-import { useApp } from '@pollium/readable/testing/harness';
 import { expectError, request, route } from '@pollium/readable/testing/request';
-import { createApp } from '@/app';
+import { useVoltApp } from '@tests/app';
 import { authRoutes } from '@volt/contracts/modules/auth/routes';
 import { testTokenFor } from '@pollium/readable/auth/authentication';
 import { bearer, createUser } from '@tests/fixtures';
@@ -15,7 +14,7 @@ const formWith = (field: string, filename: string, contentType: string, content:
 ]);
 
 describe('http', () => {
-    const ctx = useApp({ createApp: () => createApp() });
+    const ctx = useVoltApp();
 
     test('answers /healthz outside the envelope, and HEAD with no body', async () => {
         const res = await request(ctx.app, route('GET', '/healthz'));
@@ -110,5 +109,16 @@ describe('http', () => {
         });
         expect(malformed.statusCode).toBe(400);
         expect(malformed.json()).toEqual({ error: 'Request::Malformed' });
+    });
+
+    test('answers an unknown route as Readable answers any refusal', async () => {
+        for (const url of ['/api/no-such-route', '/no-such-page']) {
+            const res = await ctx.app.inject({
+ method: 'GET', url 
+});
+
+            expect(res.statusCode).toBe(404);
+            expect(res.json()).toEqual({ error: 'Request::NotFound' });
+        }
     });
 });

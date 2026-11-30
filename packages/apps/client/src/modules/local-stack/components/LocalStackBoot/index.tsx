@@ -1,7 +1,6 @@
 import { bootLocalStack, type LocalStackPhaseStatus } from '@/modules/local-stack/services/boot-local-stack';
 import { localStackMode } from '@/modules/local-stack/services/local-stack-mode';
 import Scrollable from '@/shared/ui/components/Scrollable';
-import { useThemeInitialization } from '@/shared/ui/hooks/use-theme';
 import { LOCAL_STACK_PHASES, type LocalStackPhaseId } from '@volt/local-stack/provision';
 import { Button } from '@heroui/react';
 import { Check, CircleAlert, LoaderCircle } from 'lucide-react';
@@ -20,7 +19,7 @@ const PhaseIcon = ({ status }: { status?: LocalStackPhaseStatus }) => {
     return <span className='size-4 shrink-0 rounded-full border border-foreground/15' aria-hidden />;
 };
 
-// Shown while the page starts the VOLT it runs itself; the app renders once that serves it.
+// Shown while the page starts the VOLT it runs itself; the app draws once that serves it.
 const LocalStackBoot = ({ onReady }: LocalStackBootProps) => {
     const [phases, setPhases] = useState<Partial<Record<LocalStackPhaseId, LocalStackPhaseStatus>>>({});
     const [log, setLog] = useState<string[]>([]);
@@ -28,9 +27,6 @@ const LocalStackBoot = ({ onReady }: LocalStackBootProps) => {
     const started = useRef(false);
     const logRef = useRef<HTMLDivElement>(null);
     const inDesktopApp = localStackMode.isDesktopApp();
-
-    // The app, which applies the saved theme, is not mounted yet.
-    useThemeInitialization();
 
     useEffect(() => {
         if (started.current) return;

@@ -18,8 +18,8 @@ const useTeamClusterResourceSelection = ({
     const teamClustersQuery = useTeamClustersQuery(teamId ?? '');
 
     const teamClusters = useMemo<TeamCluster[]>(() => {
-        return teamClustersQuery.data?.data ?? [];
-    }, [teamClustersQuery.data?.data]);
+        return teamClustersQuery.data?.items ?? [];
+    }, [teamClustersQuery.data?.items]);
 
     useEffect(() => {
         if (!teamId) {

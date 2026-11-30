@@ -1,11 +1,10 @@
-import eventBus from '@shared/events/PostgresEventBus';
+import { eventBus } from '@pollium/readable/events/EventBus';
 import { socketIOEmitter } from '@modules/socket/services/SocketIOEmitter';
 import { socketIOEventRegistry } from '@modules/socket/services/SocketIOEventRegistry';
 import { socketIORoomManager } from '@modules/socket/services/SocketIORoomManager';
 import logger from '@shared/logger';
 import BaseSocketModule from '@modules/socket/socket/BaseSocketModule';
 import type { ISocketConnection } from '@modules/socket/socket/ISocketModule';
-import type { IDomainEvent } from '@shared/events/IDomainEvent';
 
 const BROADCAST_EVENTS = [
     'trajectory.created',
@@ -39,7 +38,7 @@ class EventBroadcastSocketModule extends BaseSocketModule {
 
     async onInit(): Promise<void> {
         const handler = {
-            handle: async (event: IDomainEvent<Record<string, unknown>>) => {
+            handle: async (event: { name: string; payload: Record<string, unknown> }) => {
                 const teamId = event.payload.teamId;
 
                 if (!teamId) {
@@ -56,7 +55,10 @@ class EventBroadcastSocketModule extends BaseSocketModule {
         };
 
         for (const eventName of BROADCAST_EVENTS) {
-            await eventBus.subscribe(eventName, handler);
+            eventBus.subscribe(eventName, (payload) => handler.handle({
+                name: eventName,
+                payload: payload as Record<string, unknown>
+            }));
         }
 
         logger.info(`[EventBroadcastSocketModule] Subscribed to ${BROADCAST_EVENTS.length} events for broadcasting`);

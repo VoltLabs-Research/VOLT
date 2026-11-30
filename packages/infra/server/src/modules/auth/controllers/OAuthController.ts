@@ -1,10 +1,10 @@
 import BaseController, { Route } from '@pollium/readable/http/Controller';
 import { Query, Reply, Req } from '@pollium/readable/http/params';
 import { RedirectResponse } from '@pollium/readable/http/responses';
-import { ErrorCodes } from '@core/constants/error-codes';
 import { OAuthProvider } from '@modules/auth/contracts/user';
 import oauthService, { clearOAuthStateCookie } from '@modules/auth/services/oauth/OAuthService';
 import type { FastifyReply, FastifyRequest } from 'fastify';
+import { OAuthErrors } from '@volt/contracts/modules/auth/errors';
 
 interface OAuthCallbackQuery {
     code?: string;
@@ -51,7 +51,7 @@ const callbackRoute = (provider: OAuthProvider) => ({
 // handlers write the cookie on the reply.
 export default class OAuthController extends BaseController {
     #start(provider: OAuthProvider, req: FastifyRequest, reply: FastifyReply): RedirectResponse {
-        if (!oauthService.isConfigured(provider)) return failureRedirect(ErrorCodes.OAUTH_STRATEGY_ERROR);
+        if (!oauthService.isConfigured(provider)) return failureRedirect(OAuthErrors.StrategyFailed().message);
 
         const { url, setCookie } = oauthService.start(provider, req);
         reply.header('set-cookie', setCookie);

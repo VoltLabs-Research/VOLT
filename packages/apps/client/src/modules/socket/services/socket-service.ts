@@ -1,6 +1,6 @@
 import SocketIOAdapter from './socket-io-adapter';
-import { tokenStorage } from '@/shared/auth/token-storage';
-import { createSocketTraceAuth } from '@/app/core/http/utils/client-instrumentation';
+import { session } from '@pollium/readable-react/session/session';
+import { createSocketTraceAuth } from '@/app/core/http/utils/trace';
 import { getBackendOrigin } from '@/app/core/http/utils/backend-origin';
 import { SocketConnectionStatus } from '@/modules/socket/utils/socket-connection-status';
 import type { ISocketService } from '@/modules/socket/contracts/socket-service';
@@ -231,7 +231,7 @@ class SocketService implements ISocketService {
 
 const getInitialAuth = (): Record<string, unknown> => {
     try {
-        const token = tokenStorage.getToken();
+        const token = session.token;
         return {
             ...createSocketTraceAuth(),
             ...(token ? { token } : {})

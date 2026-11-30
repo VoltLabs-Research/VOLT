@@ -1,13 +1,11 @@
-import { ErrorCodes } from '@core/constants/error-codes';
 import Whiteboard from '@modules/whiteboards/models/Whiteboard';
 import {
     EMPTY_WHITEBOARD_SCENE,
     requireWhiteboardPayloadKey,
     requireWhiteboardStorageClusterId
 } from '@modules/whiteboards/contracts/whiteboard';
-import ApplicationError from '@shared/errors/ApplicationError';
 import { resolvePublicFileUrl } from '@shared/services/FilesystemStorageService';
-import eventBus from '@shared/events/PostgresEventBus';
+import { eventBus } from '@pollium/readable/events/EventBus';
 import clusterObjectSignedUrlService from '@modules/cluster/services/object-store/ClusterObjectSignedUrlService';
 import objectGatewayClient from '@modules/cluster/services/object-gateway/TeamClusterObjectGatewayClient';
 import teamClusterSelectionService from '@modules/cluster/services/team-cluster/TeamClusterSelectionService';
@@ -19,6 +17,7 @@ import type { FindOptionsWhere } from 'typeorm';
 import { Readable } from 'node:stream';
 import { v4 as uuidv4 } from 'uuid';
 import { TEAM_CLUSTER_OBJECT_STORE_BUCKET } from '@voltstack/daemon-cluster-client';
+import { WhiteboardErrors } from '@volt/contracts/modules/whiteboards/errors';
 
 const EMPTY_STATE = Buffer.from(JSON.stringify(EMPTY_WHITEBOARD_SCENE));
 
@@ -81,7 +80,7 @@ class WhiteboardService{
         whiteboard.payloadKey = payloadKey;
         await whiteboard.save();
 
-        await eventBus.emit('whiteboard.created', {
+        eventBus.emit('whiteboard.created', {
             whiteboardId: whiteboard.id,
             teamId,
             userId,
@@ -150,7 +149,7 @@ class WhiteboardService{
         }catch{
         }
 
-        await eventBus.emit('whiteboard.deleted', {
+        eventBus.emit('whiteboard.deleted', {
             whiteboardId,
             teamId,
             userId,
@@ -241,7 +240,7 @@ class WhiteboardService{
             team: teamId
         });
         if(!whiteboard){
-            throw ApplicationError.notFound(ErrorCodes.RESOURCE_NOT_FOUND, 'Whiteboard not found');
+            throw WhiteboardErrors.NotFound();
         }
         return whiteboard;
     }
@@ -263,7 +262,7 @@ class WhiteboardService{
             kind: CatalogFolderKind.Whiteboard
         });
         if(!exists){
-            throw ApplicationError.notFound(ErrorCodes.RESOURCE_NOT_FOUND, 'Target whiteboard folder not found');
+            throw WhiteboardErrors.FolderNotFound();
         }
     }
 }

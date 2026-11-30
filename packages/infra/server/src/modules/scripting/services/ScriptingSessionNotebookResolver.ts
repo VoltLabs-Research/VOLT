@@ -1,11 +1,12 @@
-import { ErrorCodes } from '@core/constants/error-codes';
+import { RuntimeError } from '@pollium/readable/app/errors';
 import ScriptingNotebook from '@modules/scripting/models/ScriptingNotebook';
 import { JupyterNotebookService } from '@modules/scripting/services/JupyterNotebookService';
 import { buildScriptingNotebookPath, DEFAULT_SCRIPTING_NOTEBOOK_TITLE } from '@modules/scripting/services/scripting-notebook-defaults';
 import type { CreateJupyterSessionInput } from '@modules/scripting/contracts/notebook-session';
-import ApplicationError from '@shared/errors/ApplicationError';
 import teamClusterSelectionService from '@modules/cluster/services/team-cluster/TeamClusterSelectionService';
 import pRetry from 'p-retry';
+import { ScriptingErrors } from '@volt/contracts/modules/scripting/errors';
+import { baseCodeOf, type ErrorCode } from '@pollium/readable-contracts/errors';
 
 const PENDING_NOTEBOOK_WAIT_ATTEMPTS = 5;
 const PENDING_NOTEBOOK_WAIT_DELAY_MS = 300;
@@ -43,7 +44,7 @@ class ScriptingSessionNotebookResolver{
                 team: input.teamId
             });
             if(!notebook){
-                throw new ApplicationError(ErrorCodes.SCRIPTING_NOTEBOOK_NOT_FOUND, 'Notebook not found', 404);
+                throw ScriptingErrors.NotebookNotFound();
             }
 
             const patch: TouchNotebookPatch = { lastOpenedAt: new Date() };
@@ -55,7 +56,7 @@ class ScriptingSessionNotebookResolver{
         }
 
         if(!input.trajectoryId){
-            throw ApplicationError.badRequest(ErrorCodes.VALIDATION_MISSING_REQUIRED_FIELDS, 'Trajectory id or notebook id is required');
+            throw ScriptingErrors.TargetRequired();
         }
 
         const existingNotebooks = await ScriptingNotebook.findBy({ trajectory: input.trajectoryId });
@@ -69,7 +70,7 @@ class ScriptingSessionNotebookResolver{
         }
 
         if(!input.teamClusterId){
-            throw ApplicationError.badRequest(ErrorCodes.VALIDATION_MISSING_REQUIRED_FIELDS, 'Notebook deployment cluster is required');
+            throw ScriptingErrors.ClusterRequired();
         }
 
         const notebookContent = await this.#notebookTemplate.resolveNotebookTemplateContent();
@@ -101,7 +102,7 @@ class ScriptingSessionNotebookResolver{
                 const notebooks = await ScriptingNotebook.findBy({ trajectory: trajectoryId });
                 const existingNotebook = selectExistingTrajectoryNotebook(notebooks, input.teamId);
                 if(!existingNotebook){
-                    throw ApplicationError.notFound(ErrorCodes.SCRIPTING_PENDING_NOTEBOOK_NOT_FOUND, 'Pending notebook not created yet');
+                    throw ScriptingErrors.PendingNotebookNotFound();
                 }
 
                 return existingNotebook.id;
@@ -110,8 +111,8 @@ class ScriptingSessionNotebookResolver{
                 factor: 1,
                 minTimeout: PENDING_NOTEBOOK_WAIT_DELAY_MS,
                 maxTimeout: PENDING_NOTEBOOK_WAIT_DELAY_MS,
-                shouldRetry: ({ error }) => error instanceof ApplicationError
-                    && error.code === ErrorCodes.SCRIPTING_PENDING_NOTEBOOK_NOT_FOUND
+                shouldRetry: ({ error }) => error instanceof RuntimeError
+                    && baseCodeOf(error.message) === ('Scripting::PendingNotebookNotFound' satisfies ErrorCode<typeof ScriptingErrors>)
             });
         }catch{
             return '';

@@ -10,7 +10,6 @@ import {
     parseContentLength,
     rangeHeaders
 } from '@modules/cluster/services/object-store/object-headers';
-import { ErrorCodes } from '@core/constants/error-codes';
 import { clusterObjectRoutes } from '@volt/contracts/modules/cluster/routes';
 import type { Readable } from 'node:stream';
 
@@ -35,7 +34,7 @@ export default class ClusterObjectController extends BaseController {
                 contentEncoding: contentEncoding || undefined
             });
         } catch (error: unknown) {
-            throw asObjectFailure(error, ErrorCodes.CLUSTER_OBJECT_GATEWAY_FAILED);
+            throw asObjectFailure(error);
         }
     }
 
@@ -49,7 +48,7 @@ export default class ClusterObjectController extends BaseController {
 
             return new RawResponse('', objectContentType(head), 200, objectHeaders(head));
         } catch (error: unknown) {
-            throw asObjectFailure(error, ErrorCodes.CLUSTER_OBJECT_GATEWAY_FAILED);
+            throw asObjectFailure(error);
         }
     }
 
@@ -69,7 +68,7 @@ export default class ClusterObjectController extends BaseController {
                 'x-content-type-options': 'nosniff'
             });
         } catch (error: unknown) {
-            throw asObjectFailure(error, ErrorCodes.CLUSTER_OBJECT_GATEWAY_FAILED);
+            throw asObjectFailure(error);
         }
     }
 }

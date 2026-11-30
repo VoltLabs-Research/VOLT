@@ -61,7 +61,7 @@ const PluginNodeEditor = ({ node }: EditorProps) => {
     const {
         executionTeamClusters,
         teamClusterOptions
-    } = usePluginExecutionClusterOptions(teamClustersResponse?.data);
+    } = usePluginExecutionClusterOptions(teamClustersResponse?.items);
 
     const pluginNodeData: IPluginNodeData = node.data.pluginNode ?? {};
     const executionMode = pluginNodeData.executionMode ?? PluginNodeExecutionMode.MANUAL;
@@ -89,7 +89,7 @@ const PluginNodeEditor = ({ node }: EditorProps) => {
     const referencedPluginIds = resolveReferencedPluginIds(selectedArgumentCandidate, selectablePlugins);
 
     const selectedTeamClusterId = resolvePluginExecutionClusterId(
-        pluginNodeData.selectedTeamClusterId ?? selectedPlugin?.teamCluster,
+        pluginNodeData.selectedTeamClusterId,
         executionTeamClusters
     );
     const normalizedSelectedTimesteps = normalizeSelectedTimesteps(pluginNodeData.selectedTimesteps, availableTimesteps);

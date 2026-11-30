@@ -10,7 +10,7 @@ export const useContainerRuntimeAvailability = (): ContainerRuntimeAvailability 
     const selectedClusterId = useClusterStore((state) => state.selectedClusterId);
 
     const { data } = useTeamClustersQuery(selectedTeamId ?? '');
-    const clusters = data?.data ?? [];
+    const clusters = data?.items ?? [];
 
     const clusterId = resolveSelectedClusterId(selectedClusterId, clusters);
     const cluster = clusters.find((candidate) => candidate._id === clusterId);

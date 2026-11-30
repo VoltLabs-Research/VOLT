@@ -1,7 +1,7 @@
 import { createService, custom } from '@/app/core/http/utils/create-service';
 
 import type { GlobalSearchResponse } from '@volt/contracts/modules/dashboard/domain';
-import type { ApiResponse } from '@volt/contracts/shared/http';
+import type { ApiResponse } from '@pollium/readable-contracts/http';
 
 export interface GlobalSearchInput {
     query: string;

@@ -4,7 +4,7 @@ import { mapRawListingResponse } from '@/modules/plugin/api/services/listing-res
 import { base64ToBlob } from '@/shared/utils/file';
 import { trajectoryRoutes } from '@volt/contracts/modules/trajectory/routes';
 
-import type { Trajectory } from '@volt/contracts/modules/trajectory/domain';
+import type { TrajectoryWithFrames } from '@volt/contracts/modules/trajectory/domain';
 import type { Analysis } from '@volt/contracts/modules/analysis/domain';
 import type { PaginatedResponse } from '@voltstack/voltclient';
 import type { GetAtomsInput, GetAtomsResponse } from '@/modules/trajectory/api/services/trajectory-service';
@@ -116,7 +116,7 @@ const routes = serviceRoutes('/public/trajectories');
 
 const endpoints = {
     getBootstrap: routes.route<GetPublicCanvasBootstrapInput, GetPublicCanvasBootstrapOutput>(trajectoryRoutes.canvasBootstrap),
-    getTrajectory: routes.route<GetCanvasTrajectoryParams, Trajectory>(trajectoryRoutes.canvasTrajectory),
+    getTrajectory: routes.route<GetCanvasTrajectoryParams, TrajectoryWithFrames>(trajectoryRoutes.canvasTrajectory),
     getPreview: routes.route<GetPreviewInput, GetPreviewResponse, string>(trajectoryRoutes.canvasPreview, {
         query: ({ frame, quality }) => ({
             ...(frame !== undefined ? { frame } : {}),

@@ -1,5 +1,4 @@
-import eventBus from '@shared/events/PostgresEventBus';
-import { ErrorCodes } from '@core/constants/error-codes';
+import { eventBus } from '@pollium/readable/events/EventBus';
 import { Action } from '@core/constants/permissions';
 import { Resource } from '@core/constants/resources';
 import { SystemRoleNames, SystemRoles } from '@core/constants/system-roles';
@@ -8,7 +7,6 @@ import TeamMember from '@modules/team/models/TeamMember';
 import TeamRole from '@modules/team/models/TeamRole';
 import teamMembershipService from '@modules/team/services/team/TeamMembershipService';
 import { addTeamToUser } from '@modules/team/services/team/user-team-links';
-import ApplicationError from '@shared/errors/ApplicationError';
 import deploymentSettingsService from '@modules/system/services/DeploymentSettingsService';
 import { In } from 'typeorm';
 import type { FindOptionsWhere } from 'typeorm';
@@ -16,6 +14,7 @@ import type {
     CreateTeamInput,
     UpdateTeamInput
 } from '@volt/contracts/modules/team/http';
+import { RbacErrors, TeamErrors } from '@volt/contracts/modules/team/errors';
 
 const INVITE_CODE_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
 const INVITE_CODE_LENGTH = 5;
@@ -66,7 +65,7 @@ class TeamService{
             return createdTeam;
         });
 
-        await eventBus.emit('team.created', {
+        eventBus.emit('team.created', {
             ownerId: userId,
             teamId: team.id
         });
@@ -98,7 +97,7 @@ class TeamService{
             relations: { ownerRef: true }
         });
         if(!team){
-            throw ApplicationError.notFound(ErrorCodes.TEAM_NOT_FOUND, 'Team not found');
+            throw TeamErrors.NotFound();
         }
         return team;
     }
@@ -111,10 +110,10 @@ class TeamService{
     async deleteById(teamId: string, userId: string): Promise<void>{
         const team = await Team.findOneBy({ id: teamId });
         if(!team){
-            throw ApplicationError.notFound(ErrorCodes.TEAM_NOT_FOUND, 'Team not found');
+            throw TeamErrors.NotFound();
         }
         await team.remove();
-        await eventBus.emit('team.deleted', {
+        eventBus.emit('team.deleted', {
             teamId,
             userId
         });
@@ -168,22 +167,22 @@ class TeamService{
     async leave(teamId: string, userId: string): Promise<void>{
         const team = await Team.findOneBy({ id: teamId });
         if(!team){
-            throw ApplicationError.notFound(ErrorCodes.TEAM_NOT_FOUND, 'Team not found');
+            throw TeamErrors.NotFound();
         }
         const member = await TeamMember.findOneBy({
             user: userId,
             team: teamId
         });
         if(!member){
-            throw ApplicationError.badRequest(ErrorCodes.TEAM_USER_NOT_MEMBER, 'You are not a member of this team');
+            throw TeamErrors.UserNotAMember();
         }
         await teamMembershipService.removeMemberFromTeam(member.id, teamId);
     }
 
-    async joinByCode(userId: string, code: string): Promise<{ message: string; teamId: string }>{
+    async joinByCode(userId: string, code: string): Promise<{ teamId: string }>{
         const team = await Team.findOneBy({ inviteCode: normalizeInviteCode(code) });
         if(!team){
-            throw this.#invalidInviteCodeError();
+            throw TeamErrors.InviteCodeNotFound();
         }
 
         const existing = await TeamMember.findOneBy({
@@ -191,19 +190,17 @@ class TeamService{
             user: userId
         });
         if(existing){
-            throw ApplicationError.badRequest(ErrorCodes.TEAM_INVITE_CODE_ALREADY_MEMBER, 'You are already a member of this team');
+            throw TeamErrors.AlreadyMember();
         }
 
         await teamMembershipService.addMemberToTeam(userId, team.id, SystemRoleNames.OWNER);
 
         return {
-            message: 'Successfully joined team',
             teamId: team.id
         };
     }
 
     async previewJoinByCode(userId: string, code: string): Promise<{
-        message: string;
         teamId: string;
         teamName: string;
         ownerName: string;
@@ -214,7 +211,7 @@ class TeamService{
             relations: { ownerRef: true }
         });
         if(!team){
-            throw this.#invalidInviteCodeError();
+            throw TeamErrors.InviteCodeNotFound();
         }
 
         const existingMember = await TeamMember.findOneBy({
@@ -226,16 +223,11 @@ class TeamService{
         const ownerName = `${ownerFirstName} ${ownerLastName}`.trim() || 'Team owner';
 
         return {
-            message: 'Invite preview loaded',
             teamId: team.id,
             teamName: team.name,
             ownerName,
             isAlreadyMember: Boolean(existingMember)
         };
-    }
-
-    #invalidInviteCodeError(): ApplicationError{
-        return ApplicationError.notFound(ErrorCodes.TEAM_INVITE_CODE_NOT_FOUND, 'Invalid invite code');
     }
 
     async #canManageInviteCodes(teamId: string, userId: string): Promise<boolean>{
@@ -253,7 +245,7 @@ class TeamService{
 
     async #assertCanManageInviteCodes(teamId: string, userId: string): Promise<void>{
         if(!await this.#canManageInviteCodes(teamId, userId)){
-            throw ApplicationError.forbidden(ErrorCodes.RBAC_INSUFFICIENT_PERMISSIONS, MANAGE_INVITE_CODES_MESSAGE);
+            throw RbacErrors.InsufficientPermissions(MANAGE_INVITE_CODES_PERMISSION);
         }
     }
 }

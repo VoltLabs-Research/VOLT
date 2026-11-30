@@ -1,7 +1,6 @@
 import teamClusterSelectionService from '@modules/cluster/services/team-cluster/TeamClusterSelectionService';
 import type { TrajectoryNativeObjectStreamResponse } from '@modules/trajectory/services/native/TrajectoryNativeTypes';
 import {
-    buildClusterRequiredError,
     recordSceneArtifact,
     resolveSceneArtifactExecutionContext
 } from '@modules/trajectory/services/SceneArtifactService';
@@ -38,6 +37,7 @@ import type {
 export { ParticleFilterCombinator };
 import { buildParticleFilterRequest } from '@modules/trajectory/services/particle-filter/ParticleFilterRequest';
 import { TEAM_CLUSTER_OBJECT_STORE_BUCKET } from '@voltstack/daemon-cluster-client';
+import { TrajectoryErrors } from '@volt/contracts/modules/trajectory/errors';
 
 interface ParticleFilterResult {
     mask: Uint8Array;
@@ -58,7 +58,7 @@ class ParticleFilterService {
         const clusterContext = await resolveTrajectoryNativeClusterContext(trajectoryId);
 
         if (!clusterContext) {
-            throw buildClusterRequiredError();
+            throw TrajectoryErrors.StorageClusterRequired();
         }
 
         const metadata = await trajectoryNativeDaemonService.getTrajectoryMetadata({
@@ -119,7 +119,7 @@ class ParticleFilterService {
         }
 
         if (!clusterContext) {
-            throw buildClusterRequiredError();
+            throw TrajectoryErrors.StorageClusterRequired();
         }
 
         return {
@@ -143,7 +143,7 @@ class ParticleFilterService {
         const trajectory = await Trajectory.findOneBy({ id: trajectoryId });
 
         if (!trajectory) {
-            throw buildClusterRequiredError();
+            throw TrajectoryErrors.StorageClusterRequired();
         }
 
         const storageClusterId = trajectory.storageClusterId;
@@ -242,7 +242,7 @@ class ParticleFilterService {
         const trajectory = await Trajectory.findOneBy({ id: trajectoryId });
 
         if (!trajectory) {
-            throw buildClusterRequiredError();
+            throw TrajectoryErrors.StorageClusterRequired();
         }
 
         const objectName = buildParticleFilterObjectName(

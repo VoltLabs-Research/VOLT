@@ -1,6 +1,4 @@
-import { ErrorCodes } from '@core/constants/error-codes';
 import SimulationCell from '@modules/simulation-cell/models/SimulationCell';
-import ApplicationError from '@shared/errors/ApplicationError';
 import type {
     GetSimulationCellByTrajectoryInput,
     GetSimulationCellByTrajectoryOutput
@@ -11,6 +9,7 @@ import type { PersistedOutput } from '@shared/persistence/PersistedEntity';
 import { paginate, type Page } from '@shared/persistence/paginate';
 import type { Paginated } from '@pollium/readable/http/responses';
 import type { DeepPartial, FindManyOptions, FindOptionsWhere } from 'typeorm';
+import { SimulationCellErrors } from '@volt/contracts/modules/simulation-cell/errors';
 
 interface ListSimulationCellsInput {
     teamId: string;
@@ -119,10 +118,7 @@ class SimulationCellService{
         });
 
         if(!simulationCell){
-            throw ApplicationError.notFound(
-                ErrorCodes.SIMULATION_CELL_NOT_FOUND,
-                'SimulationCell not found'
-            );
+            throw SimulationCellErrors.NotFound();
         }
 
         return toSimulationCellView(simulationCell);

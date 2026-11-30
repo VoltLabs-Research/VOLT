@@ -1,7 +1,4 @@
-import { ErrorCodes } from '@core/constants/error-codes';
-import { buildClusterRequiredError } from '@modules/trajectory/services/SceneArtifactService';
 import { stripTrailingZstdExtension } from '@modules/trajectory/services/trajectory/TrajectoryStoragePaths';
-import ApplicationError from '@shared/errors/ApplicationError';
 
 import SceneArtifact from '@modules/trajectory/models/SceneArtifact';
 import Trajectory from '@modules/trajectory/models/Trajectory';
@@ -11,6 +8,7 @@ import { type Readable } from 'node:stream';
 import { requireTimestep } from '@modules/trajectory/services/trajectory/require-timestep';
 import type { LineExposureScope } from '@modules/trajectory/services/TrajectoryServiceTypes';
 import { TEAM_CLUSTER_OBJECT_STORE_BUCKET } from '@voltstack/daemon-cluster-client';
+import { SceneArtifactErrors, TrajectoryErrors } from '@volt/contracts/modules/trajectory/errors';
 
 interface OctreeStreamResponse {
     stream: Readable;
@@ -42,10 +40,7 @@ class ExposureOctreeService {
             .getOne();
 
         if (!artifact) {
-            throw ApplicationError.notFound(
-                ErrorCodes.COLOR_CODING_DUMP_NOT_FOUND,
-                `No baked GLB found for exposure "${exposureId}" at timestep ${timestep}`
-            );
+            throw SceneArtifactErrors.NotFound();
         }
 
         return artifact.objectName;
@@ -55,7 +50,7 @@ class ExposureOctreeService {
         const trajectory = await Trajectory.findOneBy({ id: trajectoryId });
 
         if (!trajectory) {
-            throw buildClusterRequiredError();
+            throw TrajectoryErrors.NotFound();
         }
 
         return trajectoryNativeDaemonService.getObjectStreamResponse(

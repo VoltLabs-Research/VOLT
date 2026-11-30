@@ -12,13 +12,12 @@ import {
     type SummarizedColumn,
     type SummarizedExposure
 } from '@modules/plugin/services/listing-row/ListingRowTypes';
-import { ErrorCodes } from '@core/constants/error-codes';
-import ApplicationError from '@shared/errors/ApplicationError';
 import AnalysisEntity from '@modules/analysis/models/Analysis';
 import TrajectoryEntity from '@modules/trajectory/models/Trajectory';
 
 import { DAEMON_PAGE_SIZE } from '@modules/plugin/services/plugin/listing-constants';
 import { DaemonCommand } from '@volt/contracts/modules/cluster/daemon-commands';
+import { AnalysisErrors } from '@volt/contracts/modules/analysis/errors';
 const DEFAULT_MAX_ROWS = 50_000;
 const HARD_MAX_ROWS = 200_000;
 const TOP_VALUES_LIMIT = 5;
@@ -34,10 +33,7 @@ class AnalysisResultSummarizer{
     async summarizeAnalysisResult(input: SummarizeAnalysisResultInput): Promise<SummarizeAnalysisResultOutput> {
         const analysis = await AnalysisEntity.findOneBy({ id: input.analysisId });
         if (!analysis) {
-            throw ApplicationError.notFound(
-                ErrorCodes.ANALYSIS_NOT_FOUND,
-                'Analysis not found'
-            );
+            throw AnalysisErrors.NotFound();
         }
 
         const status = analysis.status || 'pending';

@@ -1,4 +1,4 @@
-import eventBus from '@shared/events/PostgresEventBus';
+import { eventBus } from '@pollium/readable/events/EventBus';
 import type { Analysis } from '@shared/contracts/types/AnalysisProps';
 import { JobStatus } from '@volt/contracts/modules/jobs/domain';
 import { TrajectoryStatus } from '@shared/contracts/types/Trajectory';
@@ -243,7 +243,7 @@ class DaemonAnalysisCompletionService {
         if (input.status === JobStatus.Completed && resolved.trajectory.props.hasPreview !== true) {
             try {
                 await daemonJobOwnershipResolver.updateTrajectoryById(resolved.trajectory._id, { hasPreview: true });
-                await eventBus.emit('trajectory.updated', {
+                eventBus.emit('trajectory.updated', {
                     trajectoryId: resolved.trajectory._id,
                     teamId: resolved.teamId,
                     updates: { hasPreview: true },
@@ -392,7 +392,7 @@ class DaemonAnalysisCompletionService {
 
     private async setTrajectoryStatus(trajectoryId: string, teamId: string, status: TrajectoryStatus): Promise<void> {
         await daemonJobOwnershipResolver.updateTrajectoryById(trajectoryId, { status });
-        await eventBus.emit('trajectory.updated', {
+        eventBus.emit('trajectory.updated', {
             trajectoryId,
             teamId,
             updates: { status },

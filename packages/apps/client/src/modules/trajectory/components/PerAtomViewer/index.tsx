@@ -1,8 +1,7 @@
 import { extractTrajectoryTimesteps } from '@/modules/canvas/utils/selected-timestep-analysis';
 import useGetTrajectoryById from '@/modules/trajectory/hooks/trajectory/use-get-trajectory-by-id';
-import { TRAJECTORY_QUERY_KEYS, fetchTrajectoryAtoms, trajectoryAtomsQuery } from '@/modules/trajectory/hooks/trajectory/queries';
 import formatAtomValue from '@/modules/trajectory/utils/format-atom-value';
-import { atomsToAoS } from '@/modules/trajectory/utils/decode-atoms-binary';
+import useAtomPages from './use-atom-pages';
 import DocumentListing from '@/shared/ui/components/DocumentListing';
 import { ComboBox, Input, ListBox, cn } from '@heroui/react';
 import OptionListBoxItem from '@/shared/ui/components/OptionListBoxItem';
@@ -11,22 +10,11 @@ import { applySearchParamUpdates } from '@/shared/ui/hooks/use-search-params';
 import { useCallback, useEffect, useMemo } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import AtomTypeBadge from '../AtomTypeBadge';
-import type { AtomData } from '@/modules/trajectory/api/services/trajectory-service';
-import type { PaginatedResponse } from '@voltstack/voltclient';
-import type { PaginationParams } from '@/shared/ui/hooks/use-pagination-params';
+import type { AtomListingRow } from './use-atom-pages';
 import type { ColumnConfig } from '@/shared/ui/components/DocumentListingTable';
 
-interface PerAtomViewerContext {
-    trajectoryId: string;
-    analysisId?: string;
-    timestep: number;
-}
-
-interface AtomListingRow extends AtomData {
-    _id: string;
-}
-
-type PerAtomViewerFetchParams = Pick<PaginationParams, 'page' | 'limit'> & PerAtomViewerContext;
+// Each page of the listing asks for this many atoms.
+const ATOMS_PAGE_LIMIT = 100;
 
 const ID_SKELETON = {
     variant: 'text',
@@ -37,8 +25,6 @@ const COORDINATE_SKELETON = {
     variant: 'text',
     width: 80
 } as const;
-
-const EMPTY_PROPERTIES: string[] = [];
 
 interface TimestepOption {
     value: string;
@@ -90,7 +76,6 @@ export default function PerAtomViewer() {
 
         return availableTimesteps[0];
     }, [availableTimesteps, requestedTimestep]);
-    const isEnabled = Boolean(trajectoryId && timestep !== undefined);
 
     useEffect(() => {
         if (timestep === undefined || searchParams.get('timestep') === String(timestep)) {
@@ -100,17 +85,7 @@ export default function PerAtomViewer() {
         setSearchParams((prev) => applySearchParamUpdates(prev, { timestep }), { replace: true });
     }, [searchParams, setSearchParams, timestep]);
 
-    const firstPageAtomsParams = useMemo(() => ({
-        trajectoryId: trajectoryId ?? '',
-        analysisId,
-        timestep: timestep ?? 0,
-        page: 1,
-        limit: 100
-    }), [trajectoryId, analysisId, timestep]);
-
-    const firstPageAtomsQuery = trajectoryAtomsQuery(firstPageAtomsParams, { enabled: isEnabled });
-
-    const properties = firstPageAtomsQuery.data?.propertyNames ?? EMPTY_PROPERTIES;
+    const { rows, propertyNames: properties } = useAtomPages({ trajectoryId, analysisId, timestep }, ATOMS_PAGE_LIMIT);
 
     const timestepOptions = useMemo<TimestepOption[]>(() => {
         return availableTimesteps.map((availableTimestep) => ({
@@ -127,33 +102,6 @@ export default function PerAtomViewer() {
 
         setSearchParams((prev) => applySearchParamUpdates(prev, { timestep: nextTimestep }));
     }, [setSearchParams]);
-
-    const fetchData = useCallback(async (params: PerAtomViewerFetchParams): Promise<PaginatedResponse<AtomListingRow>> => {
-        const result = await fetchTrajectoryAtoms({
-            trajectoryId: params.trajectoryId,
-            analysisId: params.analysisId,
-            timestep: params.timestep,
-            page: params.page,
-            limit: params.limit
-        });
-
-        const rows = atomsToAoS(result).map((atom) => ({
-            ...atom,
-            _id: String(atom.id)
-        }));
-
-        return {
-            status: 'success',
-            data: rows,
-            pagination: {
-                page: result.page,
-                limit: result.limit,
-                total: result.total,
-                totalPages: result.totalPages,
-                hasMore: result.page < result.totalPages
-            }
-        };
-    }, []);
 
     const columns = useMemo<ColumnConfig<AtomListingRow>[]>(() => {
         const baseCols: ColumnConfig<AtomListingRow>[] = [
@@ -193,12 +141,6 @@ export default function PerAtomViewer() {
         return baseCols;
     }, [properties]);
 
-    const listingContext: PerAtomViewerContext = useMemo(() => ({
-        trajectoryId: trajectoryId ?? '',
-        analysisId,
-        timestep: timestep ?? 0
-    }), [trajectoryId, analysisId, timestep]);
-
     const headerActions = useMemo(() => {
         if (timestep === undefined || !timestepOptions.length) {
             return null;
@@ -234,14 +176,11 @@ export default function PerAtomViewer() {
     }, [handleTimestepChange, timestep, timestepOptions]);
 
     return (
-        <DocumentListing<AtomListingRow, PerAtomViewerContext>
+        <DocumentListing<AtomListingRow>
+            name='per-atom'
+            rows={rows}
             title={`Per-Atom Properties - Frame ${timestep?.toLocaleString() ?? '-'}`}
-            queryKey={TRAJECTORY_QUERY_KEYS.perAtom()}
             columns={columns}
-            fetchData={fetchData}
-            context={listingContext}
-            defaultLimit={100}
-            enabled={isEnabled}
             headerActions={headerActions}
             emptyMessage='No atoms data found.'
         />

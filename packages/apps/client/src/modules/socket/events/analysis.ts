@@ -13,6 +13,7 @@ export const SOCKET_ANALYSIS_EVENTS = {
 export interface AnalysisCreatedSocketPayload {
     analysisId: string;
     trajectoryId: string;
+    teamId: string;
     pluginId: string;
     pluginDisplayName: string;
     config: Analysis['config'];

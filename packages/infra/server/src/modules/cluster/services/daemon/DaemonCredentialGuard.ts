@@ -1,10 +1,9 @@
-import { ErrorCodes } from '@core/constants/error-codes';
 import type { TeamCluster } from '@modules/cluster/contracts/team-cluster';
 import { findTeamClusterByIdWithSensitiveData } from '@modules/cluster/contracts/team-cluster';
 import { hashEnrollmentToken, secureCompare } from '@modules/cluster/services/team-cluster/TeamClusterCredentialService';
 import { decrypt } from '@shared/utilities/crypto';
-import ApplicationError from '@shared/errors/ApplicationError';
 import logger from '@shared/logger';
+import { ClusterDaemonErrors, TeamClusterErrors } from '@volt/contracts/modules/cluster/errors';
 
 export interface DecryptedTeamClusterServiceCredentials {
     postgresUsername: string;
@@ -18,7 +17,7 @@ class DaemonCredentialGuard {
         const persistedDaemonPassword = this.requireEncryptedDaemonPassword(teamCluster);
 
         if (!secureCompare(await decrypt(persistedDaemonPassword), daemonPassword)) {
-            throw ApplicationError.unauthorized(ErrorCodes.TEAM_CLUSTER_DAEMON_UNAUTHORIZED, 'Invalid daemon credentials');
+            throw ClusterDaemonErrors.Unauthorized();
         }
 
         return teamCluster;
@@ -28,18 +27,12 @@ class DaemonCredentialGuard {
         const teamCluster = await this.requireSensitiveCluster(teamClusterId);
 
         if (!teamCluster.props.enrollmentTokenHash) {
-            throw ApplicationError.conflict(
-                ErrorCodes.TEAM_CLUSTER_ENROLLMENT_ALREADY_COMPLETED,
-                'Team cluster enrollment has already been completed'
-            );
+            throw ClusterDaemonErrors.EnrollmentAlreadyCompleted();
         }
 
         const hashedEnrollmentToken = hashEnrollmentToken(enrollmentToken);
         if (!secureCompare(teamCluster.props.enrollmentTokenHash, hashedEnrollmentToken)) {
-            throw ApplicationError.unauthorized(
-                ErrorCodes.TEAM_CLUSTER_ENROLLMENT_INVALID,
-                'Invalid enrollment credentials'
-            );
+            throw ClusterDaemonErrors.EnrollmentInvalid();
         }
 
         return teamCluster;
@@ -55,7 +48,7 @@ class DaemonCredentialGuard {
         const daemonPassword = teamCluster.props.services.daemon.password;
 
         if (!postgresUsername || !postgresPassword || !daemonPassword) {
-            throw ApplicationError.internalServerError(`Missing service credentials for team cluster ${teamCluster.id}`);
+            throw new Error(`Missing service credentials for team cluster ${teamCluster.id}`);
         }
 
         const [
@@ -87,17 +80,14 @@ class DaemonCredentialGuard {
                 'Stored team cluster credentials could not be decrypted with the current encryption key'
             );
 
-            throw ApplicationError.conflict(
-                ErrorCodes.TEAM_CLUSTER_CREDENTIALS_UNREADABLE,
-                'This cluster\'s stored credentials cannot be read with the current encryption key. Provision a new cluster.'
-            );
+            throw TeamClusterErrors.CredentialsUnreadable();
         }
     }
 
     private async requireSensitiveCluster(teamClusterId: string): Promise<TeamCluster> {
         const teamCluster = await findTeamClusterByIdWithSensitiveData(teamClusterId);
         if (!teamCluster) {
-            throw ApplicationError.notFound(ErrorCodes.TEAM_CLUSTER_NOT_FOUND, 'Team cluster not found');
+            throw TeamClusterErrors.NotFound();
         }
 
         return teamCluster;
@@ -106,7 +96,7 @@ class DaemonCredentialGuard {
     private requireEncryptedDaemonPassword(teamCluster: TeamCluster): string {
         const daemonPassword = teamCluster.props.services.daemon.password;
         if (!daemonPassword) {
-            throw ApplicationError.internalServerError(`Missing daemon password for team cluster ${teamCluster.id}`);
+            throw new Error(`Missing daemon password for team cluster ${teamCluster.id}`);
         }
 
         return daemonPassword;

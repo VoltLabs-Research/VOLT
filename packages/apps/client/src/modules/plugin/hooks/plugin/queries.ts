@@ -18,7 +18,8 @@ import type { QueryOptions } from '@/shared/query/create-query';
 import type { PaginatedResponse } from '@voltstack/voltclient';
 import pluginService from '../../api/services/plugin-service';
 import type { Plugin } from '@volt/contracts/modules/plugin/plugin';
-import type { SearchRegistryResponse } from '@volt/contracts/modules/plugin/registry';
+import type { RegistryPackageSummary } from '@volt/contracts/modules/plugin/registry';
+import type { PageOf } from '@pollium/readable-contracts/http';
 import type { ClonePluginInput, DeletePipelineRunParams, DeletePluginInput, ExecutePipelineParams, ExportPluginInput, GetPluginInput, GetPluginsInput, ImportPluginInput, ListPipelineRunsInput, ListPluginTeamClustersInput, ListPluginTeamClustersResponse, SavePluginInput, SearchRegistryInput, UpdatePipelineRunParams, UpdatePluginParams, UploadBinaryParams, UploadBinaryResponse } from '../../api/services/plugin-service';
 import type { InstallRegistryPluginInput } from '@volt/contracts/modules/plugin/http';
 import type { PipelineRun } from '@volt/contracts/modules/plugin/pipeline-run';
@@ -116,7 +117,7 @@ export const usePluginTeamClustersQuery = createQuery<ListPluginTeamClustersInpu
     (params) => pluginService.listTeamClusters(params)
 );
 
-export const useRegistrySearchQuery = createQuery<SearchRegistryInput, SearchRegistryResponse>(
+export const useRegistrySearchQuery = createQuery<SearchRegistryInput, PageOf<RegistryPackageSummary>>(
     (params) => PLUGIN_QUERY_KEYS.registrySearchList(params),
     (params) => pluginService.searchRegistry(params)
 );
@@ -126,7 +127,7 @@ const pluginEntityCache = createEntityCacheResource<Plugin>({
     detailKey: (id) => PLUGIN_QUERY_KEYS.pluginById({ pluginId: id }),
     onUpsert: (plugin) => {
         patchPaginatedPage<Plugin>(PLUGIN_QUERY_KEYS.catalog(), (page) => {
-            if (!page.data.some((currentPlugin) => currentPlugin._id === plugin._id)) {
+            if (!page.items.some((currentPlugin) => currentPlugin._id === plugin._id)) {
                 return page;
             }
 

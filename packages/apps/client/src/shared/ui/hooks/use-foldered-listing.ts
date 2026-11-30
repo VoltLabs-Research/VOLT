@@ -1,18 +1,18 @@
-import { isAccessDeniedError } from '@/shared/errors/core/report-error';
-import type { PaginatedResponse } from '@voltstack/voltclient';
+import { isAccessDeniedError, resolveErrorTitle } from '@/shared/errors/core/report-error';
+import type { ListingRows } from '@/shared/ui/components/DocumentListing/use-listing-pages';
 import type { FolderBreadcrumbEntity } from '@/shared/ui/hooks/use-folder-breadcrumbs';
+import type { FolderedListingRoutes } from '@/shared/ui/hooks/foldered-resource-listing-helpers';
 import useFolderBreadcrumbs from '@/shared/ui/hooks/use-folder-breadcrumbs';
 import useFolderSearchParam from '@/shared/ui/hooks/use-folder-search-param';
-import type { PaginationParams } from '@/shared/ui/hooks/use-pagination-params';
+import useListingSearch from '@/shared/ui/hooks/use-listing-search';
 import { confirm, ConfirmActionTone } from '@/shared/ui/hooks/use-confirm';
 import { showPromise } from '@/shared/ui/hooks/toast';
 import type { PromiseToastOptions } from '@/shared/ui/utils/toast-options';
+import { useMutation } from '@pollium/readable-react/query/useMutation';
+import { usePages } from '@pollium/readable-react/query/usePages';
+import { fetchQuery, useQuery } from '@pollium/readable-react/query/useQuery';
+import type { ErrorCopy } from '@pollium/readable-react/errors/copy';
 import { useCallback, useMemo, useState } from 'react';
-import { sileo } from 'sileo';
-
-export interface FolderedListingContext {
-    folderId: string | null;
-};
 
 interface DeleteFolderConfirmConfig {
     title: string;
@@ -27,31 +27,27 @@ interface FolderedListingBreadcrumb {
 };
 
 export interface UseFolderedListingOptions<TItem, TFolder extends FolderBreadcrumbEntity, TRow extends { _id: string }> {
-    teamId: string | null;
-    fetchItems: (params: PaginationParams & FolderedListingContext) => Promise<PaginatedResponse<TItem>>;
-    fetchFolders: (folderId: string | null) => Promise<PaginatedResponse<TFolder>>;
-    getFolder: (folderId: string) => Promise<TFolder>;
-    createEmptyResponse: (params: PaginationParams & FolderedListingContext) => PaginatedResponse<TRow>;
+    routes: FolderedListingRoutes<TItem, TFolder>;
+    includeSearch: boolean;
+    copy?: ErrorCopy;
+    // How many items each page asks for; the folder's subfolders come in one answer, ahead of them.
+    limit?: number;
     mapFolderRow: (folder: TFolder) => TRow;
     mapItemRow: (item: TItem) => TRow;
     filterFolders?: (folders: TFolder[], search: string) => TFolder[];
     onFetchErrorTitle: string;
     invalidFolderMessage: string;
-    createFolder: (params: { title: string; parentId: string | null }) => Promise<unknown>;
     createFolderToast: PromiseToastOptions<unknown>;
-    updateFolder: (params: { folderId: string; title: string }) => Promise<unknown>;
     renameFolderToast: PromiseToastOptions<unknown>;
-    deleteFolder: (params: { folderId: string }) => Promise<unknown>;
     deleteFolderToast: PromiseToastOptions<unknown>;
     getDeleteFolderConfirm: (folder: TFolder) => DeleteFolderConfirmConfig;
 };
 
 interface UseFolderedListingReturn<TFolder extends FolderBreadcrumbEntity, TRow extends { _id: string }> {
     breadcrumbs: FolderedListingBreadcrumb[];
-    context: FolderedListingContext;
     currentFolder: TFolder | null;
     currentFolderId: string | null;
-    fetchData: (params: PaginationParams & FolderedListingContext) => Promise<PaginatedResponse<TRow>>;
+    rows: ListingRows<TRow>;
     getMoveFolder: (folderId: string) => Promise<TFolder>;
     goToRoot: () => void;
     handleCreateFolder: (title: string) => Promise<void>;
@@ -67,33 +63,62 @@ interface UseFolderedListingReturn<TFolder extends FolderBreadcrumbEntity, TRow 
     renamingFolder: TFolder | null;
 };
 
+const DEFAULT_LIMIT = 20;
+// A folder holds few subfolders; they all come in one answer.
+const FOLDER_LIST_LIMIT = 500;
+const ROOT_FOLDER_ID = 'root';
+// A 5xx or a dropped network is worth asking again; a 4xx answers the same every time.
+const RETRIES = 3;
+
+const folderListQuery = (parentId: string | null) => ({
+    limit: FOLDER_LIST_LIMIT,
+    ...(parentId ? { parentId } : {})
+});
+
+/**
+ * A listing of one folder: its subfolders first, then its items a page at a time, read from the
+ * resource's contract routes. The folder is the URL's `?folder=`; the folder actions refresh what
+ * they change through their mutations' paths.
+ */
 const useFolderedListing = <
-    TItem,
+    TItem extends { _id: string },
     TFolder extends FolderBreadcrumbEntity,
     TRow extends { _id: string }
 >({
-    teamId,
-    fetchItems,
-    fetchFolders,
-    getFolder,
-    createEmptyResponse,
+    routes,
+    includeSearch,
+    copy,
+    limit = DEFAULT_LIMIT,
     mapFolderRow,
     mapItemRow,
     filterFolders,
     onFetchErrorTitle,
     invalidFolderMessage,
-    createFolder,
     createFolderToast,
-    updateFolder,
     renameFolderToast,
-    deleteFolder,
     deleteFolderToast,
     getDeleteFolderConfirm
 }: UseFolderedListingOptions<TItem, TFolder, TRow>): UseFolderedListingReturn<TFolder, TRow> => {
     const { currentFolderId, isInsideFolder, openFolder, goToRoot } = useFolderSearchParam();
-    const context = useMemo(() => ({ folderId: currentFolderId }), [currentFolderId]);
+    const search = useListingSearch().search.trim();
     const [renamingFolder, setRenamingFolder] = useState<TFolder | null>(null);
+    // The path is read again after a folder on it is renamed or deleted.
     const [folderRefreshKey, setFolderRefreshKey] = useState(0);
+
+    const folders = useQuery(routes.folders.list, { query: folderListQuery(currentFolderId) }, { retry: RETRIES });
+    const items = usePages(routes.items, {
+        query: {
+            folderId: currentFolderId ?? ROOT_FOLDER_ID,
+            ...(includeSearch && search ? { search } : {})
+        }
+    }, { limit, retry: RETRIES });
+
+    const createFolder = useMutation(routes.folders.create);
+    const updateFolder = useMutation(routes.folders.update);
+    // A folder goes with everything inside it.
+    const deleteFolder = useMutation(routes.folders.remove, { invalidates: [routes.items] });
+
+    const getFolder = useCallback((folderId: string) => fetchQuery(routes.folders.get, { path: { folderId } }), [routes]);
 
     const { breadcrumbs, currentFolder } = useFolderBreadcrumbs<TFolder>({
         currentFolderId,
@@ -103,54 +128,41 @@ const useFolderedListing = <
         invalidFolderMessage
     });
 
-    const fetchData = useCallback(async (
-        params: PaginationParams & FolderedListingContext
-    ): Promise<PaginatedResponse<TRow>> => {
-        if (!teamId) {
-            return createEmptyResponse(params);
-        }
+    // A row created or removed while the list is read moves the rest across pages; one row seen on
+    // two pages shows once.
+    const data = useMemo(() => {
+        const subfolders = folders.data?.items ?? [];
+        const shownFolders = filterFolders ? filterFolders(subfolders, search) : subfolders;
+        const seen = new Set<string>();
+        const shownItems = items.items.filter((item) => !seen.has(item._id) && Boolean(seen.add(item._id)));
+        return [...shownFolders.map(mapFolderRow), ...shownItems.map(mapItemRow)];
+    }, [filterFolders, folders.data, items.items, mapFolderRow, mapItemRow, search]);
 
-        try {
-            const [itemsResponse, foldersResponse] = await Promise.all([
-                fetchItems(params),
-                params.page === 1 ? fetchFolders(params.folderId ?? null) : Promise.resolve(null)
-            ]);
+    const error = items.error ?? folders.error;
+    const { reload: reloadItems, loadMore } = items;
+    const { reload: reloadFolders } = folders;
+    const refresh = useCallback(() => {
+        reloadItems();
+        reloadFolders();
+    }, [reloadFolders, reloadItems]);
 
-            const nextFolders = filterFolders
-                ? filterFolders(foldersResponse?.data ?? [], params.search ?? '')
-                : foldersResponse?.data ?? [];
-            const folderRows = nextFolders.map(mapFolderRow);
-            const itemRows = (itemsResponse.data || []).map(mapItemRow);
-
-            return {
-                ...itemsResponse,
-                data: params.page === 1
-                    ? [...folderRows, ...itemRows]
-                    : itemRows
-            };
-        } catch (error) {
-            if (isAccessDeniedError(error)) {
-                throw error;
-            }
-
-            sileo.error({ title: onFetchErrorTitle });
-            return createEmptyResponse(params);
-        }
-    }, [teamId, createEmptyResponse, fetchFolders, fetchItems, filterFolders, mapFolderRow, mapItemRow, onFetchErrorTitle]);
+    const rows = useMemo<ListingRows<TRow>>(() => ({
+        data,
+        isLoading: items.loading || (folders.loading && folders.data === null),
+        isFetchingMore: items.loadingMore,
+        hasMore: items.hasMore,
+        error: error ? resolveErrorTitle(error, onFetchErrorTitle, copy) : null,
+        isAccessDenied: isAccessDeniedError(error),
+        handleLoadMore: loadMore,
+        refresh
+    }), [copy, data, error, folders.data, folders.loading, items.hasMore, items.loading, items.loadingMore, loadMore, onFetchErrorTitle, refresh]);
 
     const handleCreateFolder = useCallback(async (title: string) => {
-        if (!teamId) {
-            return;
-        }
-
         await showPromise(
-            createFolder({
-                title,
-                parentId: currentFolderId
-            }),
-            createFolderToast
+            createFolder.run({ body: { title, parentId: currentFolderId } }),
+            { ...createFolderToast, copy }
         );
-    }, [createFolder, createFolderToast, currentFolderId, teamId]);
+    }, [copy, createFolder, createFolderToast, currentFolderId]);
 
     const handleRenameFolderOpen = useCallback((folder: TFolder) => {
         setRenamingFolder(folder);
@@ -166,16 +178,13 @@ const useFolderedListing = <
         }
 
         await showPromise(
-            updateFolder({
-                folderId: renamingFolder._id,
-                title
-            }),
-            renameFolderToast
+            updateFolder.run({ path: { folderId: renamingFolder._id }, body: { title } }),
+            { ...renameFolderToast, copy }
         );
 
         setFolderRefreshKey((previousValue) => previousValue + 1);
         handleRenameFolderClose();
-    }, [handleRenameFolderClose, renameFolderToast, renamingFolder, updateFolder]);
+    }, [copy, handleRenameFolderClose, renameFolderToast, renamingFolder, updateFolder]);
 
     const handleDeleteFolder = useCallback(async (folder: TFolder) => {
         const confirmConfig = getDeleteFolderConfirm(folder);
@@ -192,7 +201,7 @@ const useFolderedListing = <
             return;
         }
 
-        await showPromise(deleteFolder({ folderId: folder._id }), deleteFolderToast);
+        await showPromise(deleteFolder.run({ path: { folderId: folder._id } }), { ...deleteFolderToast, copy });
         setFolderRefreshKey((previousValue) => previousValue + 1);
 
         if (currentFolderId === folder._id) {
@@ -203,14 +212,12 @@ const useFolderedListing = <
 
             goToRoot();
         }
-    }, [currentFolderId, deleteFolder, deleteFolderToast, getDeleteFolderConfirm, goToRoot, openFolder]);
+    }, [copy, currentFolderId, deleteFolder, deleteFolderToast, getDeleteFolderConfirm, goToRoot, openFolder]);
 
     const listMoveFolders = useCallback(async (folderId: string | null) => {
-        const response = await fetchFolders(folderId);
-        return response.data;
-    }, [fetchFolders]);
-
-    const getMoveFolder = useCallback((folderId: string) => getFolder(folderId), [getFolder]);
+        const page = await fetchQuery(routes.folders.list, { query: folderListQuery(folderId) });
+        return page.items;
+    }, [routes]);
 
     const navigateToFolder = useCallback((folderId: string | null) => {
         if (folderId) {
@@ -223,11 +230,10 @@ const useFolderedListing = <
 
     return {
         breadcrumbs,
-        context,
         currentFolder,
         currentFolderId,
-        fetchData,
-        getMoveFolder,
+        rows,
+        getMoveFolder: getFolder,
         goToRoot,
         handleCreateFolder,
         handleDeleteCurrentFolder: currentFolder ? () => handleDeleteFolder(currentFolder) : null,

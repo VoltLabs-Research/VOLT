@@ -1,3 +1,4 @@
+import { deleteClusterDescription } from '@/modules/cluster/utils/delete-cluster-description';
 import { useClusterStore } from '@/modules/cluster/store/use-cluster-store';
 import {
     useCreateTeamClusterTransferRequestMutation,
@@ -33,7 +34,7 @@ const DELETE_CLUSTER_TOAST_OPTIONS = {
     loading: { title: 'Deleting cluster...' },
     success: (result: DeleteTeamClusterResponse) => ({
         title: result.deleted ? 'Cluster deleted' : 'Remote uninstall requested',
-        description: result.message
+        description: deleteClusterDescription(result)
     }),
     error: { title: 'Failed to delete cluster' }
 };
@@ -54,7 +55,9 @@ const CREATE_CLUSTER_TRANSFER_TOAST_OPTIONS = {
     loading: { title: 'Queueing transfer jobs...' },
     success: (result: CreateTeamClusterTransferRequestResponse) => ({
         title: result.requestedJobs.length === 1 ? 'Transfer job queued' : 'Transfer jobs queued',
-        description: result.message
+        description: result.requestedJobs.length === 1
+            ? 'Queued 1 transfer job for this cluster.'
+            : `Queued ${result.requestedJobs.length} transfer jobs for this cluster.`
     }),
     error: { title: 'Failed to queue transfer jobs' }
 };
@@ -72,7 +75,7 @@ const useClusterManagement = () => {
                 return false;
             }
 
-            const data = query.state.data?.data ?? [];
+            const data = query.state.data?.items ?? [];
             return data.some((cluster) => isTeamClusterWaiting(cluster.status)) ? 5000 : false;
         }
     });
@@ -82,7 +85,7 @@ const useClusterManagement = () => {
     const updateRoleMutation = useUpdateTeamClusterRoleMutation();
     const createTransferRequestMutation = useCreateTeamClusterTransferRequestMutation();
 
-    const teamClusters = teamClustersQuery.data?.data;
+    const teamClusters = teamClustersQuery.data?.items;
     const clusters = useMemo(() => teamClusters ?? [], [teamClusters]);
     const resolvedSelectedClusterId = useMemo(() => {
         return resolveSelectedClusterId(selectedClusterId, clusters);

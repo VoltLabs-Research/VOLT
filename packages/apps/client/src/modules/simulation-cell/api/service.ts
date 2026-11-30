@@ -1,6 +1,5 @@
-import { createService, paginated, get } from '@/app/core/http/utils/create-service';
+import { createService, get } from '@/app/core/http/utils/create-service';
 
-import type { PaginatedResponse } from '@voltstack/voltclient';
 import type { SimulationCell } from '@volt/contracts/modules/simulation-cell/domain';
 
 export interface GetSimulationCellByTrajectoryParams {
@@ -8,14 +7,7 @@ export interface GetSimulationCellByTrajectoryParams {
     timestep?: number;
 }
 
-export interface GetSimulationCellsParams {
-    page: number;
-    limit: number;
-    search?: string;
-}
-
 const endpoints = {
-    getAll: paginated<GetSimulationCellsParams | undefined, PaginatedResponse<SimulationCell>>('/simulation-cells'),
     getByTrajectory: get<GetSimulationCellByTrajectoryParams, SimulationCell | null>(
         '/trajectories/:trajectoryId/simulation-cell', {
             query: ({ timestep }) => timestep === undefined ? undefined : { timestep }

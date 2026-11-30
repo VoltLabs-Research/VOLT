@@ -36,13 +36,12 @@ const useCanvasDownloads = ({ trajectory, analysisId }: CanvasDownloadsParams) =
 
         const selectedAnalysis = findCachedAnalysisById({
             analysisId,
-            trajectoryId: trajectory?._id,
-            fallbackAnalyses: trajectory?.analysis
+            trajectoryId: trajectory?._id
         });
         const status = statusMap.get(analysisId)?.status ?? normalizeCanvasAnalysisStatus(selectedAnalysis?.status);
 
         return status === CanvasAnalysisStatusEnum.Completed;
-    }, [analysisId, statusMap, trajectory?._id, trajectory?.analysis]);
+    }, [analysisId, statusMap, trajectory?._id]);
 
     return {
         downloadAllTrajectoryAnalyses,

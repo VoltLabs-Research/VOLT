@@ -1,4 +1,3 @@
-import { ErrorCodes } from '@core/constants/error-codes';
 import User from '@modules/auth/models/User';
 import jwtTokenService from '@modules/auth/services/JwtTokenService';
 import Session from '@modules/session/models/Session';
@@ -18,6 +17,7 @@ import logger from '@shared/logger';
 import type http from 'http';
 import { randomUUID } from 'node:crypto';
 import { Server, type Socket } from 'socket.io';
+import { AuthErrors } from '@volt/contracts/modules/auth/errors';
 
 interface SocketConnectionRuntimeData extends ISocketConnectionData {
     traceId?: string;
@@ -39,9 +39,7 @@ const resolveSocketTraceId = (socket: Socket): string => {
 };
 
 const createSocketAuthenticationError = (auth: ISocketAuthenticationResult): Error => {
-    const code = auth.reason === 'user_not_found'
-        ? ErrorCodes.USER_NOT_FOUND
-        : ErrorCodes.AUTHENTICATION_UNAUTHORIZED;
+    const code = (auth.reason === 'missing_token' ? AuthErrors.Unauthorized() : AuthErrors.InvalidToken()).message;
     const details = auth.reason === 'password_changed'
         ? 'Socket token is no longer valid after password change'
         : code;

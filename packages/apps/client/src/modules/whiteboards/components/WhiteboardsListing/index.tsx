@@ -61,7 +61,8 @@ const WhiteboardsListing = () => {
 
     return (
         <>
-            <FolderedDocumentListing<WhiteboardListingRow, { folderId: string | null }>
+            <FolderedDocumentListing<WhiteboardListingRow>
+                name='whiteboards'
                 title='Whiteboards'
                 columns={COLUMNS}
                 listing={listing}

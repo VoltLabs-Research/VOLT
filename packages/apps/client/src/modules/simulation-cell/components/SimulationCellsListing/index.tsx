@@ -1,8 +1,9 @@
-import { simulationCellsQuery, simulationCellsQueryKey } from '@/modules/simulation-cell/hooks/queries';
 import { dateColumn } from '@/shared/ui/utils/column-presets';
 import { usePageTitle } from '@/shared/ui/hooks/use-page-title';
 import PopulatedCellPopover from '@/shared/ui/components/PopulatedCellPopover';
 import DocumentListing from '@/shared/ui/components/DocumentListing';
+import useListingPages from '@/shared/ui/components/DocumentListing/use-listing-pages';
+import { simulationCellRoutes } from '@volt/contracts/modules/simulation-cell/routes';
 import { Chip } from '@heroui/react';
 import { Box } from 'lucide-react';
 import type { SimulationCell } from '@volt/contracts/modules/simulation-cell/domain';
@@ -120,14 +121,15 @@ const COLUMNS: ColumnConfig<SimulationCell>[] = [
 
 const SimulationCellsListing = () => {
     usePageTitle('Simulation Cells');
+    // The selected team's cells: the path's teamId is the app's default.
+    const rows = useListingPages(simulationCellRoutes.list);
 
     return (
         <DocumentListing<SimulationCell>
             title='Simulation Cells'
-            queryKey={simulationCellsQueryKey()}
+            name='simulation-cells'
+            rows={rows}
             columns={COLUMNS}
-            fetchData={simulationCellsQuery.fetch}
-            defaultLimit={20}
             emptyTitle='No simulation cells yet'
             emptyMessage='Simulation cell geometry appears here after trajectory processing extracts dimensions and boundary conditions for each timestep.'
             emptyIcon={<Box size={28} strokeWidth={1.6} />}

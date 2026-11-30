@@ -1,4 +1,3 @@
-import { ErrorCodes } from '@core/constants/error-codes';
 import Trajectory from '@modules/trajectory/models/Trajectory';
 import TrajectoryCloneJob from '@modules/trajectory/models/TrajectoryCloneJob';
 import TeamCluster from '@modules/cluster/models/TeamCluster';
@@ -12,8 +11,7 @@ import trajectoryAccessGuard from '@modules/trajectory/services/trajectory/Traje
 import { getTrajectoryFrames } from '@modules/trajectory/services/trajectory/TrajectoryReader';
 import { replaceTrajectoryFrames } from '@modules/trajectory/services/trajectory/TrajectoryFrameStore';
 
-import ApplicationError from '@shared/errors/ApplicationError';
-import eventBus from '@shared/events/PostgresEventBus';
+import { eventBus } from '@pollium/readable/events/EventBus';
 import { resolveEffectiveCapabilitiesFromRoleConfig } from '@shared/utilities/cluster-capabilities';
 import { TeamClusterStatus } from '@volt/contracts/modules/cluster/domain';
 import { TrajectoryStatus } from '@shared/contracts/types/Trajectory';
@@ -22,6 +20,7 @@ import type {
     CloneTrajectoryInput,
     CloneTrajectoryOutput
 } from '@modules/trajectory/services/TrajectoryServiceTypes';
+import { TeamClusterErrors } from '@volt/contracts/modules/cluster/errors';
 
 const resolveDestinationStorageClusterId = async (teamId: string, requestedClusterId?: string): Promise<string> => {
     if (!requestedClusterId) {
@@ -30,14 +29,11 @@ const resolveDestinationStorageClusterId = async (teamId: string, requestedClust
 
     const requestedCluster = await TeamCluster.findOneBy({ id: requestedClusterId });
     if (!requestedCluster || requestedCluster.team !== teamId) {
-        throw ApplicationError.notFound(ErrorCodes.TEAM_CLUSTER_NOT_FOUND, 'Team cluster not found for the requested team');
+        throw TeamClusterErrors.NotFound();
     }
 
     if (requestedCluster.status !== TeamClusterStatus.Connected) {
-        throw ApplicationError.conflict(
-            ErrorCodes.TEAM_CLUSTER_STORAGE_CLUSTER_REQUIRED,
-            'A connected storage-capable team cluster is required for this operation'
-        );
+        throw TeamClusterErrors.StorageClusterRequired();
     }
 
     if (resolveEffectiveCapabilitiesFromRoleConfig(requestedCluster.roleConfig).acceptsStorageWrites) {
@@ -86,7 +82,7 @@ export const cloneTrajectory = async (input: CloneTrajectoryInput): Promise<Clon
     await trajectoryCloneCoordinator.publishJobProjection(job);
     trajectoryCloneRunner.kick(1);
 
-    await eventBus.emit('trajectory.created', {
+    eventBus.emit('trajectory.created', {
         trajectoryId: destinationTrajectory.id,
         trajectoryName: destinationTrajectory.name,
         teamId: input.teamId,

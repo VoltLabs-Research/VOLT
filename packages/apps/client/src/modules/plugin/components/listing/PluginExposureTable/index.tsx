@@ -1,3 +1,4 @@
+import { pageInfo } from '@voltstack/voltclient';
 import { useCallback, useMemo, useState } from 'react';
 import DocumentListing from '@/shared/ui/components/DocumentListing';
 import PluginCompactTable from '@/modules/plugin/components/listing/PluginCompactTable';
@@ -13,7 +14,7 @@ import RecoveryState, { RecoveryStateTone } from '@/shared/ui/components/Recover
 import { useNavigate } from 'react-router-dom';
 import type { ReactNode } from 'react';
 import type { MenuOption } from '@/shared/contracts/menu';
-import type { ListingRow } from '@volt/contracts/modules/plugin/listing';
+import type { ListingRowData } from '@volt/contracts/modules/plugin/listing';
 
 interface PluginExposureTableProps {
     pluginId: string;
@@ -26,8 +27,8 @@ interface PluginExposureTableProps {
     inlineSubListings?: boolean;
     showTrajectoryColumn?: boolean;
     headerActions?: ReactNode;
-    onRowClick?: (row: ListingRow) => void;
-    isRowSelected?: (row: ListingRow) => boolean;
+    onRowClick?: (row: ListingRowData) => void;
+    isRowSelected?: (row: ListingRowData) => boolean;
 }
 
 type InlineSubListingState = Omit<InlineSubListingViewProps, 'onActiveNameChange' | 'onClose'>;
@@ -67,15 +68,16 @@ const CompactPluginExposureTable = ({
             limit: COMPACT_PAGE_SIZE
         },
         {
-            getNextPageParam: (lastPage) => (
-                lastPage.pagination.hasMore ? lastPage.pagination.page + 1 : undefined
-            ),
+            getNextPageParam: (lastPage) => {
+                const { hasMore, page } = pageInfo(lastPage.meta);
+                return hasMore ? page + 1 : undefined;
+            },
             enabled: Boolean(pluginId && (exposureName || exposureId) && (trajectoryId || teamId))
         }
     );
 
     const rows = useMemo(
-        () => infiniteData?.pages.flatMap((page) => page.data) ?? [],
+        () => infiniteData?.pages.flatMap((page) => page.items) ?? [],
         [infiniteData]
     );
 
@@ -102,7 +104,7 @@ const CompactPluginExposureTable = ({
     }, [rows, isRowSelected]);
 
     const getMenuOptions = useCallback((row: Record<string, unknown>): MenuOption[] => {
-        const item = row as ListingRow;
+        const item = row as ListingRowData;
 
         return buildListingRowMenuOptions({
             row: item,
@@ -157,7 +159,7 @@ const CompactPluginExposureTable = ({
                 fallbackTitle: 'Failed to load listing.'
             }).title}
             getMenuOptions={getMenuOptions}
-            onRowClick={onRowClick && ((row) => onRowClick(row as ListingRow))}
+            onRowClick={onRowClick && ((row) => onRowClick(row as ListingRowData))}
             selectedRowId={selectedRowId}
         />
     );

@@ -42,6 +42,12 @@ importers:
       '@monaco-editor/react':
         specifier: ^4.7.0
         version: 4.7.0(monaco-editor@0.52.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@pollium/readable-contracts':
+        specifier: ^0.5.0
+        version: 0.5.0
+      '@pollium/readable-react':
+        specifier: ^0.5.0
+        version: 0.5.0(react-dom@19.3.1(react@19.3.1))(react-router-dom@7.18.4(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(rollup@4.64.12)(typia@12.1.1(@types/node@22.20.5)(typescript@5.8.3))(vite@8.3.8(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))(vitest@4.1.12(@types/node@22.20.5)(vite@8.3.8(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)))
       '@react-three/drei':
         specifier: ^10.7.8
         version: 10.7.9(@react-three/fiber@9.8.2(@types/react@19.3.0)(immer@11.2.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.185.1))(@types/react@19.3.0)(@types/three@0.185.4)(immer@11.2.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.185.1)
@@ -121,7 +127,7 @@ importers:
         specifier: ^10.1.0
         version: 10.1.0(@types/react@19.3.0)(react@19.3.1)
       react-router-dom:
-        specifier: ^7.7.0
+        specifier: ^7.18.0
         version: 7.18.4(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react-window:
         specifier: ^2.2.3
@@ -150,9 +156,6 @@ importers:
       xlsx:
         specifier: ^0.18.5
         version: 0.18.5
-      zod:
-        specifier: ^4.4.3
-        version: 4.6.7
       zundo:
         specifier: ^2.3.0
         version: 2.3.0(zustand@5.0.15(@types/react@19.3.0)(immer@11.2.3)(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1)))
@@ -514,6 +517,9 @@ importers:
       '@pollium/readable':
         specifier: ^0.5.0
         version: 0.5.0(@types/node@25.9.9)(better-sqlite3@12.11.1)(fastify@5.12.8)(pg@8.23.1)(rollup@4.64.12)(typeorm@1.1.3(better-sqlite3@12.11.1)(ioredis@5.11.1)(pg@8.23.1)(sql.js@1.13.0)(ts-node@10.9.2(@types/node@25.9.9)(typescript@5.8.3)))(typescript@5.8.3)(vite@8.3.8(@types/node@25.9.9)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))(vitest@4.1.12(@types/node@25.9.9)(vite@8.3.8(@types/node@25.9.9)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)))
+      '@pollium/readable-contracts':
+        specifier: ^0.5.0
+        version: 0.5.0
       '@voltstack/daemon-cluster-client':
         specifier: workspace:*
         version: link:../../sdk/daemon-cluster-client
@@ -2370,6 +2376,23 @@ packages:
 
   '@pollium/readable-contracts@0.5.0':
     resolution: {integrity: sha512-oY2h38E439stvvtR88KbvZCzwP82F/OvhPkdsor2ICdj03vrNFPBqWz+puF1uckv/w3MgLREfHltPkEpqbZaug==}
+
+  '@pollium/readable-react@0.5.0':
+    resolution: {integrity: sha512-fKzBGj2Je+8JViK09TNpIc/wnrlfQ+eTWNcNqwr7HLwwi8NPVEyivHM+ztqOKhi0EwvgdYmdOD+ONKZJ9z+suQ==}
+    peerDependencies:
+      react: ^19.2.0
+      react-dom: ^19.2.0
+      react-router-dom: ^7.18.0
+      typia: ^12.1.1
+      vite: ^7.3 || ^8
+      vitest: ^4.1.10
+    peerDependenciesMeta:
+      typia:
+        optional: true
+      vite:
+        optional: true
+      vitest:
+        optional: true
 
   '@pollium/readable@0.5.0':
     resolution: {integrity: sha512-0bydGMhO4eCDvHCcYnH4F1DR4AF7gF0dFE9hDphdlXh3VBKfSF0wArWKcGLZ8cJDp2swj85QKJEI5ncn0gbsUA==}
@@ -10558,6 +10581,21 @@ snapshots:
 
   '@pollium/readable-contracts@0.5.0': {}
 
+  '@pollium/readable-react@0.5.0(react-dom@19.3.1(react@19.3.1))(react-router-dom@7.18.4(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(rollup@4.64.12)(typia@12.1.1(@types/node@22.20.5)(typescript@5.8.3))(vite@8.3.8(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))(vitest@4.1.12(@types/node@22.20.5)(vite@8.3.8(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)))':
+    dependencies:
+      '@pollium/readable-contracts': 0.5.0
+      '@typia/unplugin': 12.1.1(rollup@4.64.12)(typia@12.1.1(@types/node@22.20.5)(typescript@5.8.3))(vite@8.3.8(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))
+      react: 19.3.1
+      react-dom: 19.3.1(react@19.3.1)
+      react-router-dom: 7.18.4(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+    optionalDependencies:
+      typia: 12.1.1(@types/node@22.20.5)(typescript@5.8.3)
+      vite: 8.3.8(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)
+      vitest: 4.1.12(@types/node@22.20.5)(vite@8.3.8(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))
+    transitivePeerDependencies:
+      - rollup
+      - svelte
+
   '@pollium/readable@0.5.0(@types/node@25.9.9)(better-sqlite3@12.11.1)(fastify@5.12.8)(pg@8.23.1)(rollup@4.64.12)(typeorm@1.1.3(better-sqlite3@12.11.1)(ioredis@5.11.1)(pg@8.23.1)(sql.js@1.13.0)(ts-node@10.9.2(@types/node@25.9.9)(typescript@5.8.3)))(typescript@5.8.3)(vite@8.3.8(@types/node@25.9.9)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))(vitest@4.1.12(@types/node@25.9.9)(vite@8.3.8(@types/node@25.9.9)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)))':
     dependencies:
       '@aws-sdk/client-s3': 3.1181.0
@@ -11974,6 +12012,25 @@ snapshots:
       '@typia/utils': 12.2.1
       typescript: 5.9.3
 
+  '@typia/unplugin@12.1.1(rollup@4.64.12)(typia@12.1.1(@types/node@22.20.5)(typescript@5.8.3))(vite@8.3.8(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))':
+    dependencies:
+      '@rollup/pluginutils': 5.5.1(rollup@4.64.12)
+      bun-only: 0.0.1
+      consola: 3.4.2
+      defu: 6.1.7
+      diff-match-patch-es: 1.0.1
+      find-cache-dir: 5.0.0
+      magic-string: 0.30.21
+      pathe: 2.0.3
+      pkg-types: 2.4.0
+      type-fest: 4.41.0
+      typia: 12.1.1(@types/node@22.20.5)(typescript@5.8.3)
+      unplugin: 2.3.11
+    optionalDependencies:
+      vite: 8.3.8(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)
+    transitivePeerDependencies:
+      - rollup
+
   '@typia/unplugin@12.1.1(rollup@4.64.12)(typia@12.1.1(@types/node@25.9.9)(typescript@5.8.3))(vite@8.3.8(@types/node@25.9.9)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))':
     dependencies:
       '@rollup/pluginutils': 5.5.1(rollup@4.64.12)
@@ -12049,6 +12106,15 @@ snapshots:
       '@vitest/utils': 4.1.12
       chai: 6.3.0
       tinyrainbow: 3.2.0
+
+  '@vitest/mocker@4.1.12(vite@8.3.8(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))':
+    dependencies:
+      '@vitest/spy': 4.1.12
+      estree-walker: 3.0.3
+      magic-string: 0.30.21
+    optionalDependencies:
+      vite: 8.3.8(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)
+    optional: true
 
   '@vitest/mocker@4.1.12(vite@8.3.8(@types/node@25.9.9)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))':
     dependencies:
@@ -17760,6 +17826,34 @@ snapshots:
       fsevents: 2.3.3
       jiti: 2.7.0
       tsx: 4.23.15
+
+  vitest@4.1.12(@types/node@22.20.5)(vite@8.3.8(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)):
+    dependencies:
+      '@vitest/expect': 4.1.12
+      '@vitest/mocker': 4.1.12(vite@8.3.8(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))
+      '@vitest/pretty-format': 4.1.12
+      '@vitest/runner': 4.1.12
+      '@vitest/snapshot': 4.1.12
+      '@vitest/spy': 4.1.12
+      '@vitest/utils': 4.1.12
+      es-module-lexer: 2.3.2
+      expect-type: 1.4.0
+      magic-string: 0.30.21
+      obug: 2.2.1
+      pathe: 2.0.3
+      picomatch: 4.0.7
+      std-env: 4.3.0
+      tinybench: 2.9.0
+      tinyexec: 1.3.1
+      tinyglobby: 0.2.17
+      tinyrainbow: 3.2.0
+      vite: 8.3.8(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)
+      why-is-node-running: 2.3.0
+    optionalDependencies:
+      '@types/node': 22.20.5
+    transitivePeerDependencies:
+      - msw
+    optional: true
 
   vitest@4.1.12(@types/node@25.9.9)(vite@8.3.8(@types/node@25.9.9)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)):
     dependencies:

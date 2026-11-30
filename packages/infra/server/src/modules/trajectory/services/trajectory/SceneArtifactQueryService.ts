@@ -61,18 +61,22 @@ class SceneArtifactQueryService {
         if (input.analysisId) where.analysis = input.analysisId;
         if (input.timestep !== undefined) where.timestep = Number(input.timestep);
 
+        // One entry per exposure, out of every artifact the trajectory has: paging the artifacts first
+        // would split an exposure across pages and count artifacts instead of exposures.
+        if (input.sourceType === 'plugin-exposure' && input.projection === 'renderable-exposures') {
+            const exposures = projectRenderableExposures(await SceneArtifact.find({
+                where,
+                order: { createdAt: 'DESC' }
+            }));
+            return paginate([exposures.slice(page.offset, page.offset + page.limit), exposures.length], page);
+        }
+
         const [artifacts, total] = await SceneArtifact.findAndCount({
             where,
             order: { createdAt: 'DESC' },
             skip: page.offset,
             take: page.limit
         });
-
-        // One entry per exposure, so the page holds as many as the projection kept.
-        if (input.sourceType === 'plugin-exposure' && input.projection === 'renderable-exposures') {
-            const exposures = projectRenderableExposures(artifacts);
-            return paginate([exposures, exposures.length], page);
-        }
 
         return paginate([artifacts.map((artifact) => artifact.toJSON()), total], page);
     }

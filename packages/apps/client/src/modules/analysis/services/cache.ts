@@ -6,7 +6,7 @@ import {
 } from '../hooks/queries';
 import { removeEntityFromList, snapshotQueries } from '@/shared/query/cache-utils';
 import queryClient from '@/shared/query/query-client';
-import type { PaginatedResponse } from '@voltstack/voltclient';
+import type { PageOf } from '@pollium/readable-contracts/http';
 import type { Analysis } from '@volt/contracts/modules/analysis/domain';
 import type {
     AnalysisCreatedSocketPayload,
@@ -52,9 +52,9 @@ const isAnalysisCacheQueryKey = (queryKey: readonly unknown[]): boolean => {
 };
 
 const patchCanvasAnalysesQueries = (
-    updater: (page: PaginatedResponse<Analysis>) => PaginatedResponse<Analysis>
+    updater: (page: PageOf<Analysis>) => PageOf<Analysis>
 ): void => {
-    queryClient.setQueriesData<PaginatedResponse<Analysis>>(
+    queryClient.setQueriesData<PageOf<Analysis>>(
         {
             predicate: (query) => isCanvasAnalysesQueryKey(query.queryKey)
         },
@@ -73,7 +73,7 @@ export const cancelAnalysisCacheQueries = (): Promise<void> => {
 };
 
 export const removeAnalysisCaches = (analysisId: string): void => {
-    const removeFromPage = (page: PaginatedResponse<Analysis>) => removeEntityFromList(page, analysisId);
+    const removeFromPage = (page: PageOf<Analysis>) => removeEntityFromList(page, analysisId);
 
     queryClient.removeQueries({ queryKey: KEYS.detail(analysisId) });
 
@@ -91,17 +91,17 @@ export const removeAnalysisCaches = (analysisId: string): void => {
 const upsertAnalysisCaches = (analysis: Analysis): void => {
     analysisQuery.cache.upsert(analysis);
 
-    queryClient.getQueriesData<PaginatedResponse<Analysis>>({
+    queryClient.getQueriesData<PageOf<Analysis>>({
         predicate: (query) => isAnalysisByTrajectoryQueryKey(query.queryKey)
     }).forEach(([queryKey, page]) => {
         if (!page) return;
         if (getQueryKeyTrajectoryId(queryKey) !== analysis.trajectory._id) return;
 
-        const exists = page.data.some((a) => a._id === analysis._id);
+        const exists = page.items.some((a) => a._id === analysis._id);
         if (exists) {
-            queryClient.setQueryData<PaginatedResponse<Analysis>>(queryKey, {
+            queryClient.setQueryData<PageOf<Analysis>>(queryKey, {
                 ...page,
-                data: page.data.map((a) => a._id === analysis._id ? {
+                items: page.items.map((a) => a._id === analysis._id ? {
                     ...a,
                     ...analysis
                 } : a)
@@ -109,16 +109,15 @@ const upsertAnalysisCaches = (analysis: Analysis): void => {
             return;
         }
 
-        const isFirstPage = (page.pagination?.page ?? 1) === 1;
+        const isFirstPage = (page.meta?.offset ?? 0) === 0;
         if (!isFirstPage) return;
 
-        queryClient.setQueryData<PaginatedResponse<Analysis>>(queryKey, {
+        queryClient.setQueryData<PageOf<Analysis>>(queryKey, {
             ...page,
-            data: [analysis, ...page.data].slice(0, page.pagination.limit),
-            pagination: {
-                ...page.pagination,
-                total: page.pagination.total + 1,
-                totalPages: Math.ceil((page.pagination.total + 1) / page.pagination.limit)
+            items: [analysis, ...page.items].slice(0, page.meta.limit),
+            meta: {
+                ...page.meta,
+                total: page.meta.total + 1
             }
         });
     });
@@ -134,10 +133,23 @@ export const upsertAnalysisFromSocketPayload = (data: AnalysisCreatedSocketPaylo
             _id: data.trajectoryId,
             name: trajectoryName
         },
+        team: data.teamId,
+        // The event names neither the creator nor the clusters; the refetch below brings them.
+        createdBy: '',
+        computeClusterId: null,
+        storageClusterId: null,
+        pipelineStageHash: null,
+        pipelineRunId: null,
+        pipelineStageIndex: null,
         totalFrames: 0,
+        startedAt: null,
+        finishedAt: null,
         status: data.status,
-        artifactStatus: data.artifactStatus,
-        expectedArtifacts: data.expectedArtifacts,
+        // A new analysis has produced nothing yet.
+        artifactStatus: data.artifactStatus ?? 'pending',
+        expectedArtifacts: data.expectedArtifacts ?? [],
+        stages: [],
+        childAnalyses: [],
         createdAt: data.createdAt,
         updatedAt: data.createdAt
     });
@@ -156,21 +168,21 @@ export const findCachedAnalysisById = ({ analysisId, trajectoryId, fallbackAnaly
         return detailMatch;
     }
 
-    for (const [queryKey, page] of queryClient.getQueriesData<PaginatedResponse<Analysis>>({
+    for (const [queryKey, page] of queryClient.getQueriesData<PageOf<Analysis>>({
         predicate: (query) => isAnalysisByTrajectoryQueryKey(query.queryKey)
     })) {
         if (trajectoryId && getQueryKeyTrajectoryId(queryKey) !== trajectoryId) {
             continue;
         }
 
-        const match = page?.data.find((analysis) => analysis._id === analysisId);
+        const match = page?.items.find((analysis) => analysis._id === analysisId);
         if (match) {
             return match;
         }
     }
 
-    for (const [, page] of queryClient.getQueriesData<PaginatedResponse<Analysis>>({ queryKey: analysisQuery.QUERY_KEYS.lists() })) {
-        const match = page?.data.find((analysis) => analysis._id === analysisId);
+    for (const [, page] of queryClient.getQueriesData<PageOf<Analysis>>({ queryKey: analysisQuery.QUERY_KEYS.lists() })) {
+        const match = page?.items.find((analysis) => analysis._id === analysisId);
         if (match) {
             return match;
         }
@@ -186,9 +198,9 @@ const patchAnalysisCaches = (
     const applyPatch = (analysis: Analysis): Analysis => {
         return analysis._id === analysisId ? patchEntity(analysis) : analysis;
     };
-    const patchPage = (page: PaginatedResponse<Analysis>): PaginatedResponse<Analysis> => ({
+    const patchPage = (page: PageOf<Analysis>): PageOf<Analysis> => ({
         ...page,
-        data: page.data.map(applyPatch)
+        items: page.items.map(applyPatch)
     });
 
     queryClient.setQueryData<Analysis>(KEYS.detail(analysisId), (current) => {
@@ -209,12 +221,11 @@ const ARTIFACT_STATUS_RANK: Record<string, number> = {
 
 type ArtifactStatus = Analysis['artifactStatus'];
 
-const mergeArtifactStatus = (current: ArtifactStatus, incoming: ArtifactStatus): ArtifactStatus => {
+const mergeArtifactStatus = (current: ArtifactStatus, incoming: ArtifactStatus | undefined): ArtifactStatus => {
     if (incoming === undefined) return current;
-    if (current === undefined) return incoming;
 
-    const currentRank = ARTIFACT_STATUS_RANK[current as string] ?? 0;
-    const incomingRank = ARTIFACT_STATUS_RANK[incoming as string] ?? 0;
+    const currentRank = ARTIFACT_STATUS_RANK[current] ?? 0;
+    const incomingRank = ARTIFACT_STATUS_RANK[incoming] ?? 0;
     return incomingRank >= currentRank ? incoming : current;
 };
 

@@ -1,5 +1,5 @@
 import queryClient from './query-client';
-import type { PaginatedResponse, PaginationMeta } from '@voltstack/voltclient';
+import type { PageMeta, PaginatedResponse } from '@voltstack/voltclient';
 import type { Identifiable } from '@/shared/contracts/entity';
 import type { Query, QueryKey } from '@tanstack/react-query';
 
@@ -9,20 +9,17 @@ export const upsertEntityInList = <T extends Identifiable>(
     page: PaginatedResponse<T>,
     entity: T
 ): PaginatedResponse<T> => {
-    const exists = page.data.some((e) => e._id === entity._id);
-    const data = exists
-        ? page.data.map((e) => (e._id === entity._id ? {
+    const exists = page.items.some((e) => e._id === entity._id);
+    const items = exists
+        ? page.items.map((e) => (e._id === entity._id ? {
             ...e,
             ...entity
         } : e))
-        : [entity, ...page.data].slice(0, page.pagination.limit);
-    const pagination: PaginationMeta = exists
-        ? page.pagination
-        : adjustPagination(page.pagination, 1);
+        : [entity, ...page.items].slice(0, page.meta.limit);
     return {
         ...page,
-        data,
-        pagination
+        items,
+        meta: exists ? page.meta : adjustTotal(page.meta, 1)
     };
 };
 
@@ -30,8 +27,8 @@ export const removeEntityFromList = <T extends Identifiable>(
     page: PaginatedResponse<T>,
     id: string
 ): PaginatedResponse<T> => {
-    const data = page.data.filter((e) => e._id !== id);
-    const removedCount = page.data.length - data.length;
+    const items = page.items.filter((e) => e._id !== id);
+    const removedCount = page.items.length - items.length;
 
     if (removedCount === 0) {
         return page;
@@ -39,8 +36,8 @@ export const removeEntityFromList = <T extends Identifiable>(
 
     return {
         ...page,
-        data,
-        pagination: adjustPagination(page.pagination, -removedCount)
+        items,
+        meta: adjustTotal(page.meta, -removedCount)
     };
 };
 
@@ -51,7 +48,7 @@ export const patchPaginatedPage = <T extends Identifiable>(
     queryClient.setQueriesData<PaginatedResponse<T>>(
         { queryKey: keyPrefix },
         (current) => {
-            if (!current || !Array.isArray(current.data)) return current;
+            if (!current || !Array.isArray(current.items)) return current;
             return updater(current);
         }
     );
@@ -73,11 +70,7 @@ export const restoreQueryDataSnapshot = (snapshot: QueryDataSnapshot): void => {
     });
 };
 
-const adjustPagination = (meta: PaginationMeta, delta: number): PaginationMeta => {
-    const total = Math.max(0, meta.total + delta);
-    return {
-        ...meta,
-        total,
-        totalPages: Math.ceil(total / meta.limit)
-    };
-};
+const adjustTotal = (meta: PageMeta, delta: number): PageMeta => ({
+    ...meta,
+    total: Math.max(0, meta.total + delta)
+});

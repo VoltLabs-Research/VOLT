@@ -1,3 +1,4 @@
+import { RuntimeError } from '@pollium/readable/app/errors';
 import analysisExecutionLogService from '@modules/analysis/services/AnalysisExecutionLogService';
 import { ProvenanceService } from '@modules/analysis/services/ProvenanceService';
 import pluginDebugSessionRegistry from '@modules/plugin/services/PluginDebugSessionRegistryService';
@@ -8,7 +9,6 @@ import daemonSceneArtifactIngestService from '@modules/cluster/services/daemon/D
 import teamClusterReverseChannelService from '@modules/cluster/services/reverse-channel/TeamClusterReverseChannelService';
 import type { TeamClusterDaemonInboundStreamPayload } from '@modules/cluster/services/reverse-channel/reverse-channel-protocol';
 import type { TeamClusterDaemonMessage } from '@modules/cluster/socket/TeamClusterSocketProtocol';
-import type ApplicationError from '@shared/errors/ApplicationError';
 import logger from '@shared/logger';
 import {
     DaemonSocketEvent,
@@ -82,7 +82,7 @@ export default class TeamClusterDaemonFrameRouter {
                 payload.payload as TeamClusterDaemonLifecycleCommand
             ));
         } catch (error: unknown) {
-            const appError = error as ApplicationError;
+            const appError = error as RuntimeError;
             this.#emitResponse(socketId, {
                 type: 'response',
                 requestId: payload.requestId,
@@ -111,7 +111,7 @@ export default class TeamClusterDaemonFrameRouter {
                 try {
                     await clusterDaemonLifecycleService.processDaemonJobCompletion(payload);
                 } catch (error: unknown) {
-                    const appError = error as ApplicationError;
+                    const appError = error as RuntimeError;
                     logger.warn(`Failed to process daemon job event type=${payload.type} statusCode=${appError.statusCode} message=${appError.message}`);
                 }
                 return true;
@@ -121,7 +121,7 @@ export default class TeamClusterDaemonFrameRouter {
                 try {
                     await clusterDaemonLifecycleService.recordHeartbeat(payload);
                 } catch (error: unknown) {
-                    const appError = error as ApplicationError;
+                    const appError = error as RuntimeError;
                     logger.warn(`Failed to record daemon heartbeat teamClusterId=${payload.teamClusterId} statusCode=${appError.statusCode} message=${appError.message}`);
                 }
                 return true;
@@ -190,7 +190,7 @@ export default class TeamClusterDaemonFrameRouter {
                 segments: payload.segments
             });
         } catch (error: unknown) {
-            const appError = error as ApplicationError;
+            const appError = error as RuntimeError;
             logger.warn(`Failed to append daemon analysis log chunk analysisId=${payload.analysisId} timestep=${payload.timestep} statusCode=${appError.statusCode} message=${appError.message}`);
         }
     }
@@ -222,7 +222,7 @@ export default class TeamClusterDaemonFrameRouter {
                 daemonPassword: payload.daemonPassword
             })));
         } catch (error: unknown) {
-            const appError = error as ApplicationError;
+            const appError = error as RuntimeError;
             logger.warn(`Failed to process daemon scene artifact batch streamId=${message.streamId} batchSize=${payload.items.length} statusCode=${appError.statusCode} message=${appError.message}`);
         }
     }

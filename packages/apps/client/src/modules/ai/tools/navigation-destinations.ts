@@ -1,4 +1,4 @@
-import { resolveConfiguredRouteTitle } from '@/app/routes/metadata';
+import { pageMeta } from '@pollium/readable-react/pages/meta';
 
 interface NavigationDestination {
     
@@ -214,6 +214,6 @@ export const resolveDestination = (
     return {
         ok: true,
         path,
-        title: resolveConfiguredRouteTitle(path.split('?')[0])
+        title: pageMeta(path.split('?')[0])?.title ?? null
     };
 };

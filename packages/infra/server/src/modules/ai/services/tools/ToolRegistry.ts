@@ -4,13 +4,12 @@ import type AIToolController from '@shared/ai/AIToolController';
 import type { AIToolBinding } from '@shared/ai/AIToolController';
 import { AIToolRunner } from '@shared/ai/tool';
 import type { AIToolDefinition } from '@shared/ai/tool';
-import ApplicationError from '@shared/errors/ApplicationError';
 import logger from '@shared/logger';
-import { ErrorCodes } from '@core/constants/error-codes';
 import browserToolBridge from '@modules/ai/services/tools/BrowserToolBridge';
 import { withoutRefs } from '@modules/ai/services/tools/schema-refs';
 import { complaintOf } from '@modules/ai/services/tools/validation-complaint';
 import type { ChatToolContext } from '@modules/ai/contracts/chat';
+import { AIErrors } from '@volt/contracts/modules/ai/errors';
 
 type AIToolControllerConstructor = new () => AIToolController;
 
@@ -61,7 +60,7 @@ class ToolRegistry {
     async run(name: string, context: ChatToolContext, permissions: readonly string[], input: unknown, toolCallId: string, signal?: AbortSignal): Promise<unknown> {
         const binding = this.#bindings.get(name);
         if (binding === undefined || !isPermitted(binding.definition, permissions)) {
-            throw ApplicationError.notFound(ErrorCodes.AI_TOOL_NOT_FOUND, `${name} is not available to this conversation`);
+            throw AIErrors.ToolNotFound(name);
         }
 
         const validation = binding.definition.validate(input);

@@ -1,6 +1,6 @@
 import socketService from './socket-service';
 import teamSocketRoomService from './team-room-service';
-import { tokenStorage } from '@/shared/auth/token-storage';
+import { session } from '@pollium/readable-react/session/session';
 
 export const updateSocketAuthToken = (token: string | null): void => {
     socketService.updateAuth({ token: token ?? undefined });
@@ -11,7 +11,7 @@ export const updateSocketAuthToken = (token: string | null): void => {
 };
 
 export const refreshSocketSession = async (): Promise<void> => {
-    const token = tokenStorage.getToken();
+    const token = session.token;
 
     socketService.disconnect();
     socketService.updateAuth({ token: token ?? undefined });

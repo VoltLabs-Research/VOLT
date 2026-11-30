@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
-import { messagesWindowQuery } from '@/modules/ai/hooks/queries';
+import { fetchQuery, useQuery } from '@pollium/readable-react/query/useQuery';
+import { aiRoutes } from '@volt/contracts/modules/ai/routes';
+import { aiCopy } from '@/modules/ai/i18n/errors';
 import { chatHub } from '@/modules/ai/store/chat-hub';
 import { mergeMessages, toUIMessage } from '@/modules/ai/utils/transcript';
 import { ErrorSurface } from '@/shared/contracts/errors';
 import { reportError } from '@/shared/errors/core/report-error';
 import type { ChatSession } from '@/modules/ai/hooks/use-chat-session';
+import type { PageOf } from '@pollium/readable-contracts/http';
 
 const WINDOW_SIZE = 40;
 
@@ -16,6 +19,8 @@ export interface Transcript {
     loadEarlier: () => void;
     reload: () => void;
 }
+
+const hasMoreAfter = ({ items, meta }: PageOf<unknown>): boolean => meta.offset + items.length < meta.total;
 
 // How far back the reader has gone. Page 1 alone reads hasMore from the observed latest window.
 interface Reach {
@@ -42,44 +47,39 @@ const useTranscript = (teamId: string, conversationId: string, session: Pick<Cha
 
     const reached = reach.conversationId === conversationId ? reach : startOf(conversationId);
     const windowAt = useCallback((page: number) => ({
-        teamId,
-        conversationId,
-        page,
-        limit: WINDOW_SIZE
+        path: { teamId, conversationId },
+        query: { limit: WINDOW_SIZE, offset: (page - 1) * WINDOW_SIZE }
     }), [teamId, conversationId]);
 
-    const latest = messagesWindowQuery(windowAt(1), {
-        staleTime: 0,
-        gcTime: 0,
-        refetchOnWindowFocus: false
+    const latest = useQuery(aiRoutes.listMessages, windowAt(1), {
+        staleMs: 0,
+        keepMs: 0
     });
 
     useEffect(() => {
         const loaded = latest.data;
-        if (loaded === undefined) return;
+        if (loaded === null) return;
 
-        setMessages((current) => mergeMessages(current, loaded.data.map(toUIMessage)));
+        setMessages((current) => mergeMessages(current, loaded.items.map(toUIMessage)));
         chatHub.ready(conversationId);
     }, [conversationId, latest.data, setMessages]);
 
     // A transcript that failed to load still lets a live turn show what it says.
     useEffect(() => {
-        if (latest.error !== null) chatHub.ready(conversationId);
+        if (latest.error !== undefined) chatHub.ready(conversationId);
     }, [conversationId, latest.error]);
 
     // Merged whether or not it changed: the copy on screen may hold parts of a turn cut off by the
     // lost connection, which the stored copy drops and the resumed replay streams again.
-    const { refetch } = latest;
     useEffect(() => chatHub.onReconcile((reconciled) => {
         if (reconciled !== conversationId) return;
 
-        void refetch().then(({ data }) => {
-            if (data !== undefined) setMessages((current) => mergeMessages(current, data.data.map(toUIMessage)));
-            chatHub.ready(conversationId);
-        });
-    }), [conversationId, refetch, setMessages]);
+        fetchQuery(aiRoutes.listMessages, windowAt(1), { staleMs: 0 }).then((data) => {
+            setMessages((current) => mergeMessages(current, data.items.map(toUIMessage)));
+        }).catch(() => undefined).finally(() => chatHub.ready(conversationId));
+    }), [conversationId, setMessages, windowAt]);
 
-    const hasEarlier = reached.page === 1 ? latest.data?.pagination.hasMore === true : reached.hasMore;
+    const hasEarlier = reached.page === 1 ? (latest.data !== null && hasMoreAfter(latest.data)) : reached.hasMore;
 
     const loadEarlier = (): void => {
         if (!hasEarlier || reached.loading) return;
@@ -93,15 +93,12 @@ const useTranscript = (teamId: string, conversationId: string, session: Pick<Cha
             ...current,
             loading: true
         }));
-        messagesWindowQuery.fetch(windowAt(page), {
-            staleTime: 0,
-            gcTime: 0
-        }).then((loaded) => {
-            setMessages((current) => mergeMessages(current, loaded.data.map(toUIMessage)));
+        fetchQuery(aiRoutes.listMessages, windowAt(page), { staleMs: 0 }).then((loaded) => {
+            setMessages((current) => mergeMessages(current, loaded.items.map(toUIMessage)));
             ownReach(() => ({
                 conversationId,
                 page,
-                hasMore: loaded.pagination.hasMore,
+                hasMore: hasMoreAfter(loaded),
                 loading: false
             }));
         }).catch((error: unknown) => {
@@ -111,20 +108,21 @@ const useTranscript = (teamId: string, conversationId: string, session: Pick<Cha
             }));
             reportError(error, {
                 surface: ErrorSurface.Toast,
-                fallbackTitle: 'Failed to load earlier messages'
+                fallbackTitle: 'Failed to load earlier messages',
+                copy: aiCopy
             });
         });
     };
 
     return {
-        loading: latest.isLoading,
-        error: latest.error,
+        loading: latest.loading && latest.data === null,
+        error: latest.error ?? null,
         hasEarlier,
         loadingEarlier: reached.loading,
         loadEarlier,
         reload: () => {
             setReach(startOf(conversationId));
-            void latest.refetch();
+            latest.reload();
         }
     };
 };

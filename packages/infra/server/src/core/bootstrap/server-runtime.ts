@@ -1,5 +1,4 @@
 import { AI_TOOL_CONTROLLERS } from '@core/bootstrap/ai-tools';
-import mountEventGroups from '@core/bootstrap/mount-event-groups';
 import { startRuntimeStateMaintenance, stopRuntimeStateMaintenance } from '@core/bootstrap/runtime-state-maintenance';
 import { startTempStorageLifecycle } from '@core/bootstrap/start-temp-storage-lifecycle';
 import aiChatSocketModule from '@modules/ai/socket/AIChatSocketModule';
@@ -17,7 +16,6 @@ import trajectoryCloneRunner from '@modules/trajectory/services/trajectory/Traje
 import canvasWorkspaceSocketModule from '@modules/trajectory/socket/CanvasWorkspaceSocketModule';
 import trajectoryPresenceSocketModule from '@modules/trajectory/socket/TrajectoryPresenceSocketModule';
 import whiteboardSocketModule from '@modules/whiteboards/socket/WhiteboardSocketModule';
-import { flushPendingSubscriptions } from '@shared/events/event-registry';
 import logger from '@shared/logger';
 import { readNumberEnv } from '@shared/utilities/env';
 import { writeUpgradeError } from '@shared/utilities/proxy-relay';
@@ -100,8 +98,6 @@ export const serverRuntime = (): AppRuntime => {
             });
         },
         afterDatabase: async () => {
-            mountEventGroups();
-            await flushPendingSubscriptions();
             startRuntimeStateMaintenance();
         }
     };

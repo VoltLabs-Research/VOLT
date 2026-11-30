@@ -1,6 +1,4 @@
-import { ErrorCodes } from '@core/constants/error-codes';
 import TeamClusterEntity from '@modules/cluster/models/TeamCluster';
-import ApplicationError from '@shared/errors/ApplicationError';
 import { encrypt } from '@shared/utilities/crypto';
 import { TeamClusterStatus } from '@volt/contracts/modules/cluster/domain';
 import {
@@ -11,6 +9,7 @@ import {
 import type { TeamClusterProps } from '@shared/contracts/types/TeamCluster';
 import crypto from 'node:crypto';
 import { isUniqueViolation } from '@shared/persistence/unique-violation';
+import { TeamClusterErrors } from '@volt/contracts/modules/cluster/errors';
 
 interface GeneratedServiceCredentials {
     username: string;
@@ -94,8 +93,6 @@ export const buildTeamClusterProps = (params: {
 };
 
 
-export const TEAM_CLUSTER_NAME_CONFLICT_CODE = ErrorCodes.TEAM_CLUSTER_ALREADY_EXISTS;
-
 export const insertTeamCluster = async (props: TeamClusterProps): Promise<TeamClusterEntity> => {
     const {
         createdAt: _createdAt,
@@ -108,10 +105,7 @@ export const insertTeamCluster = async (props: TeamClusterProps): Promise<TeamCl
         return await TeamClusterEntity.create({ ...columns }).save();
     } catch (error: unknown) {
         if (isUniqueViolation(error)) {
-            throw ApplicationError.conflict(
-                TEAM_CLUSTER_NAME_CONFLICT_CODE,
-                'A team cluster with this name already exists'
-            );
+            throw TeamClusterErrors.AlreadyExists();
         }
 
         throw error;

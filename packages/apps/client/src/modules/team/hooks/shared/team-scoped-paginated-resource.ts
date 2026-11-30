@@ -1,4 +1,5 @@
 import { buildKeys } from '@/shared/query/query-keys';
+import { pageInfo } from '@voltstack/voltclient';
 import type { PaginatedResponse } from '@voltstack/voltclient';
 import type { QueryKey } from '@tanstack/react-query';
 
@@ -58,9 +59,10 @@ export const createTeamScopedPaginatedResource = <
                 limit
             });
 
-            items.push(...response.data);
-            hasMore = response.pagination.hasMore;
-            page = response.pagination.page + 1;
+            items.push(...response.items);
+            const info = pageInfo(response.meta);
+            hasMore = info.hasMore;
+            page = info.page + 1;
         }
 
         return items;

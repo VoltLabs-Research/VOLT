@@ -27,7 +27,7 @@ export default function useTeamClusterMetricsSync(): void {
     });
 
     const teamClusterIds = useMemo(() => {
-        return (teamClustersQuery.data?.data ?? []).map((cluster) => cluster._id);
+        return (teamClustersQuery.data?.items ?? []).map((cluster) => cluster._id);
     }, [teamClustersQuery.data]);
 
     const hasClusters = teamClusterIds.length > 0;

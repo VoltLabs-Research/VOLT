@@ -1,5 +1,8 @@
-import service from '@/modules/whiteboards/api/service';
-import { useUpdateWhiteboardMutation, whiteboardQuery } from '@/modules/whiteboards/hooks/queries';
+import { whiteboardRoutes } from '@volt/contracts/modules/whiteboards/routes';
+import { uploadClusterObjectParts } from '@/shared/api/cluster-object-upload';
+import { call } from '@pollium/readable-react/http/call';
+import { useMutation } from '@pollium/readable-react/query/useMutation';
+import { fetchQuery } from '@pollium/readable-react/query/useQuery';
 import {
     extractWhiteboardFileIds,
     filterPersistableAppState,
@@ -24,12 +27,46 @@ interface UseWhiteboardEditorProps {
 
 const TITLE_SAVE_DEBOUNCE_MS = 1_000;
 
+// The scene is the board's own JSON, sent as it was saved, with no answer envelope.
+const loadScene = async (whiteboardId: string): Promise<WhiteboardStoredScene> => {
+    const text = await call(whiteboardRoutes.getState, { path: { whiteboardId }, as: 'text', timeoutMs: 0 });
+    return JSON.parse(text) as WhiteboardStoredScene;
+};
+
+const loadAsset = (whiteboardId: string, assetId: string): Promise<Blob> => {
+    return call(whiteboardRoutes.getAsset, { path: { whiteboardId, assetId }, as: 'blob', timeoutMs: 0 });
+};
+
+// The api hands a presigned url, and the file goes to the storage cluster straight from the browser.
+const uploadAsset = async (whiteboardId: string, file: File): Promise<string> => {
+    const { assetId, uploadUrl } = await call(whiteboardRoutes.uploadAsset, {
+        path: { whiteboardId },
+        body: {
+            fileName: file.name,
+            size: file.size,
+            ...(file.type ? { type: file.type } : {})
+        }
+    });
+
+    await uploadClusterObjectParts({
+        file,
+        parts: [{
+            url: uploadUrl,
+            offset: 0,
+            size: file.size
+        }],
+        concurrency: 1
+    });
+
+    return assetId;
+};
+
 const useWhiteboardEditor = ({ whiteboardId }: UseWhiteboardEditorProps) => {
     const [whiteboard, setWhiteboard] = useState<Whiteboard | null>(null);
     const [initialState, setInitialState] = useState<WhiteboardStoredScene | null>(null);
     const [isLoading, setIsLoading] = useState(true);
 
-    const { mutateAsync: updateWhiteboard } = useUpdateWhiteboardMutation();
+    const { run: updateWhiteboard } = useMutation(whiteboardRoutes.update);
 
     const titleRef = useRef<string | null>(null);
     const titleSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -85,10 +122,7 @@ const useWhiteboardEditor = ({ whiteboardId }: UseWhiteboardEditorProps) => {
 
                 let filePromise = loadingFilesRef.current.get(assetId);
                 if (!filePromise) {
-                    filePromise = service.getWhiteboardAsset({
-                        whiteboardId,
-                        assetId
-                    }).then((blob) => createWhiteboardImageAsset(assetId, blob));
+                    filePromise = loadAsset(whiteboardId, assetId).then((blob) => createWhiteboardImageAsset(assetId, blob));
 
                     loadingFilesRef.current.set(assetId, filePromise);
                 }
@@ -122,8 +156,8 @@ const useWhiteboardEditor = ({ whiteboardId }: UseWhiteboardEditorProps) => {
             setIsLoading(true);
             try {
                 const [meta, scene] = await Promise.all([
-                    whiteboardQuery.fetch({ whiteboardId }),
-                    service.getWhiteboardState({ whiteboardId })
+                    fetchQuery(whiteboardRoutes.get, { path: { whiteboardId } }),
+                    loadScene(whiteboardId)
                 ]);
 
                 if (cancelled) {
@@ -186,8 +220,8 @@ const useWhiteboardEditor = ({ whiteboardId }: UseWhiteboardEditorProps) => {
 
             titleSaveTimerRef.current = setTimeout(() => {
                 updateWhiteboard({
-                    whiteboardId,
-                    title: incomingTitle
+                    path: { whiteboardId },
+                    body: { title: incomingTitle }
                 }).catch(() => {
                     sileo.error({ title: 'Failed to rename whiteboard' });
                 });
@@ -220,20 +254,14 @@ const useWhiteboardEditor = ({ whiteboardId }: UseWhiteboardEditorProps) => {
     }, []);
 
     const generateIdForFile = useCallback(async (file: File): Promise<string> => {
-        const result = await service.uploadWhiteboardAsset({
-            whiteboardId,
-            file
-        });
-        ownedFileIdsRef.current.add(result.assetId);
-        return result.assetId;
+        const assetId = await uploadAsset(whiteboardId, file);
+        ownedFileIdsRef.current.add(assetId);
+        return assetId;
     }, [whiteboardId]);
 
     const prepareImageAsset = useCallback(async (file: File): Promise<PreparedWhiteboardImageAsset | null> => {
         try {
-            const { assetId } = await service.uploadWhiteboardAsset({
-                whiteboardId,
-                file
-            });
+            const assetId = await uploadAsset(whiteboardId, file);
             const preparedAsset = await createWhiteboardImageAsset(assetId, file);
 
             ownedFileIdsRef.current.add(assetId);

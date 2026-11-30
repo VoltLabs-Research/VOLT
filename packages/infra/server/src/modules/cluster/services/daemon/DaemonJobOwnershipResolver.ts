@@ -1,12 +1,11 @@
-import { ErrorCodes } from '@core/constants/error-codes';
 import type { Analysis } from '@shared/contracts/types/AnalysisProps';
 import type { TrajectoryLike, TrajectoryStatus } from '@shared/contracts/types/Trajectory';
 import AnalysisEntity from '@modules/analysis/models/Analysis';
 import type { AnalysisArtifactStatus as AnalysisArtifactStatusColumn, AnalysisStatus } from '@modules/analysis/contracts/analysis';
 import TrajectoryEntity from '@modules/trajectory/models/Trajectory';
 import { toTrajectoryLike } from '@modules/trajectory/contracts/trajectory-like';
-import ApplicationError from '@shared/errors/ApplicationError';
 import type { AnalysisJobCompletionEvent, RasterJobStatusEvent } from '@volt/contracts/modules/cluster/daemon-events';
+import { ClusterDaemonErrors } from '@volt/contracts/modules/cluster/errors';
 
 export interface JobTrajectoryContext {
     trajectoryId?: string;
@@ -35,41 +34,29 @@ class DaemonJobOwnershipResolver {
     async resolveAnalysisOwnership(input: AnalysisOwnershipQuery): Promise<ResolvedAnalysisOwnership> {
         const analysis = await this.findAnalysisById(input.analysisId);
         if (!analysis) {
-            throw ApplicationError.notFound(ErrorCodes.TEAM_CLUSTER_DAEMON_ANALYSIS_NOT_FOUND, 'Analysis not found');
+            throw ClusterDaemonErrors.AnalysisNotFound();
         }
 
         if (analysis.props.team !== input.teamId) {
-            throw ApplicationError.forbidden(
-                ErrorCodes.TEAM_CLUSTER_DAEMON_ANALYSIS_TEAM_MISMATCH,
-                'Analysis does not belong to the provided team'
-            );
+            throw ClusterDaemonErrors.AnalysisTeamMismatch();
         }
 
         const analysisComputeClusterId = analysis.props.computeClusterId;
         if (analysisComputeClusterId && analysisComputeClusterId !== input.teamClusterId) {
-            throw ApplicationError.forbidden(
-                ErrorCodes.TEAM_CLUSTER_DAEMON_ANALYSIS_CLUSTER_MISMATCH,
-                'Analysis compute ownership does not belong to the authenticated team cluster'
-            );
+            throw ClusterDaemonErrors.AnalysisClusterMismatch();
         }
 
         const trajectory = await this.findTrajectoryById(analysis.props.trajectory);
         if (!trajectory) {
-            throw ApplicationError.notFound(ErrorCodes.TEAM_CLUSTER_DAEMON_TRAJECTORY_NOT_FOUND, 'Trajectory not found');
+            throw ClusterDaemonErrors.TrajectoryNotFound();
         }
 
         if (trajectory.props.team !== analysis.props.team) {
-            throw ApplicationError.conflict(
-                ErrorCodes.TEAM_CLUSTER_DAEMON_ANALYSIS_TRAJECTORY_TEAM_MISMATCH,
-                'Analysis ownership does not match its trajectory'
-            );
+            throw ClusterDaemonErrors.AnalysisTrajectoryTeamMismatch();
         }
 
         if (input.trajectoryId && input.trajectoryId !== trajectory._id) {
-            throw ApplicationError.badRequest(
-                ErrorCodes.TEAM_CLUSTER_DAEMON_ANALYSIS_TRAJECTORY_MISMATCH,
-                'Payload trajectory does not match persisted analysis ownership'
-            );
+            throw ClusterDaemonErrors.AnalysisTrajectoryMismatch();
         }
 
         return {
@@ -87,14 +74,11 @@ class DaemonJobOwnershipResolver {
     async resolveTrajectoryOwnership(input: TrajectoryOwnershipQuery): Promise<ResolvedTrajectoryOwnership> {
         const trajectory = await this.findTrajectoryById(input.trajectoryId);
         if (!trajectory) {
-            throw ApplicationError.notFound(ErrorCodes.TEAM_CLUSTER_DAEMON_TRAJECTORY_NOT_FOUND, 'Trajectory not found');
+            throw ClusterDaemonErrors.TrajectoryNotFound();
         }
 
         if (trajectory.props.team !== input.teamId) {
-            throw ApplicationError.forbidden(
-                ErrorCodes.TEAM_CLUSTER_DAEMON_TRAJECTORY_TEAM_MISMATCH,
-                'Trajectory does not belong to the provided team'
-            );
+            throw ClusterDaemonErrors.TrajectoryTeamMismatch();
         }
 
         return {

@@ -1,4 +1,3 @@
-import { ErrorCodes } from '@core/constants/error-codes';
 import systemMetricsRepository from '@modules/system/services/SystemMetricsRepository';
 
 import { toTeamClusterView, type TeamClusterView } from '@modules/cluster/services/team-cluster/TeamClusterView';
@@ -19,12 +18,12 @@ import {
     emitTeamClusterLifecycleUpdate,
     emitTeamClusterMetricsUpdate
 } from '@modules/cluster/services/team-cluster/TeamClusterLifecycleEvents';
-import ApplicationError from '@shared/errors/ApplicationError';
 import daemonCredentialGuard from '@modules/cluster/services/daemon/DaemonCredentialGuard';
 import logger from '@shared/logger';
 import { In, LessThan } from 'typeorm';
 import type { FindOptionsWhere } from 'typeorm';
 import type { TeamClusterDaemonHeartbeatMetrics } from '@voltstack/daemon-cluster-client';
+import { TeamClusterErrors } from '@volt/contracts/modules/cluster/errors';
 
 interface TeamClusterLifecycleUpdatePreconditions {
     allowedCurrentStatuses?: TeamClusterStatus[];
@@ -223,7 +222,7 @@ class TeamClusterLifecycleService {
     async deleteTeamCluster(teamCluster: TeamCluster): Promise<void> {
         const deleted = await TeamClusterEntity.delete({ id: teamCluster.id });
         if (!deleted.affected) {
-            throw ApplicationError.notFound(ErrorCodes.TEAM_CLUSTER_NOT_FOUND, 'Team cluster not found');
+            throw TeamClusterErrors.NotFound();
         }
 
         emitTeamClusterLifecycleDeletion(teamCluster);
@@ -236,7 +235,7 @@ class TeamClusterLifecycleService {
     private async requireTeamClusterById(teamClusterId: string): Promise<TeamCluster> {
         const entity = await TeamClusterEntity.findOneBy({ id: teamClusterId });
         if (!entity) {
-            throw ApplicationError.notFound(ErrorCodes.TEAM_CLUSTER_NOT_FOUND, 'Team cluster not found');
+            throw TeamClusterErrors.NotFound();
         }
 
         return toTeamClusterLike(entity);

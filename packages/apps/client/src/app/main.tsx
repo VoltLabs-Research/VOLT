@@ -1,14 +1,20 @@
-
 import '@/shared/ui/assets/stylesheets/fonts.css';
 
 import '@/shared/ui/assets/stylesheets/index.css';
+import 'sileo/styles.css';
+import { boot, booting } from '@/app/boot';
+import AppFrame from '@/app/frame/AppFrame';
+import AppRoot from '@/app/frame/AppRoot';
+import ProtectedFrame from '@/app/frame/ProtectedFrame';
+import { guards } from '@/app/guards';
+import { followSession } from '@/app/session-effects';
+import { withViewTransitions } from '@/app/view-transitions';
+import { webOptions } from '@/app/web-options';
+import NotFoundState from '@/shared/ui/components/NotFoundState';
+import PagePending from '@/shared/ui/components/PagePending';
+import { ensureApplicationStoreCleanupsRegistered } from '@/shared/utils/application-store-cleanups';
 import { requestIdleCallbackHandle } from '@/shared/ui/utils/idle-callback';
-import { localStackMode } from '@/modules/local-stack/services/local-stack-mode';
-import App from './App';
-import { CornerWindowControls } from '@/shared/ui/components/WindowControls';
-
-import { StrictMode } from 'react';
-import { createRoot } from 'react-dom/client';
+import { mount } from '@pollium/readable-react/app/mount';
 
 requestIdleCallbackHandle(() => {
     void import('invokers-polyfill');
@@ -33,27 +39,25 @@ if (navigator.userAgent.includes('Electron') || voltBridge) {
     });
 }
 
-const root = createRoot(document.getElementById('root')!);
+ensureApplicationStoreCleanupsRegistered();
+followSession();
 
-const renderApp = (): void => {
-    root.render(
-        <StrictMode>
-            <App />
-            <CornerWindowControls />
-        </StrictMode>
-    );
-};
+const router = mount({
+    ...webOptions,
+    pages: import.meta.glob('/src/modules/*/pages/**/{index,layout}.tsx'),
+    meta: import.meta.glob('/src/modules/*/pages/**/meta.ts', { import: 'meta', eager: true }),
+    frame: AppFrame,
+    layout: ProtectedFrame,
+    notFound: NotFoundState,
+    pending: <PagePending />,
+    signIn: '/auth/sign-in',
+    home: '/dashboard',
+    guards,
+    boot,
+    booting,
+    wrap: (app) => <AppRoot>{app}</AppRoot>,
+    // withViewTransitions decides per navigation instead.
+    router: { useTransitions: false }
+});
 
-// A browser running its own VOLT starts it before the app talks to it.
-if (localStackMode.isEnabled()) {
-    void import('@/modules/local-stack/components/LocalStackBoot').then(({ default: LocalStackBoot }) => {
-        root.render(
-            <>
-                <LocalStackBoot onReady={renderApp} />
-                <CornerWindowControls />
-            </>
-        );
-    });
-} else {
-    renderApp();
-}
+withViewTransitions(router);

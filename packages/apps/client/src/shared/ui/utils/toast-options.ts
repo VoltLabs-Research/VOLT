@@ -1,9 +1,12 @@
+import type { ErrorCopy } from '@pollium/readable-react/errors/copy';
 import type { SileoOptions } from 'sileo';
 
 export interface PromiseToastOptions<T = unknown> {
     loading: SileoOptions;
     success: SileoOptions | ((data: T) => SileoOptions);
     error: SileoOptions;
+    // The copy of the domain whose endpoint may refuse, from copyFor() over its error table.
+    copy?: ErrorCopy;
 }
 
 interface CreatePromiseToastOptionsInput {

@@ -3,10 +3,10 @@ import { analysisQuery } from '@/modules/analysis/hooks/queries';
 import { confirm } from '@/shared/ui/hooks/use-confirm';
 import { runCrudMutation } from '@/shared/ui/hooks/toast';
 import { sileo } from 'sileo';
-import type { ListingRow } from '@volt/contracts/modules/plugin/listing';
+import type { ListingRowData } from '@volt/contracts/modules/plugin/listing';
 import { createListingDeleteConfirmation } from '@/shared/ui/utils/listing-messages';
 
-const deleteAnalysisMessage = createListingDeleteConfirmation<ListingRow>({
+const deleteAnalysisMessage = createListingDeleteConfirmation<ListingRowData>({
     singularName: 'analysis',
     pluralName: 'analyses',
     untitledLabel: 'Untitled Analysis',
@@ -16,7 +16,7 @@ const deleteAnalysisMessage = createListingDeleteConfirmation<ListingRow>({
 const useDeletePluginListingAnalyses = () => {
     const deleteAnalysisMutation = analysisQuery.useDeleteMutation();
 
-    return useCallback(async (rows: ListingRow[]) => {
+    return useCallback(async (rows: ListingRowData[]) => {
         const analysisIds = rows
             .map((row) => row.analysisId)
             .filter((analysisId): analysisId is string => Boolean(analysisId));

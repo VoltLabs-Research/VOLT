@@ -8,6 +8,7 @@ import { resetTeamScopedStores } from '@/shared/utils/application-store-cleanups
 import queryClient from '@/shared/query/query-client';
 import { getPreservedQueryPrefixes, runManualAppCleanup } from '@/shared/utils/app-cleanup-registry';
 import { create } from 'zustand';
+import type { Team } from '@volt/contracts/modules/team/domain';
 
 interface TeamStore {
     selectedTeamId: string | null;
@@ -73,6 +74,34 @@ export const useTeamStore = create<TeamStore>((set) => ({
     reset: () => set(initialState)
 }));
 
+/**
+ * Keeps the selection on a team the user has: a team picked but not in the list yet (created or joined
+ * a moment ago) stays picked, a stored team that is gone gives way to the first one, and no teams
+ * clear it.
+ */
+export const selectTeamFrom = (teams: Team[]): void => {
+    const { selectedTeamId, pendingSelectedTeamId, setSelectedTeamId, confirmSelectedTeamId } = useTeamStore.getState();
+
+    if (teams.length === 0) {
+        setSelectedTeamId(null);
+        return;
+    }
+
+    if (pendingSelectedTeamId && teams.some((team) => team._id === pendingSelectedTeamId)) {
+        confirmSelectedTeamId(pendingSelectedTeamId);
+        return;
+    }
+
+    if (pendingSelectedTeamId && selectedTeamId === pendingSelectedTeamId) {
+        return;
+    }
+
+    const teamToSelect = teams.find((team) => team._id === selectedTeamId) ?? teams[0];
+    if (teamToSelect._id !== selectedTeamId) {
+        setSelectedTeamId(teamToSelect._id);
+    }
+};
+
 const resetTeamDependentStores = (): void => {
     queryClient.removeQueries({ queryKey: TEAM_QUERY_KEYS.permissions() });
     queryClient.removeQueries({ queryKey: TEAM_MEMBER_QUERY_KEYS.members() });
@@ -87,6 +116,9 @@ const isPreservedQuery = (queryKey: readonly unknown[]): boolean => {
     return getPreservedQueryPrefixes().includes(first);
 };
 
+// readable-react keeps each answer under its filled path, and every team-scoped route carries
+// :teamId, so the next team never reads the last one's; those answers go once nobody reads them.
+// What is purged here is the old query client's and the stores'.
 export const resetTeamScopedApplicationState = (): void => {
     resetTeamScopedStores();
 

@@ -1,4 +1,3 @@
-import { ErrorCodes } from '@core/constants/error-codes';
 import { getAnalysisStorageCleanupTargets } from '@shared/utilities/storage-cleanup-prefixes';
 import { getTrajectoryStorageCleanupTargets } from '@shared/utilities/trajectory-storage-cleanup-prefixes';
 import StoragePlacementEntity from '@modules/cluster/models/StoragePlacement';
@@ -15,7 +14,6 @@ import Trajectory from '@modules/trajectory/models/Trajectory';
 import Plugin from '@modules/plugin/models/Plugin';
 import SceneArtifact from '@modules/trajectory/models/SceneArtifact';
 import teamClusterSelectionService from '@modules/cluster/services/team-cluster/TeamClusterSelectionService';
-import ApplicationError from '@shared/errors/ApplicationError';
 import { isUniqueViolation } from '@shared/persistence/unique-violation';
 import type {
     StoragePlacementBucketRef,
@@ -24,6 +22,10 @@ import type {
 } from '@shared/contracts/types/team-cluster';
 import { In } from 'typeorm';
 import { TEAM_CLUSTER_OBJECT_STORE_BUCKET } from '@voltstack/daemon-cluster-client';
+import { TrajectoryErrors } from '@volt/contracts/modules/trajectory/errors';
+import { AnalysisErrors } from '@volt/contracts/modules/analysis/errors';
+import { PluginErrors } from '@volt/contracts/modules/plugin/errors';
+import { StoragePlacementErrors } from '@volt/contracts/modules/cluster/errors';
 
 const buildPluginBinaryPlacementBuckets = (pluginId: string): StoragePlacementBucketRef[] => [{
     bucket: TEAM_CLUSTER_OBJECT_STORE_BUCKET.Plugins,
@@ -307,7 +309,7 @@ class StoragePlacementService {
         if(scopeType === 'trajectory'){
             const trajectory = await Trajectory.findOneBy({ id: scopeId });
             if(!trajectory){
-                throw ApplicationError.notFound(ErrorCodes.TRAJECTORY_NOT_FOUND, 'Trajectory not found for storage placement');
+                throw TrajectoryErrors.NotFound();
             }
 
             return this.resolveTrajectoryPlacementDefinition(trajectory);
@@ -316,7 +318,7 @@ class StoragePlacementService {
         if(scopeType === 'analysis'){
             const analysis = await Analysis.findOneBy({ id: scopeId });
             if(!analysis){
-                throw ApplicationError.notFound(ErrorCodes.ANALYSIS_NOT_FOUND, 'Analysis not found for storage placement');
+                throw AnalysisErrors.NotFound();
             }
 
             return this.resolveAnalysisPlacementDefinition(analysis);
@@ -330,7 +332,7 @@ class StoragePlacementService {
             }
         });
         if(!plugin){
-            throw ApplicationError.notFound(ErrorCodes.PLUGIN_NOT_FOUND, 'Plugin not found for storage placement');
+            throw PluginErrors.NotFound();
         }
 
         return {
@@ -343,10 +345,7 @@ class StoragePlacementService {
     private resolveTrajectoryPlacementDefinition(trajectory: Trajectory): ResolvedPlacementDefinition{
         const storageClusterId = trajectory.storageClusterId;
         if(!storageClusterId){
-            throw ApplicationError.conflict(
-                ErrorCodes.STORAGE_PLACEMENT_TRAJECTORY_STORAGE_CLUSTER_REQUIRED,
-                'Trajectory storage cluster is required before creating a storage placement'
-            );
+            throw StoragePlacementErrors.TrajectoryStorageClusterRequired();
         }
 
         return {
@@ -359,10 +358,7 @@ class StoragePlacementService {
     private resolveAnalysisPlacementDefinition(analysis: Analysis): ResolvedPlacementDefinition{
         const storageClusterId = analysis.storageClusterId;
         if(!storageClusterId){
-            throw ApplicationError.conflict(
-                ErrorCodes.STORAGE_PLACEMENT_ANALYSIS_STORAGE_CLUSTER_REQUIRED,
-                'Analysis storage cluster is required before creating a storage placement'
-            );
+            throw StoragePlacementErrors.AnalysisStorageClusterRequired();
         }
 
         return {

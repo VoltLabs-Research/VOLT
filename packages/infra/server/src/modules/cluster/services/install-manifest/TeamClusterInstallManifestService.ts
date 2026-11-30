@@ -1,4 +1,3 @@
-import { ErrorCodes } from '@core/constants/error-codes';
 import type { TeamCluster } from '@modules/cluster/contracts/team-cluster';
 import TeamClusterEntity from '@modules/cluster/models/TeamCluster';
 import type {
@@ -18,12 +17,12 @@ import {
     TEAM_CLUSTER_INSTALL_MANIFEST_VERSION
 } from '@modules/cluster/services/install-manifest/TeamClusterInstallManifestFiles';
 import { normalizeTeamClusterInstallRoot } from '@modules/cluster/services/install-manifest/TeamClusterInstallRoot';
-import ApplicationError from '@shared/errors/ApplicationError';
 import daemonCredentialGuard from '@modules/cluster/services/daemon/DaemonCredentialGuard';
 import archiver from 'archiver';
 import path from 'node:path';
 import { PassThrough } from 'node:stream';
 import { buffer } from 'node:stream/consumers';
+import { TeamClusterErrors } from '@volt/contracts/modules/cluster/errors';
 
 const createTeamClusterDaemonBuildContextArchiveBase64 = async (
     files: TeamClusterInstallManifestFileView[]
@@ -102,7 +101,7 @@ class TeamClusterInstallManifestService {
     private requireCloudUrl(): string {
         const rawCloudUrl = process.env.SERVER_ENDPOINT?.trim();
         if (!rawCloudUrl) {
-            throw ApplicationError.internalServerError('SERVER_ENDPOINT is required to generate the team cluster install manifest');
+            throw new Error('SERVER_ENDPOINT is required to generate the team cluster install manifest');
         }
 
         return rawCloudUrl.replace(/\/+$/g, '');
@@ -111,7 +110,7 @@ class TeamClusterInstallManifestService {
     private requireInstallRoot(installRoot: string): string {
         const normalizedInstallRoot = normalizeTeamClusterInstallRoot(installRoot);
         if (!normalizedInstallRoot) {
-            throw ApplicationError.badRequest(ErrorCodes.TEAM_CLUSTER_INVALID_INSTALL_ROOT, 'Install root is required');
+            throw TeamClusterErrors.InvalidInstallRoot();
         }
 
         return normalizedInstallRoot;
@@ -137,7 +136,7 @@ class TeamClusterInstallManifestService {
         });
 
         if (!updateResult.affected) {
-            throw ApplicationError.notFound(ErrorCodes.TEAM_CLUSTER_NOT_FOUND, 'Team cluster not found');
+            throw TeamClusterErrors.NotFound();
         }
     }
 }

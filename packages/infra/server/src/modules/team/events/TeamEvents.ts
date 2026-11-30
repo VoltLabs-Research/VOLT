@@ -1,4 +1,4 @@
-import { DefineEventGroup, Event } from '@shared/events/EventGroup';
+import { DefineEventGroup, Event } from '@pollium/readable/events/EventBus';
 import SecretKey from '@modules/team/models/SecretKey';
 import SecretKeyUsageLog from '@modules/team/models/SecretKeyUsageLog';
 import TeamAIIntegration from '@modules/team/models/TeamAIIntegration';
@@ -9,7 +9,7 @@ import CatalogFolder from '@shared/persistence/models/CatalogFolder';
 
 @DefineEventGroup('team')
 export default class TeamEvents{
-    @Event('team.deleted')
+    @Event('deleted')
     async deleteTeamScopedRecords({ teamId }: EventMap['team.deleted']){
         const filter = { team: teamId };
 
@@ -21,13 +21,8 @@ export default class TeamEvents{
         await TeamRole.delete(filter);
     }
 
-    @Event('team.deleted')
+    @Event('deleted')
     async deleteCatalogFolders({ teamId }: EventMap['team.deleted']){
         await CatalogFolder.delete({ team: teamId });
-    }
-
-    @Event('user.deleted')
-    async deleteMemberships({ userId }: EventMap['user.deleted']){
-        await TeamMember.delete({ user: userId });
     }
 }

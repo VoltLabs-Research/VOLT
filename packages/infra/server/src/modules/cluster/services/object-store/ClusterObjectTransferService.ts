@@ -1,7 +1,5 @@
-import { ErrorCodes } from '@core/constants/error-codes';
 import objectGatewayClient from '@modules/cluster/services/object-gateway/TeamClusterObjectGatewayClient';
 import clusterObjectSignedUrlService from '@modules/cluster/services/object-store/ClusterObjectSignedUrlService';
-import ApplicationError from '@shared/errors/ApplicationError';
 
 import type {
     ClusterObjectAccessClaims,
@@ -12,6 +10,7 @@ import type {
     TeamClusterObjectGatewayStreamResponse
 } from '@shared/contracts/types/TeamClusterObjectGateway';
 import type { Readable as NodeReadable } from 'node:stream';
+import { ClusterObjectErrors } from '@volt/contracts/modules/cluster/errors';
 
 interface ClusterObjectTransferWriteInput {
     stream: NodeReadable;
@@ -34,10 +33,7 @@ class ClusterObjectTransferService {
         const contentLength = this.#requireContentLength(input.contentLength);
 
         if (claims.contentLength !== undefined && claims.contentLength !== contentLength) {
-            throw ApplicationError.badRequest(
-                ErrorCodes.CLUSTER_OBJECT_CONTENT_LENGTH_MISMATCH,
-                'Uploaded object size does not match the signed URL'
-            );
+            throw ClusterObjectErrors.ContentLengthMismatch();
         }
 
         await objectGatewayClient.putStream(claims.ownerClusterId, {
@@ -88,10 +84,7 @@ class ClusterObjectTransferService {
         const claims = token ? await clusterObjectSignedUrlService.verify(token) : null;
 
         if (!claims || claims.operation !== operation || claims.teamId !== teamId) {
-            throw ApplicationError.unauthorized(
-                ErrorCodes.CLUSTER_OBJECT_INVALID_SIGNED_URL,
-                'Object URL is invalid or expired'
-            );
+            throw ClusterObjectErrors.InvalidSignedUrl();
         }
 
         return claims;
@@ -99,10 +92,7 @@ class ClusterObjectTransferService {
 
     #requireContentLength(contentLength: number | undefined): number {
         if (contentLength === undefined || !Number.isInteger(contentLength) || contentLength < 0) {
-            throw ApplicationError.badRequest(
-                ErrorCodes.CLUSTER_OBJECT_CONTENT_LENGTH_REQUIRED,
-                'content-length header is required for object uploads'
-            );
+            throw ClusterObjectErrors.ContentLengthRequired();
         }
 
         return contentLength;

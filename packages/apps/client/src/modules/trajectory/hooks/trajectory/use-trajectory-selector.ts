@@ -1,5 +1,6 @@
-import { useTrajectoriesInfiniteQuery } from './queries';
-import useAccessDenied from '@/shared/ui/hooks/use-access-denied';
+import { isAccessDeniedError } from '@/shared/errors/core/report-error';
+import { usePages } from '@pollium/readable-react/query/usePages';
+import { trajectoryRoutes } from '@volt/contracts/modules/trajectory/routes';
 import { sileo } from 'sileo';
 import { useCallback, useEffect, useMemo } from 'react';
 import type { Trajectory } from '@volt/contracts/modules/trajectory/domain';
@@ -24,40 +25,21 @@ interface UseTrajectorySelectorReturn {
 const DEFAULT_LIMIT = 20;
 
 export default function useTrajectorySelector({ allowEmpty, emptyLabel }: UseTrajectorySelectorOptions): UseTrajectorySelectorReturn {
-    const { checkAccessDeniedError } = useAccessDenied();
-
-    const {
-        data,
-        isLoading,
-        isFetchingNextPage,
-        hasNextPage,
-        fetchNextPage,
-        error
-    } = useTrajectoriesInfiniteQuery({
-        page: 1,
-        limit: DEFAULT_LIMIT
-    });
+    const pages = usePages(trajectoryRoutes.list, {}, { limit: DEFAULT_LIMIT, retry: 2 });
+    const { items: allTrajectories, error, hasMore, loadingMore, loadMore: loadNextPage } = pages;
+    const isLoading = pages.loading;
 
     useEffect(() => {
-        if (error && !checkAccessDeniedError(error)) {
+        if (error && !isAccessDeniedError(error)) {
             sileo.error({ title: 'Failed to load trajectories' });
         }
-    }, [error, checkAccessDeniedError]);
-
-    const allTrajectories = useMemo((): Trajectory[] => {
-        if (!data) {
-            return [];
-        }
-        return data.pages.flatMap((page) => page.data);
-    }, [data]);
-
-    const hasMore = hasNextPage ?? false;
+    }, [error]);
 
     const loadMore = useCallback(() => {
-        if (!isLoading && !isFetchingNextPage && hasMore) {
-            fetchNextPage();
+        if (!isLoading && !loadingMore && hasMore) {
+            loadNextPage();
         }
-    }, [isLoading, isFetchingNextPage, hasMore, fetchNextPage]);
+    }, [isLoading, loadingMore, hasMore, loadNextPage]);
 
     const selectOptions = useMemo((): TrajectorySelectOption[] => {
         const result: TrajectorySelectOption[] = [];
@@ -81,7 +63,7 @@ export default function useTrajectorySelector({ allowEmpty, emptyLabel }: UseTra
 
     return {
         options: selectOptions,
-        isLoading: isLoading || isFetchingNextPage,
+        isLoading: isLoading || loadingMore,
         loadMore
     };
 }

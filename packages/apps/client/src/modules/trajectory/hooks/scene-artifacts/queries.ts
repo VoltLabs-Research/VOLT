@@ -1,11 +1,10 @@
-import sceneArtifactService from '../../api/services/scene-artifacts-service';
 import { useQueries } from '@tanstack/react-query';
 import { buildKeys } from '@/shared/query/query-keys';
 import { createQuery } from '@/shared/query/create-query';
 import { snapshotQueries } from '@/shared/query/cache-utils';
 import queryClient from '@/shared/query/query-client';
 import { currentCanvasDataAccess, currentAccessKey } from '@/modules/canvas/api/access/use-canvas-access-store';
-import type { PaginatedResponse } from '@voltstack/voltclient';
+import type { PageOf } from '@pollium/readable-contracts/http';
 import type { QueryDataSnapshot } from '@/shared/query/cache-utils';
 import type { SceneArtifact } from '@volt/contracts/modules/trajectory/domain';
 import type {
@@ -13,8 +12,9 @@ import type {
     RenderableExposurePayload
 } from '../../api/services/scene-artifacts-service';
 
-type SceneArtifactsPage = PaginatedResponse<SceneArtifact | RenderableExposurePayload>;
+type SceneArtifactsPage = PageOf<SceneArtifact | RenderableExposurePayload>;
 
+// The canvas reads a trajectory's scene artifacts through these, with its access mode in the key.
 const BASE_KEY = 'trajectory';
 
 const KEYS = buildKeys<{
@@ -31,34 +31,26 @@ const getSceneArtifactAnalysisId = (item: SceneArtifact | RenderableExposurePayl
         return item.analysisId;
     }
 
-    const analysis = item.analysis;
-    if (typeof analysis === 'string') {
-        return analysis;
-    }
-
-    return analysis?._id;
+    return item.analysis ?? undefined;
 };
 
 const removeAnalysisItemsFromSceneArtifactPage = (
     page: SceneArtifactsPage,
     analysisId: string
 ): SceneArtifactsPage => {
-    const data = page.data.filter((item) => getSceneArtifactAnalysisId(item) !== analysisId);
-    const removedCount = page.data.length - data.length;
+    const items = page.items.filter((item) => getSceneArtifactAnalysisId(item) !== analysisId);
+    const removedCount = page.items.length - items.length;
 
     if (removedCount === 0) {
         return page;
     }
 
-    const total = Math.max(0, page.pagination.total - removedCount);
-
     return {
         ...page,
-        data,
-        pagination: {
-            ...page.pagination,
-            total,
-            totalPages: Math.ceil(total / page.pagination.limit)
+        items,
+        meta: {
+            ...page.meta,
+            total: Math.max(0, page.meta.total - removedCount)
         }
     };
 };
@@ -112,7 +104,3 @@ export const useSceneArtifactsQueries = (paramsList: ListSceneArtifactsInput[]) 
         }))
     });
 };
-
-export const fetchSceneArtifactsByTeam = (
-    params: Parameters<typeof sceneArtifactService.listByTeam>[0]
-) => sceneArtifactService.listByTeam(params);

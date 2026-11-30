@@ -1,3 +1,4 @@
+import { RuntimeError } from '@pollium/readable/app/errors';
 import { afterAll, beforeAll, beforeEach, describe, test } from 'vitest';
 import assert from 'node:assert/strict';
 import typia from 'typia';
@@ -6,8 +7,6 @@ import AIToolController from '@shared/ai/AIToolController';
 import { AITool, AIToolAccess, BrowserAITool } from '@shared/ai/tool';
 import type { AIToolScope } from '@shared/contracts/types/AiToolScope';
 import { generateEntityId } from '@shared/persistence/entity-id';
-import ApplicationError from '@shared/errors/ApplicationError';
-import { ErrorCodes } from '@core/constants/error-codes';
 import { socketIOEmitter } from '@modules/socket/services/SocketIOEmitter';
 import AIMessage from '@modules/ai/models/AIMessage';
 import conversationService from '@modules/ai/services/ConversationService';
@@ -268,7 +267,7 @@ describe('AI chat turns', () => {
                 approvalId: 'forged',
                 approved: true
             }]
-        }), (error: unknown) => error instanceof ApplicationError && error.code === ErrorCodes.AI_APPROVAL_NOT_FOUND);
+        }), (error: unknown) => error instanceof RuntimeError && error.message === 'AI::ApprovalNotFound');
         assert.deepEqual(written, []);
     });
 
@@ -356,7 +355,7 @@ describe('AI chat turns', () => {
 
         await assert.rejects(
             chatStreamService.prepare(harness.userId, say(conversation.id, 'second'), 'socket-1'),
-            (error: unknown) => error instanceof ApplicationError && error.code === ErrorCodes.AI_TURN_IN_PROGRESS
+            (error: unknown) => error instanceof RuntimeError && error.message === 'AI::TurnInProgress'
         );
 
         const frames = chatStreamService.respond(prepared, payload)[Symbol.asyncIterator]();

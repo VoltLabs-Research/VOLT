@@ -30,7 +30,7 @@ export const useMarkAllReadMutation = createMutation<void, void>(
             ...current,
             pages: current.pages.map((page) => ({
                 ...page,
-                data: page.data.map((notification) => ({
+                items: page.items.map((notification) => ({
                     ...notification,
                     read: true
                 }))

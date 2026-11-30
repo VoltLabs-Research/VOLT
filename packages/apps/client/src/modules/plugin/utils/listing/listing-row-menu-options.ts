@@ -2,7 +2,7 @@ import { Eye, Table, Trash2 } from 'lucide-react';
 import formatSnakeCaseToTitle from '@/modules/plugin/utils/listing/format-snake-case';
 import { buildAtomsViewerPath } from '@/modules/trajectory/utils/build-atoms-viewer-path';
 import type { MenuOption } from '@/shared/contracts/menu';
-import type { ListingRow } from '@volt/contracts/modules/plugin/listing';
+import type { ListingRowData } from '@volt/contracts/modules/plugin/listing';
 
 interface BuildSubListingsPathParams {
     trajectoryId: string;
@@ -39,7 +39,7 @@ interface ListingRowSubListingTarget {
 }
 
 interface ListingRowMenuOptionsParams {
-    row: ListingRow;
+    row: ListingRowData;
     subListingNames: string[];
     navigate: (path: string) => void;
 

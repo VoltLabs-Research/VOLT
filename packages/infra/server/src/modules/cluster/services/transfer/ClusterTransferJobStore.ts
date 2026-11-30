@@ -1,4 +1,3 @@
-import { ErrorCodes } from '@core/constants/error-codes';
 
 import ClusterTransferJobEntity from '@modules/cluster/models/ClusterTransferJob';
 import { toClusterTransferJobLike, type ClusterTransferJob } from '@modules/cluster/contracts/cluster-transfer-job';
@@ -13,7 +12,6 @@ import type {
     ClusterTransferJobState
 } from '@volt/contracts/modules/cluster/domain';
 import { type StoragePlacementScopeType as StoragePlacementScopeTypeColumn } from '@modules/cluster/contracts/storage-placement';
-import ApplicationError from '@shared/errors/ApplicationError';
 import type {
     StoragePlacementScopeType
 } from '@shared/contracts/types/team-cluster';
@@ -24,6 +22,7 @@ import {
     CLUSTER_TRANSFER_WORKER_ID,
     OPEN_TRANSFER_JOB_STATES
 } from '@modules/cluster/services/transfer/cluster-transfer-constants';
+import { ClusterTransferErrors } from '@volt/contracts/modules/cluster/errors';
 
 class ClusterTransferJobStore{
     async findById(jobId: string): Promise<ClusterTransferJob | null> {
@@ -41,7 +40,7 @@ class ClusterTransferJobStore{
     ): Promise<ClusterTransferJob> {
         const jobEntity = await ClusterTransferJobEntity.findOneBy({ id: jobId });
         if (!jobEntity) {
-            throw ApplicationError.notFound(ErrorCodes.CLUSTER_TRANSFER_JOB_NOT_FOUND, 'Cluster transfer job not found during update');
+            throw ClusterTransferErrors.JobNotFound();
         }
 
         const updatedJobEntity = await Object.assign(jobEntity, {

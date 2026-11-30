@@ -1,6 +1,7 @@
+import { pageInfo } from '@voltstack/voltclient';
 import type { PaginatedResponse } from '@voltstack/voltclient';
-import usePaginationParams from '@/shared/ui/hooks/use-pagination-params';
-import { isApiError, resolveErrorTitle } from '@/shared/errors/core/report-error';
+import useListingSearch from '@/shared/ui/hooks/use-listing-search';
+import { isAccessDeniedError, isApiError, resolveErrorTitle } from '@/shared/errors/core/report-error';
 import queryClient from '@/shared/query/query-client';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { useCallback, useRef, useEffect, useMemo } from 'react';
@@ -22,7 +23,7 @@ interface UseDocumentListingPaginationReturn<T extends { _id: string }> {
     isFetchingMore: boolean;
     hasMore: boolean;
     error: string | null;
-    errorCode: string | null;
+    isAccessDenied: boolean;
     search: string;
     handleLoadMore: () => void;
     refresh: () => void;
@@ -36,11 +37,11 @@ function useDocumentListingPagination<T extends { _id: string }, TContext = Reco
         fetchData,
         transformData,
         context,
-        defaultLimit = 20,
+        defaultLimit: limit = 20,
         enabled = true
     } = props;
 
-    const { limit, search } = usePaginationParams({ defaultLimit });
+    const { search } = useListingSearch();
 
     const fetchDataRef = useRef(fetchData);
     useEffect(() => {
@@ -82,11 +83,13 @@ function useDocumentListingPagination<T extends { _id: string }, TContext = Reco
             return fetchDataRef.current(params);
         },
         initialPageParam: 1,
-        getNextPageParam: (lastPage) =>
-            lastPage.pagination.hasMore ? lastPage.pagination.page + 1 : undefined,
+        getNextPageParam: (lastPage) => {
+            const { hasMore, page } = pageInfo(lastPage.meta);
+            return hasMore ? page + 1 : undefined;
+        },
         enabled,
         retry: (failureCount, error) => {
-            if (isApiError(error) && error.status !== undefined && error.status < 500) {
+            if (isApiError(error) && error.status > 0 && error.status < 500) {
                 return false;
             }
 
@@ -103,7 +106,7 @@ function useDocumentListingPagination<T extends { _id: string }, TContext = Reco
         const seenIds = new Set<string>();
 
         for (const page of infiniteData.pages) {
-            for (const item of page.data) {
+            for (const item of page.items) {
                 if (seenIds.has(item._id)) {
                     continue;
                 }
@@ -121,10 +124,7 @@ function useDocumentListingPagination<T extends { _id: string }, TContext = Reco
         return resolveErrorTitle(queryError, 'Failed to fetch data');
     }, [queryError]);
 
-    const errorCode = useMemo<string | null>(() => {
-        if (!queryError) return null;
-        return isApiError(queryError) ? queryError.code : null;
-    }, [queryError]);
+    const isAccessDenied = isAccessDeniedError(queryError);
 
     const hasMore = hasNextPage ?? false;
     const isFetchingMore = isFetchingNextPage;
@@ -145,7 +145,7 @@ function useDocumentListingPagination<T extends { _id: string }, TContext = Reco
         isFetchingMore,
         hasMore,
         error,
-        errorCode,
+        isAccessDenied,
         search,
         handleLoadMore,
         refresh

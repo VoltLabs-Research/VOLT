@@ -1,7 +1,6 @@
-import { ErrorCodes } from '@core/constants/error-codes';
 import type { FilterExpression } from '@modules/trajectory/services/trajectory/AtomPropertiesService';
-import ApplicationError from '@shared/errors/ApplicationError';
 import type { ParticleFilterCombinator } from '@volt/contracts/modules/trajectory/http';
+import { TrajectoryErrors } from '@volt/contracts/modules/trajectory/errors';
 
 interface ParticleFilterConditionInput {
     property: string;
@@ -66,10 +65,7 @@ export const buildParticleFilterRequest = (
     const conditions = normalizeConditions(input.conditions);
 
     if (conditions.length === 0) {
-        throw ApplicationError.badRequest(
-            ErrorCodes.TRAJECTORY_PARTICLE_FILTER_CONDITIONS_REQUIRED,
-            'A particle filter requires at least one condition.'
-        );
+        throw TrajectoryErrors.ParticleFilterConditionsRequired();
     }
 
     return {
