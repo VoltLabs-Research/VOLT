@@ -89,7 +89,8 @@ export const cloneTrajectory = async (input: CloneTrajectoryInput): Promise<Clon
         status: TrajectoryStatus.Processing,
         stats: { ...source.stats },
         hasPreview: false,
-        isPublic: true,
+        // A private trajectory's copy stays private.
+        isPublic: source.isPublic,
         updatedAt: now,
         createdAt: now
     }).save();
