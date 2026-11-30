@@ -5,5 +5,6 @@ Object.assign(process.env, {
     PORT: '0',
     CORS_ORIGIN: '*',
     SECRET_KEY: 'volt-server-tests-secret-key',
+    VOLT_SECRET_ENCRYPTION_KEY: 'volt-server-tests-encryption-key',
     LOG_LEVEL: 'silent'
 });
