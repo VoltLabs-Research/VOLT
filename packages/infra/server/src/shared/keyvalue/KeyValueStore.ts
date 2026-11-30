@@ -1,5 +1,6 @@
 import KeyValueEntry from '@shared/persistence/models/KeyValueEntry';
 import { onSqlite } from '@pollium/readable/database/dialect';
+import { advisoryLock } from '@pollium/readable/database/queries';
 import { sqliteNow, toSqliteDateTimeOrNull } from '@shared/persistence/sqlite-time';
 import type { EntityManager } from 'typeorm';
 
@@ -13,6 +14,9 @@ interface KeyValueWriteOptions extends KeyValueTtlOptions {
 }
 
 const KEY_CHUNK_SIZE = 500;
+
+// The advisory lock namespace of withLock, apart from any other lock the app takes.
+const LOCK_NAMESPACE = 0x564b5631;
 
 const deadlineFromMs = (ttlMs: number | undefined): Date | null =>
     ttlMs === undefined ? null : new Date(Date.now() + ttlMs);
@@ -32,8 +36,6 @@ export abstract class KeyValueStore {
     constructor(protected readonly manager: EntityManager) {}
 
     protected abstract withManager(manager: EntityManager): KeyValueStore;
-
-    protected abstract acquireLock(name: string): Promise<void>;
 
     abstract get(key: string): Promise<string | null>;
     abstract getMany(keys: string[]): Promise<(string | null)[]>;
@@ -57,7 +59,8 @@ export abstract class KeyValueStore {
 
     withLock<R>(name: string, work: (store: KeyValueStore) => Promise<R>): Promise<R> {
         return this.transaction(async (store) => {
-            await store.acquireLock(name);
+            // A no-op on SQLite, whose transactions already run one at a time.
+            await advisoryLock(store.manager, LOCK_NAMESPACE, name);
             return work(store);
         });
     }
@@ -76,10 +79,6 @@ const PG_LIVE = '("expiresAt" IS NULL OR "expiresAt" > now())';
 class PostgresKeyValueStore extends KeyValueStore {
     protected withManager(manager: EntityManager): KeyValueStore {
         return new PostgresKeyValueStore(manager);
-    }
-
-    protected async acquireLock(name: string): Promise<void> {
-        await this.manager.query('SELECT pg_advisory_xact_lock(hashtext($1))', [name]);
     }
 
     async get(key: string): Promise<string | null> {
@@ -267,8 +266,6 @@ class SqliteKeyValueStore extends KeyValueStore {
     protected withManager(manager: EntityManager): KeyValueStore {
         return new SqliteKeyValueStore(manager);
     }
-
-    protected async acquireLock(): Promise<void> {}
 
     async get(key: string): Promise<string | null> {
         const rows = await this.manager.query<{ value: string }[]>(
