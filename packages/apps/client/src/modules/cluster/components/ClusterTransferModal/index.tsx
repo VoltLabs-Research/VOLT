@@ -1,7 +1,9 @@
 import { CLUSTER_TRANSFER_MODAL_ID } from '@/modules/cluster/contracts/modal-ids';
 import { ErrorSurface } from '@/shared/contracts/errors';
 import { reportError } from '@/shared/errors/core/report-error';
-import { useTeamClusterTransferJobsQuery } from '@/modules/cluster/hooks/team-cluster/queries';
+import { clusterCopy } from '@/modules/cluster/i18n/errors';
+import { teamClusterRoutes } from '@volt/contracts/modules/cluster/routes';
+import { useQuery } from '@pollium/readable-react/query/useQuery';
 import { Modal } from '@/shared/ui/modal/Modal';
 import { closeModal } from '@/shared/ui/modal/use-modal-store';
 import ClusterModalActionFooter from '@/modules/cluster/components/shared/ClusterModalActionFooter';
@@ -61,20 +63,14 @@ const ClusterTransferModal = ({
         setQueuedMessage(null);
     }, [destinationOptions, teamCluster]);
 
-    const transferJobsQuery = useTeamClusterTransferJobsQuery({
-        teamId: teamId ?? '',
-        teamClusterId: teamCluster?._id ?? '',
-        page: 1,
-        limit: 8
-    }, {
-        enabled: Boolean(teamId) && Boolean(teamCluster?._id),
-        refetchInterval: (query) => {
-            const jobs = query.state.data?.data ?? [];
-            return jobs.some(isClusterTransferJobOpen) ? 3000 : false;
-        }
-    });
+    // Polled while a job is still moving data.
+    const transferJobsQuery = useQuery(
+        teamClusterRoutes.listTransferJobs,
+        teamId && teamCluster ? { path: { teamId, teamClusterId: teamCluster._id }, query: { limit: 8 } } : null,
+        { pollMs: (page) => page?.items.some(isClusterTransferJobOpen) ? 3000 : false }
+    );
 
-    const transferJobs = transferJobsQuery.data?.data ?? [];
+    const transferJobs = transferJobsQuery.data?.items ?? [];
 
     const clusterNameById = useMemo(() => {
         return new Map(clusters.map((cluster) => [cluster._id, cluster.name]));
@@ -97,12 +93,15 @@ const ClusterTransferModal = ({
 
         try {
             const result = await onSave(destinationClusterId);
-            setQueuedMessage(result.message);
-            await transferJobsQuery.refetch();
+            // The POST already refreshes the transfers it sits under.
+            setQueuedMessage(result.requestedJobs.length === 1
+                ? 'Queued 1 transfer job for this cluster.'
+                : `Queued ${result.requestedJobs.length} transfer jobs for this cluster.`);
         } catch (err: unknown) {
             setError(reportError(err, {
                 surface: ErrorSurface.Silent,
-                fallbackTitle: 'Failed to queue transfer jobs'
+                fallbackTitle: 'Failed to queue transfer jobs',
+                copy: clusterCopy
             }).title);
         } finally {
             setIsSubmitting(false);
@@ -161,7 +160,7 @@ const ClusterTransferModal = ({
                 )}
                 <div className='flex flex-col gap-3'>
                     <h3 className='text-base font-medium text-foreground'>Recent transfer jobs</h3>
-                    {transferJobsQuery.isLoading ? (
+                    {transferJobsQuery.loading && transferJobsQuery.data === null ? (
                         <div className='flex flex-col gap-3' role='status' aria-label='Loading transfer jobs'>
                             {TRANSFER_JOB_SKELETON_KEYS.map((index) => (
                                 <div className='flex flex-col gap-2 p-4 rounded-xl bg-foreground/4' key={index}>
