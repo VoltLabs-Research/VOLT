@@ -99,7 +99,7 @@ const useConversations = () => {
 
     return {
         teamId,
-        conversations: list.data?.data ?? [],
+        conversations: list.data?.items ?? [],
         isLoading: list.isLoading,
         error: list.error,
         reload: list.refetch,

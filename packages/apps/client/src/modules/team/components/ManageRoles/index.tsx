@@ -2,7 +2,8 @@ import { Chip } from '@heroui/react';
 import { useSelectedTeam } from '@/modules/team/hooks/team/use-selected-team';
 import useTeamPermissions from '@/modules/team/hooks/team/use-team-permissions';
 import useTeamRoleListingActions from './use-team-role-listing-actions';
-import { rbacConfigQuery } from '@/modules/system/hooks/queries';
+import { systemRoutes } from '@volt/contracts/modules/system/routes';
+import { useQuery } from '@pollium/readable-react/query/useQuery';
 import { RoleEditorModal, openRoleEditorModal } from '../RoleEditorModal';
 import { dateColumn } from '@/shared/ui/utils/column-presets';
 import DocumentListing from '@/shared/ui/components/DocumentListing';
@@ -88,7 +89,7 @@ export default function ManageRolesTemplate() {
         [selectedTeam._id]
     );
 
-    const rbacConfigResult = rbacConfigQuery(undefined);
+    const rbacConfig = useQuery(systemRoutes.rbac, undefined, { staleMs: Infinity });
 
     const handleOpenCreate = useCallback(() => {
         setEditingRole(null);
@@ -155,8 +156,8 @@ export default function ManageRolesTemplate() {
 
             <RoleEditorModal
                 role={editingRole}
-                resources={rbacConfigResult.data?.resources ?? []}
-                actions={rbacConfigResult.data?.actions ?? []}
+                resources={rbacConfig.data?.resources ?? []}
+                actions={rbacConfig.data?.actions ?? []}
                 onSave={handleSaveRole}
                 isSaving={isSaving}
             />

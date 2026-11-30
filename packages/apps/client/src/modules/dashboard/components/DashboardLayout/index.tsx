@@ -38,6 +38,8 @@ import type {
     DashboardHeaderContext
 } from '@/modules/dashboard/hooks/use-dashboard-header-context';
 import Scrollable from '@/shared/ui/components/Scrollable';
+import PageAccess from '@/app/frame/PageAccess';
+import { DashboardFrameContext } from '@/shared/ui/components/PagePending';
 
 type SidebarRailState = 'expanded' | 'collapsed' | 'hidden';
 
@@ -212,7 +214,12 @@ const DashboardLayout = () => {
                             <TrajectoryUploaderContainer>
                                 {/* A new page is a new outlet, as it was under the old fade: its state starts over. */}
                                 <div key={dashboardPageKey(location.pathname)} className='h-full'>
-                                    <Outlet context={outletContext} />
+                                    {/* A page loading, or refused, fills only this surface. */}
+                                    <DashboardFrameContext.Provider value={true}>
+                                        <PageAccess>
+                                            <Outlet context={outletContext} />
+                                        </PageAccess>
+                                    </DashboardFrameContext.Provider>
                                 </div>
                             </TrajectoryUploaderContainer>
                         </Scrollable>

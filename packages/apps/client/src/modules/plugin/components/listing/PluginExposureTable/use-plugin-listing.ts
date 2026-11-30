@@ -5,7 +5,7 @@ import { normalizeListingColumns } from '@/modules/plugin/utils/listing/normaliz
 import { buildListingRowMenuOptions } from '@/modules/plugin/utils/listing/listing-row-menu-options';
 import { useNavigate } from 'react-router-dom';
 import type { MenuOption } from '@/shared/contracts/menu';
-import type { ListingRow } from '@volt/contracts/modules/plugin/listing';
+import type { ListingRowData } from '@volt/contracts/modules/plugin/listing';
 
 interface PluginListingContext {
     pluginId: string;
@@ -77,7 +77,7 @@ const usePluginListing = ({
         });
     }, []);
 
-    const getMenuOptions = useCallback((item: ListingRow, selectedItems: ListingRow[]): MenuOption[] => {
+    const getMenuOptions = useCallback((item: ListingRowData, selectedItems: ListingRowData[]): MenuOption[] => {
         const targetRows = selectedItems.includes(item) ? selectedItems : [item];
 
         return buildListingRowMenuOptions({

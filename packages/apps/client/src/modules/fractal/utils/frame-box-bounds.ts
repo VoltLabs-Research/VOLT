@@ -1,9 +1,8 @@
 import type { BoxBounds } from '@volt/contracts/modules/trajectory/domain';
 import type { Trajectory } from '@volt/contracts/modules/trajectory/domain';
-import type { TimestepInfo } from '@volt/contracts/modules/trajectory/domain';
-import type { SimulationCell } from '@volt/contracts/modules/simulation-cell/domain';
+import type { TimestepInfo, TrajectoryFrameSimulationCell } from '@volt/contracts/modules/trajectory/domain';
 
-const getSimulationCellBoxBounds = (simulationCell?: SimulationCell): BoxBounds | undefined => {
+const getSimulationCellBoxBounds = (simulationCell?: TrajectoryFrameSimulationCell): BoxBounds | undefined => {
     if (!simulationCell) {
         return undefined;
     }
@@ -34,15 +33,11 @@ export const getFrameBoxBounds = (frame: TimestepInfo): BoxBounds => {
         return simulationCellBoxBounds;
     }
 
-    if (frame.boxBounds) {
-        return frame.boxBounds;
-    }
-
     throw new Error(`Frame ${frame.timestep} is missing canonical box bounds.`);
 };
 
 export const hasFrameBoxBounds = (frame: TimestepInfo): boolean => {
-    return Boolean(getSimulationCellBoxBounds(frame.simulationCell) || frame.boxBounds);
+    return Boolean(getSimulationCellBoxBounds(frame.simulationCell));
 };
 
 export const getTrajectoryFrameByTimestep = (
@@ -53,5 +48,6 @@ export const getTrajectoryFrameByTimestep = (
         return undefined;
     }
 
-    return trajectory.frames.find((frame: TimestepInfo) => frame.timestep === currentTimestep);
+    // Only a single trajectory's answer carries its frames.
+    return trajectory.frames?.find((frame: TimestepInfo) => frame.timestep === currentTimestep);
 };

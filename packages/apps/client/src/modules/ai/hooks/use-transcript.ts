@@ -1,3 +1,4 @@
+import { pageInfo } from '@voltstack/voltclient';
 import { useCallback, useEffect, useState } from 'react';
 import { messagesWindowQuery } from '@/modules/ai/hooks/queries';
 import { chatHub } from '@/modules/ai/store/chat-hub';
@@ -58,7 +59,7 @@ const useTranscript = (teamId: string, conversationId: string, session: Pick<Cha
         const loaded = latest.data;
         if (loaded === undefined) return;
 
-        setMessages((current) => mergeMessages(current, loaded.data.map(toUIMessage)));
+        setMessages((current) => mergeMessages(current, loaded.items.map(toUIMessage)));
         chatHub.ready(conversationId);
     }, [conversationId, latest.data, setMessages]);
 
@@ -74,12 +75,12 @@ const useTranscript = (teamId: string, conversationId: string, session: Pick<Cha
         if (reconciled !== conversationId) return;
 
         void refetch().then(({ data }) => {
-            if (data !== undefined) setMessages((current) => mergeMessages(current, data.data.map(toUIMessage)));
+            if (data !== undefined) setMessages((current) => mergeMessages(current, data.items.map(toUIMessage)));
             chatHub.ready(conversationId);
         });
     }), [conversationId, refetch, setMessages]);
 
-    const hasEarlier = reached.page === 1 ? latest.data?.pagination.hasMore === true : reached.hasMore;
+    const hasEarlier = reached.page === 1 ? (latest.data !== undefined && pageInfo(latest.data.meta).hasMore) : reached.hasMore;
 
     const loadEarlier = (): void => {
         if (!hasEarlier || reached.loading) return;
@@ -97,11 +98,11 @@ const useTranscript = (teamId: string, conversationId: string, session: Pick<Cha
             staleTime: 0,
             gcTime: 0
         }).then((loaded) => {
-            setMessages((current) => mergeMessages(current, loaded.data.map(toUIMessage)));
+            setMessages((current) => mergeMessages(current, loaded.items.map(toUIMessage)));
             ownReach(() => ({
                 conversationId,
                 page,
-                hasMore: loaded.pagination.hasMore,
+                hasMore: pageInfo(loaded.meta).hasMore,
                 loading: false
             }));
         }).catch((error: unknown) => {

@@ -1,5 +1,6 @@
 import queryClient from './query-client';
 import { useInfiniteQuery } from '@tanstack/react-query';
+import { pageInfo } from '@voltstack/voltclient';
 import type { PaginatedResponse } from '@voltstack/voltclient';
 import type { InfiniteData, QueryKey, UseInfiniteQueryOptions } from '@tanstack/react-query';
 
@@ -39,7 +40,10 @@ export const createInfiniteQuery = <TParams, TEntity>(
                 limit
             }),
             initialPageParam: 1,
-            getNextPageParam: (lastPage) => lastPage.pagination.hasMore ? lastPage.pagination.page + 1 : undefined
+            getNextPageParam: (lastPage) => {
+                const { hasMore, page } = pageInfo(lastPage.meta);
+                return hasMore ? page + 1 : undefined;
+            }
         }),
         {
             setData(

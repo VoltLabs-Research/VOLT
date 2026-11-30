@@ -43,12 +43,12 @@ const useSceneArtifacts = ({ trajectoryId }: UseSceneArtifactsOptions) => {
 
     const colorCodingArtifacts = useMemo(() => {
         if (!colorCodingQuery.data) return [];
-        return colorCodingQuery.data.data.filter(isSceneArtifact);
+        return colorCodingQuery.data.items.filter(isSceneArtifact);
     }, [colorCodingQuery.data]);
 
     const particleFilterArtifacts = useMemo(() => {
         if (!particleFilterQuery.data) return [];
-        return particleFilterQuery.data.data
+        return particleFilterQuery.data.items
             .filter(isSceneArtifact)
             .filter(isSupportedParticleFilterArtifact);
     }, [particleFilterQuery.data]);

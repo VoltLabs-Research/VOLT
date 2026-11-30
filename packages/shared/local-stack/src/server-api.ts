@@ -1,5 +1,5 @@
 import { buildPath } from '@volt/contracts/shared/routing';
-import type { Endpoint, HttpMethod } from '@volt/contracts/shared/routing';
+import type { Endpoint, HttpMethod } from '@pollium/readable-contracts/routing';
 
 export class HttpError extends Error{
     constructor(

@@ -5,7 +5,8 @@ import { pluginRoutes } from '@volt/contracts/modules/plugin/routes';
 import type { PaginatedResponse } from '@voltstack/voltclient';
 import type { Plugin } from '@volt/contracts/modules/plugin/plugin';
 import type { PluginTeamClusterOption } from '@volt/contracts/modules/plugin/plugin';
-import type { SearchRegistryResponse } from '@volt/contracts/modules/plugin/registry';
+import type { RegistryPackageSummary } from '@volt/contracts/modules/plugin/registry';
+import type { PageOf } from '@pollium/readable-contracts/http';
 import type { IWorkflow } from '@volt/contracts/modules/plugin/workflow';
 import type { ExecutePipelineResponse } from '@volt/contracts/modules/plugin/plugin';
 import type { PipelineRun } from '@volt/contracts/modules/plugin/pipeline-run';
@@ -176,7 +177,8 @@ const endpoints = {
         }]),
         headers: { 'Content-Type': 'multipart/form-data' }
     }),
-    searchRegistry: routes.route<SearchRegistryInput, SearchRegistryResponse>(pluginRoutes.searchRegistry, {
+    // A page of the registry, read as { items, meta } like the other lists.
+    searchRegistry: paginated<SearchRegistryInput, PageOf<RegistryPackageSummary>>(routes.path(pluginRoutes.searchRegistry), {
         query: ({ q, page, limit }) => ({
             ...(q?.trim() ? { q: q.trim() } : {}),
             ...(page ? { page } : {}),

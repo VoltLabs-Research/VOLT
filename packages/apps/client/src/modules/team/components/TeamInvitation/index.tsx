@@ -12,7 +12,6 @@ import {
 import { useAcceptInvitationMutation, useInvitationDetailsQuery, useRejectInvitationMutation } from '@/modules/team/hooks/invitation/queries';
 import {
     getOnboardingRedirectPath,
-    getPostAuthRedirectPath,
     resolvePostAuthDestination
 } from '@/modules/auth/services/post-auth-destination-storage';
 import { refreshSocketSession } from '@/modules/socket/services/socket-auth-session';
@@ -108,7 +107,7 @@ export default function TeamInvitationTemplate() {
                 <Button
                     variant='primary'
                     size='sm'
-                    onPress={() => navigate(getPostAuthRedirectPath(nextDestination))}
+                    onPress={() => navigate(nextDestination)}
                 >
                     Back to Dashboard
                 </Button>

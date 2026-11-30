@@ -109,7 +109,7 @@ export const debugTrajectoriesQuery = createQuery(KEYS.debug, async (): Promise<
     });
 
     // The listing carries a frame summary, not the frames themselves: those come from the trajectory detail.
-    return result.data.filter(
+    return result.items.filter(
         (trajectory: Trajectory) => isTrajectoryCompleted(trajectory.status)
             && (trajectory.framesCount ?? 0) > 0
     );

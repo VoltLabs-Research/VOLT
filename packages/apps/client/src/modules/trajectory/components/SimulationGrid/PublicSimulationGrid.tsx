@@ -34,7 +34,7 @@ const PublicSimulationGrid = ({ teamId, onPublicListingChange }: PublicSimulatio
 
         onPublicListingChange?.({
             team: response._meta?.team ?? null,
-            total: response.pagination.total
+            total: response.meta.total
         });
 
         return response;

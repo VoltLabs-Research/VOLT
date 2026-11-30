@@ -4,7 +4,7 @@ import { pluginRoutes } from '@volt/contracts/modules/plugin/routes';
 
 import type { PaginatedResponse } from '@voltstack/voltclient';
 import type { ColumnConfig } from '@/shared/ui/components/DocumentListingTable';
-import type { ListingRow } from '@volt/contracts/modules/plugin/listing';
+import type { ListingRowData } from '@volt/contracts/modules/plugin/listing';
 import type { RawListingResponse } from './listing-response';
 import type { SubListingColumn } from '@volt/contracts/modules/plugin/listing';
 
@@ -43,7 +43,7 @@ export interface GetPluginListingInput {
     limit?: number;
 }
 
-export interface GetPluginListingResponse extends PaginatedResponse<ListingRow> {
+export interface GetPluginListingResponse extends PaginatedResponse<ListingRowData> {
     _meta?: PluginListingMeta;
 }
 

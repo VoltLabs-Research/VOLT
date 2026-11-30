@@ -54,7 +54,7 @@ const useClustersListingPage = () => {
                 ...cachedData,
                 pages: cachedData.pages.map((page) => ({
                     ...page,
-                    data: mapClustersToRows(page.data.map((row) => row.teamCluster))
+                    items: mapClustersToRows(page.items.map((row) => row.teamCluster))
                 }))
             };
         });
@@ -86,7 +86,7 @@ const useClustersListingPage = () => {
 
         return {
             ...response,
-            data: mapClustersToRows(response.data)
+            items: mapClustersToRows(response.items)
         };
     }, [mapClustersToRows, selectedTeamId]);
 

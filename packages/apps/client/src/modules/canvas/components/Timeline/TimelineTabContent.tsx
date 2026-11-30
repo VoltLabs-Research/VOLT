@@ -1,6 +1,7 @@
 import AnalysisLogPanel from '../AnalysisLogPanel';
 import SimulationCellView from '../SimulationCellView';
 import { TimelineTab } from '../TimelineHeader';
+import { findCachedAnalysisById } from '@/modules/analysis/services/cache';
 import PluginAtomsTable from '@/modules/plugin/components/listing/PluginAtomsTable';
 import PluginExposureTable from '@/modules/plugin/components/listing/PluginExposureTable';
 import { useSelectedTeamId } from '@/modules/team/hooks/team/use-selected-team';
@@ -58,13 +59,15 @@ const TimelineTabContent = ({
         );
     }
 
-    if (activeTab === TimelineTab.Log && (logAnalysisId ?? analysisId)) {
-        const logAnalysis = trajectory?.analysis?.find((analysis) => analysis._id === (logAnalysisId ?? analysisId));
+    const logTargetId = logAnalysisId ?? analysisId;
+    if (activeTab === TimelineTab.Log && logTargetId) {
+        // A trajectory never carried its analyses: the one shown is read from the analysis lists loaded.
+        const logAnalysis = findCachedAnalysisById({ analysisId: logTargetId, trajectoryId });
         return (
             <TabBody>
                 <AnalysisLogPanel
                     title={logAnalysis?.pluginDisplayName}
-                    analysisId={logAnalysisId ?? analysisId}
+                    analysisId={logTargetId}
                     timestep={logTimestep ?? currentFrame}
                     active
                     live={analysisFrameStatus === 'running'}

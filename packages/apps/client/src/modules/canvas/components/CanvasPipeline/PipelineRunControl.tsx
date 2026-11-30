@@ -115,7 +115,7 @@ const PipelineRunControl = ({
         { enabled: !!selectedTeamId }
     );
     const { executionTeamClusters, teamClusterOptions, hasTeamClusterOptions } =
-        usePluginExecutionClusterOptions(teamClustersResponse?.data);
+        usePluginExecutionClusterOptions(teamClustersResponse?.items);
 
     const availableTimesteps = useMemo(() => extractTrajectoryTimesteps(trajectory), [trajectory]);
     const pluginNameById = new Map(modifiers.map((m) => [m.pluginId, m.name]));

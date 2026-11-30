@@ -1,7 +1,7 @@
-import FormFieldRHF from '@/shared/ui/components/FormFieldRHF';
+import { fieldChecks } from '@/shared/forms/field-checks';
+import FormField from '@/shared/ui/components/FormField';
+import { useForm } from '@pollium/readable-react/forms/useForm';
 import { Button } from '@heroui/react';
-import { useEffect, useState } from 'react';
-import { useForm } from 'react-hook-form';
 import type { UpdatePasswordInput } from '@volt/contracts/modules/auth/http';
 import type { PasswordInfo } from '@volt/contracts/modules/auth/domain';
 
@@ -13,6 +13,15 @@ interface PasswordChangeFormProps {
     onCancel: () => void;
 }
 
+// Named as the endpoint names them, so the field errors the server answers land on these fields.
+interface PasswordValues {
+    passwordCurrent: string;
+    password: string;
+    passwordConfirm: string;
+}
+
+const MIN_PASSWORD_LENGTH = 8;
+
 const PasswordChangeForm = ({
     id,
     passwordInfo,
@@ -20,66 +29,38 @@ const PasswordChangeForm = ({
     onSubmit,
     onCancel
 }: PasswordChangeFormProps) => {
-    const [isSubmitting, setIsSubmitting] = useState(false);
-    const [submitError, setSubmitError] = useState<string | null>(null);
+    const hasPassword = passwordInfo?.hasPassword ?? false;
 
-    const { control, handleSubmit, reset, watch } = useForm({
-        defaultValues: {
-            currentPassword: '',
-            newPassword: '',
-            confirmPassword: ''
+    const form = useForm<PasswordValues>({
+        initial: {
+            passwordCurrent: '',
+            password: '',
+            passwordConfirm: ''
         },
-        mode: 'onBlur'
+        validate: (values) => fieldChecks({
+            passwordCurrent: hasPassword && !values.passwordCurrent && 'Enter your current password',
+            password: values.password.length < MIN_PASSWORD_LENGTH && `At least ${MIN_PASSWORD_LENGTH} characters`,
+            passwordConfirm: values.passwordConfirm !== values.password && 'The passwords do not match'
+        }),
+        submit: ({ passwordCurrent, password }) => onSubmit({
+            passwordCurrent: hasPassword ? passwordCurrent : undefined,
+            password
+        }),
+        onDone: () => form.reset()
     });
-
-    useEffect(() => {
-        const subscription = watch(() => {
-            if (submitError) {
-                setSubmitError(null);
-            }
-        });
-
-        return () => {
-            subscription.unsubscribe();
-        };
-    }, [submitError, watch]);
 
     if (!isOpen) return null;
 
-    const onFormSubmit = handleSubmit(async (data) => {
-        try {
-            setIsSubmitting(true);
-            setSubmitError(null);
-            await onSubmit({
-                passwordCurrent: passwordInfo?.hasPassword ? data.currentPassword : undefined,
-                password: data.newPassword
-            });
-            reset();
-        } catch (error: unknown) {
-            let errorMessage = 'Failed to change password';
-
-            if (error instanceof Error) {
-                errorMessage = error.message;
-            }
-
-            setSubmitError(errorMessage);
-        } finally {
-            setIsSubmitting(false);
-        }
-    });
-
     const handleCancel = () => {
-        reset();
-        setSubmitError(null);
+        form.reset();
         onCancel();
     };
 
     return (
-        <form id={id} className='flex flex-col gap-4 rounded-2xl bg-foreground/4 p-5' onSubmit={onFormSubmit} noValidate>
-            {passwordInfo?.hasPassword && (
-                <FormFieldRHF
-                    name='currentPassword'
-                    control={control}
+        <form id={id} className='flex flex-col gap-4 rounded-2xl bg-foreground/4 p-5' onSubmit={form.handleSubmit} noValidate>
+            {hasPassword && (
+                <FormField
+                    {...form.field('passwordCurrent')}
                     label='Current Password'
                     type='password'
                     placeholder='Enter your current password'
@@ -94,12 +75,11 @@ const PasswordChangeForm = ({
                 />
             )}
 
-            <FormFieldRHF
-                name='newPassword'
-                control={control}
+            <FormField
+                {...form.field('password')}
                 label='New Password'
                 type='password'
-                placeholder='Enter new password (min. 8 characters)'
+                placeholder={`Enter new password (min. ${MIN_PASSWORD_LENGTH} characters)`}
                 inputProps={{
                     autoComplete: 'new-password',
                     inputMode: 'text',
@@ -109,9 +89,8 @@ const PasswordChangeForm = ({
                     autoCorrect: 'off'
                 }}
             />
-            <FormFieldRHF
-                name='confirmPassword'
-                control={control}
+            <FormField
+                {...form.field('passwordConfirm')}
                 label='Confirm New Password'
                 type='password'
                 placeholder='Confirm your new password'
@@ -125,9 +104,9 @@ const PasswordChangeForm = ({
                 }}
             />
 
-            {submitError && (
+            {form.submitError && (
                 <p className='text-xs text-danger-soft-foreground' role='status' aria-live='polite'>
-                    {submitError}
+                    {form.submitError}
                 </p>
             )}
 
@@ -144,10 +123,10 @@ const PasswordChangeForm = ({
                     type='submit'
                     variant='primary'
                     size='sm'
-                    isPending={isSubmitting}
-                    isDisabled={isSubmitting}
+                    isPending={form.submitting}
+                    isDisabled={form.submitting}
                 >
-                    {passwordInfo?.hasPassword ? 'Change Password' : 'Set Password'}
+                    {hasPassword ? 'Change Password' : 'Set Password'}
                 </Button>
             </div>
         </form>

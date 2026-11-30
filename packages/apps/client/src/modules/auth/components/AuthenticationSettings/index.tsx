@@ -1,4 +1,3 @@
-import { passwordInfoQuery, useChangePasswordMutation } from '@/modules/auth/hooks/queries';
 import { showPromise } from '@/shared/ui/hooks/toast';
 import SettingsRow from '@/modules/auth/components/SettingsRow';
 import { Button, cn } from '@heroui/react';
@@ -10,19 +9,26 @@ import SettingsSectionHeader from '@/shared/ui/components/SettingsSectionHeader'
 import { useId, useState } from 'react';
 import type { UpdatePasswordInput } from '@volt/contracts/modules/auth/http';
 import { useNavigate } from 'react-router-dom';
+import { authRoutes } from '@volt/contracts/modules/auth/routes';
+import { useMutation } from '@pollium/readable-react/query/useMutation';
+import { useQuery } from '@pollium/readable-react/query/useQuery';
+import { session } from '@pollium/readable-react/session/session';
 
 const AuthenticationSettings = () => {
     const navigate = useNavigate();
     const [isPasswordFormOpen, setIsPasswordFormOpen] = useState(false);
     const passwordFormId = useId();
 
-    const { data: passwordInfo } = passwordInfoQuery(undefined);
-    const changePasswordMutation = useChangePasswordMutation();
+    const { data: passwordInfo } = useQuery(authRoutes.passwordInfo);
+    // The password's info is not on the branch of /api/auth/me/password, so it is named.
+    const updatePassword = useMutation(authRoutes.updatePassword, { invalidates: [authRoutes.passwordInfo] });
 
     const handleChangePassword = async (data: UpdatePasswordInput) => {
         await showPromise(
             async () => {
-                await changePasswordMutation.mutateAsync(data);
+                // Tokens issued before the change stop working, so this session takes the new one.
+                const { token } = await updatePassword.run({ body: data });
+                session.start(token);
                 setIsPasswordFormOpen(false);
             },
             {

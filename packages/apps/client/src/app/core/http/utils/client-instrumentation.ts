@@ -1,4 +1,7 @@
-import { ApiError, extractServerCode } from '@voltstack/voltclient';
+import { getClientTraceId, logInstrumentation } from './trace';
+import { ApiError } from '@pollium/readable-react/http/ApiError';
+import { session } from '@pollium/readable-react/session/session';
+import { extractServerCode } from '@voltstack/voltclient';
 import axios from 'axios';
 import type { AxiosProgressEvent, AxiosRequestConfig } from 'axios';
 import type { CredentialProvider, HttpClient, HttpRequest } from '@voltstack/voltclient';
@@ -12,48 +15,9 @@ interface CreateInstrumentedHttpClientOptions {
 export const DEFAULT_HTTP_TIMEOUT_MS = 30_000;
 const DISABLED_HTTP_TIMEOUT_MS = 0;
 const SLOW_REQUEST_THRESHOLD_MS = 2_000;
-const HOTSPOT_WARN_THRESHOLD_MS = 1_000;
 
-const KNOWN_HTTP_STATUSES = new Set([400, 401, 403, 404, 409, 422, 429, 500, 502, 503, 504]);
-
-let clientTraceId: string | null = null;
-
-const getClientTraceId = (): string => {
-    if (!clientTraceId) {
-        clientTraceId = `${Date.now()}-${Math.random().toString(16).slice(2)}`;
-    }
-
-    return clientTraceId;
-};
-
-const logInstrumentation = (
-    label: string,
-    durationMs: number,
-    metadata?: Record<string, unknown>,
-    warn = false
-): void => {
-    const shouldDebugLog = import.meta.env.DEV && import.meta.env.VITE_ENABLE_DEBUG_LOGS === 'true';
-
-    if (!warn && !shouldDebugLog) {
-        return;
-    }
-
-    const logger = warn ? console.warn : console.debug;
-    logger(`[client] ${label} ${Math.round(durationMs)}ms`, metadata ?? {});
-};
-
-export const createSocketTraceAuth = (): Record<string, string> => {
-    return { traceId: getClientTraceId() };
-};
-
-export const reportHotspotDuration = (
-    label: string,
-    startedAt: number,
-    metadata?: Record<string, unknown>
-): void => {
-    const durationMs = performance.now() - startedAt;
-    logInstrumentation(label, durationMs, metadata, durationMs >= HOTSPOT_WARN_THRESHOLD_MS);
-};
+// The codes Readable ends a session on when the api refuses the token it was sent.
+const SESSION_ENDING_CODES = new Set(['Auth::Unauthorized', 'Auth::InvalidToken']);
 
 export const createInstrumentedHttpClient = ({
     baseUrl,
@@ -80,6 +44,7 @@ export const createInstrumentedHttpClient = ({
     return {
         async request<T>(request: HttpRequest): Promise<T> {
             const requestStart = performance.now();
+            const sentToken = session.token;
             const explicitTimeoutMs = Reflect.get(request, 'timeoutMs') as number | undefined;
             const requestTimeoutMs = explicitTimeoutMs
                 ?? (request.responseType === 'blob' || request.responseType === 'arraybuffer'
@@ -142,7 +107,7 @@ export const createInstrumentedHttpClient = ({
                 }
 
                 if (!axios.isAxiosError(error)) {
-                    throw new ApiError('Internal::Server::Error', undefined, error);
+                    throw error;
                 }
 
                 if (error.code === 'ERR_CANCELED') {
@@ -156,17 +121,20 @@ export const createInstrumentedHttpClient = ({
                         url: request.url,
                         traceId: getClientTraceId()
                     }, true);
-                    throw new ApiError('Network::Timeout', undefined, error);
+                    throw new ApiError(0, 'Network::Timeout', undefined, { cause: error });
                 }
 
                 if (!error.response) {
-                    throw new ApiError('Network::ConnectionError', undefined, error);
+                    throw new ApiError(0, 'Network::Unreachable', undefined, { cause: error });
                 }
 
-                const status = error.response.status;
-                const codeFromServer = extractServerCode(error.response.data);
-                const fallbackCode = KNOWN_HTTP_STATUSES.has(status) ? `Http::${status}` : 'Internal::Server::Error';
-                throw new ApiError(codeFromServer ?? fallbackCode, status, error);
+                // The same error readable-react throws, so the app reads one kind of refusal.
+                const { status, statusText, data } = error.response;
+                const refused = new ApiError(status, extractServerCode(data) ?? statusText, data, { cause: error });
+                if (status === 401 && sentToken !== null && SESSION_ENDING_CODES.has(refused.code)) {
+                    session.end(sentToken);
+                }
+                throw refused;
             }
         }
     };

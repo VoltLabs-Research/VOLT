@@ -31,34 +31,26 @@ const getSceneArtifactAnalysisId = (item: SceneArtifact | RenderableExposurePayl
         return item.analysisId;
     }
 
-    const analysis = item.analysis;
-    if (typeof analysis === 'string') {
-        return analysis;
-    }
-
-    return analysis?._id;
+    return item.analysis ?? undefined;
 };
 
 const removeAnalysisItemsFromSceneArtifactPage = (
     page: SceneArtifactsPage,
     analysisId: string
 ): SceneArtifactsPage => {
-    const data = page.data.filter((item) => getSceneArtifactAnalysisId(item) !== analysisId);
-    const removedCount = page.data.length - data.length;
+    const items = page.items.filter((item) => getSceneArtifactAnalysisId(item) !== analysisId);
+    const removedCount = page.items.length - items.length;
 
     if (removedCount === 0) {
         return page;
     }
 
-    const total = Math.max(0, page.pagination.total - removedCount);
-
     return {
         ...page,
-        data,
-        pagination: {
-            ...page.pagination,
-            total,
-            totalPages: Math.ceil(total / page.pagination.limit)
+        items,
+        meta: {
+            ...page.meta,
+            total: Math.max(0, page.meta.total - removedCount)
         }
     };
 };

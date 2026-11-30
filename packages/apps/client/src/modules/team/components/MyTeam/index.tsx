@@ -41,9 +41,10 @@ const buildTimeSpentByUser = (activityData: DailyActivity[]): Map<string, number
     const totalsByUser = new Map<string, number>();
 
     for (const entry of activityData) {
-        const userId = typeof entry.user === 'string'
-            ? entry.user
-            : entry.user._id;
+        // A deleted user's activity has no member to count it for.
+        if (entry.user === null) continue;
+
+        const userId = entry.user._id;
         const current = totalsByUser.get(userId) ?? 0;
         totalsByUser.set(userId, current + (entry.minutesOnline || 0));
     }

@@ -97,11 +97,11 @@ const upsertAnalysisCaches = (analysis: Analysis): void => {
         if (!page) return;
         if (getQueryKeyTrajectoryId(queryKey) !== analysis.trajectory._id) return;
 
-        const exists = page.data.some((a) => a._id === analysis._id);
+        const exists = page.items.some((a) => a._id === analysis._id);
         if (exists) {
             queryClient.setQueryData<PaginatedResponse<Analysis>>(queryKey, {
                 ...page,
-                data: page.data.map((a) => a._id === analysis._id ? {
+                items: page.items.map((a) => a._id === analysis._id ? {
                     ...a,
                     ...analysis
                 } : a)
@@ -109,16 +109,15 @@ const upsertAnalysisCaches = (analysis: Analysis): void => {
             return;
         }
 
-        const isFirstPage = (page.pagination?.page ?? 1) === 1;
+        const isFirstPage = (page.meta?.offset ?? 0) === 0;
         if (!isFirstPage) return;
 
         queryClient.setQueryData<PaginatedResponse<Analysis>>(queryKey, {
             ...page,
-            data: [analysis, ...page.data].slice(0, page.pagination.limit),
-            pagination: {
-                ...page.pagination,
-                total: page.pagination.total + 1,
-                totalPages: Math.ceil((page.pagination.total + 1) / page.pagination.limit)
+            items: [analysis, ...page.items].slice(0, page.meta.limit),
+            meta: {
+                ...page.meta,
+                total: page.meta.total + 1
             }
         });
     });
@@ -134,10 +133,23 @@ export const upsertAnalysisFromSocketPayload = (data: AnalysisCreatedSocketPaylo
             _id: data.trajectoryId,
             name: trajectoryName
         },
+        team: data.teamId,
+        // The event names neither the creator nor the clusters; the refetch below brings them.
+        createdBy: '',
+        computeClusterId: null,
+        storageClusterId: null,
+        pipelineStageHash: null,
+        pipelineRunId: null,
+        pipelineStageIndex: null,
         totalFrames: 0,
+        startedAt: null,
+        finishedAt: null,
         status: data.status,
-        artifactStatus: data.artifactStatus,
-        expectedArtifacts: data.expectedArtifacts,
+        // A new analysis has produced nothing yet.
+        artifactStatus: data.artifactStatus ?? 'pending',
+        expectedArtifacts: data.expectedArtifacts ?? [],
+        stages: [],
+        childAnalyses: [],
         createdAt: data.createdAt,
         updatedAt: data.createdAt
     });
@@ -163,14 +175,14 @@ export const findCachedAnalysisById = ({ analysisId, trajectoryId, fallbackAnaly
             continue;
         }
 
-        const match = page?.data.find((analysis) => analysis._id === analysisId);
+        const match = page?.items.find((analysis) => analysis._id === analysisId);
         if (match) {
             return match;
         }
     }
 
     for (const [, page] of queryClient.getQueriesData<PaginatedResponse<Analysis>>({ queryKey: analysisQuery.QUERY_KEYS.lists() })) {
-        const match = page?.data.find((analysis) => analysis._id === analysisId);
+        const match = page?.items.find((analysis) => analysis._id === analysisId);
         if (match) {
             return match;
         }
@@ -188,7 +200,7 @@ const patchAnalysisCaches = (
     };
     const patchPage = (page: PaginatedResponse<Analysis>): PaginatedResponse<Analysis> => ({
         ...page,
-        data: page.data.map(applyPatch)
+        items: page.items.map(applyPatch)
     });
 
     queryClient.setQueryData<Analysis>(KEYS.detail(analysisId), (current) => {
@@ -209,12 +221,11 @@ const ARTIFACT_STATUS_RANK: Record<string, number> = {
 
 type ArtifactStatus = Analysis['artifactStatus'];
 
-const mergeArtifactStatus = (current: ArtifactStatus, incoming: ArtifactStatus): ArtifactStatus => {
+const mergeArtifactStatus = (current: ArtifactStatus, incoming: ArtifactStatus | undefined): ArtifactStatus => {
     if (incoming === undefined) return current;
-    if (current === undefined) return incoming;
 
-    const currentRank = ARTIFACT_STATUS_RANK[current as string] ?? 0;
-    const incomingRank = ARTIFACT_STATUS_RANK[incoming as string] ?? 0;
+    const currentRank = ARTIFACT_STATUS_RANK[current] ?? 0;
+    const incomingRank = ARTIFACT_STATUS_RANK[incoming] ?? 0;
     return incomingRank >= currentRank ? incoming : current;
 };
 

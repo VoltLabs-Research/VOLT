@@ -117,14 +117,14 @@ const useFolderedListing = <
             ]);
 
             const nextFolders = filterFolders
-                ? filterFolders(foldersResponse?.data ?? [], params.search ?? '')
-                : foldersResponse?.data ?? [];
+                ? filterFolders(foldersResponse?.items ?? [], params.search ?? '')
+                : foldersResponse?.items ?? [];
             const folderRows = nextFolders.map(mapFolderRow);
-            const itemRows = (itemsResponse.data || []).map(mapItemRow);
+            const itemRows = (itemsResponse.items || []).map(mapItemRow);
 
             return {
                 ...itemsResponse,
-                data: params.page === 1
+                items: params.page === 1
                     ? [...folderRows, ...itemRows]
                     : itemRows
             };
@@ -207,7 +207,7 @@ const useFolderedListing = <
 
     const listMoveFolders = useCallback(async (folderId: string | null) => {
         const response = await fetchFolders(folderId);
-        return response.data;
+        return response.items;
     }, [fetchFolders]);
 
     const getMoveFolder = useCallback((folderId: string) => getFolder(folderId), [getFolder]);

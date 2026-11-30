@@ -1,4 +1,4 @@
-import { useAuthStore } from '@/modules/auth/store/use-auth-store';
+import { session } from '@pollium/readable-react/session/session';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
@@ -8,9 +8,10 @@ const useUserSessionActions = () => {
 
     return {
         handleSettingsClick: () => navigate('/dashboard/settings/general'),
+        // The guards take the user to sign-in, and what the session held goes with it.
         handleSignOut: () => {
             setIsSigningOut(true);
-            useAuthStore.getState().signOut();
+            session.end();
         },
         isSigningOut
     };

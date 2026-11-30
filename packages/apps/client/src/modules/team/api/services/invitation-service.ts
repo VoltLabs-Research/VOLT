@@ -1,8 +1,7 @@
 import { createService, get, serviceRoutes } from '@/app/core/http/utils/create-service';
 import { teamInvitationRoutes } from '@volt/contracts/modules/team/routes';
 
-import type { PaginatedResponse } from '@voltstack/voltclient';
-import type { TeamInvitation } from '@volt/contracts/modules/team/domain';
+import type { TeamInvitation, TeamInvitationDetails } from '@volt/contracts/modules/team/domain';
 
 export interface InvitationStatusInput {
     invitationId: string;
@@ -34,14 +33,13 @@ const routes = {
 };
 
 const endpoints = {
-    getDetails: routes.invitations.route<GetInvitationDetailsInput, TeamInvitation>(
+    getDetails: routes.invitations.route<GetInvitationDetailsInput, TeamInvitationDetails>(
         teamInvitationRoutes.getByIdPublic, { client: 'invitations' }
     ),
-    getPending: get<GetPendingInvitationsInput, TeamInvitation[], PaginatedResponse<TeamInvitation>>(
+    getPending: get<GetPendingInvitationsInput, TeamInvitation[]>(
         routes.team.path(teamInvitationRoutes.list), {
             client: 'team',
-            query: () => ({ status: 'pending' }),
-            map: (result) => result.data
+            query: () => ({ status: 'pending' })
         }
     ),
     send: routes.team.route<SendInvitationInput, void>(

@@ -1,31 +1,28 @@
 import {
-    useCheckEmailMutation,
-    useOAuthProvidersQuery,
-    useSignInMutation,
-    useSignUpMutation
-} from '@/modules/auth/hooks/queries';
-import {
     clearPostAuthDestination,
-    getPostAuthRedirectPath,
-    resolvePostAuthDestination
+    resolvePostAuthDestination,
+    setPostAuthDestination
 } from '@/modules/auth/services/post-auth-destination-storage';
-import { useAuthStore } from '@/modules/auth/store/use-auth-store';
 import EmailStep from '../EmailStep';
 import PasswordStep from '../PasswordStep';
 import RegisterStep from '../RegisterStep';
 import { ErrorSurface } from '@/shared/contracts/errors';
-import { reportError } from '@/shared/errors/core/report-error';
+import { isApiError, reportError } from '@/shared/errors/core/report-error';
+import { fieldChecks } from '@/shared/forms/field-checks';
 import { Button } from '@heroui/react';
 import { useStepper } from '@/shared/ui/hooks/use-stepper';
 import { buildBackendUrl, isEndpointPinnedByEnv } from '@/app/core/http/utils/backend-origin';
 import { resetBackendEndpoint } from '@/modules/auth/services/endpoint-session';
+import { authRoutes } from '@volt/contracts/modules/auth/routes';
+import { useForm } from '@pollium/readable-react/forms/useForm';
+import { call } from '@pollium/readable-react/http/call';
+import { useQuery } from '@pollium/readable-react/query/useQuery';
+import { session } from '@pollium/readable-react/session/session';
 import { sileo } from 'sileo';
-import { useState } from 'react';
-import { useForm } from 'react-hook-form';
 import type { FormEvent } from 'react';
-import type { OAuthProviderId } from '@volt/contracts/modules/auth/domain';
-import type { SignInForm } from './validation-schema';
-import { useNavigate } from 'react-router-dom';
+import type { AuthSession, OAuthProviderId } from '@volt/contracts/modules/auth/domain';
+import type { SignInValues } from './sign-in-form';
+
 enum SignInStep {
     Email = 'email',
     Password = 'password',
@@ -52,156 +49,120 @@ const stepTitles: Record<SignInStep, StepTitle> = {
     }
 };
 
+// What each step says when its request fails for a reason no field holds.
+const stepFailures: Record<SignInStep, { title: string; description: string }> = {
+    [SignInStep.Email]: {
+        title: 'Could not verify email',
+        description: 'Please check your connection and try again.'
+    },
+    [SignInStep.Password]: {
+        title: 'Sign in failed',
+        description: 'Please check your credentials and try again.'
+    },
+    [SignInStep.Register]: {
+        title: 'Registration failed',
+        description: 'Please check your details and try again.'
+    }
+};
+
+const MIN_PASSWORD_LENGTH = 8;
+
+const getNextDestination = (): string => {
+    return resolvePostAuthDestination({
+        queryNext: new URLSearchParams(window.location.search).get('next')
+    });
+};
+
+// Starting the session is what signs in: the guest page's guard then sends the user on to `next`.
+const startSession = ({ token }: AuthSession): void => {
+    clearPostAuthDestination();
+    session.start(token);
+};
+
 const SignInTemplate = () => {
-    const navigate = useNavigate();
     const { step, goTo } = useStepper<SignInStep>(SignInStep.Email);
+    const availableProviders = useQuery(authRoutes.oauthProviders, undefined, { staleMs: Infinity }).data?.providers ?? [];
 
-    const checkEmail = useCheckEmailMutation();
-    const signIn = useSignInMutation();
-    const signUp = useSignUpMutation();
-    const availableProviders = useOAuthProvidersQuery().data?.providers ?? [];
-    const markAuthenticated = useAuthStore((state) => state.markAuthenticated);
-    const [isSubmitting, setIsSubmitting] = useState(false);
-
-    const { control, getValues, trigger } = useForm<SignInForm>({
-        defaultValues: {
+    const form = useForm<SignInValues>({
+        initial: {
             email: '',
             fullName: '',
             password: '',
             passwordConfirm: ''
         },
-        mode: 'onTouched'
+        // An existing account may have a password from before the length rule; only a new one is held to it.
+        validate: (values) => fieldChecks({
+            email: !values.email.trim() && 'Enter your email address',
+            fullName: !values.fullName.trim() && 'Enter your name',
+            password: (!values.password && 'Enter your password')
+                || (step === SignInStep.Register && values.password.length < MIN_PASSWORD_LENGTH && `At least ${MIN_PASSWORD_LENGTH} characters`),
+            passwordConfirm: values.passwordConfirm !== values.password && 'The passwords do not match'
+        }),
+        onFail: (error) => {
+            // The field errors the server answered are already on their fields.
+            if (isApiError(error) && Object.keys(error.fields).length > 0) return;
+
+            reportError(error, {
+                surface: ErrorSurface.Toast,
+                fallbackTitle: stepFailures[step].title,
+                fallbackDescription: stepFailures[step].description
+            });
+        }
     });
 
-    const getNextDestination = (): string => {
-        return resolvePostAuthDestination({
-            queryNext: new URLSearchParams(window.location.search).get('next')
-        });
-    };
-
     const handleOAuthRedirect = (provider: OAuthProviderId) => {
+        // The server sends the browser back with the token alone, so the destination waits here.
+        const destination = getNextDestination();
+        setPostAuthDestination(destination);
+
         const callbackUrl = new URL(buildBackendUrl(`/api/auth/${provider}`));
-        callbackUrl.searchParams.set('next', getNextDestination());
+        callbackUrl.searchParams.set('next', destination);
         window.location.href = callbackUrl.toString();
     };
 
-    const finalizeAuth = () => {
-        clearPostAuthDestination();
-        navigate(getPostAuthRedirectPath(getNextDestination()));
+    const submitEmail = async ({ email }: SignInValues) => {
+        const { exists } = await call(authRoutes.checkEmail, { path: { email: email.trim() } });
+        goTo(exists ? SignInStep.Password : SignInStep.Register);
     };
 
-    const handleEmailStep = async () => {
-        const isEmailValid = await trigger('email');
-        if (!isEmailValid) return;
-
-        const values = getValues();
-        try {
-            const result = await checkEmail.mutateAsync({ email: values.email });
-            if (result.exists) {
-                goTo(SignInStep.Password);
-                return;
-            }
-            goTo(SignInStep.Register);
-        } catch (err: unknown) {
-            reportError(err, {
-                surface: ErrorSurface.Toast,
-                fallbackTitle: 'Could not verify email',
-                fallbackDescription: 'Please check your connection and try again.'
-            });
-        }
+    const submitPassword = async ({ email, password }: SignInValues) => {
+        const result = await call(authRoutes.signIn, { body: { email: email.trim(), password } });
+        sileo.success({
+            title: 'Signed in successfully',
+            description: `Welcome back, ${result.user.firstName}!`
+        });
+        startSession(result);
     };
 
-    const handlePasswordStep = async () => {
-        const isPasswordValid = await trigger('password');
-        if (!isPasswordValid) return;
-
-        const values = getValues();
-        try {
-            setIsSubmitting(true);
-            const result = await signIn.mutateAsync({
-                email: values.email,
-                password: values.password
-            });
-            sileo.success({
-                title: 'Signed in successfully',
-                description: `Welcome back, ${result.user.firstName}!`
-            });
-            markAuthenticated(result.token);
-            finalizeAuth();
-        } catch (err: unknown) {
-            reportError(err, {
-                surface: ErrorSurface.Toast,
-                fallbackTitle: 'Sign in failed',
-                fallbackDescription: 'Please check your credentials and try again.'
-            });
-        } finally {
-            setIsSubmitting(false);
-        }
-    };
-
-    const handleRegisterStep = async () => {
-        const areFieldsValid = await trigger(['fullName', 'password', 'passwordConfirm']);
-        if (!areFieldsValid) return;
-
-        const values = getValues();
-
-        if (values.password.length < 8) {
-            sileo.error({
-                title: 'Password too short',
-                description: 'Your password must be at least 8 characters.'
-            });
-            return;
-        }
-
-        if (values.password !== values.passwordConfirm) {
-            sileo.error({
-                title: 'Passwords do not match',
-                description: 'Please make sure both password fields are identical.'
-            });
-            return;
-        }
-
-        try {
-            setIsSubmitting(true);
-            const [firstName, ...rest] = values.fullName.trim().split(/\s+/);
-            const lastName = rest.join(' ');
-            const result = await signUp.mutateAsync({
-                email: values.email,
+    const submitRegistration = async ({ email, fullName, password }: SignInValues) => {
+        const [firstName, ...rest] = fullName.trim().split(/\s+/);
+        const result = await call(authRoutes.signUp, {
+            body: {
+                email: email.trim(),
                 firstName,
-                lastName,
-                password: values.password
-            });
-            sileo.success({
-                title: 'Account created',
-                description: `Welcome, ${result.user.firstName}!`
-            });
-            markAuthenticated(result.token);
-            finalizeAuth();
-        } catch (err: unknown) {
-            reportError(err, {
-                surface: ErrorSurface.Toast,
-                fallbackTitle: 'Registration failed',
-                fallbackDescription: 'Please check your details and try again.'
-            });
-        } finally {
-            setIsSubmitting(false);
-        }
+                lastName: rest.join(' '),
+                password
+            }
+        });
+        sileo.success({
+            title: 'Account created',
+            description: `Welcome, ${result.user.firstName}!`
+        });
+        startSession(result);
     };
 
-    const handleSubmit = async (e?: FormEvent) => {
-        e?.preventDefault();
-
+    const handleSubmit = (event?: FormEvent) => {
         if (step === SignInStep.Email) {
-            await handleEmailStep();
+            form.handleSubmit(event, { fields: ['email'], submit: submitEmail });
             return;
         }
 
         if (step === SignInStep.Password) {
-            await handlePasswordStep();
+            form.handleSubmit(event, { fields: ['password'], submit: submitPassword });
             return;
         }
 
-        await handleRegisterStep();
+        form.handleSubmit(event, { fields: ['fullName', 'password', 'passwordConfirm'], submit: submitRegistration });
     };
 
     const { title, subtitle } = stepTitles[step];
@@ -212,8 +173,7 @@ const SignInTemplate = () => {
 
     let stepContent = (
         <EmailStep
-            control={control}
-            isLoading={isSubmitting}
+            form={form}
             onSubmit={handleSubmit}
             onOAuth={handleOAuthRedirect}
             availableProviders={availableProviders} />
@@ -222,9 +182,7 @@ const SignInTemplate = () => {
     if (step === SignInStep.Password) {
         stepContent = (
             <PasswordStep
-                email={getValues('email')}
-                control={control}
-                isLoading={isSubmitting}
+                form={form}
                 onSubmit={handleSubmit}
                 onBack={goBack} />
         );
@@ -233,9 +191,7 @@ const SignInTemplate = () => {
     if (step === SignInStep.Register) {
         stepContent = (
             <RegisterStep
-                email={getValues('email')}
-                control={control}
-                isLoading={isSubmitting}
+                form={form}
                 onSubmit={handleSubmit}
                 onBack={goBack} />
         );
