@@ -59,6 +59,14 @@ const normalizeWhiteboardCollaborators = (
     return nextAppState;
 };
 
+// What a scene held at a moment, element by element. Excalidraw changes an element in place as it is
+// drawn or moved (its version goes up on the same object), so a reference to its elements is no
+// record of what they were: compared later with the scene, each element is itself and every change
+// looks already sent.
+export const copyWhiteboardElements = (elements: WhiteboardElement[]): WhiteboardElement[] => (
+    elements.map((element) => ({ ...element }))
+);
+
 export const isSameElementRevision = (
     current: WhiteboardElement,
     incoming: WhiteboardElement

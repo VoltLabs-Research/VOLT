@@ -1,5 +1,6 @@
 import {
     computeWhiteboardSceneDelta,
+    copyWhiteboardElements,
     filterPersistableAppState,
     mergeWhiteboardAppState,
     mergeWhiteboardElements
@@ -86,7 +87,7 @@ const useWhiteboardSync = ({
         if (ack.accepted) {
             hasSnapshotRef.current = true;
             syncedSceneRef.current = {
-                elements: sentState.elements,
+                elements: copyWhiteboardElements(sentState.elements),
                 appState: filterPersistableAppState(sentState.appState)
             };
         }
@@ -203,16 +204,16 @@ const useWhiteboardSync = ({
 
         if (mode === 'snapshot') {
             syncedSceneRef.current = {
-                elements: payload.elements,
+                elements: copyWhiteboardElements(payload.elements),
                 appState: filterPersistableAppState(payload.appState)
             };
         } else {
             syncedSceneRef.current = {
-                elements: mergeWhiteboardElements(
+                elements: copyWhiteboardElements(mergeWhiteboardElements(
                     syncedSceneRef.current.elements,
                     payload.elements,
                     payload.elementOrder
-                ),
+                )),
                 appState: mergeWhiteboardAppState(
                     syncedSceneRef.current.appState,
                     payload.appState
