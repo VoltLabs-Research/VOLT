@@ -1,4 +1,4 @@
-import { createService, serviceRoutes } from '@/app/core/http/utils/create-service';
+import { call } from '@pollium/readable-react/http/call';
 import { ParticleFilterCombinator } from '@volt/contracts/modules/trajectory/http';
 import { trajectoryRoutes } from '@volt/contracts/modules/trajectory/routes';
 
@@ -9,27 +9,6 @@ interface ParticleFilterCondition {
     operator: '==' | '!=' | '>' | '>=' | '<' | '<=';
     value: number | string;
     exposureId?: string;
-}
-
-type FilterAction = 'delete' | 'highlight';
-
-interface ApplyFilterInput {
-    trajectoryId: string;
-    analysisId?: string;
-    timestep: number;
-    property?: string;
-    operator?: '==' | '!=' | '>' | '>=' | '<' | '<=';
-    value?: number | string;
-    exposureId?: string;
-    action: FilterAction;
-    combinator?: ParticleFilterCombinator;
-    conditions?: ParticleFilterCondition[];
-}
-
-interface ApplyFilterResponse {
-    fileId: string;
-    atomsResult: number;
-    action: string;
 }
 
 export interface GetFilterPropertiesInput {
@@ -95,62 +74,23 @@ export const buildPreviewQuery = (input: PreviewFilterInput) => {
     };
 };
 
-const buildApplyFilterBody = (input: ApplyFilterInput) => {
-    if (input.conditions && input.conditions.length > 0) {
-        return {
-            timestep: String(input.timestep),
-            analysisId: input.analysisId,
-            action: input.action,
-            combinator: input.combinator,
-            conditions: input.conditions
-        };
-    }
-
-    return {
-        timestep: String(input.timestep),
-        analysisId: input.analysisId,
-        action: input.action,
-        property: input.property,
-        operator: input.operator,
-        value: input.value,
-        ...(input.exposureId ? { exposureId: input.exposureId } : {})
-    };
-};
-
-const routes = serviceRoutes('/teams', { rbac: true });
-
-const endpoints = {
-    getProperties: routes.route<GetFilterPropertiesInput, FilterPropertiesData>(
-        trajectoryRoutes.particleFilterProperties,
-        {
-            query: ({ timestep, analysisId }) => ({
-                timestep,
-                analysisId
-            })
-        }
+// The particle filter reads the canvas works from, behind its data access.
+const particleFilterService = {
+    getProperties: ({ trajectoryId, timestep, analysisId }: GetFilterPropertiesInput): Promise<FilterPropertiesData> => (
+        call(trajectoryRoutes.particleFilterProperties, {
+            path: { trajectoryId },
+            query: { timestep, ...(analysisId ? { analysisId } : {}) }
+        })
     ),
-    preview: routes.route<PreviewFilterInput, PreviewFilterResponse>(
-        trajectoryRoutes.particleFilterPreview,
-        {
-            query: buildPreviewQuery
-        }
+    preview: (input: PreviewFilterInput): Promise<PreviewFilterResponse> => (
+        call(trajectoryRoutes.particleFilterPreview, {
+            path: { trajectoryId: input.trajectoryId },
+            query: buildPreviewQuery(input)
+        })
     ),
-    applyAction: routes.route<ApplyFilterInput, ApplyFilterResponse>(
-        trajectoryRoutes.particleFilterApply,
-        {
-            body: buildApplyFilterBody
-        }
-    ),
-    getUniqueValues: routes.route<GetUniqueValuesInput, GetUniqueValuesResponse>(
-        trajectoryRoutes.particleFilterUniqueValues
+    getUniqueValues: ({ trajectoryId, ...query }: GetUniqueValuesInput): Promise<GetUniqueValuesResponse> => (
+        call(trajectoryRoutes.particleFilterUniqueValues, { path: { trajectoryId }, query })
     )
 };
 
-export default createService({
-    clients: {
-        default: {
-            basePath: '/teams',
-            useRBAC: true
-        }
-    }
-}, endpoints);
+export default particleFilterService;

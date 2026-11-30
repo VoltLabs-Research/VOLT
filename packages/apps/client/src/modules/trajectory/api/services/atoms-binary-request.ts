@@ -1,26 +1,32 @@
 import { decodeAtomsBinary } from '@/modules/trajectory/utils/decode-atoms-binary';
-
-import type { ServiceExecutionContext } from '@voltstack/voltclient';
+import { call } from '@pollium/readable-react/http/call';
+import { trajectoryRoutes } from '@volt/contracts/modules/trajectory/routes';
+import type { Endpoint } from '@pollium/readable-contracts/routing';
 import type { GetAtomsInput, GetAtomsResponse } from '@/modules/trajectory/api/services/trajectory-service';
 
-export const createGetAtomsBinary = (collectionPath: string) => async (
-    { getClient }: ServiceExecutionContext,
-    params: GetAtomsInput
-): Promise<GetAtomsResponse> => {
-    const blob = await getClient().request<Blob>(
-        'GET',
-        `${collectionPath}/${params.trajectoryId}/frames/${params.timestep}/atoms`,
-        {
-            query: {
-                ...(params.page !== undefined ? { page: params.page } : {}),
-                ...(params.limit !== undefined ? { limit: params.limit } : {}),
-                ...(params.analysisId ? { analysisId: params.analysisId } : {})
-            },
-            responseType: 'blob'
-        }
-    );
+type AtomsEndpoint = typeof trajectoryRoutes.getAtoms | typeof trajectoryRoutes.canvasAtoms;
 
-    return decodeAtomsBinary(await blob.arrayBuffer());
+// The answer is a column buffer that carries its own paging ahead of the columns.
+export const readAtoms = async (endpoint: AtomsEndpoint, params: GetAtomsInput): Promise<GetAtomsResponse> => {
+    const buffer = await call(endpoint as Endpoint<never, void>, {
+        path: {
+            trajectoryId: params.trajectoryId,
+            timestep: params.timestep
+        },
+        query: {
+            ...(params.page !== undefined ? { page: params.page } : {}),
+            ...(params.limit !== undefined ? { limit: params.limit } : {}),
+            ...(params.analysisId ? { analysisId: params.analysisId } : {})
+        },
+        as: 'arrayBuffer',
+        timeoutMs: 0
+    });
+
+    return decodeAtomsBinary(buffer);
 };
 
-export const getAtomsBinary = createGetAtomsBinary('');
+// The public canvas service still runs its calls through the old service builder, which hands a
+// context this read no longer needs.
+export const getAtomsBinary = (_context: unknown, params: GetAtomsInput): Promise<GetAtomsResponse> => {
+    return readAtoms(trajectoryRoutes.canvasAtoms, params);
+};

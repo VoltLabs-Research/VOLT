@@ -1,6 +1,6 @@
-import { useTrajectoryByIdQuery } from './queries';
-import useAccessDenied, { createAccessDeniedRetry } from '@/shared/ui/hooks/use-access-denied';
-import type { Trajectory } from '@volt/contracts/modules/trajectory/domain';
+import { useQuery } from '@pollium/readable-react/query/useQuery';
+import { trajectoryRoutes } from '@volt/contracts/modules/trajectory/routes';
+import type { TrajectoryWithFrames } from '@volt/contracts/modules/trajectory/domain';
 
 interface UseGetTrajectoryByIdParams {
     trajectoryId?: string;
@@ -8,25 +8,19 @@ interface UseGetTrajectoryByIdParams {
 }
 
 interface UseGetTrajectoryByIdResult {
-    trajectory: Trajectory | null;
+    trajectory: TrajectoryWithFrames | null;
 }
 
+// Asked again on every mount: the frames grow while a trajectory is processed. Readable never
+// retries a 403, so access denied answers at once.
 export default function useGetTrajectoryById(params: UseGetTrajectoryByIdParams = {}): UseGetTrajectoryByIdResult {
     const { trajectoryId, enabled = true } = params;
-    const { checkAccessDeniedError } = useAccessDenied();
 
-    const shouldFetch = enabled && Boolean(trajectoryId);
-
-    const { data } = useTrajectoryByIdQuery(
-        trajectoryId || '',
-        {
-            enabled: shouldFetch,
-            refetchOnMount: 'always',
-            retry: createAccessDeniedRetry(checkAccessDeniedError)
-        }
+    const { data } = useQuery(
+        trajectoryRoutes.get,
+        trajectoryId ? { path: { trajectoryId } } : null,
+        { enabled, fresh: true, retry: 2 }
     );
 
-    const trajectory = data ?? null;
-
-    return { trajectory };
+    return { trajectory: data };
 }

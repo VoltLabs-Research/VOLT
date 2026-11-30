@@ -1,6 +1,8 @@
 import { Switch } from '@heroui/react';
 import { CANVAS_QUERY_KEYS } from '@/modules/canvas/hooks/queries';
-import { TRAJECTORY_QUERY_KEYS, trajectoryQuery } from '@/modules/trajectory/hooks/trajectory/queries';
+import { trajectoryCopy } from '@/modules/trajectory/i18n/errors';
+import { useMutation } from '@pollium/readable-react/query/useMutation';
+import { trajectoryRoutes } from '@volt/contracts/modules/trajectory/routes';
 import { ErrorSurface } from '@/shared/contracts/errors';
 import { reportError } from '@/shared/errors/core/report-error';
 import queryClient from '@/shared/query/query-client';
@@ -16,7 +18,7 @@ const TrajectoryVisibilityToggle = ({
     trajectoryId,
     isPublic
 }: TrajectoryVisibilityToggleProps) => {
-    const updateMutation = trajectoryQuery.useUpdateMutation();
+    const updateMutation = useMutation(trajectoryRoutes.update, { path: { trajectoryId } });
     const [optimisticValue, setOptimisticValue] = useState<boolean | null>(null);
 
     const effectivePublic = optimisticValue ?? isPublic;
@@ -29,20 +31,15 @@ const TrajectoryVisibilityToggle = ({
         setOptimisticValue(nextPressed);
 
         try {
-            await updateMutation.mutateAsync({
-                id: trajectoryId,
-                params: { isPublic: nextPressed }
-            });
+            await updateMutation.run({ body: { isPublic: nextPressed } });
 
+            // The canvas still reads the trajectory through react-query.
             await Promise.all([
                 queryClient.invalidateQueries({
                     queryKey: CANVAS_QUERY_KEYS.bootstrap({ trajectoryId })
                 }),
                 queryClient.invalidateQueries({
                     queryKey: CANVAS_QUERY_KEYS.trajectory({ trajectoryId })
-                }),
-                queryClient.invalidateQueries({
-                    queryKey: TRAJECTORY_QUERY_KEYS.trajectory(trajectoryId)
                 })
             ]);
 
@@ -54,7 +51,8 @@ const TrajectoryVisibilityToggle = ({
         } catch (error) {
             reportError(error, {
                 surface: ErrorSurface.Toast,
-                fallbackTitle: 'Failed to update visibility'
+                fallbackTitle: 'Failed to update visibility',
+                copy: trajectoryCopy
             });
         } finally {
             setOptimisticValue(null);
@@ -77,7 +75,7 @@ const TrajectoryVisibilityToggle = ({
             <Switch
                 isSelected={effectivePublic}
                 onChange={handleChange}
-                isDisabled={updateMutation.isPending}
+                isDisabled={updateMutation.loading}
                 aria-labelledby={labelId}
                 aria-describedby={descriptionId}
             >
