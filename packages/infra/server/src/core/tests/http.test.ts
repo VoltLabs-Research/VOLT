@@ -112,7 +112,8 @@ describe('http', () => {
     });
 
     test('answers an unknown route as Readable answers any refusal', async () => {
-        for (const url of ['/api/no-such-route', '/no-such-page']) {
+        // A doubled slash is what a client joining its base path badly sends; the static files refuse it.
+        for (const url of ['/api/no-such-route', '/no-such-page', '/api//teams/secret-keys/me', '//api/teams']) {
             const res = await ctx.app.inject({
  method: 'GET', url 
 });
