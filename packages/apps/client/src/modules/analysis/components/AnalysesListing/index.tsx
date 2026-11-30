@@ -1,7 +1,6 @@
-import { analysisQuery } from '@/modules/analysis/hooks/queries';
+import useAnalysesListing from './use-analyses-listing';
+import { analysisCopy } from '@/modules/analysis/i18n/errors';
 import { buildCanvasPath } from '@/modules/canvas/utils/canvas-path';
-import { SOCKET_ANALYSIS_EVENTS } from '@/modules/socket/events/analysis';
-import { SOCKET_TEAM_EVENTS } from '@/modules/socket/events/team';
 import { dateColumn, userColumn } from '@/shared/ui/utils/column-presets';
 import { showPromise } from '@/shared/ui/hooks/toast';
 import useRetryFailedFrames from '@/modules/analysis/hooks/use-retry-failed-frames';
@@ -19,9 +18,7 @@ import { useMemo } from 'react';
 import { ExternalLink, FlaskConical, RefreshCw } from 'lucide-react';
 import type { Analysis } from '@volt/contracts/modules/analysis/domain';
 import type { Plugin } from '@volt/contracts/modules/plugin/plugin';
-import type { PaginatedResponse } from '@voltstack/voltclient';
 import type { ColumnConfig } from '@/shared/ui/components/DocumentListingTable';
-import type { PaginationParams } from '@/shared/ui/hooks/use-pagination-params';
 import { useNavigate } from 'react-router-dom';
 
 const renderStatus: NonNullable<ColumnConfig<Analysis>['render']> = (value) => (
@@ -108,10 +105,9 @@ const BASE_COLUMNS: ColumnConfig<Analysis>[] = [
 const AnalysesListing = () => {
     const navigate = useNavigate();
 
-    const deleteAnalysisMutation = analysisQuery.useDeleteMutation();
+    const { rows, deleteAnalysis } = useAnalysesListing();
     const retryFailedFrames = useRetryFailedFrames();
     const { pluginsById } = usePluginSelectors();
-    const fetchAnalysesData: (params: PaginationParams) => Promise<PaginatedResponse<Analysis>> = analysisQuery.useListQuery.fetch;
 
     const columns = useMemo<ColumnConfig<Analysis>[]>(() => [
         ...BASE_COLUMNS,
@@ -164,10 +160,11 @@ const AnalysesListing = () => {
             },
             delete: {
                 handler: async ({ item: analysis }) => {
-                    await showPromise(deleteAnalysisMutation.mutateAsync(analysis._id), {
+                    await showPromise(deleteAnalysis(analysis._id), {
                         loading: { title: 'Deleting analysis...' },
                         success: { title: 'Analysis deleted' },
-                        error: { title: 'Failed to delete analysis' }
+                        error: { title: 'Failed to delete analysis' },
+                        copy: analysisCopy
                     });
                 },
                 confirm: ({ selectedItems }) => getDeleteConfirmationMessage(selectedItems),
@@ -179,10 +176,9 @@ const AnalysesListing = () => {
     return (
         <DocumentListing<Analysis>
             title='Analysis Configs'
-            queryKey={analysisQuery.QUERY_KEYS.lists()}
+            name='analyses'
+            rows={rows}
             columns={columns}
-            fetchData={fetchAnalysesData}
-            defaultLimit={20}
             getMenuOptions={getMenuOptions}
             onItemClick={(analysis) => {
                 navigate(buildCanvasPath(analysis.trajectory._id, { analysisId: analysis._id }));
@@ -193,24 +189,6 @@ const AnalysesListing = () => {
             emptyIcon={<FlaskConical size={28} strokeWidth={1.6} />}
             emptyButtonText='Open trajectories'
             onEmptyButtonClick={() => navigate('/dashboard/trajectories/list')}
-            socketInvalidation={[
-                {
-                    event: SOCKET_ANALYSIS_EVENTS.CREATED,
-                    queryKeys: [analysisQuery.QUERY_KEYS.lists()]
-                },
-                {
-                    event: SOCKET_ANALYSIS_EVENTS.STATUS_CHANGED,
-                    queryKeys: [analysisQuery.QUERY_KEYS.lists()]
-                },
-                {
-                    event: SOCKET_TEAM_EVENTS.JOB_UPDATED,
-                    queryKeys: [analysisQuery.QUERY_KEYS.lists()]
-                },
-                {
-                    event: SOCKET_ANALYSIS_EVENTS.DELETED,
-                    queryKeys: [analysisQuery.QUERY_KEYS.lists()]
-                }
-            ]}
         />
     );
 };
