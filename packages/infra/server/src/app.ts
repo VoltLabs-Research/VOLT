@@ -1,4 +1,6 @@
 /// <reference types="vite/client" />
+import '@shared/persistence/utc-timestamps';
+
 import { readable } from '@pollium/readable/app/readable';
 import { dropRetiredTables } from '@core/bootstrap/drop-retired-tables';
 import { registerHttpPlugins } from '@core/bootstrap/http-plugins';
