@@ -13,7 +13,7 @@ import {
     REVERSE_CHANNEL,
     type TeamClusterDaemonErrorResult,
     type TeamClusterDaemonResponseType,
-    type TeamClusterDaemonSocketResponsePayload
+    type TeamClusterDaemonCommandAnswer
 } from '@voltstack/daemon-cluster-client';
 import { DaemonCommand } from '@volt/contracts/modules/cluster/daemon-commands';
 import { UpstreamError } from '@shared/errors/upstream-error';
@@ -125,7 +125,7 @@ class TeamClusterDaemonClient {
         throw new UpstreamError(TeamClusterErrors.DaemonRequestFailed(daemonCode), status);
     }
 
-    private unwrap<T>(command: DaemonCommand, response: TeamClusterDaemonSocketResponsePayload, logLabel: string): T {
+    private unwrap<T>(command: DaemonCommand, response: TeamClusterDaemonCommandAnswer, logLabel: string): T {
         if (!response.ok) {
             this.throwDaemonError(command, response.status, response.message, readDaemonErrorResult(response.data?.data), logLabel);
         }
@@ -156,13 +156,13 @@ class TeamClusterDaemonClient {
             payloadWithMetadata,
             timeoutMs,
             async () => {
-                const response = await teamClusterReverseChannelService.command(teamClusterId, {
+                const { answer } = await teamClusterReverseChannelService.command(teamClusterId, {
                     command,
                     payload: payloadWithMetadata,
                     responseType: REVERSE_CHANNEL.ResponseType.Json
                 }, { timeoutMs });
 
-                return this.unwrap<T>(command, response, 'Daemon command failed');
+                return this.unwrap<T>(command, answer, 'Daemon command failed');
             },
             () => 'ok'
         );
@@ -244,12 +244,12 @@ class TeamClusterDaemonClient {
             payloadWithMetadata,
             undefined,
             async () => {
-                const response = await teamClusterReverseChannelService.command(teamClusterId, {
+                const { answer, body } = await teamClusterReverseChannelService.command(teamClusterId, {
                     command,
                     payload: payloadWithMetadata,
                     responseType: REVERSE_CHANNEL.ResponseType.Buffer
                 });
-                const { body } = this.unwrap<{ body?: Uint8Array }>(command, response, 'Daemon buffer command failed');
+                this.unwrap(command, answer, 'Daemon buffer command failed');
 
                 if (!body) {
                     throw new Error('Daemon buffer response body is empty');

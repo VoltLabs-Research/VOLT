@@ -15,8 +15,8 @@ interface SocketRefreshOptions {
 const DEBOUNCE_MS = 150;
 
 /**
- * Refreshes readable-react answers when the socket says what they hold changed. The events are
- * socket.io's until the gateways wave moves them onto useChannel.
+ * Refreshes readable-react answers when a frame of the browser channel says what they hold changed:
+ * a team's domain events, under their own names.
  */
 const useSocketRefresh = (
     events: readonly string[],

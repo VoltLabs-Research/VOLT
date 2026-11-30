@@ -1,11 +1,3 @@
-export enum DaemonSocketEvent {
-    RuntimeLifecycle = 'lifecycle',
-    RuntimeProgress = 'progress',
-    TeamClusterDaemonRegister = 'team-cluster-daemon:register',
-    TeamClusterDaemonRegistered = 'team-cluster-daemon:registered',
-    TeamClusterDaemonMessage = 'team-cluster-daemon:message'
-};
-
 export type RuntimeLifecycleEventType =
     | 'starting'
     | 'services-ready'

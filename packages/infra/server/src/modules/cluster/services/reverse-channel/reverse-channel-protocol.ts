@@ -1,13 +1,16 @@
 import { OBJECT_GATEWAY_EXPOSURE_ID } from '@modules/cluster/services/object-gateway/object-gateway-paths';
 import {
-    decodeStreamChunk,
     type TeamClusterServiceExposureAccessMode,
     TEAM_CLUSTER_DAEMON_SOCKET_CHANNEL,
-    type TeamClusterDaemonCommandMessage,
     type TeamClusterDaemonResponseType,
     type TeamClusterDaemonSocketChannel,
     type TeamClusterDaemonSocketHeaders,
     type TeamClusterDaemonTunnelOpenPayload
+} from '@voltstack/daemon-cluster-client';
+import type { DaemonConnection } from '@modules/cluster/services/team-cluster/TeamClusterDaemonConnectionRegistry';
+import type {
+    TeamClusterDaemonCommandAnswer,
+    TeamClusterDaemonInboundMessage
 } from '@voltstack/daemon-cluster-client';
 import type { PassThrough } from 'node:stream';
 
@@ -45,31 +48,20 @@ export interface TeamClusterReverseChannelStreamAttachment {
     stream: PassThrough;
 }
 
-export interface TeamClusterDaemonInboundStreamPayload {
-    socketId: string;
-    teamClusterId: string;
-    requestId: string;
-    streamId: string;
-    chunk: Buffer;
+export interface TeamClusterDaemonCommandResult<T = unknown> {
+    answer: TeamClusterDaemonCommandAnswer<T>;
+    body?: Uint8Array;
 }
 
-export type TeamClusterDaemonInboundStreamConsumer = (payload: TeamClusterDaemonInboundStreamPayload) => void | Promise<void>;
-
-export const unwrapEnvelopeBuffer = (chunk: Uint8Array): Buffer => {
-    const payload = decodeStreamChunk(chunk);
-    return Buffer.from(payload.buffer, payload.byteOffset, payload.byteLength);
+// A message's `chunk` goes as the binary frame's bytes, its other fields as the frame's data.
+export const sendToDaemon = (connection: DaemonConnection, message: TeamClusterDaemonInboundMessage): boolean => {
+    const { type, ...fields } = message;
+    const { chunk, ...data } = fields as { chunk?: Uint8Array };
+    return connection.send(type, data, chunk);
 };
 
-export const createCommandMessage = (
-    requestId: string,
-    payload: TeamClusterDaemonCommandPayload
-): TeamClusterDaemonCommandMessage => ({
-    type: 'command',
-    requestId,
-    command: payload.command,
-    responseType: payload.responseType,
-    payload: payload.payload
-});
+// A binary frame's bytes as a Buffer over the same memory.
+export const bufferOf = (bytes: Uint8Array): Buffer => Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
 
 export const resolveTunnelChannel = (
     request: TeamClusterTunnelOpenRequest

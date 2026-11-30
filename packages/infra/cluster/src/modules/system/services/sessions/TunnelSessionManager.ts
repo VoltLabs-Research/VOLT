@@ -5,8 +5,7 @@ import net from 'node:net';
 import type { DaemonExposureRegistry } from '@modules/system/services/access/DaemonExposureRegistry';
 import {
     REVERSE_CHANNEL,
-    decodeStreamChunk,
-    encodeStreamChunk,
+    toBytes,
     type TeamClusterDaemonTunnelOpenPayload,
     type TeamClusterDaemonTunnelStatePayload,
     TEAM_CLUSTER_SERVICE_EXPOSURE
@@ -190,12 +189,12 @@ export class TunnelSessionManager {
 
         let chunk: Buffer;
         try {
-            const bytes = decodeStreamChunk(payload.chunk);
+            const bytes = toBytes(payload.chunk);
             chunk = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
         } catch (error) {
             this.closeWithError(
                 payload.sessionId,
-                `Malformed tunnel envelope: ${errorMessage(error)}`
+                `Malformed tunnel chunk: ${errorMessage(error)}`
             );
             return;
         }
@@ -387,7 +386,7 @@ export class TunnelSessionManager {
         this.emitTo(sessionId, {
             type: 'tunnel-data',
             sessionId,
-            chunk: encodeStreamChunk(chunk),
+            chunk: chunk,
             isBinary,
             sequence,
             requiresAck: true

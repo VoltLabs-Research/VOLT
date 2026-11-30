@@ -7,6 +7,9 @@ export default defineConfig({
     splitting: false,
     sourcemap: true,
     clean: true,
-    external: ['socket.io-client', 'jose'],
+    external: ['jose'],
+    // The gateway client and its frame codec are bundled in: installing all of Readable (Fastify,
+    // TypeORM, the AWS SDK) for a few hundred lines of client would weigh on every daemon host.
+    noExternal: ['@pollium/readable', '@pollium/readable-contracts'],
     treeshake: true
 });

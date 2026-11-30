@@ -376,7 +376,7 @@ export class Server extends EventEmitter {
         req.setHeaders(normalizeHeaders(connection.head.headers));
 
         if(connection.kind === 'ws'){
-            // ws (under engine.io and @fastify/websocket) takes the upgrade from here; the socket carries the channel to the peer.
+            // ws (under @fastify/websocket) takes the upgrade from here; the socket carries the channel to the peer.
             Object.assign(socket, { loopbackChannel: connection.channel });
             req.finish();
             this.emit('upgrade', req, socket, Buffer.alloc(0));

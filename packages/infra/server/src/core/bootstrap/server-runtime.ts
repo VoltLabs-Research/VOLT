@@ -3,15 +3,13 @@ import { startRuntimeStateMaintenance, stopRuntimeStateMaintenance } from '@core
 import { startTempStorageLifecycle } from '@core/bootstrap/start-temp-storage-lifecycle';
 import toolRegistry from '@modules/ai/services/tools/ToolRegistry';
 import { ClusterTransferRunner } from '@modules/cluster/services/transfer/ClusterTransferRunner';
-import teamClusterSocketModule from '@modules/cluster/socket/TeamClusterSocketModule';
 import scriptingJupyterProxyService from '@modules/scripting/services/ScriptingJupyterProxyService';
-import socketGateway from '@modules/socket/socket/SocketGateway';
 import trajectoryCloneRunner from '@modules/trajectory/services/trajectory/TrajectoryCloneRunner';
 import logger from '@shared/logger';
 import { readNumberEnv } from '@shared/utilities/env';
 import { writeUpgradeError } from '@shared/utilities/proxy-relay';
-import type { AppRuntime } from '../../app';
 import websocket from '@fastify/websocket';
+import type { AppRuntime } from '../../app';
 import type { FastifyInstance } from 'fastify';
 import { EventEmitter } from 'node:events';
 import type http from 'node:http';
@@ -19,33 +17,24 @@ import type http from 'node:http';
 const SHUTDOWN_GRACE_PERIOD = readNumberEnv('SERVER_SHUTDOWN_GRACE_PERIOD', 1000);
 const SHUTDOWN_FORCE_EXIT_TIMEOUT = readNumberEnv('SERVER_SHUTDOWN_FORCE_EXIT_TIMEOUT', 5000);
 
-// What the server hands an upgrade on: socket.io and @fastify/websocket each listen on one of their own,
-// so neither answers (or destroys) an upgrade meant for the other.
-class UpgradeTarget extends EventEmitter {
-    close(callback?: () => void): void {
-        callback?.();
-    }
-}
+// Readable's frame limit when a channel sets none; the browser and daemon channels set their own.
+const GATEWAY_MAX_PAYLOAD_BYTES = 1024 * 1024;
 
-const asServer = (target: UpgradeTarget): http.Server => target as unknown as http.Server;
-
-const isSocketIoRequest = (url: string): boolean => url.startsWith('/socket.io/') || url.startsWith('/socket.io?');
-
-// The daemon link's socket.io takes /socket.io (temporary, until gw-daemon's gateway replaces it), the
-// Jupyter proxy takes /api/jupyter, and every other upgrade is Readable's gateways', through
-// @fastify/websocket, which answers a path no gateway serves itself.
-const routeUpgrades = async (app: FastifyInstance, daemonSocketIo: UpgradeTarget): Promise<void> => {
-    const gateways = new UpgradeTarget();
-    await app.register(websocket, { options: { server: asServer(gateways) } });
+// The Jupyter proxy takes /api/jupyter, and every other upgrade is Readable's gateways', through
+// @fastify/websocket, which answers a path no gateway serves itself. It listens on its own emitter,
+// not the http server, so it never also answers an upgrade the proxy took.
+const routeUpgrades = async (app: FastifyInstance): Promise<void> => {
+    const gatewayUpgrades = new EventEmitter();
+    await app.register(websocket, {
+        options: {
+            maxPayload: GATEWAY_MAX_PAYLOAD_BYTES,
+            server: gatewayUpgrades as unknown as http.Server
+        }
+    });
 
     app.server.on('upgrade', (request, socket, head) => {
-        if (isSocketIoRequest(request.url ?? '')) {
-            daemonSocketIo.emit('upgrade', request, socket, head);
-            return;
-        }
-
         if (!scriptingJupyterProxyService.isJupyterUpgradeRequest(request)) {
-            gateways.emit('upgrade', request, socket, head);
+            gatewayUpgrades.emit('upgrade', request, socket, head);
             return;
         }
 
@@ -73,12 +62,9 @@ export const serverRuntime = (): AppRuntime => {
         plugins: async (app) => {
             toolRegistry.register(AI_TOOL_CONTROLLERS);
             await startTempStorageLifecycle();
-            const daemonSocketIo = new UpgradeTarget();
-            await routeUpgrades(app, daemonSocketIo);
-            socketGateway.register(teamClusterSocketModule);
+            await routeUpgrades(app);
 
             app.addHook('onReady', async () => {
-                await socketGateway.initialize(asServer(daemonSocketIo));
                 clusterTransferRunner.start();
                 trajectoryCloneRunner.start();
             });
@@ -89,7 +75,6 @@ export const serverRuntime = (): AppRuntime => {
                 clusterTransferRunner.stop();
                 trajectoryCloneRunner.stop();
                 stopRuntimeStateMaintenance();
-                await socketGateway.close();
             });
         },
         afterDatabase: async () => {
