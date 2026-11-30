@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { resolveServerBaseUrl } from '@shared/utilities/server-url';
 
 export const SYS_BUCKETS = {
     AVATARS: 'volt-avatars'
@@ -11,8 +12,6 @@ export const USER_FILES_BASE_PATH = '/api/files';
 
 const STORAGE_ROOT = process.env.USER_FILES_ROOT
     ?? path.join(process.env.SERVER_DATA_DIR ?? path.join(process.cwd(), 'storage'), 'user-files');
-
-const PUBLIC_ORIGIN = (process.env.SERVER_ENDPOINT ?? 'http://localhost:8100').replace(/\/+$/, '');
 
 interface StoredFileMetadata {
     contentType: string;
@@ -61,7 +60,7 @@ class FilesystemStorageService {
     }
 
     getPublicURL(bucket: SysBucket, objectName: string): string {
-        return `${PUBLIC_ORIGIN}${USER_FILES_BASE_PATH}/${bucket}/${objectName}`;
+        return `${resolveServerBaseUrl()}${USER_FILES_BASE_PATH}/${bucket}/${objectName}`;
     }
 }
 
@@ -69,9 +68,9 @@ export const resolvePublicFileUrl = (value: string | null | undefined): string |
     if(!value) return undefined;
 
     try{
-        const parsed = new URL(value, `${PUBLIC_ORIGIN}/`);
+        const parsed = new URL(value, `${resolveServerBaseUrl()}/`);
         if(!parsed.pathname.startsWith(`${USER_FILES_BASE_PATH}/`)) return value;
-        return `${PUBLIC_ORIGIN}${parsed.pathname}${parsed.search}`;
+        return `${resolveServerBaseUrl()}${parsed.pathname}${parsed.search}`;
     }catch{
         return value;
     }
