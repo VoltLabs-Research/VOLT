@@ -5,6 +5,7 @@ import { ScriptingErrors } from '@volt/contracts/modules/scripting/errors';
 export const scriptingCopy = copyFor(ScriptingErrors, {
     ClusterRequired: 'Choose a cluster for this notebook first',
     DaemonUnavailable: 'The notebook\'s cluster is not connected right now',
+    JupyterImageUnavailable: 'The cluster could not download its Jupyter image. Check that it can reach the image registry and has room for the image.',
     JupyterUnavailable: 'Jupyter is not available on this cluster',
     NotebookNotFound: 'That notebook no longer exists',
     PendingNotebookNotFound: 'That notebook is still being created. Try again in a moment.',

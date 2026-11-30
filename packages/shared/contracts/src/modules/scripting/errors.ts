@@ -5,6 +5,7 @@ export const ScriptingErrors = defineErrors({
     causes: {
         ClusterRequired: 400,
         DaemonUnavailable: 503,
+        JupyterImageUnavailable: 503,
         JupyterUnavailable: 503,
         NotebookNotFound: 404,
         PendingNotebookNotFound: 404,
