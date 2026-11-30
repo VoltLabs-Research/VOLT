@@ -1,4 +1,3 @@
-import { ErrorCodes } from '@core/constants/error-codes';
 import PluginEntity from '@modules/plugin/models/Plugin';
 import Workflow from '@modules/plugin/models/plugin/workflow/Workflow';
 import type { Plugin, PluginRecord } from '@modules/plugin/contracts/plugin';
@@ -10,7 +9,6 @@ import {
     toPluginLike
 } from '@modules/plugin/services/plugin/PluginQueries';
 import workflowValidatorService, { WorkflowValidationMode } from '@modules/plugin/services/plugin/WorkflowValidatorService';
-import ApplicationError from '@shared/errors/ApplicationError';
 import eventBus from '@shared/events/PostgresEventBus';
 import logger from '@shared/logger';
 import { paginate, type Page } from '@shared/persistence/paginate';
@@ -18,6 +16,7 @@ import type { Paginated } from '@pollium/readable/http/responses';
 import { PluginStatus, NodeType } from '@volt/contracts/modules/plugin/enums';
 import type { FindOptionsWhere } from 'typeorm';
 import type { IEntrypointData, IWorkflow } from '@volt/contracts/modules/plugin/workflow';
+import { PluginErrors } from '@volt/contracts/modules/plugin/errors';
 
 export interface ListPluginsInput {
     teamId: string;
@@ -58,10 +57,7 @@ class PluginCrudService {
     async createPlugin(workflowProps: IWorkflow, teamId: string): Promise<{ plugin: PluginRecord }> {
         const validation = await workflowValidatorService.validate(workflowProps, undefined, WorkflowValidationMode.Draft);
         if (!validation.isValid) {
-            throw ApplicationError.badRequest(
-                ErrorCodes.PLUGIN_NOT_VALID_CANNOT_PUBLISH,
-                `Plugin workflow is invalid: ${(validation.errors ?? []).join(', ')}`
-            );
+            throw PluginErrors.NotValidCannotPublish();
         }
 
         return { plugin: await this.#createDraft(this.#withoutBinaryFields(workflowProps), teamId) };
@@ -162,10 +158,7 @@ class PluginCrudService {
         const { isValid, errors } = await workflowValidatorService.validate(workflow, pluginId, mode);
 
         if (status === PluginStatus.PUBLISHED && !isValid) {
-            throw ApplicationError.badRequest(
-                ErrorCodes.PLUGIN_NOT_VALID_CANNOT_PUBLISH,
-                `Plugin not valid, cannot publish: ${(errors ?? []).join(', ')}`
-            );
+            throw PluginErrors.NotValidCannotPublish();
         }
     }
 

@@ -1,11 +1,10 @@
 import eventBus from '@shared/events/PostgresEventBus';
-import { ErrorCodes } from '@core/constants/error-codes';
 import TeamMember from '@modules/team/models/TeamMember';
 import TeamRole from '@modules/team/models/TeamRole';
-import ApplicationError from '@shared/errors/ApplicationError';
 import { paginate, type Page } from '@shared/persistence/paginate';
 import type { Paginated } from '@pollium/readable/http/responses';
 import type { CreateTeamRoleInput, UpdateTeamRoleInput } from '@volt/contracts/modules/team/http';
+import { TeamRoleErrors } from '@volt/contracts/modules/team/errors';
 
 export const TEAM_ROLE_PAGE = {
     defaultLimit: 10,
@@ -30,7 +29,7 @@ class TeamRoleService{
             team: teamId
         });
         if(!role){
-            throw ApplicationError.notFound(ErrorCodes.TEAM_ROLE_NOT_FOUND, 'TeamRole not found');
+            throw TeamRoleErrors.NotFound();
         }
         return role;
     }
@@ -57,7 +56,7 @@ class TeamRoleService{
     async updateById(teamId: string, roleId: string, input: UpdateTeamRoleInput): Promise<TeamRole>{
         const currentRole = await this.getById(teamId, roleId);
         if(currentRole.isSystem && input.name && input.name !== currentRole.name){
-            throw ApplicationError.forbidden(ErrorCodes.TEAM_ROLE_IS_SYSTEM, 'Cannot rename system roles');
+            throw TeamRoleErrors.IsSystem();
         }
 
         const teamRole = await Object.assign(currentRole, {
@@ -78,7 +77,7 @@ class TeamRoleService{
     async deleteById(teamId: string, roleId: string, userId: string): Promise<{ success: boolean }>{
         const roleToDelete = await this.getById(teamId, roleId);
         if(roleToDelete.isSystem){
-            throw ApplicationError.forbidden(ErrorCodes.TEAM_ROLE_IS_SYSTEM, 'Cannot delete system roles');
+            throw TeamRoleErrors.IsSystem();
         }
 
         const memberRole = await TeamRole.findOneBy({
@@ -87,7 +86,7 @@ class TeamRoleService{
             isSystem: true
         });
         if(!memberRole){
-            throw ApplicationError.notFound(ErrorCodes.TEAM_ROLE_NOT_FOUND, 'Member role not found');
+            throw TeamRoleErrors.NotFound();
         }
 
         await TeamMember.update({

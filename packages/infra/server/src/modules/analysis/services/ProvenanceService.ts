@@ -1,10 +1,9 @@
-import { ErrorCodes } from '@core/constants/error-codes';
 import logger from '@shared/logger';
-import ApplicationError from '@shared/errors/ApplicationError';
 import AnalysisProvenanceEntity from '@modules/analysis/models/AnalysisProvenance';
 import { tableRef } from '@pollium/readable/database/queries';
 import { And, Between, Equal, LessThanOrEqual, MoreThanOrEqual, Raw } from 'typeorm';
 import type { FindOperator, FindOptionsWhere } from 'typeorm';
+import { AnalysisProvenanceErrors } from '@volt/contracts/modules/analysis/errors';
 
 const QUERY_DEFAULT_LIMIT = 50;
 
@@ -95,7 +94,7 @@ export class ProvenanceService{
             trajectoryId: ofTeamTrajectories(teamId)
         });
         if(!record){
-            throw ApplicationError.notFound(ErrorCodes.ANALYSIS_PROVENANCE_NOT_FOUND, 'Provenance record not found');
+            throw AnalysisProvenanceErrors.NotFound();
         }
         return record;
     }

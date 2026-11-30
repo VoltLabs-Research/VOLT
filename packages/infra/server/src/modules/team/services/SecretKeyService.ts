@@ -1,5 +1,4 @@
 import eventBus from '@shared/events/PostgresEventBus';
-import { ErrorCodes } from '@core/constants/error-codes';
 import SecretKey from '@modules/team/models/SecretKey';
 import TeamRole from '@modules/team/models/TeamRole';
 import {
@@ -7,12 +6,12 @@ import {
     getKeyUsageAnalytics
 } from '@modules/team/services/secret-key/SecretKeyUsageAnalyticsQueries';
 import { toKeyMetrics, toTeamMetrics } from '@modules/team/services/secret-key/SecretKeyUsageMetricsMapper';
-import ApplicationError from '@shared/errors/ApplicationError';
 import { resolvePublicFileUrl } from '@shared/services/FilesystemStorageService';
 import { paginate, type Page } from '@shared/persistence/paginate';
 import type { Paginated } from '@pollium/readable/http/responses';
 import crypto from 'node:crypto';
 import type { CreateSecretKeyInput } from '@volt/contracts/modules/team/http';
+import { SecretKeyErrors, TeamRoleErrors } from '@volt/contracts/modules/team/errors';
 
 const MAX_KEYS_PER_TEAM = 500;
 export const SECRET_KEY_PAGE = {
@@ -39,7 +38,7 @@ class SecretKeyService{
 
         const role = await TeamRole.findOneBy({ id: roleId });
         if(!role || role.team !== teamId){
-            throw ApplicationError.notFound(ErrorCodes.TEAM_ROLE_NOT_FOUND, 'Team role not found');
+            throw TeamRoleErrors.NotFound();
         }
 
         const secretKey = `vsk_${crypto.randomBytes(32).toString('hex')}`;
@@ -74,12 +73,12 @@ class SecretKeyService{
 
     async current(authType: string | undefined, secretKeyId: string | undefined): Promise<Record<string, unknown>>{
         if(authType !== 'secret-key' || !secretKeyId){
-            throw ApplicationError.unauthorized(ErrorCodes.AUTHENTICATION_REQUIRED, 'Secret key authentication required');
+            throw SecretKeyErrors.Required();
         }
 
         const secretKey = await SecretKey.findOneBy({ id: secretKeyId });
         if(!secretKey){
-            throw ApplicationError.notFound(ErrorCodes.SECRET_KEY_INVALID, 'Secret key not found');
+            throw SecretKeyErrors.NotFound();
         }
 
         return secretKey.toJSON();
@@ -125,7 +124,7 @@ class SecretKeyService{
     async revokeById(teamId: string, secretKeyId: string): Promise<{ _id: string; teamId: string; isActive: boolean; updatedAt: Date }>{
         const key = await SecretKey.findOneBy({ id: secretKeyId });
         if(!key || key.team !== teamId){
-            throw ApplicationError.notFound(ErrorCodes.SECRET_KEY_NOT_FOUND, 'Secret key not found');
+            throw SecretKeyErrors.NotFound();
         }
 
         const updated = await Object.assign(key, { isActive: false }).save();
@@ -141,7 +140,7 @@ class SecretKeyService{
     async deleteById(teamId: string, secretKeyId: string, userId: string): Promise<void>{
         const key = await SecretKey.findOneBy({ id: secretKeyId });
         if(!key || key.team !== teamId){
-            throw ApplicationError.notFound(ErrorCodes.SECRET_KEY_NOT_FOUND, 'Secret key not found');
+            throw SecretKeyErrors.NotFound();
         }
 
         const deletedKeyId = key.id;
@@ -201,7 +200,7 @@ class SecretKeyService{
             relations: { roleRef: true }
         });
         if(!secretKey || secretKey.team !== teamId){
-            throw ApplicationError.notFound(ErrorCodes.SECRET_KEY_NOT_FOUND, 'Secret key not found');
+            throw SecretKeyErrors.NotFound();
         }
 
         return {

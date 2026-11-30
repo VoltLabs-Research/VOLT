@@ -1,5 +1,4 @@
 import eventBus from '@shared/events/PostgresEventBus';
-import { ErrorCodes } from '@core/constants/error-codes';
 import ScriptingNotebook from '@modules/scripting/models/ScriptingNotebook';
 import notebookCredentialService from '@modules/scripting/services/NotebookCredentialService';
 import { JupyterNotebookService } from '@modules/scripting/services/JupyterNotebookService';
@@ -13,13 +12,14 @@ import type {
     SaveNotebookContentResponse,
     ScriptingNotebookContainerResources
 } from '@volt/contracts/modules/scripting/domain';
-import ApplicationError from '@shared/errors/ApplicationError';
 import teamClusterSelectionService from '@modules/cluster/services/team-cluster/TeamClusterSelectionService';
 import { paginate, type Page } from '@shared/persistence/paginate';
 import type { Paginated } from '@pollium/readable/http/responses';
 import { IsNull, Not } from 'typeorm';
 import type { FindOptionsWhere } from 'typeorm';
 import { randomUUID } from 'node:crypto';
+import { RequestError, ValidationError } from '@pollium/readable/app/errors';
+import { ScriptingErrors } from '@volt/contracts/modules/scripting/errors';
 
 export const SCRIPTING_NOTEBOOK_PAGE = {
     defaultLimit: 500,
@@ -89,17 +89,17 @@ const requireNotebookDocument = (content: unknown): NotebookDocument => {
         && Array.isArray(content.cells)
         && content.cells.every((cell) => isRecord(cell) && typeof cell.cell_type === 'string' && (typeof cell.source === 'string' || Array.isArray(cell.source)));
     if(!isDocument){
-        throw ApplicationError.badRequest(ErrorCodes.VALIDATION_INVALID_INPUT, 'Notebook content must be a notebook document');
+        throw new ValidationError({ body: 'Expected a notebook document' });
     }
     return content as unknown as NotebookDocument;
 };
 
 const requireContainerResources = (resources: ScriptingNotebookContainerResources) => {
     if(!(resources.cpus >= MIN_CONTAINER_CPUS)){
-        throw ApplicationError.badRequest(ErrorCodes.VALIDATION_INVALID_INPUT, `Notebook container cpus must be at least ${MIN_CONTAINER_CPUS}`);
+        throw new ValidationError({ containerResources: `At least ${MIN_CONTAINER_CPUS} cpus` });
     }
     if(!(resources.memoryMB >= MIN_CONTAINER_MEMORY_MB)){
-        throw ApplicationError.badRequest(ErrorCodes.VALIDATION_INVALID_INPUT, `Notebook container memory must be at least ${MIN_CONTAINER_MEMORY_MB} MB`);
+        throw new ValidationError({ containerResources: `At least ${MIN_CONTAINER_MEMORY_MB} MB of memory` });
     }
 };
 
@@ -170,7 +170,7 @@ class ScriptingService{
             }
         });
         if(!notebook){
-            throw ApplicationError.notFound(ErrorCodes.SCRIPTING_NOTEBOOK_NOT_FOUND, 'Notebook not found');
+            throw ScriptingErrors.NotebookNotFound();
         }
 
         return {
@@ -185,7 +185,7 @@ class ScriptingService{
             team: input.teamId
         });
         if(!notebook){
-            throw ApplicationError.notFound(ErrorCodes.SCRIPTING_NOTEBOOK_NOT_FOUND, 'Notebook not found');
+            throw ScriptingErrors.NotebookNotFound();
         }
 
         notebook.content = requireNotebookDocument(input.content) as unknown as ScriptingNotebook['content'];
@@ -200,7 +200,7 @@ class ScriptingService{
             team: input.teamId
         });
         if(!existing){
-            throw ApplicationError.notFound(ErrorCodes.RESOURCE_NOT_FOUND, 'Notebook not found');
+            throw ScriptingErrors.NotebookNotFound();
         }
 
         const patch: UpdateNotebookPatch = {};
@@ -209,7 +209,7 @@ class ScriptingService{
         if(input.title !== undefined){
             const title = input.title.trim();
             if(!title){
-                throw ApplicationError.badRequest(ErrorCodes.VALIDATION_INVALID_INPUT, 'Notebook title is required');
+                throw new ValidationError({ title: 'Required' });
             }
             patch.title = title;
         }
@@ -232,7 +232,7 @@ class ScriptingService{
         }
 
         if(patch.title === undefined && patch.teamCluster === undefined && patch.containerResources === undefined){
-            throw ApplicationError.badRequest(ErrorCodes.VALIDATION_INVALID_INPUT, 'At least one notebook field must be updated');
+            throw RequestError.ValidationFailed();
         }
 
         if(resetRuntime && existing.teamCluster && existing.runtimeNotebookId){
@@ -250,7 +250,7 @@ class ScriptingService{
             team: input.teamId
         });
         if(!notebook){
-            throw ApplicationError.notFound(ErrorCodes.RESOURCE_NOT_FOUND, 'Notebook not found');
+            throw ScriptingErrors.NotebookNotFound();
         }
 
         if(notebook.teamCluster && notebook.runtimeNotebookId){

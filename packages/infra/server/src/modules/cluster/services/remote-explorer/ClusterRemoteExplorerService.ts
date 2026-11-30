@@ -1,5 +1,4 @@
-import { ErrorCodes } from '@core/constants/error-codes';
-import type { ErrorCode } from '@core/constants/error-codes';
+import { RuntimeError } from '@pollium/readable/app/errors';
 import {
     requireConfirmedPassword,
     requireOwnedTeamCluster
@@ -9,7 +8,6 @@ import teamClusterRemoteAccessSessionService from '@modules/cluster/services/tea
 import type {
     TeamClusterRemoteAccessSessionView
 } from '@modules/cluster/services/team-cluster/TeamClusterRemoteAccess';
-import ApplicationError from '@shared/errors/ApplicationError';
 import { readFilenameFromContentDisposition } from '@shared/http/responses/content-disposition';
 import { createDownloadStreamResponse } from '@shared/http/responses/download-response';
 import logger from '@shared/logger';
@@ -19,6 +17,8 @@ import {
     type TeamClusterRemoteExplorerEntry,
     type TeamClusterRemoteExplorerNode
 } from '@volt/contracts/modules/cluster/domain';
+import { TeamClusterErrors } from '@volt/contracts/modules/cluster/errors';
+import { isNotFound } from '@shared/errors/upstream-error';
 
 interface RemoteExplorerRequest {
     teamId: string;
@@ -75,8 +75,7 @@ class ClusterRemoteExplorerService {
             path: input.path,
             entries: await this.#viaDaemon(
                 () => remoteExplorerDaemonGateway.listEntries(input),
-                ErrorCodes.TEAM_CLUSTER_REMOTE_EXPLORER_LIST_FAILED,
-                'Failed to load remote explorer entries'
+                TeamClusterErrors.RemoteExplorerListFailed
             )
         };
     }
@@ -93,8 +92,7 @@ class ClusterRemoteExplorerService {
             target: input.target,
             node: await this.#viaDaemon(
                 () => remoteExplorerDaemonGateway.getNode(input),
-                ErrorCodes.TEAM_CLUSTER_REMOTE_EXPLORER_NODE_FAILED,
-                'Failed to load remote explorer node'
+                TeamClusterErrors.RemoteExplorerNodeFailed
             )
         };
     }
@@ -104,18 +102,8 @@ class ClusterRemoteExplorerService {
 
         const response = await this.#viaDaemon(
             () => remoteExplorerDaemonGateway.downloadObject(input),
-            ErrorCodes.TEAM_CLUSTER_REMOTE_EXPLORER_DOWNLOAD_FAILED,
-            'Failed to download remote explorer object',
-            (error) => {
-                if (error.code === ErrorCodes.TEAM_CLUSTER_DAEMON_STREAM_REQUEST_FAILED && error.statusCode === 404) {
-                    return ApplicationError.notFound(
-                        ErrorCodes.TEAM_CLUSTER_REMOTE_EXPLORER_OBJECT_NOT_FOUND,
-                        'The requested remote explorer object was not found'
-                    );
-                }
-
-                return error;
-            }
+            TeamClusterErrors.RemoteExplorerDownloadFailed,
+            (error) => isNotFound(error) ? TeamClusterErrors.RemoteExplorerObjectNotFound() : error
         );
         const contentLength = Number(response.headers['content-length']);
 
@@ -146,21 +134,18 @@ class ClusterRemoteExplorerService {
 
     async #viaDaemon<T>(
         call: () => Promise<T>,
-        failureCode: ErrorCode,
-        failureMessage: string,
-        mapApplicationError: (error: ApplicationError) => ApplicationError = (error) => error
+        failure: () => RuntimeError,
+        mapError: (error: RuntimeError) => RuntimeError = (error) => error
     ): Promise<T> {
         try {
             return await call();
         } catch (error: unknown) {
-            if (error instanceof ApplicationError) {
-                throw mapApplicationError(error);
+            if (error instanceof RuntimeError) {
+                throw mapError(error);
             }
 
-            throw ApplicationError.badRequest(
-                failureCode,
-                error instanceof Error ? error.message : failureMessage
-            );
+            logger.warn(`@remote-explorer: daemon call failed: ${error instanceof Error ? error.message : String(error)}`);
+            throw failure();
         }
     }
 }

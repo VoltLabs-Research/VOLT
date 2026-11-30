@@ -1,4 +1,3 @@
-import { ErrorCodes } from '@core/constants/error-codes';
 import daemonAnalysisCompletionService from '@modules/cluster/services/daemon/DaemonAnalysisCompletionService';
 import teamClusterInstallManifestService from '@modules/cluster/services/install-manifest/TeamClusterInstallManifestService';
 import teamClusterLifecycleService from '@modules/cluster/services/team-cluster/TeamClusterLifecycleService';
@@ -8,7 +7,6 @@ import type {
 } from '@modules/cluster/services/install-manifest/TeamClusterInstallManifest';
 import type { TeamClusterView } from '@modules/cluster/services/team-cluster/TeamClusterView';
 import type { ProcessDaemonJobCompletionOutput } from '@modules/cluster/contracts/daemon-job-completion';
-import ApplicationError from '@shared/errors/ApplicationError';
 import { TeamClusterStatus } from '@volt/contracts/modules/cluster/domain';
 import type {
     TeamClusterDaemonDeleteCompletedCommand,
@@ -16,6 +14,8 @@ import type {
     TeamClusterDaemonLifecycleCommand
 } from '@voltstack/daemon-cluster-client';
 import type { DaemonJobEvent } from '@volt/contracts/modules/cluster/daemon-events';
+import { ClusterDaemonErrors } from '@volt/contracts/modules/cluster/errors';
+import { isNotFound } from '@shared/errors/upstream-error';
 
 const TEAM_CLUSTER_STATUSES = new Set<string>(Object.values(TeamClusterStatus));
 
@@ -74,15 +74,15 @@ class ClusterDaemonLifecycleService {
 
     async updateLifecycle(input: TeamClusterDaemonLifecycleCommand): Promise<{ teamCluster: TeamClusterView }> {
         if (!isTeamClusterStatus(input.status)) {
-            throw ApplicationError.badRequest(ErrorCodes.TEAM_CLUSTER_LIFECYCLE_STATUS_INVALID, `Unknown lifecycle status: ${input.status}`);
+            throw ClusterDaemonErrors.LifecycleStatusInvalid(String(input.status));
         }
 
         if (input.status === TeamClusterStatus.Connected) {
-            throw ApplicationError.badRequest(ErrorCodes.TEAM_CLUSTER_SOCKET_LIFECYCLE_ONLY, 'Connected status is managed by daemon socket registration');
+            throw ClusterDaemonErrors.SocketLifecycleOnly();
         }
 
         if (input.status === TeamClusterStatus.WaitingForConnection) {
-            throw ApplicationError.badRequest(ErrorCodes.TEAM_CLUSTER_LIFECYCLE_STATUS_INVALID, 'Waiting-for-connection is managed by the control plane');
+            throw ClusterDaemonErrors.LifecycleStatusInvalid();
         }
 
         return {
@@ -99,7 +99,7 @@ class ClusterDaemonLifecycleService {
         try {
             await teamClusterLifecycleService.completeDeletion(input.teamClusterId, input.daemonPassword);
         } catch (error: unknown) {
-            if (!(error instanceof ApplicationError) || error.statusCode !== 404) {
+            if (!isNotFound(error)) {
                 throw error;
             }
         }

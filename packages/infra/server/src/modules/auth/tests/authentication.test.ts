@@ -82,7 +82,7 @@ describe('authentication', () => {
         });
 
         expect(res.status).toBe(401);
-        expect(res.json()).toEqual({ error: 'Auth::Credentials::Invalid' });
+        expect(res.json()).toEqual({ error: 'Auth::CredentialsInvalid' });
     });
 
     test('signs a secret key in as its team, with its role, and logs what it did', async () => {
@@ -119,7 +119,7 @@ describe('authentication', () => {
         expectError(await request(ctx.app, teamRoutes.getById, {
             headers: bearer(viewerKey),
             params: { teamId: team.id }
-        }), 403, 'RBAC::InsufficientPermissions');
+        }), 403, 'RBAC::InsufficientPermissions:team:read');
     });
 
     test('refuses a revoked secret key', async () => {

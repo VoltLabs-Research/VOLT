@@ -1,8 +1,7 @@
-import { ErrorCodes } from '@core/constants/error-codes';
 import DaemonChannelRegistry from '@modules/cluster/services/daemon/DaemonChannelRegistry';
-import ApplicationError from '@shared/errors/ApplicationError';
 import logger from '@shared/logger';
 import type { TeamClusterDaemonSocketChannel } from '@voltstack/daemon-cluster-client';
+import { TeamClusterErrors } from '@volt/contracts/modules/cluster/errors';
 
 export interface ReleasedDaemonConnection {
     teamClusterId: string;
@@ -80,10 +79,7 @@ class TeamClusterDaemonConnectionRegistry {
             const timeout = setTimeout(() => {
                 registry.removeWaiter(teamClusterId, onConnected);
 
-                reject(ApplicationError.conflict(
-                    ErrorCodes.TEAM_CLUSTER_DAEMON_UNAVAILABLE,
-                    `Team cluster daemon ${channel} reverse channel is not connected`
-                ));
+                reject(TeamClusterErrors.DaemonUnavailable());
             }, waitTimeoutMs);
 
             const onConnected = (nextSocketId: string) => {

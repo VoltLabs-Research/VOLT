@@ -1,9 +1,8 @@
-import { ErrorCodes } from '@core/constants/error-codes';
+import { RuntimeError } from '@pollium/readable/app/errors';
 import eventBus from '@shared/events/PostgresEventBus';
 import teamClusterDaemonClient from '@modules/cluster/services/team-cluster/TeamClusterDaemonClient';
 import { JobStatus } from '@volt/contracts/modules/jobs/domain';
 import { TrajectoryStatus } from '@shared/contracts/types/Trajectory';
-import ApplicationError from '@shared/errors/ApplicationError';
 import logger from '@shared/logger';
 
 import { In, IsNull, LessThanOrEqual } from 'typeorm';
@@ -12,6 +11,7 @@ import TrajectoryFrame from '@modules/trajectory/models/TrajectoryFrame';
 import TrajectoryCloneJob from '@modules/trajectory/models/TrajectoryCloneJob';
 import { TrajectoryCloneJobState } from '@modules/trajectory/contracts/trajectory-clone-job';
 import { DaemonCommand } from '@volt/contracts/modules/cluster/daemon-commands';
+import { TrajectoryCloneErrors, TrajectoryErrors } from '@volt/contracts/modules/trajectory/errors';
 
 const TRAJECTORY_CLONE_QUEUE_TYPE = 'trajectory_clone';
 const CLAIM_TTL_MS = 5 * 60 * 1000;
@@ -92,7 +92,7 @@ class TrajectoryCloneCoordinator{
     async executeJob(jobId: string): Promise<TrajectoryCloneJob>{
         const job = await TrajectoryCloneJob.findOneBy({ id: jobId });
         if(!job){
-            throw ApplicationError.notFound(ErrorCodes.TRAJECTORY_CLONE_JOB_NOT_FOUND, 'Trajectory clone job not found');
+            throw TrajectoryCloneErrors.JobNotFound();
         }
 
         if(!OPEN_CLONE_JOB_STATES.includes(job.state)){
@@ -120,7 +120,7 @@ class TrajectoryCloneCoordinator{
             logger.info(`[TrajectoryCloneCoordinator] Completed clone job=${completedJob.id} source=${completedJob.sourceTrajectoryId} destination=${completedJob.destinationTrajectoryId}`);
             return completedJob;
         }catch(error){
-            const errorCode = error instanceof ApplicationError ? error.code : 'TrajectoryClone::Failed';
+            const errorCode = error instanceof RuntimeError ? error.message : TrajectoryCloneErrors.Failed().message;
             const errorMessage = error instanceof Error ? error.message : 'Trajectory clone failed';
 
             await this.updateTrajectory(preparingJob.destinationTrajectoryId, { status: TrajectoryStatus.Failed })
@@ -146,7 +146,7 @@ class TrajectoryCloneCoordinator{
     private async copyFrames(initialJob: TrajectoryCloneJob): Promise<TrajectoryCloneJob>{
         const sourceTrajectory = await Trajectory.findOneBy({ id: initialJob.sourceTrajectoryId });
         if(!sourceTrajectory){
-            throw ApplicationError.notFound(ErrorCodes.TRAJECTORY_NOT_FOUND, 'Source trajectory not found');
+            throw TrajectoryErrors.NotFound();
         }
 
         const sourceFrames = await TrajectoryFrame.find({
@@ -169,10 +169,7 @@ class TrajectoryCloneCoordinator{
 
         const sourceClusterId = initialJob.sourceClusterId;
         if(!sourceClusterId){
-            throw ApplicationError.conflict(
-                ErrorCodes.TRAJECTORY_CLONE_STORAGE_CLUSTER_REQUIRED,
-                'Trajectory clone source storage cluster is required'
-            );
+            throw TrajectoryCloneErrors.StorageClusterRequired();
         }
 
         const destinationClusterId = initialJob.destinationClusterId;
@@ -282,10 +279,7 @@ class TrajectoryCloneCoordinator{
     ): Promise<TrajectoryCloneJob>{
         const job = await TrajectoryCloneJob.findOneBy({ id: jobId });
         if(!job){
-            throw ApplicationError.notFound(
-                ErrorCodes.TRAJECTORY_CLONE_JOB_NOT_FOUND,
-                'Trajectory clone job not found during update'
-            );
+            throw TrajectoryCloneErrors.JobNotFound();
         }
 
         const updated = await Object.assign(job, data, { state }).save();

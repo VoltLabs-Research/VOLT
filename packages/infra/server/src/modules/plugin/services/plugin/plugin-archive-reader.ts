@@ -1,17 +1,12 @@
-import { ErrorCodes } from '@core/constants/error-codes';
-import ApplicationError from '@shared/errors/ApplicationError';
 import { isRecord } from '@shared/utilities/type-guards';
 import unzipper from 'unzipper';
 import type { IWorkflow } from '@volt/contracts/modules/plugin/workflow';
+import { PluginErrors } from '@volt/contracts/modules/plugin/errors';
 
 interface PluginArchiveContents {
     workflowProps: IWorkflow;
     binaryFile?: unzipper.File;
 }
-
-const invalidArchive = (message: string): ApplicationError => {
-    return ApplicationError.badRequest(ErrorCodes.VALIDATION_INVALID_INPUT, message);
-};
 
 const detectArchiveRootPrefix = (paths: string[]): string => {
     const topLevelSegments = new Set(
@@ -37,13 +32,13 @@ export const readPluginArchive = async (fileBuffer: Buffer): Promise<PluginArchi
     try {
         directory = await unzipper.Open.buffer(fileBuffer);
     } catch {
-        throw invalidArchive('Invalid plugin ZIP archive');
+        throw PluginErrors.ArchiveInvalid();
     }
 
     const archivePrefix = detectArchiveRootPrefix(directory.files.map((file) => file.path));
     const pluginJsonFile = directory.files.find((file) => file.path === `${archivePrefix}plugin.json`);
     if (!pluginJsonFile) {
-        throw invalidArchive('Invalid plugin ZIP archive: plugin.json is required');
+        throw PluginErrors.ArchiveInvalid();
     }
 
     let importData: unknown;
@@ -51,11 +46,11 @@ export const readPluginArchive = async (fileBuffer: Buffer): Promise<PluginArchi
     try {
         importData = JSON.parse((await pluginJsonFile.buffer()).toString('utf-8'));
     } catch {
-        throw invalidArchive('Invalid plugin manifest JSON');
+        throw PluginErrors.ArchiveInvalid();
     }
 
     if (!isRecord(importData) || !isWorkflowProps(importData.workflow)) {
-        throw invalidArchive('Invalid plugin import format: workflow is required');
+        throw PluginErrors.ArchiveInvalid();
     }
 
     return {

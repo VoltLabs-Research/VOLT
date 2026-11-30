@@ -1,11 +1,10 @@
-import { ErrorCodes } from '@core/constants/error-codes';
 import Whiteboard from '@modules/whiteboards/models/Whiteboard';
 import whiteboardService from '@modules/whiteboards/services/WhiteboardService';
-import ApplicationError from '@shared/errors/ApplicationError';
 import { CatalogFolderKind } from '@shared/catalog/CatalogFolder';
 import CatalogFolder from '@shared/persistence/models/CatalogFolder';
 import { paginate, type Page } from '@shared/persistence/paginate';
 import { IsNull } from 'typeorm';
+import { WhiteboardErrors } from '@volt/contracts/modules/whiteboards/errors';
 
 export const WHITEBOARD_FOLDER_PAGE = {
     defaultLimit: 500,
@@ -74,7 +73,7 @@ class WhiteboardFolderService{
             kind: CatalogFolderKind.Whiteboard
         });
         if(!folder){
-            throw ApplicationError.notFound(ErrorCodes.RESOURCE_NOT_FOUND, 'Whiteboard folder not found');
+            throw WhiteboardErrors.FolderNotFound();
         }
         return folder;
     }

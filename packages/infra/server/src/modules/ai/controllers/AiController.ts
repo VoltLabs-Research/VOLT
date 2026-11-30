@@ -5,14 +5,13 @@ import { AuthenticatedController } from '@pollium/readable/auth/guards';
 import { CurrentUser } from '@pollium/readable/auth/params';
 import { teamScoped } from '@modules/team/guards/team-scoped';
 import { Resource } from '@core/constants/resources';
-import { ErrorCodes } from '@core/constants/error-codes';
-import ApplicationError from '@shared/errors/ApplicationError';
 import conversationService, { CONVERSATION_PAGE, MESSAGE_PAGE } from '@modules/ai/services/ConversationService';
 import modelResolver from '@modules/ai/services/ModelResolver';
 import chatCompactionService from '@modules/ai/services/chat/ChatCompactionService';
 import chatStreamService from '@modules/ai/services/chat/ChatStreamService';
 import { aiRoutes } from '@volt/contracts/modules/ai/routes';
 import type { CreateAIConversationInput, UpdateAIConversationInput } from '@volt/contracts/modules/ai/http';
+import { AIErrors } from '@volt/contracts/modules/ai/errors';
 
 @Middleware(teamScoped(Resource.AI_CONVERSATION))
 export default class AiController extends AuthenticatedController {
@@ -115,7 +114,7 @@ export default class AiController extends AuthenticatedController {
             conversationId
         });
         if (chatStreamService.isLive(conversation.id)) {
-            throw ApplicationError.conflict(ErrorCodes.AI_TURN_IN_PROGRESS, 'Volt AI is still answering in this conversation');
+            throw AIErrors.TurnInProgress();
         }
 
         const resolved = await modelResolver.resolve(conversation.teamId, conversation.provider ?? undefined, conversation.model ?? undefined);

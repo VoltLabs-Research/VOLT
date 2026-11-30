@@ -3,9 +3,9 @@ import type {
     StoredAnalysisFrameLogRecord
 } from '@modules/analysis/contracts/analysis-execution-log';
 import objectGatewayClient from '@modules/cluster/services/object-gateway/TeamClusterObjectGatewayClient';
-import ApplicationError from '@shared/errors/ApplicationError';
 import { Buffer } from 'node:buffer';
 import { TEAM_CLUSTER_OBJECT_STORE_BUCKET } from '@voltstack/daemon-cluster-client';
+import { isNotFound } from '@shared/errors/upstream-error';
 
 const frameLogObjectKey = (trajectoryId: string, analysisId: string, timestep: number): string => {
     return `trajectory-${trajectoryId}/analysis-${analysisId}/frame-${timestep}.json`;
@@ -23,7 +23,7 @@ export const readStoredFrameLog = async (
         );
         return JSON.parse(buffer.toString('utf8')) as StoredAnalysisFrameLogRecord;
     } catch (error) {
-        if (error instanceof ApplicationError && error.statusCode === 404) {
+        if (isNotFound(error)) {
             return null;
         }
 

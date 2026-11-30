@@ -1,15 +1,15 @@
 import eventBus from '@shared/events/PostgresEventBus';
-import { ErrorCodes } from '@core/constants/error-codes';
 import { SystemRoleNames } from '@core/constants/system-roles';
 import Team from '@modules/team/models/Team';
 import TeamMember from '@modules/team/models/TeamMember';
 import TeamRole from '@modules/team/models/TeamRole';
 import { addTeamToUser, removeTeamFromUser } from '@modules/team/services/team/user-team-links';
-import ApplicationError from '@shared/errors/ApplicationError';
 import logger from '@shared/logger';
+import { TeamErrors, TeamMemberErrors, TeamRoleErrors } from '@volt/contracts/modules/team/errors';
+import { type ErrorCode } from '@pollium/readable-contracts/errors';
 
 interface RemoveMemberOutcome{
-    warningCode?: string;
+    warningCode?: ErrorCode<typeof TeamErrors | typeof TeamRoleErrors | typeof TeamMemberErrors>;
     teamDeleted: boolean;
 }
 
@@ -25,7 +25,7 @@ class TeamMembershipService{
             name: roleName,
             team: teamId
         });
-        if(!role) throw ApplicationError.notFound(ErrorCodes.TEAM_ROLE_NOT_FOUND, 'Role not found');
+        if(!role) throw TeamRoleErrors.NotFound();
         await TeamMember.create({
             team: teamId,
             user: userId,
@@ -49,7 +49,7 @@ class TeamMembershipService{
             const team = await manager.findOneBy(Team, { id: teamId });
             if(!team){
                 return {
-                    warningCode: ErrorCodes.TEAM_NOT_FOUND,
+                    warningCode: 'Team::NotFound',
                     teamDeleted: false
                 };
             }
@@ -67,7 +67,7 @@ class TeamMembershipService{
 
             if(!ownerRole){
                 return {
-                    warningCode: ErrorCodes.TEAM_ROLE_NOT_FOUND,
+                    warningCode: 'TeamRole::NotFound',
                     teamDeleted: false
                 };
             }
@@ -80,7 +80,7 @@ class TeamMembershipService{
             const randomMember = await manager.findOneBy(TeamMember, { team: teamId });
             if(!randomMember){
                 return {
-                    warningCode: ErrorCodes.TEAM_MEMBER_NOT_FOUND,
+                    warningCode: 'TeamMember::NotFound',
                     teamDeleted: false
                 };
             }

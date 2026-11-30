@@ -1,5 +1,4 @@
-import { ErrorCodes } from '@core/constants/error-codes';
-import type { ErrorCode } from '@core/constants/error-codes';
+import { RuntimeError } from '@pollium/readable/app/errors';
 
 import daemonListingReplicator from '@modules/cluster/services/daemon/DaemonListingReplicator';
 import clusterRebalancePlanner from '@modules/cluster/services/transfer/ClusterRebalancePlanner';
@@ -19,7 +18,6 @@ import type { TeamCluster } from '@modules/cluster/contracts/team-cluster';
 import storagePlacementService from '@modules/cluster/services/storage/StoragePlacementService';
 import { HARD_STORAGE_LIMIT_PCT } from '@shared/utilities/cluster-storage-policy';
 import { TeamClusterStatus } from '@volt/contracts/modules/cluster/domain';
-import ApplicationError from '@shared/errors/ApplicationError';
 import type {
     StoragePlacementScopeType,
     StoragePlacementState
@@ -30,6 +28,7 @@ import {
     CLUSTER_TRANSFER_CLAIM_TTL_MS,
     isOpenTransferJobState
 } from '@modules/cluster/services/transfer/cluster-transfer-constants';
+import { ClusterTransferErrors, StoragePlacementErrors } from '@volt/contracts/modules/cluster/errors';
 
 interface TransferRequestInput {
     teamId: string;
@@ -44,7 +43,7 @@ class ClusterTransferCoordinator {
     async requestTransfer(input: TransferRequestInput): Promise<ClusterTransferJob> {
         const placement = await storagePlacementService.ensurePlacement(input.scopeType, input.scopeId);
         if (placement.props.team !== input.teamId) {
-            throw ApplicationError.notFound(ErrorCodes.STORAGE_PLACEMENT_NOT_FOUND, 'Storage placement not found for the requested team');
+            throw StoragePlacementErrors.NotFound();
         }
 
         const jobRequest: Partial<ClusterTransferJob['props']> = {
@@ -147,7 +146,7 @@ class ClusterTransferCoordinator {
     async executeJob(jobId: string): Promise<ClusterTransferJob> {
         const job = await clusterTransferJobStore.findById(jobId);
         if (!job) {
-            throw ApplicationError.notFound(ErrorCodes.CLUSTER_TRANSFER_JOB_NOT_FOUND, 'Cluster transfer job not found');
+            throw ClusterTransferErrors.JobNotFound();
         }
 
         if (!isOpenTransferJobState(job.props.state)) {
@@ -223,7 +222,7 @@ class ClusterTransferCoordinator {
             await storagePlacementService.setPlacementState(scopeType, scopeId, 'active').catch(() => undefined);
             const failedJob = await clusterTransferJobStore.setJobState(job.id, 'failed', {
                 finishedAt: new Date(),
-                errorCode: error instanceof ApplicationError ? error.code : 'ClusterTransfer::Failed',
+                errorCode: error instanceof RuntimeError ? error.message : ClusterTransferErrors.Failed().message,
                 errorMessage: error instanceof Error ? error.message : 'Cluster transfer failed'
             }, {
                 publishUpdate: true
@@ -253,12 +252,11 @@ class ClusterTransferCoordinator {
     private async requireConnectedCluster(
         teamId: string,
         clusterId: string,
-        unavailableCode: ErrorCode,
-        unavailableMessage: string
+        unavailable: () => RuntimeError
     ): Promise<TeamCluster> {
         const cluster = await clusterTransferJobStore.findTeamClusterById(clusterId);
         if (!cluster || cluster.props.team !== teamId || cluster.props.status !== TeamClusterStatus.Connected) {
-            throw ApplicationError.conflict(unavailableCode, unavailableMessage);
+            throw unavailable();
         }
 
         return cluster;
@@ -268,15 +266,11 @@ class ClusterTransferCoordinator {
         const cluster = await this.requireConnectedCluster(
             teamId,
             clusterId,
-            'ClusterTransfer::SourceClusterUnavailable',
-            'Source storage cluster is not available for transfer'
+            ClusterTransferErrors.SourceClusterUnavailable
         );
 
         if (!cluster.effectiveCapabilities.servesStorageReads) {
-            throw ApplicationError.conflict(
-                ErrorCodes.CLUSTER_TRANSFER_SOURCE_CLUSTER_READ_CAPABILITY_REQUIRED,
-                'Source storage cluster cannot serve authoritative reads for this transfer'
-            );
+            throw ClusterTransferErrors.SourceClusterReadCapabilityRequired();
         }
     }
 
@@ -284,23 +278,16 @@ class ClusterTransferCoordinator {
         const cluster = await this.requireConnectedCluster(
             teamId,
             clusterId,
-            'ClusterTransfer::DestinationClusterUnavailable',
-            'Destination storage cluster is not available for transfer'
+            ClusterTransferErrors.DestinationClusterUnavailable
         );
 
         if (!cluster.effectiveCapabilities.acceptsStorageWrites) {
-            throw ApplicationError.conflict(
-                ErrorCodes.CLUSTER_TRANSFER_DESTINATION_CLUSTER_WRITE_CAPABILITY_REQUIRED,
-                'Destination storage cluster cannot accept authoritative writes for this transfer'
-            );
+            throw ClusterTransferErrors.DestinationClusterWriteCapabilityRequired();
         }
 
         const metrics = await systemMetricsRepository.getLatestByClusterId(clusterId);
         if ((metrics?.disk.usagePercent ?? 0) >= HARD_STORAGE_LIMIT_PCT) {
-            throw ApplicationError.conflict(
-                ErrorCodes.CLUSTER_TRANSFER_DESTINATION_CLUSTER_HARD_LIMIT_REACHED,
-                'Destination storage cluster is above its hard storage limit'
-            );
+            throw ClusterTransferErrors.DestinationClusterHardLimitReached();
         }
     }
 }

@@ -1,4 +1,3 @@
-import { ErrorCodes } from '@core/constants/error-codes';
 import TeamClusterEntity from '@modules/cluster/models/TeamCluster';
 import ClusterTransferJobEntity from '@modules/cluster/models/ClusterTransferJob';
 import { toTeamClusterLike } from '@modules/cluster/contracts/team-cluster';
@@ -38,7 +37,6 @@ import {
 } from '@modules/cluster/contracts/cluster-transfer-job';
 import type { ClusterTransferJobState } from '@volt/contracts/modules/cluster/domain';
 import type { StoragePlacement } from '@modules/cluster/contracts/storage-placement';
-import ApplicationError from '@shared/errors/ApplicationError';
 import { paginate, type Page } from '@shared/persistence/paginate';
 import type { Paginated } from '@pollium/readable/http/responses';
 import { TeamClusterStatus } from '@volt/contracts/modules/cluster/domain';
@@ -46,6 +44,8 @@ import logger from '@shared/logger';
 import { ILike, In } from 'typeorm';
 import type { FindOptionsWhere } from 'typeorm';
 import { DaemonCommand } from '@volt/contracts/modules/cluster/daemon-commands';
+import { RuntimeError } from '@pollium/readable/app/errors';
+import { ClusterTransferErrors, TeamClusterErrors } from '@volt/contracts/modules/cluster/errors';
 
 const OPEN_TRANSFER_JOB_STATES: ClusterTransferJobStateColumn[] = [
     ClusterTransferJobStateColumn.Queued,
@@ -80,10 +80,7 @@ class ClusterService {
         teamCluster: TeamClusterView;
         enrollmentToken: string;
     }> {
-        const name = input.name?.trim();
-        if (!name) {
-            throw ApplicationError.badRequest(ErrorCodes.TEAM_CLUSTER_NAME_REQUIRED, 'Cluster name is required');
-        }
+        const name = input.name.trim();
 
         const enrollmentToken = createEnrollmentToken();
         const teamClusterProps = buildTeamClusterProps({
@@ -101,10 +98,10 @@ class ClusterService {
         try {
             created = await insertTeamCluster(teamClusterProps);
         } catch (error: unknown) {
-            if (error instanceof ApplicationError) {
+            if (error instanceof RuntimeError) {
                 throw error;
             }
-            throw ApplicationError.internalServerError('Failed to create team cluster');
+            throw new Error('Failed to create team cluster');
         }
 
         logger.info(`Team cluster created teamClusterId=${created.id} teamId=${input.teamId} userId=${input.userId}`);
@@ -205,15 +202,15 @@ class ClusterService {
         const destinationCluster = await requireOwnedTeamCluster(input.destinationClusterId, input.teamId);
 
         if (sourceCluster.id === destinationCluster.id) {
-            throw ApplicationError.conflict(ErrorCodes.CLUSTER_TRANSFER_DESTINATION_MUST_DIFFER, 'Destination cluster must be different from the source cluster');
+            throw ClusterTransferErrors.DestinationMustDiffer();
         }
 
         if (sourceCluster.status !== TeamClusterStatus.Connected || !sourceCluster.effectiveCapabilities.servesStorageReads) {
-            throw ApplicationError.conflict(ErrorCodes.CLUSTER_TRANSFER_SOURCE_CLUSTER_UNAVAILABLE, 'Source cluster must be connected and able to serve authoritative storage reads');
+            throw ClusterTransferErrors.SourceClusterUnavailable();
         }
 
         if (destinationCluster.status !== TeamClusterStatus.Connected || !destinationCluster.effectiveCapabilities.acceptsStorageWrites) {
-            throw ApplicationError.conflict(ErrorCodes.CLUSTER_TRANSFER_DESTINATION_CLUSTER_UNAVAILABLE, 'Destination cluster must be connected and able to accept storage writes');
+            throw ClusterTransferErrors.DestinationClusterUnavailable();
         }
 
         const placements: StoragePlacement[] = await storagePlacementService.resolveTransferPlacementsForCluster(
@@ -221,7 +218,7 @@ class ClusterService {
             sourceCluster.id
         );
         if (!placements.length) {
-            throw ApplicationError.conflict(ErrorCodes.CLUSTER_TRANSFER_NO_PLACEMENTS, 'This cluster has no authoritative storage placements to transfer');
+            throw ClusterTransferErrors.NoPlacements();
         }
 
         const requestedJobs: ClusterTransferJob[] = [];
@@ -255,7 +252,7 @@ class ClusterService {
         const entity = await requireOwnedTeamCluster(input.teamClusterId, input.teamId);
 
         if (!TOKEN_REGENERATION_STATUSES.has(entity.status)) {
-            throw ApplicationError.conflict(ErrorCodes.TEAM_CLUSTER_INVALID_STATUS_FOR_TOKEN_REGENERATION, 'Enrollment token can only be regenerated for clusters in a waiting or disconnected state');
+            throw TeamClusterErrors.InvalidStatusForTokenRegeneration();
         }
 
         const enrollmentToken = createEnrollmentToken();
@@ -301,7 +298,7 @@ class ClusterService {
         await requireConfirmedPassword(input.userId, input.password);
 
         if (entity.status === TeamClusterStatus.Deleting) {
-            throw ApplicationError.conflict(ErrorCodes.TEAM_CLUSTER_DELETION_ALREADY_IN_PROGRESS, 'Team cluster deletion is already in progress');
+            throw TeamClusterErrors.DeletionAlreadyInProgress();
         }
 
         if (entity.status === TeamClusterStatus.Connected) {
@@ -350,7 +347,7 @@ class ClusterService {
         } catch {
             logger.warn(`Failed to request remote team cluster uninstall teamClusterId=${input.teamClusterId} teamId=${input.teamId} userId=${input.userId}`);
 
-            throw ApplicationError.conflict(ErrorCodes.TEAM_CLUSTER_REMOTE_UNINSTALL_REQUEST_FAILED, 'Failed to request uninstall from the connected cluster daemon');
+            throw TeamClusterErrors.RemoteUninstallRequestFailed();
         }
 
         if (!result.accepted) {
@@ -361,7 +358,7 @@ class ClusterService {
 
             logger.warn(`Cluster daemon rejected runtime.uninstall command teamClusterId=${input.teamClusterId} teamId=${input.teamId} userId=${input.userId} reason=${rejectionReason}`);
 
-            throw ApplicationError.conflict(ErrorCodes.TEAM_CLUSTER_REMOTE_UNINSTALL_REJECTED, rejectionReason);
+            throw TeamClusterErrors.RemoteUninstallRejected();
         }
 
         const updatedTeamCluster = await teamClusterLifecycleService.markDeleting(input.teamClusterId);

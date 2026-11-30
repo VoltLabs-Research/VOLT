@@ -36,7 +36,7 @@ describe('team guard', () => {
             as: member.id,
             params: { teamId: team.id },
             body: { name: 'Taken' }
-        }), 403, 'RBAC::InsufficientPermissions');
+        }), 403, 'RBAC::InsufficientPermissions:team:update');
         expect((await Team.findOneByOrFail({ id: team.id })).name).toBe('Lab');
     });
 
@@ -48,7 +48,7 @@ describe('team guard', () => {
         expectError(await request(ctx.app, teamRoutes.getById, {
             as: stranger.id,
             params: { teamId: team.id }
-        }), 403, 'Team::Membership::Forbidden');
+        }), 403, 'Team::MembershipForbidden');
     });
 
     test('pages a team\'s members by limit and offset', async () => {

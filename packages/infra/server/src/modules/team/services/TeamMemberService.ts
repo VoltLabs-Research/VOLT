@@ -1,10 +1,8 @@
 import eventBus from '@shared/events/PostgresEventBus';
-import { ErrorCodes } from '@core/constants/error-codes';
 import TeamMember from '@modules/team/models/TeamMember';
 import TeamRole from '@modules/team/models/TeamRole';
 import teamRoomPresenceService from '@modules/team/services/team-member/TeamRoomPresenceService';
 import teamMembershipService from '@modules/team/services/team/TeamMembershipService';
-import ApplicationError from '@shared/errors/ApplicationError';
 import { resolvePublicFileUrl } from '@shared/services/FilesystemStorageService';
 import type { IMemberContentCounter } from '@shared/contracts/types/IMemberContentCounter';
 import { paginate, type Page } from '@shared/persistence/paginate';
@@ -12,6 +10,7 @@ import analysisMemberContentCounter from '@modules/analysis/services/AnalysisMem
 import trajectoryMemberContentCounter from '@modules/trajectory/services/TrajectoryMemberContentCounter';
 import whiteboardMemberContentCounter from '@modules/whiteboards/services/WhiteboardMemberContentCounter';
 import type { UpdateTeamMemberInput } from '@volt/contracts/modules/team/http';
+import { TeamMemberErrors, TeamRoleErrors } from '@volt/contracts/modules/team/errors';
 
 export const TEAM_MEMBER_PAGE = {
     defaultLimit: 100,
@@ -93,7 +92,7 @@ class TeamMemberService{
             team: teamId
         });
         if(!member){
-            throw ApplicationError.notFound(ErrorCodes.TEAM_MEMBER_NOT_FOUND, 'TeamMember not found');
+            throw TeamMemberErrors.NotFound();
         }
         return member;
     }
@@ -104,7 +103,7 @@ class TeamMemberService{
             id: data.role,
             team: teamId
         })){
-            throw ApplicationError.notFound(ErrorCodes.TEAM_ROLE_NOT_FOUND, 'Team role not found');
+            throw TeamRoleErrors.NotFound();
         }
         return Object.assign(member, data).save();
     }

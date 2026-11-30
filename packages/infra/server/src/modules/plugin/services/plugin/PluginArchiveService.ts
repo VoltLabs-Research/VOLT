@@ -1,4 +1,3 @@
-import { ErrorCodes } from '@core/constants/error-codes';
 import PluginEntity from '@modules/plugin/models/Plugin';
 import Workflow from '@modules/plugin/models/plugin/workflow/Workflow';
 import type { Plugin } from '@modules/plugin/contracts/plugin';
@@ -15,7 +14,6 @@ import {
     readPluginArchive
 } from '@modules/plugin/services/plugin/plugin-archive-reader';
 import workflowValidatorService, { WorkflowValidationMode } from '@modules/plugin/services/plugin/WorkflowValidatorService';
-import ApplicationError from '@shared/errors/ApplicationError';
 import logger from '@shared/logger';
 import { PluginStatus } from '@volt/contracts/modules/plugin/enums';
 import path from 'node:path';
@@ -40,6 +38,7 @@ import type {
     PluginRegistryInstallResult,
     PluginRegistryInstallRequest
 } from '@volt/contracts/modules/plugin/daemon';
+import { RegistryErrors } from '@volt/contracts/modules/plugin/errors';
 
 export interface RegistryInstallPluginInput {
     teamId: string;
@@ -53,7 +52,7 @@ const PLATFORM_WAIT_ATTEMPTS = 30;
 class PluginArchiveService {
     async installFromRegistry(input: RegistryInstallPluginInput): Promise<PluginRecord> {
         if (!input.name) {
-            throw ApplicationError.badRequest(ErrorCodes.REGISTRY_PACKAGE_NAME_REQUIRED, 'A registry package name is required');
+            throw RegistryErrors.PackageNameRequired();
         }
 
         const computeClusterId = await teamClusterSelectionService.resolveComputeClusterId(input.teamId);
@@ -169,10 +168,7 @@ class PluginArchiveService {
         teamId: string
     ): Promise<Plugin> {
         if (!isWorkflowProps(workflowProps)) {
-            throw ApplicationError.badRequest(
-                ErrorCodes.VALIDATION_INVALID_INPUT,
-                'Invalid plugin workflow from registry'
-            );
+            throw RegistryErrors.PackageInvalid();
         }
 
         const workflow = new Workflow('', workflowProps);
@@ -262,10 +258,7 @@ class PluginArchiveService {
             await new Promise((resolve) => { setTimeout(resolve, PLATFORM_WAIT_MS); });
         }
 
-        throw ApplicationError.serviceUnavailable(
-            ErrorCodes.REGISTRY_PLATFORM_UNAVAILABLE,
-            'The compute daemon has not reported its host platform yet. Wait until the cluster is connected and try again.'
-        );
+        throw RegistryErrors.PlatformUnavailable();
     }
 
     private async publishIfValid(plugin: Plugin): Promise<Plugin> {

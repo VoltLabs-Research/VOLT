@@ -1,7 +1,6 @@
-import { ErrorCodes } from '@core/constants/error-codes';
 import Trajectory from '@modules/trajectory/models/Trajectory';
-import ApplicationError from '@shared/errors/ApplicationError';
 import type { MiddlewareFn } from '@pollium/readable/http/middleware';
+import { TrajectoryErrors } from '@volt/contracts/modules/trajectory/errors';
 
 // The team guard checks the caller against the path's team; this one makes the path's trajectory
 // one of that team's, so a member of one team never reaches another team's trajectory through their
@@ -9,11 +8,11 @@ import type { MiddlewareFn } from '@pollium/readable/http/middleware';
 export const trajectoryOfTeam: MiddlewareFn = async (req) => {
     const { teamId, trajectoryId } = req.params as Record<string, string | undefined>;
     if (!trajectoryId) return;
-    if (!teamId) throw ApplicationError.notFound(ErrorCodes.TRAJECTORY_NOT_FOUND, 'Trajectory not found');
+    if (!teamId) throw TrajectoryErrors.NotFound();
 
     const owned = await Trajectory.existsBy({
         id: trajectoryId,
         team: teamId
     });
-    if (!owned) throw ApplicationError.notFound(ErrorCodes.TRAJECTORY_NOT_FOUND, 'Trajectory not found');
+    if (!owned) throw TrajectoryErrors.NotFound();
 };

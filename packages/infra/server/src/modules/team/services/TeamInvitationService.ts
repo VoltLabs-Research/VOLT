@@ -1,5 +1,4 @@
 import eventBus from '@shared/events/PostgresEventBus';
-import { ErrorCodes } from '@core/constants/error-codes';
 import { SystemRoleNames } from '@core/constants/system-roles';
 import User from '@modules/auth/models/User';
 import Team from '@modules/team/models/Team';
@@ -8,7 +7,6 @@ import TeamMember from '@modules/team/models/TeamMember';
 import TeamRole from '@modules/team/models/TeamRole';
 import { TeamInvitationStatus } from '@volt/contracts/modules/team/domain';
 import { addTeamToUser } from '@modules/team/services/team/user-team-links';
-import ApplicationError from '@shared/errors/ApplicationError';
 import { paginate, type Page } from '@shared/persistence/paginate';
 import type { Paginated } from '@pollium/readable/http/responses';
 import crypto from 'crypto';
@@ -17,6 +15,8 @@ import type {
     TeamInvitationStatusInput,
     UpdateTeamInvitationInput
 } from '@volt/contracts/modules/team/http';
+import { TeamErrors, TeamInvitationErrors, TeamRoleErrors } from '@volt/contracts/modules/team/errors';
+import { UserErrors } from '@volt/contracts/modules/auth/errors';
 
 export const TEAM_INVITATION_PAGE = {
     defaultLimit: 10,
@@ -26,7 +26,7 @@ const INVITATION_TTL_MS = 24 * 60 * 60 * 1000;
 
 const assertInvitedUser = (invitation: TeamInvitation, userId: string): void => {
     if(invitation.invitedUser !== userId){
-        throw ApplicationError.forbidden(ErrorCodes.TEAM_INVITATION_INVALID_USER, 'This invitation was not sent to you');
+        throw TeamInvitationErrors.InvalidUser();
     }
 };
 
@@ -36,12 +36,12 @@ class TeamInvitationService{
 
         const team = await Team.findOneBy({ id: teamId });
         if(!team){
-            throw ApplicationError.notFound(ErrorCodes.TEAM_NOT_FOUND, 'Team not found');
+            throw TeamErrors.NotFound();
         }
 
         const user = await User.findOneBy({ email: normalizedEmail });
         if(!user){
-            throw ApplicationError.notFound(ErrorCodes.USER_NOT_FOUND, 'User not found');
+            throw UserErrors.NotFound();
         }
 
         const isMember = await TeamMember.findOneBy({
@@ -49,7 +49,7 @@ class TeamInvitationService{
             user: user.id
         });
         if(isMember){
-            throw ApplicationError.badRequest(ErrorCodes.TEAM_INVITATION_USER_ALREADY_MEMBER, 'User is already a member of this team');
+            throw TeamInvitationErrors.UserAlreadyMember();
         }
 
         const existingInvitation = await TeamInvitation.findOneBy({
@@ -58,7 +58,7 @@ class TeamInvitationService{
             status: TeamInvitationStatus.Pending
         });
         if(existingInvitation){
-            throw ApplicationError.badRequest(ErrorCodes.TEAM_INVITATION_ALREADY_SENT, 'Invitation already sent to this email');
+            throw TeamInvitationErrors.AlreadySent();
         }
 
         const role = input.roleId
@@ -71,7 +71,7 @@ class TeamInvitationService{
                 team: teamId
             });
         if(!role){
-            throw ApplicationError.notFound(ErrorCodes.TEAM_ROLE_NOT_FOUND, 'Team role not found');
+            throw TeamRoleErrors.NotFound();
         }
 
         const invitation = await TeamInvitation.create({
@@ -119,7 +119,7 @@ class TeamInvitationService{
             id: data.role,
             team: teamId
         })){
-            throw ApplicationError.notFound(ErrorCodes.TEAM_ROLE_NOT_FOUND, 'Team role not found');
+            throw TeamRoleErrors.NotFound();
         }
         return Object.assign(invitation, data as Partial<TeamInvitation>).save();
     }
@@ -130,7 +130,7 @@ class TeamInvitationService{
             team: teamId
         });
         if(!invitation){
-            throw ApplicationError.notFound(ErrorCodes.TEAM_INVITATION_NOT_FOUND, 'TeamInvitation not found');
+            throw TeamInvitationErrors.NotFound();
         }
         return invitation;
     }
@@ -144,7 +144,7 @@ class TeamInvitationService{
             }
         });
         if(!invitation){
-            throw ApplicationError.notFound(ErrorCodes.TEAM_INVITATION_NOT_FOUND, 'TeamInvitation not found');
+            throw TeamInvitationErrors.NotFound();
         }
 
         const { invitedByRef, teamRef } = invitation;
@@ -181,7 +181,7 @@ class TeamInvitationService{
     async accept(invitationId: string, userId: string, teamId?: string): Promise<{ message: string }>{
         const invitation = await this.#findPendingInvitation(invitationId, teamId);
         if(invitation.expiresAt < new Date()){
-            throw ApplicationError.badRequest(ErrorCodes.TEAM_INVITATION_EXPIRED, 'Invitation has expired');
+            throw TeamInvitationErrors.Expired();
         }
         assertInvitedUser(invitation, userId);
 
@@ -190,7 +190,7 @@ class TeamInvitationService{
             team: invitation.team
         });
         if(!ownerRole){
-            throw ApplicationError.notFound(ErrorCodes.TEAM_ROLE_NOT_FOUND, 'Owner role not found');
+            throw TeamRoleErrors.NotFound();
         }
 
         await TeamMember.create({
@@ -224,10 +224,10 @@ class TeamInvitationService{
                 team: teamId
             });
         if(!invitation){
-            throw ApplicationError.notFound(ErrorCodes.TEAM_INVITATION_NOT_FOUND, 'Invitation not found');
+            throw TeamInvitationErrors.NotFound();
         }
         if(invitation.status !== TeamInvitationStatus.Pending){
-            throw ApplicationError.badRequest(ErrorCodes.TEAM_INVITATION_ALREADY_PROCESSED, 'Invitation has already been processed');
+            throw TeamInvitationErrors.AlreadyProcessed();
         }
 
         return invitation;

@@ -1,14 +1,11 @@
-import { ErrorCodes } from '@core/constants/error-codes';
 import type { SceneArtifactParams } from '@volt/contracts/modules/trajectory/domain';
 import type { TrajectoryNativeObjectStreamResponse } from '@modules/trajectory/services/native/TrajectoryNativeTypes';
 import {
-    buildClusterRequiredError,
     recordSceneArtifact,
     resolveSceneArtifactExecutionContext
 } from '@modules/trajectory/services/SceneArtifactService';
 import { normalizeAnalysisId } from '@modules/trajectory/services/trajectory/TrajectoryAnalysis';
 import { formatValueForPath } from '@shared/utilities/format-value';
-import ApplicationError from '@shared/errors/ApplicationError';
 
 import Trajectory from '@modules/trajectory/models/Trajectory';
 import atomPropertiesService from '@modules/trajectory/services/trajectory/AtomPropertiesService';
@@ -23,6 +20,7 @@ import type {
     TrajectoryExposureScope
 } from '@modules/trajectory/services/TrajectoryServiceTypes';
 import { TEAM_CLUSTER_OBJECT_STORE_BUCKET } from '@voltstack/daemon-cluster-client';
+import { ColorCodingErrors, TrajectoryErrors } from '@volt/contracts/modules/trajectory/errors';
 
 const DEFAULT_ANALYSIS_ID = 'default';
 
@@ -65,7 +63,7 @@ class ColorCodingService {
         const clusterContext = await resolveTrajectoryNativeClusterContext(trajectoryId);
 
         if (!clusterContext) {
-            throw buildClusterRequiredError();
+            throw TrajectoryErrors.StorageClusterRequired();
         }
 
         const metadata = await trajectoryNativeDaemonService.getTrajectoryMetadata({
@@ -106,10 +104,7 @@ class ColorCodingService {
 
         if (type === 'modifier') {
             if (!exposureId || !resolvedAnalysisId) {
-                throw ApplicationError.badRequest(
-                    ErrorCodes.COLOR_CODING_MISSING_PARAMS,
-                    'Missing required color-coding parameters'
-                );
+                throw ColorCodingErrors.MissingParams();
             }
 
             await atomPropertiesService.assertExposurePublishesProperty(
@@ -133,7 +128,7 @@ class ColorCodingService {
             const clusterContext = await resolveTrajectoryNativeClusterContext(trajectoryId);
 
             if (!clusterContext) {
-                throw buildClusterRequiredError();
+                throw TrajectoryErrors.StorageClusterRequired();
             }
 
             const metadata = await trajectoryNativeDaemonService.getTrajectoryMetadata({
@@ -252,7 +247,7 @@ class ColorCodingService {
         const trajectory = await Trajectory.findOneBy({ id: trajectoryId });
 
         if (!trajectory) {
-            throw buildClusterRequiredError();
+            throw TrajectoryErrors.StorageClusterRequired();
         }
 
         const objectName = buildColorCodingObjectName({

@@ -1,4 +1,3 @@
-import { ErrorCodes } from '@core/constants/error-codes';
 
 import { findTeamClusterByIdWithSensitiveData } from '@modules/cluster/contracts/team-cluster';
 import daemonCredentialGuard from '@modules/cluster/services/daemon/DaemonCredentialGuard';
@@ -6,12 +5,12 @@ import {
     OBJECT_GATEWAY_EXPOSURE_ID,
     OBJECT_GATEWAY_EXPOSURE_NAME
 } from '@modules/cluster/services/object-gateway/object-gateway-paths';
-import ApplicationError from '@shared/errors/ApplicationError';
 import {
     TEAM_CLUSTER_SERVICE_EXPOSURE,
     signTeamClusterDirectAccessToken,
     type TeamClusterDirectAccessTokenClaims
 } from '@voltstack/daemon-cluster-client';
+import { TeamClusterErrors } from '@volt/contracts/modules/cluster/errors';
 
 export interface ObjectGatewayAccessToken {
     token: string;
@@ -49,7 +48,7 @@ class ObjectGatewayAccessTokenProvider {
     private async issue(teamClusterId: string): Promise<ObjectGatewayAccessToken> {
         const teamCluster = await findTeamClusterByIdWithSensitiveData(teamClusterId);
         if (!teamCluster) {
-            throw ApplicationError.notFound(ErrorCodes.TEAM_CLUSTER_NOT_FOUND, 'Team cluster not found');
+            throw TeamClusterErrors.NotFound();
         }
 
         const daemonPassword = await daemonCredentialGuard.getDecryptedDaemonPassword(teamCluster);

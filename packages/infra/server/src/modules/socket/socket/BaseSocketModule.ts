@@ -1,4 +1,3 @@
-import type { ErrorCode } from '@core/constants/error-codes';
 import type {
     ISocketConnection,
     ISocketModule,
@@ -65,7 +64,7 @@ export default abstract class BaseSocketModule implements ISocketModule{
 
     protected emitErrorToSocket(
         socketId: string,
-        code: ErrorCode | string,
+        code: string,
         details?: string
     ): void {
         this.emitToSocket(socketId, 'error', {

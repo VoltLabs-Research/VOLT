@@ -1,8 +1,7 @@
-import { ErrorCodes } from '@core/constants/error-codes';
-import ApplicationError from '@shared/errors/ApplicationError';
 import type { Readable } from 'node:stream';
 import type { TeamClusterObjectGatewayStreamResponse } from '@shared/contracts/types/TeamClusterObjectGateway';
 import { TEAM_CLUSTER_OBJECT_STORE_BUCKET } from '@voltstack/daemon-cluster-client';
+import { SceneArtifactErrors } from '@volt/contracts/modules/trajectory/errors';
 
 export type GlbContentEncoding = 'zstd' | 'identity';
 
@@ -50,10 +49,7 @@ export const getClusterGlbStream = async (
     requestContext: GlbStreamRequestContext
 ): Promise<ResolvedGlbStream> => {
     if (!isZstdObjectName(objectName)) {
-        throw ApplicationError.badRequest(
-            ErrorCodes.VALIDATION_INVALID_INPUT,
-            'The requested exposure does not expose a GLB model'
-        );
+        throw SceneArtifactErrors.NotGlb();
     }
 
     const response = await objectGatewayClient.getStream(teamClusterId, TEAM_CLUSTER_OBJECT_STORE_BUCKET.Models, objectName);
