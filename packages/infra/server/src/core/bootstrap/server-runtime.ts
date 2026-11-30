@@ -19,8 +19,10 @@ import whiteboardSocketModule from '@modules/whiteboards/socket/WhiteboardSocket
 import logger from '@shared/logger';
 import { readNumberEnv } from '@shared/utilities/env';
 import { writeUpgradeError } from '@shared/utilities/proxy-relay';
+import websocket from '@fastify/websocket';
 import type { AppRuntime } from '../../app';
 import type { FastifyInstance } from 'fastify';
+import { EventEmitter } from 'node:events';
 
 const SHUTDOWN_GRACE_PERIOD = readNumberEnv('SERVER_SHUTDOWN_GRACE_PERIOD', 1000);
 const SHUTDOWN_FORCE_EXIT_TIMEOUT = readNumberEnv('SERVER_SHUTDOWN_FORCE_EXIT_TIMEOUT', 5000);
@@ -40,14 +42,25 @@ const SOCKET_MODULES = [
 
 const isSocketIoRequest = (url: string): boolean => url.startsWith('/socket.io/') || url.startsWith('/socket.io?');
 
-// socket.io takes its own upgrades and the Jupyter proxy takes /api/jupyter; anything else has no
-// websocket behind it.
-const routeUpgrades = (app: FastifyInstance): void => {
+// Readable's frame limit when a channel sets none; the daemon channel sets its own.
+const GATEWAY_MAX_PAYLOAD_BYTES = 1024 * 1024;
+
+// socket.io takes its own upgrades and the Jupyter proxy takes /api/jupyter; everything else goes to
+// the Readable gateways. @fastify/websocket listens on its own emitter, not the http server, so it
+// never also answers an upgrade one of the others took.
+const routeUpgrades = async (app: FastifyInstance): Promise<void> => {
+    const gatewayUpgrades = new EventEmitter();
+    await app.register(websocket, {
+ options: {
+ maxPayload: GATEWAY_MAX_PAYLOAD_BYTES, server: gatewayUpgrades as never 
+} 
+});
+
     app.server.on('upgrade', (request, socket, head) => {
         if (isSocketIoRequest(request.url ?? '')) return;
 
         if (!scriptingJupyterProxyService.isJupyterUpgradeRequest(request)) {
-            socket.destroy();
+            gatewayUpgrades.emit('upgrade', request, socket, head);
             return;
         }
 
@@ -75,7 +88,7 @@ export const serverRuntime = (): AppRuntime => {
         plugins: async (app) => {
             toolRegistry.register(AI_TOOL_CONTROLLERS);
             await startTempStorageLifecycle();
-            routeUpgrades(app);
+            await routeUpgrades(app);
 
             for (const module of SOCKET_MODULES) {
                 socketGateway.register(module);

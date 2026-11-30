@@ -29,6 +29,7 @@ export const createApp = (runtime: AppRuntime = {}): Application => readable({
         './modules/*/models/*.ts',
         './modules/*/events/*.ts',
         '!./modules/*/events/*.d.ts',
+        './modules/*/gateways/*.ts',
         './shared/persistence/models/*.ts'
     ], { eager: true }),
     folders: ['modules', 'shared'],
