@@ -55,6 +55,14 @@ const toBindingSpec = (params: unknown[]): BindingSpec | undefined => {
     return params.flat().map(toBinding);
 };
 
+type UserFunction = (...args: unknown[]) => unknown;
+
+interface FunctionOptions {
+    varargs?: boolean;
+    deterministic?: boolean;
+    directOnly?: boolean;
+}
+
 interface RunResult {
     changes: number;
     lastInsertRowid: number | bigint;
@@ -190,8 +198,20 @@ class Database {
         }) as T;
     }
 
-    function(): this {
-        throw new Error('better-sqlite3: user-defined functions are not supported in the browser');
+    // A scalar SQL function (Readable's `uuidv7()` default): better-sqlite3's arity is the function's
+    // own unless it takes varargs.
+    function(name: string, optionsOrFn: FunctionOptions | UserFunction, maybeFn?: UserFunction): this {
+        const fn = typeof optionsOrFn === 'function' ? optionsOrFn : maybeFn;
+        const options = typeof optionsOrFn === 'function' ? {} : optionsOrFn;
+        if(typeof fn !== 'function'){
+            throw new TypeError('Expected a function as the last argument');
+        }
+        this.native.createFunction(name, (_context: number, ...args: SqlValue[]) => toBinding(fn(...args.map(toNodeValue))), {
+            arity: options.varargs ? -1 : fn.length,
+            deterministic: Boolean(options.deterministic),
+            directOnly: Boolean(options.directOnly)
+        });
+        return this;
     }
 
     close(): this {

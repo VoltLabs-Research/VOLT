@@ -1,12 +1,13 @@
-// Node's `module` as Emscripten's ES module output uses it in Node: createRequire() for the
-// built-ins Pyodide's pyodide.asm.mjs loads with require(), resolved to the runtime's.
+// Node's `module`: createRequire() for the built-ins that code loads with a require() of its own,
+// resolved to the runtime's. Pyodide's pyodide.asm.mjs loads its built-ins so; a Vite build for Node
+// creates one too, whose calls scripts/build.mjs turns into require()s it bundles.
 import childProcess from 'child_process';
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import tty from 'tty';
 import url from 'url';
-import ws from '../platform/ws';
+import ws from './ws';
 
 const BUILTINS: Record<string, unknown> = { child_process: childProcess, crypto, fs, path, tty, url, ws };
 

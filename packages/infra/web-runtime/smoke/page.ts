@@ -66,8 +66,8 @@ const run = async (): Promise<void> => {
             env: {
                 NODE_ENV: 'production',
                 DEPLOYMENT_MODE: 'local',
-                SERVER_PORT: String(SERVER_PORT),
-                SERVER_HOST: '127.0.0.1',
+                PORT: String(SERVER_PORT),
+                HOST: '127.0.0.1',
                 SERVER_ENDPOINT: `http://127.0.0.1:${SERVER_PORT}`,
                 CLIENT_HOST: `http://127.0.0.1:${SERVER_PORT}`,
                 DATABASE_URL: 'sqlite:/data/server/server.sqlite',

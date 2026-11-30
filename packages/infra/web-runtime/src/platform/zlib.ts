@@ -3,7 +3,9 @@
 // Its zstd is decompression, in JavaScript (fzstd): what a daemon here unpacks plugin bundles with,
 // whose sha256 it verifies first; fzstd does not check a frame's own checksum, as libzstd does.
 // Compressing with zstd is the zstd program's work on this platform (the daemon's vendor/zstd), as
-// it is for the daemon's stored dumps; zlib's zstd compression reports itself unavailable.
+// it is for the daemon's stored dumps; zlib's zstd compression reports itself unavailable. So does
+// brotli, which nothing here needs: the page's requests reach the backends without Accept-Encoding
+// (the browser keeps that header to itself), so the server never answers in it.
 import zlib from 'browserify-zlib';
 import binding from 'browserify-zlib/lib/binding';
 import { Decompress, decompress } from 'fzstd';
@@ -47,8 +49,21 @@ class ZstdDecompress extends Transform {
 const zstdDecompressSync = (data: ArrayBufferView): Buffer =>
     ownBuffer(decompress(new Uint8Array(data.buffer, data.byteOffset, data.byteLength)));
 
-const zstdCompressionUnavailable = (): never => {
-    throw Object.assign(new Error('zstd compression is not available on this platform'), { code: 'ERR_FEATURE_UNAVAILABLE_ON_PLATFORM' });
+const unavailable = (what: string) => (): never => {
+    throw Object.assign(new Error(`${what} is not available on this platform`), { code: 'ERR_FEATURE_UNAVAILABLE_ON_PLATFORM' });
+};
+
+const zstdCompressionUnavailable = unavailable('zstd compression');
+
+const brotliUnavailable = unavailable('brotli');
+
+const brotli = {
+    createBrotliCompress: brotliUnavailable,
+    createBrotliDecompress: brotliUnavailable,
+    brotliCompressSync: brotliUnavailable,
+    brotliDecompressSync: brotliUnavailable,
+    brotliCompress: brotliUnavailable,
+    brotliDecompress: brotliUnavailable
 };
 
 const zstd = {
@@ -72,4 +87,4 @@ const zstd = {
     zstdCompress: zstdCompressionUnavailable
 };
 
-export default { ...zlib, ...zstd, constants };
+export default { ...zlib, ...zstd, ...brotli, constants };
