@@ -1,4 +1,6 @@
 import { DragControls } from '@react-three/drei';
+import { SIMULATION_CELL_SCENE_KEY } from '@/modules/fractal/utils/scene-utils';
+import { SIMULATION_CELL_CAPTURE_KEY } from '@/modules/fractal/utils/camera-framing';
 import { useFrame, useThree } from '@react-three/fiber';
 import type { BoxBounds } from '@volt/contracts/modules/trajectory/domain';
 import { getBoxDimensions } from '@/modules/fractal/utils/box-utils';
@@ -57,6 +59,8 @@ const _identityQuat = new THREE.Quaternion();
 const _unitScale = new THREE.Vector3(1, 1, 1);
 
 const MERGE_HIGHLIGHT_WIREFRAME_COLOR = '#fbbf24';
+// A hidden cell is measured by captures but takes no pointer events.
+const NO_RAYCAST = () => undefined;
 const MERGE_HIGHLIGHT_WIREFRAME_OPACITY = 0.85;
 
 const ZERO_OFFSET = {
@@ -86,6 +90,8 @@ const SimulationCellBox = forwardRef<THREE.Mesh, SimulationCellBoxProps>(({
     const dragStartPosRef = useRef(new THREE.Vector3());
     const shouldExtractOnDragRef = useRef(false);
     const showSimulationCell = useEditorStore((state) => state.showSimulationCell);
+    // The panel's opacity for the cell scales the wireframe's own faint look.
+    const cellOpacity = useEditorStore((state) => state.sceneVisualOverrides[SIMULATION_CELL_SCENE_KEY]?.opacity ?? 1);
     const modelDragOffset = useEditorStore((state) => state.modelDragOffsets[sceneKey] ?? ZERO_OFFSET);
     const setModelDragOffsetForScene = useEditorStore((state) => state.setModelDragOffsetForScene);
     const [theme, setTheme] = useState<Theme>(() => getActiveAppTheme());
@@ -378,15 +384,21 @@ const SimulationCellBox = forwardRef<THREE.Mesh, SimulationCellBoxProps>(({
                     </mesh>
                 )}
 
-                {showSimulationCell && !isMergeFollower && (
-                    <lineSegments geometry={geometry}>
+                {/* Kept in the scene when hidden, so captures still frame and crop to the cell. */}
+                {geometry && (
+                    <lineSegments
+                        geometry={geometry}
+                        visible={showSimulationCell && !isMergeFollower}
+                        raycast={showSimulationCell && !isMergeFollower ? THREE.LineSegments.prototype.raycast : NO_RAYCAST}
+                        userData={{ [SIMULATION_CELL_CAPTURE_KEY]: true }}
+                    >
                         <lineBasicMaterial
                             color={isMergeHighlighted
                                 ? MERGE_HIGHLIGHT_WIREFRAME_COLOR
                                 : (isLightTheme ? '#121212' : '#ffffff')}
                             opacity={isMergeHighlighted
                                 ? MERGE_HIGHLIGHT_WIREFRAME_OPACITY
-                                : (isLightTheme ? 0.16 : 0.1)}
+                                : (isLightTheme ? 0.16 : 0.1) * cellOpacity}
                             transparent
                         />
                     </lineSegments>

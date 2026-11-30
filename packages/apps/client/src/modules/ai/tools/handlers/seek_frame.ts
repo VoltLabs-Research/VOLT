@@ -25,31 +25,7 @@ const seekFrame: ClientToolHandler<SeekFrameInput> = {
         }
 
         const { frame } = input;
-        let target: number | undefined;
-
-        if (frame !== undefined) {
-            target = timesteps.includes(frame) ? frame : closestTimestep(timesteps, frame);
-        } else if (input.position) {
-            const currentIndex = currentTimestep === undefined ? -1 : timesteps.indexOf(currentTimestep);
-            const base = currentIndex === -1 ? 0 : currentIndex;
-
-            switch (input.position) {
-                case 'first':
-                    target = timesteps[0];
-                    break;
-                case 'last':
-                    target = timesteps[timesteps.length - 1];
-                    break;
-                case 'next':
-                    target = timesteps[Math.min(base + 1, timesteps.length - 1)];
-                    break;
-                case 'previous':
-                    target = timesteps[Math.max(base - 1, 0)];
-                    break;
-            }
-        }
-
-        if (target === undefined) {
+        if (frame === undefined && !input.position) {
             return {
                 ok: false,
                 summary: 'No frame target was given.',
@@ -59,7 +35,25 @@ const seekFrame: ClientToolHandler<SeekFrameInput> = {
         }
 
         ctx.markViewerActing();
-        useEditorStore.getState().setCurrentTimestep(target);
+        const store = useEditorStore.getState();
+        // A named frame is picked outright, as a click on the timeline; first, last, next and
+        // previous step through the frames playback goes through, as the transport buttons do.
+        if (frame !== undefined) {
+            store.setCurrentTimestep(timesteps.includes(frame) ? frame : closestTimestep(timesteps, frame));
+        } else if (input.position === 'first' || input.position === 'last') {
+            store.seekTimestep(input.position);
+        } else {
+            store.stepTimestep(input.position === 'next' ? 1 : -1);
+        }
+        const target = useEditorStore.getState().currentTimestep ?? currentTimestep;
+        if (target === undefined) {
+            return {
+                ok: false,
+                summary: 'There is no frame to move to.',
+                reason: 'invalid_target',
+                hint: 'Clear the playback range or pick a frame by its timestep.'
+            };
+        }
 
         return {
             ok: true,

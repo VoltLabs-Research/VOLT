@@ -6,7 +6,7 @@ import teamClusterSelectionService from '@modules/cluster/services/team-cluster/
 import { toBytes } from '@voltstack/daemon-cluster-client';
 import { DaemonCommand } from '@volt/contracts/modules/cluster/daemon-commands';
 import type {
-    NativeAtomsPage,
+    NativeAtomsPageResponse,
     NativeFrameMetadata,
     NativeFilterPreview
 } from '@volt/contracts/modules/trajectory/daemon';
@@ -116,11 +116,13 @@ class TrajectoryNativeDaemonService {
         });
     }
 
-    async getAtomsPage(input: TrajectoryNativeAtomsPageRequest): Promise<NativeAtomsPage> {
+    // Asks for binary columns; a daemon that predates them still answers one object per atom.
+    async getAtomsPage(input: TrajectoryNativeAtomsPageRequest): Promise<NativeAtomsPageResponse> {
         return teamClusterDaemonClient.command(input.teamClusterId, DaemonCommand.TrajectoryNativeAtoms, {
             ...this.toBaseBody(input),
             page: input.page,
             limit: input.limit,
+            layout: 'columnar',
             ...(input.analysisId ? { analysisId: input.analysisId } : {})
         });
     }

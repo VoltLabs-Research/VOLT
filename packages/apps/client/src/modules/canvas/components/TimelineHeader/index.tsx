@@ -34,7 +34,6 @@ interface TimelineHeaderProps {
     onTabChange: (tab: string) => void;
     tabs: TimelineTabOption[];
     trajectoryId?: string;
-    currentTimestep: number | undefined;
     startFrame: number | undefined;
     endFrame: number | undefined;
     availableTimesteps: number[];
@@ -73,7 +72,6 @@ const TimelineHeader = ({
     onTabChange,
     tabs,
     trajectoryId,
-    currentTimestep,
     startFrame,
     endFrame,
     availableTimesteps,
@@ -165,11 +163,7 @@ const TimelineHeader = ({
             <div className='contents max-md:order-3 max-md:flex max-md:w-full max-md:flex-none max-md:items-center max-md:justify-between max-md:gap-2 max-md:self-stretch max-md:pointer-events-none max-md:[&_button]:pointer-events-auto max-md:[&_input]:pointer-events-auto max-md:[&_select]:pointer-events-auto max-md:[&_[role=button]]:pointer-events-auto max-md:[&_[data-popover-trigger]]:pointer-events-auto'>
                 <div className='pointer-events-none absolute left-1/2 top-1/2 z-[2] flex -translate-x-1/2 -translate-y-1/2 flex-row items-center justify-center px-1.5 max-[900px]:static max-[900px]:order-3 max-[900px]:w-full max-[900px]:transform-none max-[900px]:justify-center max-[900px]:p-0 max-md:w-auto max-md:flex-none max-md:justify-start'>
                     <div className='pointer-events-auto flex w-max flex-row items-center justify-center max-[900px]:w-full max-md:contents max-md:w-auto'>
-                        <TransportControls
-                            trajectoryId={trajectoryId}
-                            currentTimestep={currentTimestep}
-                            availableTimesteps={availableTimesteps}
-                        />
+                        <TransportControls trajectoryId={trajectoryId} />
                     </div>
                 </div>
                 <div className='flex min-w-0 flex-auto flex-row items-center justify-end max-[900px]:flex-[1_1_100%] max-[900px]:justify-start max-md:pointer-events-none max-md:w-auto max-md:flex-none max-md:justify-start'>

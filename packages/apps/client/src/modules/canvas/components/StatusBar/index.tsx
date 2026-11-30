@@ -1,6 +1,7 @@
 import { Separator } from '@heroui/react';
 import { formatSize } from '@/shared/utils/format';
 import { useEditorStore } from '@/modules/canvas/store/editor';
+import { getTrajectoryFrameByTimestep } from '@/modules/fractal/utils/frame-box-bounds';
 import { useShallow } from 'zustand/react/shallow';
 import type { Trajectory } from '@volt/contracts/modules/trajectory/domain';
 import type { ReactNode } from 'react';
@@ -30,25 +31,19 @@ const StatusGroup = ({ items }: { items: StatusItem[] }) => (
 );
 
 const StatusBar = ({ trajectory }: StatusBarProps) => {
-    const { isPreloading, preloadProgress, preloadTotal } = useEditorStore(useShallow((state) => ({
-        isPreloading: Boolean(state.isPreloading),
-        preloadProgress: state.preloadProgress ?? 0,
-        preloadTotal: state.preloadTotal
+    const { currentTimestep, trajectoryTimesteps } = useEditorStore(useShallow((state) => ({
+        currentTimestep: state.currentTimestep,
+        trajectoryTimesteps: state.trajectoryTimesteps
     })));
-    const atoms = trajectory?.frames?.[0]?.natoms ?? 0;
-    const frames = trajectory?.frames?.length ?? 0;
+    // The frame on screen and the timesteps the timeline lists, as the loading overlay and the
+    // expression editor count them.
+    const atoms = getTrajectoryFrameByTimestep(trajectory, currentTimestep)?.natoms ?? 0;
+    const frames = trajectoryTimesteps.length;
     const size = trajectory?.stats?.totalSize !== undefined ? formatSize(trajectory.stats.totalSize) : '—';
-    const cached = Math.round(preloadProgress * preloadTotal);
 
     // Until the trajectory arrives there is nothing to count, so the bar stays empty instead of reading 0.
+    // Caching for playback is shown by PlaybackCachingIsland, not here.
     const items: StatusItem[] = trajectory ? [
-        ...(isPreloading ? [{
-            key: 'caching',
-            label: '',
-            value: preloadTotal > 0
-                ? `Caching timesteps for playback · ${cached} of ${preloadTotal}`
-                : 'Caching timesteps for playback'
-        }] : []),
         {
             key: 'atoms',
             label: 'Atoms',

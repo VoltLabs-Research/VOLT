@@ -6,7 +6,6 @@ import {
     removeSceneArtifactsForAnalysisFromCache,
     snapshotSceneArtifactCaches
 } from '@/modules/trajectory/hooks/scene-artifacts/queries';
-import { DEFAULT_SCENE } from '@/modules/fractal/utils/scene-utils';
 import { restoreQueryDataSnapshot } from '@/shared/query/cache-utils';
 import { showPromise } from '@/shared/ui/hooks/toast';
 import { useCallback } from 'react';
@@ -15,6 +14,7 @@ import { useEditorStore } from '@/modules/canvas/store/editor';
 import type { RefObject } from 'react';
 import type { QueryDataSnapshot } from '@/shared/query/cache-utils';
 import type { SceneObjectType } from '@/modules/fractal/contracts/scene';
+import type { ViewportPane } from '@/modules/fractal/contracts/editor/scene-types';
 import type { SidebarSceneSectionSnapshot, SidebarSceneSectionState } from '../../hooks/use-sidebar-scene-section-state';
 
 interface UseSidebarSceneAnalysisDeletionInput {
@@ -32,25 +32,9 @@ interface DeleteAnalysisOptimisticContext {
     editorSnapshot: {
         activeScene: SceneObjectType;
         activeScenes: SceneObjectType[];
+        viewportPanes: ViewportPane[];
     };
 }
-
-const sceneBelongsToAnalysis = (scene: SceneObjectType | null | undefined, analysisId: string): boolean => {
-    return !!scene && scene.source !== 'default' && scene.analysisId === analysisId;
-};
-
-const removeAnalysisScenes = (analysisId: string): void => {
-    const editorState = useEditorStore.getState();
-    const remaining = editorState.activeScenes.filter((scene) => !sceneBelongsToAnalysis(scene, analysisId));
-    const activeScenes = remaining.length > 0 ? remaining : [DEFAULT_SCENE];
-
-    useEditorStore.setState({
-        activeScene: sceneBelongsToAnalysis(editorState.activeScene, analysisId)
-            ? activeScenes[0]
-            : editorState.activeScene,
-        activeScenes
-    });
-};
 
 const useSidebarSceneAnalysisDeletion = ({
     selectedAnalysisIdRef,
@@ -62,7 +46,7 @@ const useSidebarSceneAnalysisDeletion = ({
     const applyDeletedAnalysisLocally = useCallback((analysisId: string) => {
         removeAnalysisCaches(analysisId);
         removeSceneArtifactsForAnalysisFromCache(analysisId);
-        removeAnalysisScenes(analysisId);
+        useEditorStore.getState().removeAnalysisScenes(analysisId);
         forgetAnalysis(analysisId);
 
         if (selectedAnalysisIdRef.current === analysisId) {
@@ -86,7 +70,8 @@ const useSidebarSceneAnalysisDeletion = ({
                 clearedSelectedAnalysis: selectedAnalysisIdRef.current === analysisId,
                 editorSnapshot: {
                     activeScene: editorState.activeScene,
-                    activeScenes: editorState.activeScenes
+                    activeScenes: editorState.activeScenes,
+                    viewportPanes: editorState.viewportPanes
                 }
             };
 

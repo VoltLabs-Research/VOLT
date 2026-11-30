@@ -1,6 +1,6 @@
 import usePluginCatalog, { useEnsurePluginCatalogLoaded } from '@/modules/plugin/hooks/plugin/use-plugin-catalog';
 import usePluginSelectors from '@/modules/plugin/hooks/plugin/use-plugin-selectors';
-import { useAnalysesByTrajectoryQuery } from '@/modules/analysis/hooks/queries';
+import useCanvasTrajectoryAnalyses from '@/modules/canvas/hooks/use-canvas-trajectory-analyses';
 import { findCachedAnalysisById } from '@/modules/analysis/services/cache';
 import { resolveAnalysisPluginId } from '@/modules/analysis/utils/resolve-plugin-id';
 import { getListingRelevantExposures } from '@/modules/plugin/utils/listing/listing-exposures';
@@ -28,18 +28,12 @@ const useCanvasTimelineTabs = ({ trajectory, analysisId }: UseCanvasTimelineTabs
     const { ensurePluginById } = usePluginCatalog();
     const { pluginsById } = usePluginSelectors();
     const currentTimestep = useEditorStore((state) => state.currentTimestep);
+    const firstTimestep = useEditorStore((state) => state.trajectoryTimesteps[0]);
 
     const trajectoryId = trajectory?._id;
-    const fallbackTimestep = trajectory?.frames?.[0]?.timestep;
+    const fallbackTimestep = firstTimestep;
     const atomPropertiesTimestep = currentTimestep ?? fallbackTimestep;
-    const analysesQuery = useAnalysesByTrajectoryQuery(
-        {
-            trajectoryId: trajectoryId ?? '',
-            page: 1,
-            limit: 100
-        },
-        { enabled: !!trajectoryId && !!analysisId }
-    );
+    const analysesQuery = useCanvasTrajectoryAnalyses(trajectoryId, { enabled: Boolean(analysisId) });
     const analysesData = analysesQuery.data?.data;
     const trajectoryAnalyses = trajectory?.analysis;
     const analyses = useMemo(() => analysesData ?? trajectoryAnalyses ?? [], [analysesData, trajectoryAnalyses]);

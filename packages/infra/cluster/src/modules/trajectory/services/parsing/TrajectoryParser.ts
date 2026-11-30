@@ -16,7 +16,12 @@ import type {
     ElementTableEntry
 } from '@shared/catalog/element-table';
 import type { LammpsUnits } from '@shared/catalog/units';
-import type { NativeAtomsPage, NativeAtomRow } from '@volt/contracts/modules/trajectory/daemon';
+import type {
+    NativeAtomColumn,
+    NativeAtomRow,
+    NativeAtomsPage,
+    NativeColumnarAtomsPage
+} from '@volt/contracts/modules/trajectory/daemon';
 
 interface ParsedTrajectoryMetadata {
     headers: string[];
@@ -42,12 +47,27 @@ export interface UniqueValuesInput extends PropertyStatsInput {
 export interface AtomsPageInput extends TrajectoryFrameLookupInput {
     page: number;
     limit: number;
+    // 'columnar' answers binary columns; servers that predate it get one object per atom.
+    layout?: 'rows' | 'columnar';
 }
 
-interface AtomsPageResult extends NativeAtomsPage {
+interface AtomsPageMetadata {
     propertyDtypes: Record<string, ColumnDType>;
     units: LammpsUnits;
     elementTable: ElementTableEntry[];
+}
+
+interface AtomsPageResult extends NativeAtomsPage, AtomsPageMetadata {}
+
+interface ColumnarAtomsPageResult extends NativeColumnarAtomsPage, AtomsPageMetadata {}
+
+// The atoms [startIndex, endIndex) of `parsed`; pageOffset is the frame index of parsed's first atom.
+interface AtomsWindow {
+    parsed: ParsedTrajectory;
+    totalAtoms: number;
+    pageOffset: number;
+    startIndex: number;
+    endIndex: number;
 }
 
 interface PropertyStatsResult {
@@ -126,6 +146,111 @@ const collectUnique = (values: Int32Array | Float32Array, maxValues: number): nu
     return [...unique].sort((a, b) => a - b);
 };
 
+const readAtomsPageMetadata = (parsed: ParsedTrajectory): AtomsPageMetadata => {
+    const propertyDtypes: Record<string, ColumnDType> = {};
+    for (const [name, column] of Object.entries(parsed.properties)) {
+        propertyDtypes[name] = column.dtype;
+    }
+    return {
+        propertyDtypes,
+        units: parsed.metadata.units,
+        elementTable: parsed.metadata.elementTable
+    };
+};
+
+const toRowAtomsPage = ({ parsed, totalAtoms, pageOffset, startIndex, endIndex }: AtomsWindow): AtomsPageResult => {
+    const properties = parsed.properties;
+    const nativeProperties = Object.keys(properties);
+    const atoms: NativeAtomRow[] = [];
+
+    for (let index = startIndex; index < endIndex; index++) {
+        const atom: NativeAtomRow = {
+            id: parsed.ids ? parsed.ids[index] : pageOffset + index + 1,
+            type: parsed.types[index],
+            x: parsed.positions[index * 3],
+            y: parsed.positions[index * 3 + 1],
+            z: parsed.positions[index * 3 + 2]
+        };
+        for (const propName of nativeProperties) {
+            atom[propName] = properties[propName].values[index];
+        }
+        atoms.push(atom);
+    }
+
+    return {
+        atoms,
+        totalAtoms,
+        nativeProperties,
+        ...readAtomsPageMetadata(parsed)
+    };
+};
+
+// Each column gets a buffer of its own, sized to the page, so it is sent as exactly its bytes.
+const toColumnBytes = (values: Uint32Array | Uint16Array | Int32Array | Float32Array): Uint8Array => (
+    new Uint8Array(values.buffer, values.byteOffset, values.byteLength)
+);
+
+const toColumnarAtomsPage = ({ parsed, totalAtoms, pageOffset, startIndex, endIndex }: AtomsWindow): ColumnarAtomsPageResult => {
+    const atomCount = endIndex - startIndex;
+    const ids = parsed.ids
+        ? parsed.ids.slice(startIndex, endIndex)
+        : Uint32Array.from({ length: atomCount }, (_, offset) => pageOffset + startIndex + offset + 1);
+
+    const xs = new Float32Array(atomCount);
+    const ys = new Float32Array(atomCount);
+    const zs = new Float32Array(atomCount);
+    const positions = parsed.positions;
+    for (let offset = 0, source = startIndex * 3; offset < atomCount; offset += 1, source += 3) {
+        xs[offset] = positions[source];
+        ys[offset] = positions[source + 1];
+        zs[offset] = positions[source + 2];
+    }
+
+    const columns: NativeAtomColumn[] = [
+        {
+ name: 'id', dtype: 'u32', bytes: toColumnBytes(ids) 
+},
+        {
+ name: 'type', dtype: 'u16', bytes: toColumnBytes(parsed.types.slice(startIndex, endIndex)) 
+},
+        {
+ name: 'x', dtype: 'f32', bytes: toColumnBytes(xs) 
+},
+        {
+ name: 'y', dtype: 'f32', bytes: toColumnBytes(ys) 
+},
+        {
+ name: 'z', dtype: 'f32', bytes: toColumnBytes(zs) 
+}
+    ];
+    const nativeProperties = Object.keys(parsed.properties);
+    for (const name of nativeProperties) {
+        const column = parsed.properties[name];
+        columns.push({
+            name,
+            dtype: column.dtype,
+            bytes: toColumnBytes(column.values.slice(startIndex, endIndex))
+        });
+    }
+
+    return {
+        layout: 'columnar',
+        atomCount,
+        totalAtoms,
+        nativeProperties,
+        columns,
+        ...readAtomsPageMetadata(parsed)
+    };
+};
+
+export const readColumnarAtomIds = (page: NativeColumnarAtomsPage): Uint32Array => {
+    const idColumn = page.columns.find((column) => column.name === 'id');
+    if (!idColumn) {
+        return new Uint32Array(0);
+    }
+    return new Uint32Array(idColumn.bytes.buffer, idColumn.bytes.byteOffset, page.atomCount);
+};
+
 export class TrajectoryParser {
     constructor(private readonly trajectoryFrameStore: TrajectoryFrameStore) {}
 
@@ -174,7 +299,12 @@ export class TrajectoryParser {
         };
     }
 
-    public async getAtomsPage(input: AtomsPageInput): Promise<AtomsPageResult> {
+    public async getAtomsPage(input: AtomsPageInput): Promise<AtomsPageResult | ColumnarAtomsPageResult> {
+        const window = await this.readAtomsWindow(input);
+        return input.layout === 'columnar' ? toColumnarAtomsPage(window) : toRowAtomsPage(window);
+    }
+
+    private async readAtomsWindow(input: AtomsPageInput): Promise<AtomsWindow> {
         const pagination = normalizePagination(input.page, input.limit);
         const requestedStart = calculatePaginationOffset(pagination.page, pagination.limit);
 
@@ -210,35 +340,13 @@ export class TrajectoryParser {
             parsed.ids ? parsed.ids.length : parsed.positions.length / 3,
             startIndex + pagination.limit
         );
-        const properties = parsed.properties;
-        const nativeProperties = Object.keys(properties);
-        const propertyDtypes: Record<string, ColumnDType> = {};
-        for (const propName of nativeProperties) {
-            propertyDtypes[propName] = properties[propName].dtype;
-        }
-        const atoms: NativeAtomRow[] = [];
-
-        for (let index = startIndex; index < endIndex; index++) {
-            const atom: NativeAtomRow = {
-                id: parsed.ids ? parsed.ids[index] : pageOffset + index + 1,
-                type: parsed.types[index],
-                x: parsed.positions[index * 3],
-                y: parsed.positions[index * 3 + 1],
-                z: parsed.positions[index * 3 + 2]
-            };
-            for (const propName of nativeProperties) {
-                atom[propName] = properties[propName].values[index];
-            }
-            atoms.push(atom);
-        }
 
         return {
-            atoms,
+            parsed,
             totalAtoms,
-            nativeProperties,
-            propertyDtypes,
-            units: parsed.metadata.units,
-            elementTable: parsed.metadata.elementTable
+            pageOffset,
+            startIndex: Math.min(startIndex, endIndex),
+            endIndex
         };
     }
 

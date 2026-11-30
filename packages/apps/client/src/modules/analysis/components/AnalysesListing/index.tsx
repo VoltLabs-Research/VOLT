@@ -1,4 +1,5 @@
 import { analysisQuery } from '@/modules/analysis/hooks/queries';
+import { buildCanvasPath } from '@/modules/canvas/utils/canvas-path';
 import { SOCKET_ANALYSIS_EVENTS } from '@/modules/socket/events/analysis';
 import { SOCKET_TEAM_EVENTS } from '@/modules/socket/events/team';
 import { dateColumn, userColumn } from '@/shared/ui/utils/column-presets';
@@ -149,7 +150,7 @@ const AnalysesListing = () => {
             view: {
                 label: 'View Scene',
                 handler: ({ item: analysis }) => {
-                    navigate(`/canvas/${analysis.trajectory._id}?analysisId=${encodeURIComponent(analysis._id)}`);
+                    navigate(buildCanvasPath(analysis.trajectory._id, { analysisId: analysis._id }));
                 },
                 requiredPermission: 'analysis:read'
             },
@@ -184,7 +185,7 @@ const AnalysesListing = () => {
             defaultLimit={20}
             getMenuOptions={getMenuOptions}
             onItemClick={(analysis) => {
-                navigate(`/canvas/${analysis.trajectory._id}?analysisId=${encodeURIComponent(analysis._id)}`);
+                navigate(buildCanvasPath(analysis.trajectory._id, { analysisId: analysis._id }));
                 return true;
             }}
             emptyMessage='Run an analysis on a processed trajectory to review configuration, progress, and results here.'

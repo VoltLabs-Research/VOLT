@@ -1,4 +1,9 @@
-import { resolveRangedTimesteps } from '@/modules/canvas/utils/timeline-range';
+import {
+    nearestTimestep,
+    resolvePlaybackSequence,
+    resolveRangedTimesteps,
+    stepThroughTimesteps
+} from '@/modules/canvas/utils/timeline-range';
 
 import { isAbortError, reportError } from '@/shared/errors/core/report-error';
 
@@ -14,19 +19,19 @@ const MIN_PLAY_SPEED = 0.1;
 const MAX_PLAY_SPEED = 10;
 const DEFAULT_TARGET_FPS = 10;
 const MAX_CATCHUP_MS = 500;
+// Playback caches at most this many frames ahead before it starts.
+const MAX_PRELOAD_FRAMES = 100;
 
 let _preloadAbortController: AbortController | null = null;
 
 interface PlaybackRuntime {
     generation: number;
     lastFrameTime: number;
-    timesteps: number[];
 }
 
 const createInitialRuntime = (): PlaybackRuntime => ({
     generation: 0,
-    lastFrameTime: 0,
-    timesteps: []
+    lastFrameTime: 0
 });
 
 let _runtime: PlaybackRuntime = createInitialRuntime();
@@ -42,8 +47,32 @@ const createInitialState = (): PlaybackState => ({
     preloadTotal: 0,
     rangeStart: undefined,
     rangeEnd: undefined,
-    targetFps: DEFAULT_TARGET_FPS
+    targetFps: DEFAULT_TARGET_FPS,
+    trajectoryTimesteps: [],
+    analysisTimesteps: undefined
 });
+
+// The frames playback, stepping and seeking go through: the analysis on screen's own frames when
+// it covers only some, within the range. Leaving them is a deliberate pick of another frame.
+export const selectPlaybackTimesteps = (state: Pick<
+    PlaybackState,
+    'trajectoryTimesteps' | 'analysisTimesteps' | 'rangeStart' | 'rangeEnd'
+>): number[] => resolveRangedTimesteps(
+    state.analysisTimesteps ?? state.trajectoryTimesteps,
+    state.rangeStart,
+    state.rangeEnd
+);
+
+// Playback counts as running from the moment Play starts caching frames.
+export const selectIsPlaybackActive = (state: Pick<PlaybackState, 'isPlaying' | 'isPreloading'>): boolean => (
+    state.isPlaying || Boolean(state.isPreloading)
+);
+
+const sameTimesteps = (left: number[] | undefined, right: number[] | undefined): boolean => (
+    left === right
+    || (left !== undefined && right !== undefined
+        && left.length === right.length && left.every((timestep, index) => timestep === right[index]))
+);
 
 const cancelPreloading = () => {
     if (_preloadAbortController) {
@@ -67,6 +96,17 @@ const updateCurrentTimestep = (timestep: number, set: PlaybackSliceSet, get: Pla
     get().clearTimestepScopedScenes();
 };
 
+// After the range changes, a current timestep left outside it moves to the nearest frame inside.
+const keepCurrentTimestepInRange = (set: PlaybackSliceSet, get: PlaybackSliceGet) => {
+    const { currentTimestep, rangeStart, rangeEnd } = get();
+    if (currentTimestep === undefined) return;
+    const insideRange = (rangeStart === undefined || currentTimestep >= rangeStart)
+        && (rangeEnd === undefined || currentTimestep <= rangeEnd);
+    if (insideRange) return;
+    const target = nearestTimestep(selectPlaybackTimesteps(get()), currentTimestep);
+    if (target !== undefined) updateCurrentTimestep(target, set, get);
+};
+
 const resolveFrameDelayMs = (playSpeed: number, targetFps: number): number => {
     const effectiveFps = playSpeed * targetFps;
     if (effectiveFps <= 0) {
@@ -82,7 +122,6 @@ export const createPlaybackSlice: StateCreator<EditorStore, [], [], PlaybackStor
     stopPlayback() {
         cancelPreloading();
         advancePlaybackGeneration();
-        _runtime.timesteps = [];
         set({
             isPlaying: false,
             isPreloading: false,
@@ -92,18 +131,17 @@ export const createPlaybackSlice: StateCreator<EditorStore, [], [], PlaybackStor
         });
     },
 
-    togglePlay({ trajectoryId, timesteps }: PlaybackTimelineParams) {
-        const { isPlaying, isPreloading, didPreload } = get();
-        if (isPlaying || isPreloading) {
+    togglePlay({ trajectoryId }: PlaybackTimelineParams) {
+        const { didPreload } = get();
+        if (selectIsPlaybackActive(get())) {
             get().stopPlayback();
             return;
         }
 
-        const rangedTimesteps = resolveRangedTimesteps(timesteps, get().rangeStart, get().rangeEnd);
-        if (!rangedTimesteps.length) return;
+        const playbackTimesteps = selectPlaybackTimesteps(get());
+        if (!playbackTimesteps.length) return;
 
         const playbackGeneration = advancePlaybackGeneration();
-        _runtime.timesteps = timesteps;
 
         (async () => {
             let shouldMarkPreloadComplete = didPreload;
@@ -124,15 +162,10 @@ export const createPlaybackSlice: StateCreator<EditorStore, [], [], PlaybackStor
                 });
 
                 try {
-                    const frameCount = timesteps.length;
-                    const maxFramesToPreload = frameCount > 100 ? 100 : undefined;
-                    const currentFrameIndex = get().currentTimestep !== undefined
-                        ? timesteps.indexOf(get().currentTimestep!)
-                        : 0;
-
+                    // The frames about to play, in the order they play, wrapping past the range's end.
                     await get().loadModels({
                         trajectoryId,
-                        timesteps,
+                        timesteps: resolvePlaybackSequence(playbackTimesteps, get().currentTimestep, MAX_PRELOAD_FRAMES),
                         onProgress: ({ loaded, total, timestep, failed }) => {
                             if (_runtime.generation !== playbackGeneration) {
                                 return;
@@ -144,8 +177,6 @@ export const createPlaybackSlice: StateCreator<EditorStore, [], [], PlaybackStor
                                 preloadedTimesteps: failed ? state.preloadedTimesteps : [...state.preloadedTimesteps, timestep]
                             }));
                         },
-                        maxFramesToPreload,
-                        currentFrameIndex,
                         signal: preloadAbortController.signal
                     });
                     shouldMarkPreloadComplete = true;
@@ -183,11 +214,9 @@ export const createPlaybackSlice: StateCreator<EditorStore, [], [], PlaybackStor
             _runtime.lastFrameTime = 0;
             set({ isPlaying: true });
 
-            if (get().currentTimestep === undefined) {
-                const ranged = resolveRangedTimesteps(timesteps, get().rangeStart, get().rangeEnd);
-                if (ranged.length) {
-                    updateCurrentTimestep(ranged[0], set, get);
-                }
+            const start = stepThroughTimesteps(selectPlaybackTimesteps(get()), get().currentTimestep, 0);
+            if (start !== undefined) {
+                updateCurrentTimestep(start, set, get);
             }
         })();
     },
@@ -195,10 +224,6 @@ export const createPlaybackSlice: StateCreator<EditorStore, [], [], PlaybackStor
     tick(now: number) {
         const state = get();
         if (!state.isPlaying) {
-            return;
-        }
-
-        if (_runtime.timesteps.length === 0) {
             return;
         }
 
@@ -226,25 +251,48 @@ export const createPlaybackSlice: StateCreator<EditorStore, [], [], PlaybackStor
 
         _runtime.lastFrameTime += framesToAdvance * frameDelay;
 
-        const ranged = resolveRangedTimesteps(_runtime.timesteps, state.rangeStart, state.rangeEnd);
-        if (!ranged.length) {
+        const playbackTimesteps = selectPlaybackTimesteps(state);
+        if (!playbackTimesteps.length) {
             state.stopPlayback();
             return;
         }
 
-        if (state.currentTimestep === undefined) {
-            updateCurrentTimestep(ranged[0], set, get);
-            return;
-        }
-
-        const index = ranged.indexOf(state.currentTimestep);
+        const index = state.currentTimestep === undefined ? -1 : playbackTimesteps.indexOf(state.currentTimestep);
         if (index === -1) {
-            updateCurrentTimestep(ranged[0], set, get);
+            const entry = stepThroughTimesteps(playbackTimesteps, state.currentTimestep, 0);
+            if (entry !== undefined) updateCurrentTimestep(entry, set, get);
             return;
         }
 
-        const nextIndex = (index + framesToAdvance) % ranged.length;
-        updateCurrentTimestep(ranged[nextIndex], set, get);
+        const nextIndex = (index + framesToAdvance) % playbackTimesteps.length;
+        updateCurrentTimestep(playbackTimesteps[nextIndex], set, get);
+    },
+
+    stepTimestep(delta: number) {
+        const target = stepThroughTimesteps(selectPlaybackTimesteps(get()), get().currentTimestep, delta);
+        if (target !== undefined) updateCurrentTimestep(target, set, get);
+    },
+
+    seekTimestep(position: 'first' | 'last') {
+        const playbackTimesteps = selectPlaybackTimesteps(get());
+        const target = position === 'first' ? playbackTimesteps[0] : playbackTimesteps[playbackTimesteps.length - 1];
+        if (target !== undefined) updateCurrentTimestep(target, set, get);
+    },
+
+    setTimelineTimesteps(trajectoryTimesteps: number[], analysisTimesteps?: number[]) {
+        const state = get();
+        if (sameTimesteps(state.trajectoryTimesteps, trajectoryTimesteps)
+            && sameTimesteps(state.analysisTimesteps, analysisTimesteps)) {
+            return;
+        }
+        // A range end the trajectory no longer has falls back to the whole trajectory.
+        const keeps = (end: number | undefined) => end !== undefined && trajectoryTimesteps.includes(end);
+        set({
+            trajectoryTimesteps,
+            analysisTimesteps,
+            rangeStart: keeps(state.rangeStart) ? state.rangeStart : undefined,
+            rangeEnd: keeps(state.rangeEnd) ? state.rangeEnd : undefined
+        });
     },
 
     setPlaySpeed(speed: number) {
@@ -260,66 +308,63 @@ export const createPlaybackSlice: StateCreator<EditorStore, [], [], PlaybackStor
         set({ targetFps: fps });
     },
 
+    // A frame picked outside the range releases the range, so the timeline always shows it.
     setCurrentTimestep(timestep: number) {
+        const { rangeStart, rangeEnd } = get();
+        if ((rangeStart !== undefined && timestep < rangeStart) || (rangeEnd !== undefined && timestep > rangeEnd)) {
+            set({
+                rangeStart: undefined,
+                rangeEnd: undefined,
+                didPreload: false
+            });
+        }
         updateCurrentTimestep(timestep, set, get);
     },
 
+    // Range ends snap to the nearest timestep the trajectory has, so a typed or requested value
+    // and the timeline always agree on the range.
     setRangeStart(value: number | undefined) {
-        const { rangeEnd, currentTimestep } = get();
-        let clamped = value;
-        if (clamped !== undefined && rangeEnd !== undefined) {
-            clamped = Math.min(clamped, rangeEnd);
+        const { rangeStart, rangeEnd, trajectoryTimesteps } = get();
+        let next = value === undefined ? undefined : nearestTimestep(trajectoryTimesteps, value) ?? value;
+        if (next !== undefined && rangeEnd !== undefined) {
+            next = Math.min(next, rangeEnd);
         }
-
-        const updates: Partial<PlaybackState> = { rangeStart: clamped };
-        if (clamped !== undefined && currentTimestep !== undefined) {
-            const effectiveEnd = rangeEnd ?? Infinity;
-            if (currentTimestep < clamped) {
-                set({ rangeStart: clamped });
-                updateCurrentTimestep(clamped, set, get);
-                return;
-            } else if (currentTimestep > effectiveEnd) {
-                set({ rangeStart: clamped });
-                updateCurrentTimestep(effectiveEnd, set, get);
-                return;
-            }
-        }
-
-        set(updates);
+        if (next === rangeStart) return;
+        set({
+            rangeStart: next,
+            didPreload: false
+        });
+        keepCurrentTimestepInRange(set, get);
     },
 
     setRangeEnd(value: number | undefined) {
-        const { rangeStart, currentTimestep } = get();
-        let clamped = value;
-        if (clamped !== undefined && rangeStart !== undefined) {
-            clamped = Math.max(clamped, rangeStart);
+        const { rangeStart, rangeEnd, trajectoryTimesteps } = get();
+        let next = value === undefined ? undefined : nearestTimestep(trajectoryTimesteps, value) ?? value;
+        if (next !== undefined && rangeStart !== undefined) {
+            next = Math.max(next, rangeStart);
         }
-
-        const updates: Partial<PlaybackState> = { rangeEnd: clamped };
-        if (clamped !== undefined && currentTimestep !== undefined) {
-            const effectiveStart = rangeStart ?? -Infinity;
-            if (currentTimestep > clamped) {
-                set({ rangeEnd: clamped });
-                updateCurrentTimestep(clamped, set, get);
-                return;
-            } else if (currentTimestep < effectiveStart) {
-                set({ rangeEnd: clamped });
-                updateCurrentTimestep(effectiveStart, set, get);
-                return;
-            }
-        }
-
-        set(updates);
+        if (next === rangeEnd) return;
+        set({
+            rangeEnd: next,
+            didPreload: false
+        });
+        keepCurrentTimestepInRange(set, get);
     },
 
     resetPlayback(options) {
         cancelPreloading();
         advancePlaybackGeneration();
         _runtime = createInitialRuntime();
+        // The timesteps belong to the trajectory, not to a playback session, so they stay.
+        const { trajectoryTimesteps, analysisTimesteps, currentTimestep } = get();
         const initial = createInitialState();
         if (options?.preserveTimestep) {
-            initial.currentTimestep = get().currentTimestep;
+            initial.currentTimestep = currentTimestep;
         }
-        set(initial);
+        set({
+            ...initial,
+            trajectoryTimesteps,
+            analysisTimesteps
+        });
     }
 });

@@ -1,4 +1,5 @@
 import type { ClientToolHandler, ClientToolResult } from '@/modules/ai/contracts/tools';
+import { buildCanvasPath } from '@/modules/canvas/utils/canvas-path';
 import type { OpenInViewerInput } from '@volt/contracts/modules/ai/ai-tools';
 
 const openInViewer: ClientToolHandler<OpenInViewerInput> = {
@@ -19,15 +20,10 @@ const openInViewer: ClientToolHandler<OpenInViewerInput> = {
         const ownerId = input.ownerId?.trim();
         const analysisId = input.analysisId?.trim();
 
-        let path = `/canvas/${encodeURIComponent(trajectoryId)}`;
-
-        if (ownerId) {
-            path += `/workspace/${encodeURIComponent(ownerId)}`;
-        }
-
-        if (analysisId) {
-            path += `?analysis=${encodeURIComponent(analysisId)}`;
-        }
+        const path = buildCanvasPath(trajectoryId, {
+            ownerId: ownerId || undefined,
+            analysisId: analysisId || undefined
+        });
 
         ctx.navigate(path);
 

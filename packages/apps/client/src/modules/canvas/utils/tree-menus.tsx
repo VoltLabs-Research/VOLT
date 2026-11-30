@@ -65,17 +65,18 @@ export const transparencyOption = (submenuContent: React.ReactNode): MenuOption 
 });
 
 interface ColorSubmenuProps {
-    value: string;
+    value: string | undefined;
     onChange: (color: string | undefined) => void;
 }
 
+// Without an override the model keeps its own colours; the picker only opens on a default swatch.
 const ColorSubmenu = ({ value, onChange }: ColorSubmenuProps) => (
     <div className='flex min-w-[200px] flex-col gap-1.5 p-2'>
-        <span className='text-xs text-muted'>Color</span>
+        <span className='text-xs text-muted'>{value ? 'Color' : 'Color · own colors'}</span>
         <div className='flex flex-row items-center gap-2'>
             <input
                 type='color'
-                value={value}
+                value={value ?? DEFAULT_SCENE_COLOR}
                 onChange={(event) => onChange(event.target.value)}
                 aria-label='Scene color override'
             />
@@ -97,7 +98,7 @@ export const buildColorSubmenu = (
     value: string | undefined,
     onChange: (color: string | undefined) => void
 ) => (
-    <ColorSubmenu value={value ?? DEFAULT_SCENE_COLOR} onChange={onChange} />
+    <ColorSubmenu value={value} onChange={onChange} />
 );
 
 export const colorOption = (submenuContent: React.ReactNode): MenuOption => ({

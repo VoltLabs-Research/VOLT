@@ -12,7 +12,7 @@ interface MaybeParticleFilterCondition {
     exposureId?: string;
 }
 
-interface MaybeScene extends MaybeParticleFilterCondition {
+export interface MaybeScene extends MaybeParticleFilterCondition {
     sceneType?: string;
     source?: string;
     analysisId?: string;
@@ -57,6 +57,25 @@ const normalizeParticleFilterSignature = (scene: MaybeScene): string => {
         })]
     });
 };
+
+// What tells two color codings, or two particle filters, apart: the same fields isSameScene
+// compares, so a scene's key (getSceneKey) and its identity never disagree.
+export const timestepScopedSceneSignature = (scene: MaybeScene): string => (
+    scene.source === 'color-coding'
+        ? JSON.stringify({
+            analysisId: scene.analysisId ?? '',
+            exposureId: scene.exposureId ?? '',
+            property: scene.property ?? '',
+            gradient: scene.gradient ?? '',
+            startValue: Number(scene.startValue),
+            endValue: Number(scene.endValue)
+        })
+        : JSON.stringify({
+            analysisId: scene.analysisId ?? '',
+            action: scene.action ?? 'delete',
+            filter: normalizeParticleFilterSignature(scene)
+        })
+);
 
 const getArtifactAnalysisId = (analysis: SceneArtifact['analysis']): string | undefined => {
     if (!analysis) {

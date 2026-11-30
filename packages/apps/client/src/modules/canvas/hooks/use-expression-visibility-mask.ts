@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { useActivePipelineStages } from '@/modules/canvas/store/canvas-pipeline';
 import { DEFAULT_EXPRESSION_SELECT_COLOR } from '@/modules/canvas/store/canvas-pipeline';
 import useExpressionFrameAtoms from '@/modules/canvas/hooks/use-expression-frame-atoms';
+import useExpressionFrameVariables from '@/modules/canvas/hooks/use-expression-frame-variables';
 import { compileExpression } from '@/modules/canvas/utils/compile-expression';
 import { createExpressionAtomContext } from '@/modules/canvas/utils/expression-atom-context';
 import type { AtomContext } from '@voltstack/expressions';
@@ -9,7 +10,6 @@ import type { ExpressionSelectStageConfig } from '@/modules/canvas/store/canvas-
 
 interface UseExpressionVisibilityMaskParams {
     trajectoryId?: string;
-    analysisId?: string;
     currentTimestep?: number;
 }
 
@@ -19,8 +19,6 @@ interface UseExpressionVisibilityMaskResult {
     // Atoms a Color stage selected, or null when no stage colours.
     highlightMask: Uint8Array | null;
     highlightColor: string | null;
-    // The frame is too large to select in the browser.
-    autoRoute: boolean;
 }
 
 interface ExpressionSelectStageView {
@@ -32,8 +30,7 @@ interface ExpressionSelectStageView {
 const EMPTY: UseExpressionVisibilityMaskResult = {
     mask: null,
     highlightMask: null,
-    highlightColor: null,
-    autoRoute: false
+    highlightColor: null
 };
 
 // A stage whose expression does not compile, or fails on this frame, selects nothing.
@@ -45,9 +42,9 @@ const selectStage = (stage: ExpressionSelectStageView, context: AtomContext): Ui
     }
 };
 
+// The selections of the expression stages of the pipeline on screen, over every atom of the frame.
 const useExpressionVisibilityMask = ({
     trajectoryId,
-    analysisId,
     currentTimestep
 }: UseExpressionVisibilityMaskParams): UseExpressionVisibilityMaskResult => {
     const stages = useActivePipelineStages(trajectoryId);
@@ -66,25 +63,19 @@ const useExpressionVisibilityMask = ({
             .filter((s) => s.expression.trim().length > 0);
     }, [stages]);
 
-    const { data: atomBuffer } = useExpressionFrameAtoms({
+    const { atoms: atomBuffer } = useExpressionFrameAtoms({
         trajectoryId,
-        analysisId,
         timestep: currentTimestep,
         enabled: activeStages.length > 0
     });
+    const { frame, cellVolume } = useExpressionFrameVariables(trajectoryId, currentTimestep);
 
     return useMemo<UseExpressionVisibilityMaskResult>(() => {
         if (activeStages.length === 0 || !atomBuffer) {
             return EMPTY;
         }
-        if (atomBuffer.total > atomBuffer.count) {
-            return {
-                ...EMPTY,
-                autoRoute: true
-            };
-        }
 
-        const context = createExpressionAtomContext(atomBuffer, currentTimestep ?? 0);
+        const context = createExpressionAtomContext(atomBuffer, frame, cellVolume);
         const count = atomBuffer.count;
 
         let deleteMask: Uint8Array | null = null;
@@ -112,10 +103,9 @@ const useExpressionVisibilityMask = ({
         return {
             mask: deleteMask,
             highlightMask,
-            highlightColor,
-            autoRoute: false
+            highlightColor
         };
-    }, [activeStages, atomBuffer, currentTimestep]);
+    }, [activeStages, atomBuffer, cellVolume, frame]);
 };
 
 export default useExpressionVisibilityMask;
