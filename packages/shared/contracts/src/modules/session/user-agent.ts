@@ -7,6 +7,8 @@ export interface ParsedUserAgent{
 const MOBILE_PATTERN = /Android|iPhone|iPad|iPod|Mobile/i;
 
 const resolveBrowser = (userAgent: string): string => {
+    // The desktop app's window is Chromium too; its sessions read as the app, not as a browser.
+    if(userAgent.includes('Electron/')) return 'Volt Desktop';
     if(userAgent.includes('Firefox/')) return 'Firefox';
     if(userAgent.includes('Edg/')) return 'Edge';
     if(userAgent.includes('OPR/') || userAgent.includes('Opera/')) return 'Opera';
