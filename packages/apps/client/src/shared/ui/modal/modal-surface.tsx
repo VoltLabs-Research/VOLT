@@ -27,6 +27,8 @@ interface ModalSurfaceProps {
 
     titleId?: string;
 
+    ariaLabel?: string;
+
     descriptionId?: string;
     title?: string;
     description?: string;
@@ -42,6 +44,7 @@ interface ModalSurfaceProps {
 export const CenteredModalSurface = ({
     dialogId,
     titleId,
+    ariaLabel,
     descriptionId,
     title,
     description,
@@ -62,6 +65,7 @@ export const CenteredModalSurface = ({
                 className={className}
                 style={dialogStyle}
                 aria-labelledby={titleId}
+                aria-label={ariaLabel}
                 aria-describedby={descriptionId}
             >
                 <ModalTopLayer root={topLayerRoot}>
@@ -93,6 +97,7 @@ interface EdgeModalSurfaceProps extends ModalSurfaceProps {
 export const EdgeModalSurface = ({
     dialogId,
     titleId,
+    ariaLabel,
     descriptionId,
     title,
     description,
@@ -114,6 +119,7 @@ export const EdgeModalSurface = ({
                 className={className}
                 style={dialogStyle}
                 aria-labelledby={titleId}
+                aria-label={ariaLabel}
                 aria-describedby={descriptionId}
             >
                 <ModalTopLayer root={topLayerRoot}>
