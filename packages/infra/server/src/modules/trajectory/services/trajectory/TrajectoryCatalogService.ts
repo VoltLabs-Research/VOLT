@@ -18,7 +18,7 @@ import {
 } from '@modules/trajectory/services/trajectory/trajectory-record';
 
 import { eventBus } from '@pollium/readable/events/EventBus';
-import { paginate, type Page } from '@shared/persistence/paginate';
+import { findPage, paginate, type Page } from '@shared/persistence/paginate';
 
 import { ILike, In, IsNull } from 'typeorm';
 import type { FindOptionsWhere } from 'typeorm';
@@ -102,13 +102,11 @@ class TrajectoryCatalogService {
             where.name = ILike(`%${escapeLikePattern(input.search)}%`);
         }
 
-        const [trajectories, total] = await Trajectory.findAndCount({
+        const [trajectories, total] = await findPage(Trajectory.getRepository(), {
             where,
             ...LISTING_RELATIONS,
-            order: { updatedAt: 'DESC' },
-            skip: page.offset,
-            take: page.limit
-        });
+            order: { updatedAt: 'DESC' }
+        }, page);
 
         return paginate([await withFrameSummaries(trajectories), total], page);
     }
@@ -131,13 +129,11 @@ class TrajectoryCatalogService {
             where.name = ILike(`%${escapeLikePattern(search)}%`);
         }
 
-        const [trajectories, total] = await Trajectory.findAndCount({
+        const [trajectories, total] = await findPage(Trajectory.getRepository(), {
             where,
             select: PUBLIC_LISTING_SELECTION,
-            order: { updatedAt: 'DESC' },
-            skip: page.offset,
-            take: page.limit
-        });
+            order: { updatedAt: 'DESC' }
+        }, page);
 
         const teamDiscovery: PublicTeamDiscoveryView = {
             _id: team.id,

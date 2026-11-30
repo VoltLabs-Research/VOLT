@@ -6,7 +6,7 @@ import type {
 import type { SimulationCellDims, SimulationCellGeometry } from '@volt/contracts/modules/simulation-cell/domain';
 import type { SimulationCellProps } from '@shared/contracts/types/SimulationCell';
 import type { PersistedOutput } from '@shared/persistence/PersistedEntity';
-import { paginate, type Page } from '@shared/persistence/paginate';
+import { findPage, paginate, type Page } from '@shared/persistence/paginate';
 import type { Paginated } from '@pollium/readable/http/responses';
 import type { DeepPartial, FindManyOptions, FindOptionsWhere } from 'typeorm';
 import { SimulationCellErrors } from '@volt/contracts/modules/simulation-cell/errors';
@@ -68,12 +68,10 @@ class SimulationCellService{
             where.timestep = Number(input.timestep);
         }
 
-        const [cells, total] = await SimulationCell.findAndCount({
+        const [cells, total] = await findPage(SimulationCell.getRepository(), {
             where,
-            ...TRAJECTORY_REFERENCE_OPTIONS,
-            take: page.limit,
-            skip: page.offset
-        });
+            ...TRAJECTORY_REFERENCE_OPTIONS
+        }, page);
 
         return paginate([cells.map(toSimulationCellView), total], page);
     }

@@ -13,7 +13,7 @@ import type {
     ScriptingNotebookContainerResources
 } from '@volt/contracts/modules/scripting/domain';
 import teamClusterSelectionService from '@modules/cluster/services/team-cluster/TeamClusterSelectionService';
-import { paginate, type Page } from '@shared/persistence/paginate';
+import { findPage, paginate, type Page } from '@shared/persistence/paginate';
 import type { Paginated } from '@pollium/readable/http/responses';
 import { IsNull, Not } from 'typeorm';
 import type { FindOptionsWhere } from 'typeorm';
@@ -116,7 +116,7 @@ class ScriptingService{
             where.trajectory = Not(IsNull());
         }
 
-        const [notebooks, total] = await ScriptingNotebook.findAndCount({
+        const [notebooks, total] = await findPage(ScriptingNotebook.getRepository(), {
             where,
             relations: {
                 teamClusterRef: true,
@@ -128,10 +128,8 @@ class ScriptingService{
                 trajectoryRef: TRAJECTORY_SELECTION,
                 createdByRef: CREATED_BY_SELECTION
             },
-            order: { updatedAt: 'DESC' },
-            skip: page.offset,
-            take: page.limit
-        });
+            order: { updatedAt: 'DESC' }
+        }, page);
 
         return paginate([notebooks.map(toScriptingNotebookView), total], page);
     }

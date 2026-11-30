@@ -11,7 +11,7 @@ import objectGatewayClient from '@modules/cluster/services/object-gateway/TeamCl
 import teamClusterSelectionService from '@modules/cluster/services/team-cluster/TeamClusterSelectionService';
 import { CatalogFolderKind } from '@shared/catalog/CatalogFolder';
 import CatalogFolder from '@shared/persistence/models/CatalogFolder';
-import { paginate, type Page } from '@shared/persistence/paginate';
+import { findPage, paginate, type Page } from '@shared/persistence/paginate';
 import { IsNull } from 'typeorm';
 import type { FindOptionsWhere } from 'typeorm';
 import { Readable } from 'node:stream';
@@ -98,7 +98,7 @@ class WhiteboardService{
             where.folder = query.folderId === 'root' ? IsNull() : query.folderId;
         }
 
-        const [whiteboards, total] = await Whiteboard.findAndCount({
+        const [whiteboards, total] = await findPage(Whiteboard.getRepository(), {
             where,
             relations: { lastEditedByRef: true },
             select: {
@@ -110,10 +110,8 @@ class WhiteboardService{
                     avatar: true
                 }
             },
-            order: { updatedAt: 'DESC' },
-            skip: page.offset,
-            take: page.limit
-        });
+            order: { updatedAt: 'DESC' }
+        }, page);
 
         return paginate([whiteboards.map(presentWhiteboard), total], page);
     }
