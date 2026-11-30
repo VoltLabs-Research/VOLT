@@ -52,13 +52,16 @@ export class DaemonLifecycle {
             logger.warn(`Daemon event channel did not connect during startup: ${errorMessage(error)}`);
         });
 
+        // The object gateway listens, and is an exposure the server's tunnels can open, before the
+        // daemon links to the server: a request the server tunnels as soon as it sees the daemon (a
+        // whiteboard or a preview the page asks for while the app starts) found no exposure and failed.
+        await objectGatewayServer.start();
+        getDaemonExposureRegistry().upsertDaemonExposure(objectGatewayServer.getExposure());
+
         await Promise.all([
             voltCloudConnection.start(),
-            getVoltObjectGatewayConnection().start(),
-            objectGatewayServer.start()
+            getVoltObjectGatewayConnection().start()
         ]);
-
-        getDaemonExposureRegistry().upsertDaemonExposure(objectGatewayServer.getExposure());
 
         const runtimeConfig = await voltCloudConnection.getRuntimeConfig();
 
