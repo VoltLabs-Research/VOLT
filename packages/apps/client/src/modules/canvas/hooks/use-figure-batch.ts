@@ -13,6 +13,7 @@ import {
 import { buildScreenshotFilename } from '../utils/screenshot-filename';
 import { isRenderableSceneExport } from '../utils/plugin-exposure-export';
 import { useSceneArtifactsQueries } from '@/modules/trajectory/hooks/scene-artifacts/queries';
+import { resolveAnalysisPluginId } from '@/modules/analysis/utils/resolve-plugin-id';
 import { sileo } from 'sileo';
 import { useCallback, useEffect, useMemo } from 'react';
 import { useShallow } from 'zustand/react/shallow';
@@ -20,7 +21,8 @@ import { useShallow } from 'zustand/react/shallow';
 import type { Analysis } from '@volt/contracts/modules/analysis/domain';
 import type { ComposedFigure, FigureCandidate, FigureRecipe } from '../utils/figure-recipe';
 import type { RenderableExposure } from '@/modules/plugin/hooks/plugin/use-plugin-selectors';
-import type { ListSceneArtifactsInput, RenderableExposurePayload } from '@/modules/trajectory/api/services/scene-artifacts-service';
+import type { ListSceneArtifactsInput } from '@/modules/trajectory/api/services/scene-artifacts-service';
+import type { SceneArtifactsPage } from '@/modules/trajectory/hooks/scene-artifacts/queries';
 import type { ScreenshotSettings } from '../utils/screenshot';
 import type { SceneObjectType, SceneVisualOverrides } from '@/modules/fractal/contracts/scene';
 import type { ModelDragOffset } from '@/modules/fractal/contracts/editor/scene-types';
@@ -51,12 +53,11 @@ const buildExposureParams = (trajectoryId: string, analysisId: string): ListScen
     analysisId,
     sourceType: 'plugin-exposure',
     projection: 'renderable-exposures',
-    page: 1,
     limit: 1000
 });
 
-const toRenderableExposures = (page: { data?: RenderableExposurePayload[] } | undefined): RenderableExposure[] => {
-    return ((page?.data ?? []) as RenderableExposure[]).filter((exposure) => isRenderableSceneExport(exposure.export));
+const toRenderableExposures = (page: SceneArtifactsPage | null | undefined): RenderableExposure[] => {
+    return ((page?.items ?? []) as RenderableExposure[]).filter((exposure) => isRenderableSceneExport(exposure.export));
 };
 
 const snapshotScene = (): SceneSnapshot => {
@@ -158,11 +159,9 @@ const useFigureBatch = ({ trajectoryId }: UseFigureBatchParams) => {
     const isCapturing = useScreenshotStore((state) => state.isCapturing);
     const isBatching = useScreenshotStore((state) => state.isFigureBatchActive);
 
-    const analysesQuery = useCanvasTrajectoryAnalyses(trajectoryId);
-    const analyses = useMemo(() => analysesQuery.data?.data ?? [], [analysesQuery.data?.data]);
+    const { analyses } = useCanvasTrajectoryAnalyses(trajectoryId);
     const currentTimestep = useEditorStore((state) => state.currentTimestep);
-    const pipelineRunsQuery = useCanvasPipelineRuns(trajectoryId);
-    const pipelineRuns = useMemo(() => pipelineRunsQuery.data?.data ?? [], [pipelineRunsQuery.data?.data]);
+    const { runs: pipelineRuns } = useCanvasPipelineRuns(trajectoryId);
 
     const recipe = useMemo<FigureRecipe | null>(() => {
         return captureFigureRecipe(activeScenes, sceneVisualOverrides);
@@ -180,7 +179,7 @@ const useFigureBatch = ({ trajectoryId }: UseFigureBatchParams) => {
     const exposuresByAnalysisId = useMemo(() => {
         const map = new Map<string, RenderableExposure[]>();
         analyses.forEach((analysis, index) => {
-            map.set(analysis._id, toRenderableExposures(exposureQueries[index]?.data as { data?: RenderableExposurePayload[] } | undefined));
+            map.set(analysis._id, toRenderableExposures(exposureQueries[index]?.data));
         });
         return map;
     }, [analyses, exposureQueries]);
@@ -288,7 +287,7 @@ const useFigureBatch = ({ trajectoryId }: UseFigureBatchParams) => {
                             analysis,
                             exposuresByAnalysisId.get(analysis._id) ?? [],
                             recipe,
-                            pluginsById[analysis.plugin]
+                            pluginsById[resolveAnalysisPluginId(analysis)]
                         );
                         if (!figure) {
                             failures.push(buildFallbackLabel(analysis));

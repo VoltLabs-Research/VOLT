@@ -70,6 +70,8 @@ const usePipelineAnalysis = ({
 
     const runsQuery = useCanvasPipelineRuns(trajectoryId, { enabled: readsRun });
     const analysesQuery = useCanvasTrajectoryAnalyses(trajectoryId, { enabled: readsRun });
+    const runsFailed = Boolean(runsQuery.error);
+    const analysesFailed = Boolean(analysesQuery.error);
 
     return useMemo<PipelineAnalysis>(() => {
         if (viewedAnalysisId) {
@@ -81,19 +83,19 @@ const usePipelineAnalysis = ({
         if (!readsRun) {
             return RESOLVED_WITHOUT_ANALYSIS;
         }
-        if (!runsQuery.data || !analysesQuery.data) {
+        if (!runsQuery.isLoaded || !analysesQuery.isLoaded) {
             // A list that failed to load leaves the frame's own columns rather than nothing.
             return {
                 analysisId: undefined,
-                isResolved: runsQuery.isError || analysesQuery.isError
+                isResolved: runsFailed || analysesFailed
             };
         }
 
-        const run = runsQuery.data.data.find((candidate) => candidate._id === runId);
+        const run = runsQuery.runs.find((candidate) => candidate._id === runId);
         if (!run) {
             return RESOLVED_WITHOUT_ANALYSIS;
         }
-        const analysesById = new Map(analysesQuery.data.data.map((analysis) => [analysis._id, analysis]));
+        const analysesById = new Map(analysesQuery.analyses.map((analysis) => [analysis._id, analysis]));
         return {
             analysisId: runAnalysisIds(run).find((analysisId) => (
                 hasOutputAt(analysesById.get(analysisId), currentTimestep, trajectoryTimesteps)
@@ -101,13 +103,15 @@ const usePipelineAnalysis = ({
             isResolved: true
         };
     }, [
-        analysesQuery.data,
-        analysesQuery.isError,
+        analysesQuery.analyses,
+        analysesQuery.isLoaded,
+        analysesFailed,
         currentTimestep,
         readsRun,
         runId,
-        runsQuery.data,
-        runsQuery.isError,
+        runsQuery.runs,
+        runsQuery.isLoaded,
+        runsFailed,
         trajectoryTimesteps,
         viewedAnalysisId
     ]);

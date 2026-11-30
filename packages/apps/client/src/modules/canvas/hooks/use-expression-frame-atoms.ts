@@ -1,7 +1,8 @@
-import { currentAccessKey, currentCanvasDataAccess } from '@/modules/canvas/api/access/use-canvas-access-store';
+import { useCanvasAccessMode } from '@/modules/canvas/api/access/use-canvas-access-store';
 import usePipelineAnalysis from '@/modules/canvas/hooks/use-pipeline-analysis';
 import { mergeAtomPages } from '@/modules/canvas/utils/merge-atom-pages';
-import { createQuery } from '@/shared/query/create-query';
+import { readCanvasAtoms } from '@/modules/trajectory/api/services/atoms-binary-request';
+import { useEffect, useState } from 'react';
 import type { GetAtomsResponse } from '@/modules/trajectory/api/services/trajectory-service';
 
 // The most atoms the server returns in one request; a larger frame comes in several pages.
@@ -14,8 +15,7 @@ interface FrameAtomsParams {
 }
 
 const fetchFrameAtoms = async (params: FrameAtomsParams): Promise<GetAtomsResponse> => {
-    const access = currentCanvasDataAccess();
-    const first = await access.getAtoms({
+    const first = await readCanvasAtoms({
         ...params,
         page: 1,
         limit: ATOMS_PER_REQUEST
@@ -24,7 +24,7 @@ const fetchFrameAtoms = async (params: FrameAtomsParams): Promise<GetAtomsRespon
         return first;
     }
 
-    const rest = await Promise.all(Array.from({ length: first.totalPages - 1 }, (_, index) => access.getAtoms({
+    const rest = await Promise.all(Array.from({ length: first.totalPages - 1 }, (_, index) => readCanvasAtoms({
         ...params,
         page: index + 2,
         limit: first.limit
@@ -32,10 +32,28 @@ const fetchFrameAtoms = async (params: FrameAtomsParams): Promise<GetAtomsRespon
     return mergeAtomPages([first, ...rest]);
 };
 
-const frameAtomsQuery = createQuery(
-    (params: FrameAtomsParams) => currentAccessKey(['canvas', 'expression-frame-atoms', params] as const),
-    fetchFrameAtoms
-);
+// A column buffer is not an answer readable's cache keeps, so the frames read are kept here. A
+// frame's atoms never change; only the last few are kept, as one can hold millions of atoms.
+const KEPT_FRAMES = 3;
+const frameAtoms = new Map<string, Promise<GetAtomsResponse>>();
+
+const readFrameAtoms = (key: string, params: FrameAtomsParams): Promise<GetAtomsResponse> => {
+    const kept = frameAtoms.get(key);
+    if (kept) {
+        frameAtoms.delete(key);
+        frameAtoms.set(key, kept);
+        return kept;
+    }
+
+    const read = fetchFrameAtoms(params);
+    frameAtoms.set(key, read);
+    read.catch(() => frameAtoms.delete(key));
+    for (const oldest of frameAtoms.keys()) {
+        if (frameAtoms.size <= KEPT_FRAMES) break;
+        frameAtoms.delete(oldest);
+    }
+    return read;
+};
 
 interface UseExpressionFrameAtomsParams {
     trajectoryId?: string;
@@ -60,21 +78,31 @@ const useExpressionFrameAtoms = ({
         pipelineKey,
         enabled
     });
-    const query = frameAtomsQuery(
-        {
-            trajectoryId: trajectoryId ?? '',
-            analysisId: analysis.analysisId,
-            timestep: timestep ?? 0
-        },
-        {
-            enabled: enabled && analysis.isResolved && Boolean(trajectoryId) && timestep !== undefined,
-            staleTime: Infinity
-        }
-    );
+    const mode = useCanvasAccessMode();
+    const reads = enabled && analysis.isResolved && Boolean(trajectoryId) && timestep !== undefined;
+    const key = reads ? `${mode}:${trajectoryId}:${analysis.analysisId ?? ''}:${timestep}` : null;
+    const [settled, setSettled] = useState<{ key: string; atoms?: GetAtomsResponse } | null>(null);
 
+    useEffect(() => {
+        if (!key || !trajectoryId || timestep === undefined) return;
+        let current = true;
+        readFrameAtoms(key, { trajectoryId, analysisId: analysis.analysisId, timestep })
+            .then((atoms) => {
+                if (current) setSettled({ key, atoms });
+            })
+            // A frame that cannot be read leaves the selection without a mask and the editor without a count.
+            .catch(() => {
+                if (current) setSettled({ key });
+            });
+        return () => {
+            current = false;
+        };
+    }, [analysis.analysisId, key, timestep, trajectoryId]);
+
+    const isSettled = settled !== null && settled.key === key;
     return {
-        atoms: query.data,
-        isLoading: query.isLoading || (enabled && !analysis.isResolved)
+        atoms: isSettled ? settled.atoms : undefined,
+        isLoading: (reads && !isSettled) || (enabled && !analysis.isResolved)
     };
 };
 

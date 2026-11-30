@@ -23,7 +23,7 @@ export const extractTrajectoryTimesteps = (trajectory?: Trajectory | null): numb
     }
 
     return Array.from(new Set(
-        trajectory.frames.map((frame) => frame.timestep)
+        (trajectory.frames ?? []).map((frame) => frame.timestep)
     )).sort((left, right) => left - right);
 };
 

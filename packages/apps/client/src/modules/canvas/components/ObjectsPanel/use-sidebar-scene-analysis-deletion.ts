@@ -1,39 +1,22 @@
-import { analysisQuery } from '@/modules/analysis/hooks/queries';
-import { removeAnalysisCaches, snapshotAnalysisCaches, cancelAnalysisCacheQueries } from '@/modules/analysis/services/cache';
+import { analysisCopy } from '@/modules/analysis/i18n/errors';
+import { removeAnalysisCaches } from '@/modules/analysis/services/cache';
 import {
-    cancelSceneArtifactCacheQueries,
     invalidateSceneArtifacts,
-    removeSceneArtifactsForAnalysisFromCache,
-    snapshotSceneArtifactCaches
+    removeSceneArtifactsForAnalysisFromCache
 } from '@/modules/trajectory/hooks/scene-artifacts/queries';
-import { restoreQueryDataSnapshot } from '@/shared/query/cache-utils';
 import { showPromise } from '@/shared/ui/hooks/toast';
-import { useCallback } from 'react';
+import { useMutation } from '@pollium/readable-react/query/useMutation';
+import { analysisRoutes } from '@volt/contracts/modules/analysis/routes';
+import { useCallback, useRef } from 'react';
 import { useEditorStore } from '@/modules/canvas/store/editor';
 
 import type { RefObject } from 'react';
-import type { QueryDataSnapshot } from '@/shared/query/cache-utils';
-import type { SceneObjectType } from '@/modules/fractal/contracts/scene';
-import type { ViewportPane } from '@/modules/fractal/contracts/editor/scene-types';
-import type { SidebarSceneSectionSnapshot, SidebarSceneSectionState } from '../../hooks/use-sidebar-scene-section-state';
+import type { SidebarSceneSectionState } from '../../hooks/use-sidebar-scene-section-state';
 
 interface UseSidebarSceneAnalysisDeletionInput {
     selectedAnalysisIdRef: RefObject<string | undefined>;
     setAnalysisId: (analysisId?: string, options?: { replace?: boolean }) => void;
     sectionState: SidebarSceneSectionState;
-}
-
-interface DeleteAnalysisOptimisticContext {
-    analysisSnapshot: QueryDataSnapshot;
-    sceneArtifactSnapshot: QueryDataSnapshot;
-    sectionSnapshot: SidebarSceneSectionSnapshot;
-    selectedAnalysisIdSnapshot?: string;
-    clearedSelectedAnalysis: boolean;
-    editorSnapshot: {
-        activeScene: SceneObjectType;
-        activeScenes: SceneObjectType[];
-        viewportPanes: ViewportPane[];
-    };
 }
 
 const useSidebarSceneAnalysisDeletion = ({
@@ -42,68 +25,57 @@ const useSidebarSceneAnalysisDeletion = ({
     sectionState
 }: UseSidebarSceneAnalysisDeletionInput) => {
     const { forgetAnalysis, snapshot, restore } = sectionState;
+    // Read when an analysis goes, so the socket handlers built on this stay the same across renders.
+    const snapshotRef = useRef(snapshot);
+    snapshotRef.current = snapshot;
 
+    // The analysis leaves the lists, its artifacts the scene lists, and its scenes the viewport;
+    // what answers is how to put all of it back.
     const applyDeletedAnalysisLocally = useCallback((analysisId: string) => {
-        removeAnalysisCaches(analysisId);
-        removeSceneArtifactsForAnalysisFromCache(analysisId);
-        useEditorStore.getState().removeAnalysisScenes(analysisId);
-        forgetAnalysis(analysisId);
+        const editorState = useEditorStore.getState();
+        const editorSnapshot = {
+            activeScene: editorState.activeScene,
+            activeScenes: editorState.activeScenes,
+            viewportPanes: editorState.viewportPanes
+        };
+        const sectionSnapshot = snapshotRef.current();
+        const selectedAnalysisId = selectedAnalysisIdRef.current;
+        const restoreAnalyses = removeAnalysisCaches(analysisId);
+        const restoreArtifacts = removeSceneArtifactsForAnalysisFromCache(analysisId);
 
-        if (selectedAnalysisIdRef.current === analysisId) {
+        editorState.removeAnalysisScenes(analysisId);
+        forgetAnalysis(analysisId);
+        if (selectedAnalysisId === analysisId) {
             setAnalysisId(undefined, { replace: true });
         }
-    }, [forgetAnalysis, selectedAnalysisIdRef, setAnalysisId]);
 
-    const deleteAnalysisMutation = analysisQuery.useDeleteMutation({
-        onMutate: async (analysisId): Promise<DeleteAnalysisOptimisticContext> => {
-            await Promise.all([
-                cancelAnalysisCacheQueries(),
-                cancelSceneArtifactCacheQueries()
-            ]);
-
-            const editorState = useEditorStore.getState();
-            const context: DeleteAnalysisOptimisticContext = {
-                analysisSnapshot: snapshotAnalysisCaches(),
-                sceneArtifactSnapshot: snapshotSceneArtifactCaches(),
-                sectionSnapshot: snapshot(),
-                selectedAnalysisIdSnapshot: selectedAnalysisIdRef.current,
-                clearedSelectedAnalysis: selectedAnalysisIdRef.current === analysisId,
-                editorSnapshot: {
-                    activeScene: editorState.activeScene,
-                    activeScenes: editorState.activeScenes,
-                    viewportPanes: editorState.viewportPanes
-                }
-            };
-
-            applyDeletedAnalysisLocally(analysisId);
-
-            return context;
-        },
-        onError: (_error, _analysisId, context) => {
-            const rollback = context as DeleteAnalysisOptimisticContext | undefined;
-            if (!rollback) return;
-
-            restoreQueryDataSnapshot(rollback.analysisSnapshot);
-            restoreQueryDataSnapshot(rollback.sceneArtifactSnapshot);
-            restore(rollback.sectionSnapshot);
-            useEditorStore.setState(rollback.editorSnapshot);
-            if (rollback.clearedSelectedAnalysis) {
-                setAnalysisId(rollback.selectedAnalysisIdSnapshot, { replace: true });
+        return () => {
+            restoreAnalyses();
+            restoreArtifacts();
+            restore(sectionSnapshot);
+            useEditorStore.setState(editorSnapshot);
+            if (selectedAnalysisId === analysisId) {
+                setAnalysisId(selectedAnalysisId, { replace: true });
             }
-        },
-        onSettled: () => {
-            void analysisQuery.cache.invalidate();
+        };
+    }, [forgetAnalysis, restore, selectedAnalysisIdRef, setAnalysisId]);
+
+    // The DELETE refreshes the team's analyses above it; the scene artifacts live under the trajectory.
+    const { run } = useMutation(analysisRoutes.remove, {
+        optimistic: (_, { path }) => applyDeletedAnalysisLocally(String(path.analysisId)),
+        onSuccess: () => {
             void invalidateSceneArtifacts();
         }
     });
 
     const deleteAnalysis = async (analysisId: string) => {
         await showPromise(
-            deleteAnalysisMutation.mutateAsync(analysisId),
+            run({ path: { analysisId } }),
             {
                 loading: { title: 'Deleting analysis...' },
                 success: { title: 'Analysis deleted successfully' },
-                error: { title: 'Failed to delete analysis' }
+                error: { title: 'Failed to delete analysis' },
+                copy: analysisCopy
             }
         );
     };

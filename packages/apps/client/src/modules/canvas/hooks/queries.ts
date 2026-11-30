@@ -1,24 +1,19 @@
-import canvasService from '@/modules/canvas/api/services/canvas-service';
-import { buildKeys } from '@/shared/query/query-keys';
-import { createQuery } from '@/shared/query/create-query';
-import type {
-    GetPublicCanvasBootstrapInput,
-    GetPublicCanvasBootstrapOutput
-} from '@/modules/canvas/api/services/canvas-service';
-import type { Trajectory } from '@volt/contracts/modules/trajectory/domain';
+import { useQuery } from '@pollium/readable-react/query/useQuery';
+import { trajectoryRoutes } from '@volt/contracts/modules/trajectory/routes';
 
-export const CANVAS_QUERY_KEYS = buildKeys<{
-    bootstrap: GetPublicCanvasBootstrapInput;
-    trajectory: { trajectoryId: string };
-}>('canvas');
+// The canvas reads its trajectory and its access through the public routes whatever its mode: the
+// server answers a member of the trajectory's team as it answers a visitor of a public one.
 
-export const useCanvasBootstrapQuery = createQuery<GetPublicCanvasBootstrapInput, GetPublicCanvasBootstrapOutput>(
-    CANVAS_QUERY_KEYS.bootstrap,
-    (params) => canvasService.getBootstrap(params)
+export const useCanvasBootstrap = (trajectoryId?: string) => (
+    useQuery(trajectoryRoutes.canvasBootstrap, trajectoryId && { path: { trajectoryId } }, { retry: 2 })
 );
 
-export const useCanvasTrajectoryQuery = createQuery<{ trajectoryId: string }, Trajectory>(
-    CANVAS_QUERY_KEYS.trajectory,
-    (params) => canvasService.getTrajectory(params)
+// The page asks again every time it opens, as a trajectory's frames grow while it uploads.
+export const useCanvasTrajectory = (trajectoryId?: string) => (
+    useQuery(trajectoryRoutes.canvasTrajectory, trajectoryId && { path: { trajectoryId } }, { fresh: true, retry: 2 })
 );
 
+// The trajectory the page already loaded, read without asking for it again.
+export const useLoadedCanvasTrajectory = (trajectoryId?: string) => (
+    useQuery(trajectoryRoutes.canvasTrajectory, trajectoryId && { path: { trajectoryId } }, { staleMs: Infinity }).data
+);

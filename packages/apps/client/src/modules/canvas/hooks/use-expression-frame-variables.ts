@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { useCanvasTrajectoryQuery } from '@/modules/canvas/hooks/queries';
+import { useLoadedCanvasTrajectory } from '@/modules/canvas/hooks/queries';
 import { useEditorStore } from '@/modules/canvas/store/editor';
 import { getFrameBoxBounds, getTrajectoryFrameByTimestep, hasFrameBoxBounds } from '@/modules/fractal/utils/frame-box-bounds';
 import type { TimestepInfo } from '@volt/contracts/modules/trajectory/domain';
@@ -30,10 +30,7 @@ const frameCellVolume = (frame: TimestepInfo): number => {
 // the viewer. Reads the trajectory the canvas page already loaded.
 const useExpressionFrameVariables = (trajectoryId: string | undefined, timestep: number | undefined): ExpressionFrameVariables => {
     const trajectoryTimesteps = useEditorStore((state) => state.trajectoryTimesteps);
-    const { data: trajectory } = useCanvasTrajectoryQuery(
-        { trajectoryId: trajectoryId ?? '' },
-        { enabled: false }
-    );
+    const trajectory = useLoadedCanvasTrajectory(trajectoryId);
 
     return useMemo(() => {
         const frameInfo = getTrajectoryFrameByTimestep(trajectory, timestep);

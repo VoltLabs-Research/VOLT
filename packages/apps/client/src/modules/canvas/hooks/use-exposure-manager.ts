@@ -3,17 +3,16 @@ import { CanvasAnalysisStatusEnum } from '../utils/analysis-status';
 import { isRenderableSceneExport } from '../utils/plugin-exposure-export';
 
 import {
-    buildSceneArtifactsQueryOptions,
     invalidateSceneArtifacts,
     useSceneArtifactsQueries
 } from '@/modules/trajectory/hooks/scene-artifacts/queries';
-import { useQueryClient } from '@tanstack/react-query';
+import { canvasCopy } from '@/modules/canvas/i18n/errors';
+import { ErrorSurface } from '@/shared/contracts/errors';
+import { isAccessDeniedError, reportError } from '@/shared/errors/core/report-error';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { sileo } from 'sileo';
-import useAccessDenied from '@/shared/ui/hooks/use-access-denied';
 
 import type { RenderableExposure } from '@/modules/plugin/hooks/plugin/use-plugin-selectors';
-import type { RenderableExposurePayload, ListSceneArtifactsInput } from '@/modules/trajectory/api/services/scene-artifacts-service';
+import type { ListSceneArtifactsInput } from '@/modules/trajectory/api/services/scene-artifacts-service';
 
 type ExposureLoadState = 'idle' | 'loading' | 'loaded' | 'error';
 
@@ -44,13 +43,10 @@ const buildParams = (trajectoryId: string, analysisId: string): ListSceneArtifac
     analysisId,
     sourceType: 'plugin-exposure',
     projection: 'renderable-exposures',
-    page: 1,
     limit: 1000
 });
 
 const useExposureManager = ({ trajectoryId }: UseExposureManagerProps): UseExposureManagerReturn => {
-    const queryClient = useQueryClient();
-    const { checkAccessDeniedError } = useAccessDenied();
     const [trackedAnalysisIds, setTrackedAnalysisIds] = useState<Set<string>>(new Set());
     const trackedIdsRef = useRef(trackedAnalysisIds);
     trackedIdsRef.current = trackedAnalysisIds;
@@ -71,18 +67,23 @@ const useExposureManager = ({ trajectoryId }: UseExposureManagerProps): UseExpos
             const analysisId = analysisIdArray[i];
             const result = queryResults[i];
 
-            if (result.isError && result.error && !reportedErrorsRef.current.has(analysisId)) {
+            if (result.error && !reportedErrorsRef.current.has(analysisId)) {
                 reportedErrorsRef.current.add(analysisId);
-                if (!checkAccessDeniedError(result.error)) {
-                    sileo.error({ title: 'Failed to load exposures' });
+                // The canvas tells a refused trajectory apart on its own; a toast per analysis says nothing more.
+                if (!isAccessDeniedError(result.error)) {
+                    reportError(result.error, {
+                        surface: ErrorSurface.Toast,
+                        fallbackTitle: 'Failed to load exposures',
+                        copy: canvasCopy
+                    });
                 }
             }
 
-            if (!result.isError && reportedErrorsRef.current.has(analysisId)) {
+            if (!result.error && reportedErrorsRef.current.has(analysisId)) {
                 reportedErrorsRef.current.delete(analysisId);
             }
         }
-    }, [analysisIdArray, queryResults, checkAccessDeniedError]);
+    }, [analysisIdArray, queryResults]);
 
     const { statusMap } = useCanvasAnalysisStatus({
         trajectoryId,
@@ -110,7 +111,7 @@ const useExposureManager = ({ trajectoryId }: UseExposureManagerProps): UseExpos
             void invalidateSceneArtifacts();
         }
         prevStatusesRef.current = next;
-    }, [statusMap, trajectoryId, queryClient]);
+    }, [statusMap, trajectoryId]);
 
     const exposureEntries = useMemo(() => {
         const map = new Map<string, ExposureEntry>();
@@ -119,11 +120,11 @@ const useExposureManager = ({ trajectoryId }: UseExposureManagerProps): UseExpos
             const analysisId = analysisIdArray[i];
             const result = queryResults[i];
 
-            const page = result.data as { data?: RenderableExposurePayload[] } | undefined;
-            const exposures = ((page?.data ?? []) as RenderableExposure[])
+            const page = result.data;
+            const exposures = ((page?.items ?? []) as RenderableExposure[])
                 .filter((exposure) => isRenderableSceneExport(exposure.export));
 
-            if (result.isError) {
+            if (result.error) {
                 map.set(analysisId, {
                     state: 'error',
                     exposures,
@@ -134,7 +135,7 @@ const useExposureManager = ({ trajectoryId }: UseExposureManagerProps): UseExpos
                     state: 'loaded',
                     exposures
                 });
-            } else if (result.isLoading || result.isFetching) {
+            } else if (result.loading) {
                 map.set(analysisId, {
                     state: 'loading',
                     exposures: []
@@ -155,26 +156,21 @@ const useExposureManager = ({ trajectoryId }: UseExposureManagerProps): UseExpos
     }, []);
 
     const resetEntries = useCallback(() => {
-        const currentIds = trackedIdsRef.current;
-        if (trajectoryId && currentIds.size > 0) {
-            currentIds.forEach((analysisId) => {
-                const params = buildParams(trajectoryId, analysisId);
-                queryClient.removeQueries({ queryKey: buildSceneArtifactsQueryOptions(params).queryKey });
-            });
-        }
         reportedErrorsRef.current.clear();
         setTrackedAnalysisIds(new Set());
-    }, [trajectoryId, queryClient]);
+    }, []);
+
+    const queryResultsRef = useRef(queryResults);
+    queryResultsRef.current = queryResults;
 
     const loadExposuresForAnalysis = useCallback(async (analysisId: string) => {
         if (!trajectoryId) return;
 
         if (trackedIdsRef.current.has(analysisId)) {
-            const queryKey = buildSceneArtifactsQueryOptions(buildParams(trajectoryId, analysisId)).queryKey;
-            const state = queryClient.getQueryState(queryKey);
-            if (state?.status === 'error') {
+            const result = queryResultsRef.current[Array.from(trackedIdsRef.current).indexOf(analysisId)];
+            if (result?.error) {
                 reportedErrorsRef.current.delete(analysisId);
-                await queryClient.invalidateQueries({ queryKey });
+                result.reload();
             }
             return;
         }
@@ -184,7 +180,7 @@ const useExposureManager = ({ trajectoryId }: UseExposureManagerProps): UseExpos
             next.add(analysisId);
             return next;
         });
-    }, [trajectoryId, queryClient]);
+    }, [trajectoryId]);
 
     return {
         exposureEntries,

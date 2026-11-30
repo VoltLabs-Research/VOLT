@@ -78,15 +78,7 @@ export const timestepScopedSceneSignature = (scene: MaybeScene): string => (
 );
 
 const getArtifactAnalysisId = (analysis: SceneArtifact['analysis']): string | undefined => {
-    if (!analysis) {
-        return undefined;
-    }
-
-    if (typeof analysis === 'string') {
-        return analysis;
-    }
-
-    return analysis._id;
+    return analysis ?? undefined;
 };
 
 export const isSameScene = (left?: MaybeScene | null, right?: MaybeScene | null): boolean => {

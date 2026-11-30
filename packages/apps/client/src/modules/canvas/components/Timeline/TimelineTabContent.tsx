@@ -1,7 +1,7 @@
 import AnalysisLogPanel from '../AnalysisLogPanel';
 import SimulationCellView from '../SimulationCellView';
 import { TimelineTab } from '../TimelineHeader';
-import { findCachedAnalysisById } from '@/modules/analysis/services/cache';
+import useCanvasTrajectoryAnalyses from '../../hooks/use-canvas-trajectory-analyses';
 import PluginAtomsTable from '@/modules/plugin/components/listing/PluginAtomsTable';
 import PluginExposureTable from '@/modules/plugin/components/listing/PluginExposureTable';
 import { useSelectedTeamId } from '@/modules/team/hooks/team/use-selected-team';
@@ -42,6 +42,7 @@ const TimelineTabContent = ({
 }: TimelineTabContentProps) => {
     const selectedTeamId = useSelectedTeamId();
     const trajectoryId = trajectory?._id;
+    const { analyses } = useCanvasTrajectoryAnalyses(trajectoryId);
 
     if (activeTab === TimelineTab.Particles && trajectoryId) {
         return (
@@ -61,8 +62,7 @@ const TimelineTabContent = ({
 
     const logTargetId = logAnalysisId ?? analysisId;
     if (activeTab === TimelineTab.Log && logTargetId) {
-        // A trajectory never carried its analyses: the one shown is read from the analysis lists loaded.
-        const logAnalysis = findCachedAnalysisById({ analysisId: logTargetId, trajectoryId });
+        const logAnalysis = analyses.find((analysis) => analysis._id === logTargetId);
         return (
             <TabBody>
                 <AnalysisLogPanel

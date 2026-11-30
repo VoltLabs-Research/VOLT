@@ -1,6 +1,4 @@
-import { analysisQuery } from '@/modules/analysis/hooks/queries';
 import {
-    findCachedAnalysisById,
     updateAnalysisExecutionCaches,
     updateAnalysisStatusCaches
 } from '@/modules/analysis/services/cache';
@@ -8,7 +6,9 @@ import { invalidateSceneArtifacts } from '@/modules/trajectory/hooks/scene-artif
 import { AnalysisStatus, normalizeCanvasAnalysisStatus } from '../utils/analysis-status';
 import { isRunningJobStatus } from '@/modules/jobs/utils/job-status-semantics';
 import { resolveJobAnalysisId } from '../utils/analysis-job-status';
-import queryClient from '@/shared/query/query-client';
+import { invalidate } from '@pollium/readable-react/query/useMutation';
+import { analysisRoutes } from '@volt/contracts/modules/analysis/routes';
+import { trajectoryRoutes } from '@volt/contracts/modules/trajectory/routes';
 import { SOCKET_ANALYSIS_EVENTS } from '@/modules/socket/events/analysis';
 import { SOCKET_SCENE_ARTIFACT_EVENTS } from '@/modules/socket/events/trajectory';
 import { SOCKET_TEAM_EVENTS } from '@/modules/socket/events/team';
@@ -44,7 +44,6 @@ type SceneArtifactUpsertedSocketPayload = {
 
 interface UseSidebarSceneSocketSyncInput {
     trajectoryId?: string;
-    trajectoryName: string;
     analyses: Analysis[];
     applyDeletedAnalysisLocally: (analysisId: string) => void;
     announceAnalysisStatus: (payload: AnalysisStatusSocketPayload) => void;
@@ -63,26 +62,16 @@ const useSidebarSceneSocketSync = ({
         if (payload.trajectoryId !== trajectoryId) return;
 
         applyDeletedAnalysisLocally(payload.analysisId);
-        void analysisQuery.cache.invalidate();
+        void invalidate(analysisRoutes.listByTeamId, trajectoryRoutes.canvasAnalyses);
         void invalidateSceneArtifacts();
     }, [applyDeletedAnalysisLocally, trajectoryId]);
 
     const patchAnalysisStatus = useCallback((payload: AnalysisStatusSocketPayload) => {
         if (payload.trajectoryId !== trajectoryId) return;
 
-        const isKnown = Boolean(findCachedAnalysisById({
-            analysisId: payload.analysisId,
-            trajectoryId,
-            fallbackAnalyses: analyses
-        }));
-
-        if (!isKnown) {
-            void queryClient.invalidateQueries({ queryKey: analysisQuery.QUERY_KEYS.lists() });
-            void queryClient.invalidateQueries({
-                predicate: (query) => {
-                    return query.queryKey.includes('analysis') && query.queryKey.includes('byTrajectory');
-                }
-            });
+        // An analysis the canvas has not listed yet, one a run just started say, comes with the list.
+        if (!analyses.some((analysis) => analysis._id === payload.analysisId)) {
+            void invalidate(analysisRoutes.listByTeamId, trajectoryRoutes.canvasAnalyses);
             return;
         }
 

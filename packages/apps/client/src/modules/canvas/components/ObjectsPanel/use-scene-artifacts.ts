@@ -1,19 +1,18 @@
 import {
     invalidateSceneArtifacts,
-    sceneArtifactsQuery
+    useSceneArtifacts as useSceneArtifactList
 } from '@/modules/trajectory/hooks/scene-artifacts/queries';
 import { toSceneObjectFromArtifact } from '@/modules/canvas/utils/scene-identity';
 import { useEffect, useMemo } from 'react';
 
-import type { SceneArtifact } from '@volt/contracts/modules/trajectory/domain';
-import type { RenderableExposurePayload } from '@/modules/trajectory/api/services/scene-artifacts-service';
+import type { RenderableSceneExposure, SceneArtifact } from '@volt/contracts/modules/trajectory/domain';
 
 interface UseSceneArtifactsOptions {
     trajectoryId?: string;
 }
 
 const isSceneArtifact = (
-    item: SceneArtifact | RenderableExposurePayload
+    item: SceneArtifact | RenderableSceneExposure
 ): item is SceneArtifact => 'sourceType' in item;
 
 const isSupportedParticleFilterArtifact = (artifact: SceneArtifact): boolean => {
@@ -21,25 +20,17 @@ const isSupportedParticleFilterArtifact = (artifact: SceneArtifact): boolean => 
 };
 
 const useSceneArtifacts = ({ trajectoryId }: UseSceneArtifactsOptions) => {
-    const colorCodingQuery = sceneArtifactsQuery(
-        {
-            trajectoryId: trajectoryId ?? '',
-            sourceType: 'color-coding',
-            page: 1,
-            limit: 200
-        },
-        { enabled: !!trajectoryId }
-    );
+    const colorCodingQuery = useSceneArtifactList(trajectoryId && {
+        trajectoryId,
+        sourceType: 'color-coding',
+        limit: 200
+    });
 
-    const particleFilterQuery = sceneArtifactsQuery(
-        {
-            trajectoryId: trajectoryId ?? '',
-            sourceType: 'particle-filter',
-            page: 1,
-            limit: 200
-        },
-        { enabled: !!trajectoryId }
-    );
+    const particleFilterQuery = useSceneArtifactList(trajectoryId && {
+        trajectoryId,
+        sourceType: 'particle-filter',
+        limit: 200
+    });
 
     const colorCodingArtifacts = useMemo(() => {
         if (!colorCodingQuery.data) return [];
@@ -53,7 +44,8 @@ const useSceneArtifacts = ({ trajectoryId }: UseSceneArtifactsOptions) => {
             .filter(isSupportedParticleFilterArtifact);
     }, [particleFilterQuery.data]);
 
-    const isLoading = colorCodingQuery.isLoading || particleFilterQuery.isLoading;
+    const isLoading = (colorCodingQuery.loading && colorCodingQuery.data === null)
+        || (particleFilterQuery.loading && particleFilterQuery.data === null);
 
     useEffect(() => {
         const onArtifactsChanged = (event: Event) => {

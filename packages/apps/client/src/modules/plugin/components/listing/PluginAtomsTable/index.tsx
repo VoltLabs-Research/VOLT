@@ -1,17 +1,13 @@
-import { useMemo, useRef } from 'react';
+import { useMemo } from 'react';
 import { useEditorStore } from '@/modules/canvas/store/editor';
 import PluginCompactTable, { type PluginTableColumnConfig } from '@/modules/plugin/components/listing/PluginCompactTable';
 import { getCategoricalColorByIndex } from '@/shared/ui/utils/categorical-palette';
-import { useTrajectoryAtomsInfiniteQuery } from '@/modules/trajectory/hooks/trajectory/queries';
-import { atomsToAoS } from '@/modules/trajectory/utils/decode-atoms-binary';
-
-import type { AtomData, GetAtomsResponse } from '@/modules/trajectory/api/services/trajectory-service';
+import { useCanvasAtomPages } from '@/modules/trajectory/components/PerAtomViewer/use-atom-pages';
 import formatAtomValue from '@/modules/trajectory/utils/format-atom-value';
 
 interface PluginAtomsTableProps {
     trajectoryId: string;
     analysisId?: string;
-    exposureId?: string;
 }
 
 const getTypeColor = (type?: number): string => {
@@ -68,51 +64,15 @@ const BASE_ATOM_COLUMNS: PluginTableColumnConfig[] = [
 
 const BASE_ATOM_COLUMN_KEYS = new Set(BASE_ATOM_COLUMNS.map((column) => column.key));
 
-const PluginAtomsTable = ({ trajectoryId, analysisId, exposureId }: PluginAtomsTableProps) => {
+const PluginAtomsTable = ({ trajectoryId, analysisId }: PluginAtomsTableProps) => {
     const currentTimestep = useEditorStore((state) => state.currentTimestep);
 
-    const baseAtomsParams = useMemo(() => ({
+    // The table sits in the canvas, so it reads the atoms the way the canvas does.
+    const { rows, propertyNames: properties } = useCanvasAtomPages({
         trajectoryId,
         analysisId: analysisId || 'default',
-        exposureId,
-        timestep: currentTimestep ?? 0,
-        limit: ATOMS_PAGE_SIZE
-    }), [trajectoryId, analysisId, exposureId, currentTimestep]);
-
-    const {
-        data: infiniteData,
-        isLoading,
-        isFetchingNextPage,
-        fetchNextPage,
-        hasNextPage,
-        error
-    } = useTrajectoryAtomsInfiniteQuery(baseAtomsParams, {
-        enabled: Boolean(trajectoryId && currentTimestep !== undefined)
-    });
-
-    const aosCacheRef = useRef(new WeakMap<GetAtomsResponse, AtomData[]>());
-
-    const rows: AtomData[] = useMemo(() => {
-        if (!infiniteData?.pages) return [];
-        const cache = aosCacheRef.current;
-        return infiniteData.pages.flatMap((page) => {
-            let pageRows = cache.get(page);
-            if (!pageRows) {
-                pageRows = atomsToAoS(page);
-                cache.set(page, pageRows);
-            }
-            return pageRows;
-        });
-    }, [infiniteData]);
-
-    const properties: string[] = useMemo(() => {
-        if (!infiniteData?.pages?.length) return [];
-        for (let i = infiniteData.pages.length - 1; i >= 0; i--) {
-            const props = infiniteData.pages[i].propertyNames;
-            if (props?.length) return props;
-        }
-        return [];
-    }, [infiniteData]);
+        timestep: currentTimestep
+    }, ATOMS_PAGE_SIZE);
 
     const columns: PluginTableColumnConfig[] = useMemo(() => [
         ...BASE_ATOM_COLUMNS,
@@ -126,21 +86,15 @@ const PluginAtomsTable = ({ trajectoryId, analysisId, exposureId }: PluginAtomsT
             }))
     ], [properties]);
 
-    const handleLoadMore = () => {
-        if (hasNextPage && !isFetchingNextPage) {
-            fetchNextPage();
-        }
-    };
-
     return (
         <PluginCompactTable
             columns={columns}
-            data={rows}
-            hasMore={hasNextPage}
-            isLoading={isLoading}
-            isFetchingMore={isFetchingNextPage}
-            onLoadMore={handleLoadMore}
-            error={error}
+            data={rows.data}
+            hasMore={rows.hasMore}
+            isLoading={rows.isLoading}
+            isFetchingMore={rows.isFetchingMore}
+            onLoadMore={rows.handleLoadMore}
+            error={rows.error}
         />
     );
 };

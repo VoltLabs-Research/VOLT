@@ -1,14 +1,16 @@
 import useSocketEvent from '@/modules/socket/hooks/use-socket-event';
 import useSocketRoom from '@/modules/socket/hooks/use-socket-room';
 import { SOCKET_ANALYSIS_EVENTS } from '@/modules/socket/events/analysis';
-import { useCanvasAccessStore, useCanvasCanCollaborate, useCanvasDataAccess } from '@/modules/canvas/api/access/use-canvas-access-store';
+import { canvasRoute, useCanvasAccessStore, useCanvasCanCollaborate } from '@/modules/canvas/api/access/use-canvas-access-store';
+import { canvasCopy } from '@/modules/canvas/i18n/errors';
+import { resolveErrorTitle } from '@/shared/errors/core/report-error';
+import { call } from '@pollium/readable-react/http/call';
+import { analysisRoutes } from '@volt/contracts/modules/analysis/routes';
+import { trajectoryRoutes } from '@volt/contracts/modules/trajectory/routes';
 import { useEffect, useRef, useState } from 'react';
 
-import type {
-    AnalysisFrameLogStatus,
-    AnalysisLogSegment,
-    GetAnalysisFrameLogResponse
-} from '@/modules/analysis/api/service';
+import type { AnalysisFrameLogResponse, AnalysisFrameLogStatus } from '@volt/contracts/modules/analysis/domain';
+import type { ExecutionLogSegment as AnalysisLogSegment } from '@volt/contracts/modules/cluster/daemon-events';
 
 interface AnalysisLogChunkEvent {
     analysisId: string;
@@ -47,8 +49,9 @@ const useAnalysisFrameLog = ({
     active,
     live = false
 }: UseAnalysisFrameLogOptions): UseAnalysisFrameLogResult => {
-    const dataAccess = useCanvasDataAccess();
     const canCollaborate = useCanvasCanCollaborate();
+    // The route follows the access mode, which the canvas learns after it opens.
+    const accessMode = useCanvasAccessStore((state) => state.mode);
     const effectiveLive = live && canCollaborate;
     const [state, setState] = useState<UseAnalysisFrameLogResult>(initialState);
     const [hasLoadedInitial, setHasLoadedInitial] = useState(false);
@@ -79,11 +82,10 @@ const useAnalysisFrameLog = ({
         cursorRef.current = null;
 
         const trajectoryId = useCanvasAccessStore.getState().trajectoryId ?? '';
-        dataAccess.getAnalysisFrameLog({
-            trajectoryId,
-            analysisId,
-            timestep
-        }).then((response: GetAnalysisFrameLogResponse) => {
+        // The public twin carries the trajectory in its path; the team's reads it from the analysis.
+        call(canvasRoute(analysisRoutes.getFrameLog, trajectoryRoutes.canvasFrameLog), {
+            path: { trajectoryId, analysisId, timestep }
+        }).then((response: AnalysisFrameLogResponse) => {
             if (cancelled) {
                 return;
             }
@@ -104,7 +106,7 @@ const useAnalysisFrameLog = ({
             setState({
                 ...initialState,
                 isLoading: false,
-                error: error instanceof Error ? error.message : 'Failed to load frame log'
+                error: resolveErrorTitle(error, 'Failed to load frame log', canvasCopy)
             });
             setHasLoadedInitial(true);
         });
@@ -112,7 +114,7 @@ const useAnalysisFrameLog = ({
         return () => {
             cancelled = true;
         };
-    }, [active, analysisId, timestep, dataAccess]);
+    }, [active, analysisId, timestep, accessMode]);
 
     useSocketEvent<AnalysisLogChunkEvent>(SOCKET_ANALYSIS_EVENTS.LOG_CHUNK, (event) => {
         if (!active || event.analysisId !== analysisId || event.timestep !== timestep) {

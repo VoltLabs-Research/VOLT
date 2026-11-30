@@ -1,3 +1,4 @@
+import { canvasRoute } from '@/modules/canvas/api/access/use-canvas-access-store';
 import { decodeAtomsBinary } from '@/modules/trajectory/utils/decode-atoms-binary';
 import { call } from '@pollium/readable-react/http/call';
 import { trajectoryRoutes } from '@volt/contracts/modules/trajectory/routes';
@@ -25,8 +26,7 @@ export const readAtoms = async (endpoint: AtomsEndpoint, params: GetAtomsInput):
     return decodeAtomsBinary(buffer);
 };
 
-// The public canvas service still runs its calls through the old service builder, which hands a
-// context this read no longer needs.
-export const getAtomsBinary = (_context: unknown, params: GetAtomsInput): Promise<GetAtomsResponse> => {
-    return readAtoms(trajectoryRoutes.canvasAtoms, params);
+// A frame's atoms as the canvas reads them: through the public route when it was opened from a link.
+export const readCanvasAtoms = (params: GetAtomsInput): Promise<GetAtomsResponse> => {
+    return readAtoms(canvasRoute(trajectoryRoutes.getAtoms, trajectoryRoutes.canvasAtoms), params);
 };

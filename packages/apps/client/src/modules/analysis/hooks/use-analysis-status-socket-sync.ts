@@ -2,18 +2,19 @@ import { useCallback } from 'react';
 
 import { SOCKET_ANALYSIS_EVENTS } from '@/modules/socket/events/analysis';
 import useSocketEvent from '@/modules/socket/hooks/use-socket-event';
-import queryClient from '@/shared/query/query-client';
 import { removeAnalysisCaches, updateAnalysisStatusCaches } from '../services/cache';
-import { analysisQuery, KEYS } from './queries';
 import {
     invalidateSceneArtifacts,
     removeSceneArtifactsForAnalysisFromCache
 } from '@/modules/trajectory/hooks/scene-artifacts/queries';
+import { invalidate } from '@pollium/readable-react/query/useMutation';
+import { analysisRoutes } from '@volt/contracts/modules/analysis/routes';
 import type {
     AnalysisDeletedSocketPayload,
     AnalysisStatusChangedSocketPayload
 } from '@/modules/socket/events/analysis';
 
+// The patch shows the new status at once; the refresh brings what the frame does not carry.
 const useAnalysisStatusSocketSync = (): void => {
     const handleStatusChanged = useCallback(({ analysisId, status, totalFrames }: AnalysisStatusChangedSocketPayload) => {
         updateAnalysisStatusCaches({
@@ -22,14 +23,13 @@ const useAnalysisStatusSocketSync = (): void => {
             totalFrames
         });
 
-        void queryClient.invalidateQueries({ queryKey: analysisQuery.QUERY_KEYS.lists() });
-        void queryClient.invalidateQueries({ queryKey: KEYS.detail(analysisId) });
+        void invalidate(analysisRoutes.listByTeamId, analysisRoutes.getById);
     }, []);
 
     const handleDeleted = useCallback(({ analysisId }: AnalysisDeletedSocketPayload) => {
         removeAnalysisCaches(analysisId);
         removeSceneArtifactsForAnalysisFromCache(analysisId);
-        void analysisQuery.cache.invalidate();
+        void invalidate(analysisRoutes.listByTeamId);
         void invalidateSceneArtifacts();
     }, []);
 

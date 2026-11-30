@@ -2,13 +2,12 @@ import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { sileo } from 'sileo';
 import { ErrorSurface } from '@/shared/contracts/errors';
 import { reportError } from '@/shared/errors/core/report-error';
-import { analysisQuery } from '@/modules/analysis/hooks/queries';
 import { invalidateSceneArtifacts } from '@/modules/trajectory/hooks/scene-artifacts/queries';
+import { pluginCopy } from '@/modules/plugin/i18n/errors';
 import { showPromise } from '@/shared/ui/hooks/toast';
-import {
-    useDeletePipelineRunMutation,
-    useUpdatePipelineRunMutation
-} from '@/modules/plugin/hooks/plugin/queries';
+import { useMutation } from '@pollium/readable-react/query/useMutation';
+import { analysisRoutes } from '@volt/contracts/modules/analysis/routes';
+import { pluginRoutes } from '@volt/contracts/modules/plugin/routes';
 import { useCanvasPipelineStore } from '@/modules/canvas/store/canvas-pipeline';
 import { buildPipelineRunSections } from '../../utils/pipeline-run-sections';
 import useCanvasPipelineRuns from '../../hooks/use-canvas-pipeline-runs';
@@ -16,8 +15,6 @@ import { toDraftStages } from '../../utils/pipeline-run-restore';
 
 import type { AnalysisSectionData } from '../../utils/sidebar-scene-sections';
 import type { PipelineRun } from '@volt/contracts/modules/plugin/pipeline-run';
-
-const EMPTY_RUNS: PipelineRun[] = [];
 
 interface UsePipelineRunsProps {
     trajectoryId?: string;
@@ -41,12 +38,13 @@ const usePipelineRuns = ({
     applyDeletedAnalysisLocally
 }: UsePipelineRunsProps) => {
     const replaceStages = useCanvasPipelineStore((state) => state.replaceStages);
-    const renameMutation = useUpdatePipelineRunMutation();
-    const deleteMutation = useDeletePipelineRunMutation();
+    const renameMutation = useMutation(pluginRoutes.updatePipelineRun);
+    // A run takes the analyses it computed with it; those are listed apart from the runs.
+    const deleteMutation = useMutation(pluginRoutes.deletePipelineRun, {
+        invalidates: [analysisRoutes.listByTeamId]
+    });
 
-    const { data } = useCanvasPipelineRuns(trajectoryId);
-
-    const pipelineRuns = data?.data ?? EMPTY_RUNS;
+    const { runs: pipelineRuns } = useCanvasPipelineRuns(trajectoryId);
 
     const runSections = useMemo(
         () => buildPipelineRunSections({
@@ -92,15 +90,15 @@ const usePipelineRuns = ({
         if (!trajectoryId) return;
 
         try {
-            await renameMutation.mutateAsync({
-                trajectoryId,
-                pipelineRunId: run._id,
-                name
+            await renameMutation.run({
+                path: { trajectoryId, pipelineRunId: run._id },
+                body: { name }
             });
         } catch (error: unknown) {
             reportError(error, {
                 surface: ErrorSurface.Toast,
-                fallbackTitle: 'Failed to rename run'
+                fallbackTitle: 'Failed to rename run',
+                copy: pluginCopy
             });
         }
     }, [renameMutation, trajectoryId]);
@@ -111,18 +109,14 @@ const usePipelineRuns = ({
         const ownedAnalysisIds = collectOwnedAnalysisIds(run);
 
         await showPromise(
-            deleteMutation.mutateAsync({
-                trajectoryId,
-                pipelineRunId: run._id
+            deleteMutation.run({
+                path: { trajectoryId, pipelineRunId: run._id }
             }).then(async () => {
                 ownedAnalysisIds.forEach((analysisId) => {
                     applyDeletedAnalysisLocally?.(analysisId);
                 });
 
-                await Promise.all([
-                    analysisQuery.cache.invalidate(),
-                    invalidateSceneArtifacts()
-                ]);
+                await invalidateSceneArtifacts();
             }),
             {
                 loading: { title: 'Deleting run...' },
@@ -132,7 +126,8 @@ const usePipelineRuns = ({
                         ? `${ownedAnalysisIds.length} analysis${ownedAnalysisIds.length === 1 ? '' : 'es'} removed with it.`
                         : undefined
                 },
-                error: { title: 'Failed to delete run' }
+                error: { title: 'Failed to delete run' },
+                copy: pluginCopy
             }
         );
     }, [applyDeletedAnalysisLocally, deleteMutation, trajectoryId]);

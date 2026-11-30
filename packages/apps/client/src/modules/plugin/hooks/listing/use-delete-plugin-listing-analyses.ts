@@ -1,7 +1,12 @@
 import { useCallback } from 'react';
-import { analysisQuery } from '@/modules/analysis/hooks/queries';
+import { analysisCopy } from '@/modules/analysis/i18n/errors';
+import { removeAnalysisCaches } from '@/modules/analysis/services/cache';
+import { useMutation } from '@pollium/readable-react/query/useMutation';
+import { analysisRoutes } from '@volt/contracts/modules/analysis/routes';
+import { pluginRoutes } from '@volt/contracts/modules/plugin/routes';
 import { confirm } from '@/shared/ui/hooks/use-confirm';
-import { runCrudMutation } from '@/shared/ui/hooks/toast';
+import { showPromise } from '@/shared/ui/hooks/toast';
+import { createCrudToastOptions } from '@/shared/ui/utils/toast-options';
 import { sileo } from 'sileo';
 import type { ListingRowData } from '@volt/contracts/modules/plugin/listing';
 import { createListingDeleteConfirmation } from '@/shared/ui/utils/listing-messages';
@@ -14,7 +19,10 @@ const deleteAnalysisMessage = createListingDeleteConfirmation<ListingRowData>({
 });
 
 const useDeletePluginListingAnalyses = () => {
-    const deleteAnalysisMutation = analysisQuery.useDeleteMutation();
+    // A listing row is an analysis's output, read from the plugin's listing routes.
+    const { run } = useMutation(analysisRoutes.remove, {
+        invalidates: [pluginRoutes.getPluginListingDocuments, pluginRoutes.getListingRowsByAnalysisId]
+    });
 
     return useCallback(async (rows: ListingRowData[]) => {
         const analysisIds = rows
@@ -31,12 +39,14 @@ const useDeletePluginListingAnalyses = () => {
         if (!isConfirmed) return;
 
         await Promise.all(analysisIds.map((analysisId) =>
-            runCrudMutation(deleteAnalysisMutation.mutateAsync(analysisId), {
-                action: 'Deleting',
-                subject: 'Analysis'
+            showPromise(run({ path: { analysisId } }).then(() => {
+                removeAnalysisCaches(analysisId);
+            }), {
+                ...createCrudToastOptions({ action: 'Deleting', subject: 'Analysis' }),
+                copy: analysisCopy
             })
         )).catch(() => undefined);
-    }, [deleteAnalysisMutation]);
+    }, [run]);
 };
 
 export default useDeletePluginListingAnalyses;

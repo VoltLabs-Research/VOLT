@@ -3,7 +3,7 @@ import { particleFilterCopy } from '@/modules/trajectory/i18n/errors';
 import { isAccessDeniedError, resolveErrorTitle } from '@/shared/errors/core/report-error';
 import { useQuery } from '@pollium/readable-react/query/useQuery';
 import { trajectoryRoutes } from '@volt/contracts/modules/trajectory/routes';
-import type { FilterPropertiesData } from '../../api/services/particle-filter-service';
+import type { ParticleFilterPropertiesResponse as FilterPropertiesData } from '@volt/contracts/modules/trajectory/domain';
 
 interface UseFramePropertiesParams {
     trajectoryId?: string;

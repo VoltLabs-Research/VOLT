@@ -1,10 +1,8 @@
 import PluginExposureTable from '@/modules/plugin/components/listing/PluginExposureTable';
-import { LISTING_QUERY_KEYS } from '@/modules/plugin/hooks/listing/queries';
 import { PluginSelect } from '@/modules/plugin/components/plugin/PluginSelect';
 import { useSelectedTeam } from '@/modules/team/hooks/team/use-selected-team';
 import useTrajectorySelector from '@/modules/trajectory/hooks/trajectory/use-trajectory-selector';
-import { useQueryClient } from '@tanstack/react-query';
-import { useCallback, useEffect } from 'react';
+import { useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 
 const PluginListingPage = () => {
@@ -19,21 +17,11 @@ const PluginListingPage = () => {
         : undefined;
 
     const navigate = useNavigate();
-    const queryClient = useQueryClient();
     const team = useSelectedTeam()!;
     const { options, isLoading, loadMore } = useTrajectorySelector({
         allowEmpty: true,
         emptyLabel: 'All Trajectories'
     });
-
-    useEffect(() => {
-        return () => {
-            queryClient.removeQueries({ queryKey: LISTING_QUERY_KEYS.listing() });
-            queryClient.removeQueries({ queryKey: LISTING_QUERY_KEYS.listingInfinite() });
-            queryClient.removeQueries({ queryKey: LISTING_QUERY_KEYS.subListing() });
-            queryClient.removeQueries({ queryKey: LISTING_QUERY_KEYS.subListingInfinite() });
-        };
-    }, [queryClient]);
 
     const handleTrajectorySelect = useCallback((value: string) => {
         if(!exposureId && !exposureName){

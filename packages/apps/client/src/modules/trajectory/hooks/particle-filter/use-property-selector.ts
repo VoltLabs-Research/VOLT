@@ -1,6 +1,6 @@
 import useFrameProperties from './use-frame-properties';
 import { useState, useMemo, useEffect } from 'react';
-import type { FilterPropertiesData } from '../../api/services/particle-filter-service';
+import type { ParticleFilterPropertiesResponse as FilterPropertiesData } from '@volt/contracts/modules/trajectory/domain';
 
 interface PropertyOption {
     value: string;

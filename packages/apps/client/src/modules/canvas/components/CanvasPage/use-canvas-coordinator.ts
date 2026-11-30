@@ -4,41 +4,28 @@ import {
     getSelectedTimestepsForAnalysis,
     resolveTimestepForAnalysis
 } from '../../utils/selected-timestep-analysis';
-import { findCachedAnalysisById } from '@/modules/analysis/services/cache';
 import { isTrajectoryCompleted } from '@/modules/trajectory/utils/trajectory-status';
 import { useEditorStore } from '@/modules/canvas/store/editor';
 import { useScreenshotStore } from '@/modules/canvas/store/use-screenshot-store';
 import { DEFAULT_SCENE } from '@/modules/fractal/utils/scene-utils';
-import { useCanvasBootstrapQuery, useCanvasTrajectoryQuery } from '@/modules/canvas/hooks/queries';
+import { useCanvasBootstrap, useCanvasTrajectory } from '@/modules/canvas/hooks/queries';
 import useCanvasTrajectoryAnalyses from '@/modules/canvas/hooks/use-canvas-trajectory-analyses';
-import useAccessDenied, { createAccessDeniedRetry } from '@/shared/ui/hooks/use-access-denied';
+import { canvasCopy } from '@/modules/canvas/i18n/errors';
+import { isAccessDeniedError, resolveErrorTitle } from '@/shared/errors/core/report-error';
 import useCanvasUrlState from '../../hooks/use-canvas-url-state';
 import { useEffect, useMemo, useRef } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 
 const useCanvasCoordinator = ({ trajectoryId }: { trajectoryId?: string }) => {
     const { analysisId, requestedTimestep, setAnalysisId } = useCanvasUrlState();
-    const { accessDenied, accessDeniedMessage, checkAccessDeniedError } = useAccessDenied();
-    const shouldFetch = Boolean(trajectoryId);
+    const bootstrapQuery = useCanvasBootstrap(trajectoryId);
+    const trajectoryQuery = useCanvasTrajectory(trajectoryId);
+    const analysesQuery = useCanvasTrajectoryAnalyses(trajectoryId);
 
-    const bootstrapQuery = useCanvasBootstrapQuery(
-        { trajectoryId: trajectoryId ?? '' },
-        {
-            enabled: shouldFetch,
-            retry: createAccessDeniedRetry(checkAccessDeniedError)
-        }
-    );
-
-    const trajectoryQuery = useCanvasTrajectoryQuery(
-        { trajectoryId: trajectoryId ?? '' },
-        {
-            enabled: shouldFetch,
-            refetchOnMount: 'always',
-            retry: createAccessDeniedRetry(checkAccessDeniedError)
-        }
-    );
-
-    const analysesQuery = useCanvasTrajectoryAnalyses(trajectoryId, { enabled: shouldFetch });
+    // A refusal of the trajectory or its access replaces the canvas with the reason.
+    const deniedError = [bootstrapQuery.error, trajectoryQuery.error].find(isAccessDeniedError);
+    const accessDenied = deniedError !== undefined;
+    const accessDeniedMessage = deniedError ? resolveErrorTitle(deniedError, undefined, canvasCopy) : undefined;
 
     const {
         currentTimestep,
@@ -56,12 +43,10 @@ const useCanvasCoordinator = ({ trajectoryId }: { trajectoryId?: string }) => {
         resetPlayback: state.resetPlayback
     })));
 
-    const trajectory = trajectoryQuery.data ?? null;
-    const isLoading = trajectoryQuery.isLoading || bootstrapQuery.isLoading;
-
-    const analyses = useMemo(() => {
-        return analysesQuery.data?.data ?? [];
-    }, [analysesQuery.data]);
+    const trajectory = trajectoryQuery.data;
+    const isLoading = (trajectoryQuery.loading && trajectory === null)
+        || (bootstrapQuery.loading && bootstrapQuery.data === null);
+    const { analyses } = analysesQuery;
 
     const trajectoryTimesteps = useMemo(() => extractTrajectoryTimesteps(trajectory), [trajectory]);
     const selectedAnalysis = useMemo(() => {
@@ -69,12 +54,8 @@ const useCanvasCoordinator = ({ trajectoryId }: { trajectoryId?: string }) => {
             return undefined;
         }
 
-        return findCachedAnalysisById({
-            analysisId,
-            trajectoryId,
-            fallbackAnalyses: analyses.length > 0 ? analyses : (trajectory?.analysis ?? [])
-        });
-    }, [analyses, analysisId, trajectory?.analysis, trajectoryId]);
+        return analyses.find((analysis) => analysis._id === analysisId);
+    }, [analyses, analysisId]);
     // The frames the analysis on screen covers, when it covers only some of the trajectory's.
     const selectedAnalysisTimesteps = useMemo(() => {
         return getSelectedTimestepsForAnalysis(selectedAnalysis, trajectoryTimesteps);
@@ -202,7 +183,7 @@ const useCanvasCoordinator = ({ trajectoryId }: { trajectoryId?: string }) => {
         isLoading,
         analyses,
         isAnalysesLoading: analysesQuery.isLoading,
-        error: trajectoryQuery.error?.message ?? null,
+        error: trajectoryQuery.error ? resolveErrorTitle(trajectoryQuery.error, 'Could not load the trajectory', canvasCopy) : null,
         access: bootstrapQuery.data?.access ?? null,
         accessDenied,
         accessDeniedMessage

@@ -21,12 +21,11 @@ import useCanvasUrlState from '../../hooks/use-canvas-url-state';
 import { buildPluginScene, resolveExposureSceneRenderMetadata } from '../../utils/plugin-exposure-export';
 
 import useCanvasTrajectoryAnalyses from '../../hooks/use-canvas-trajectory-analyses';
-import { findCachedAnalysisById } from '@/modules/analysis/services/cache';
+import { resolveAnalysisPluginId } from '@/modules/analysis/utils/resolve-plugin-id';
 import usePluginSelectors from '@/modules/plugin/hooks/plugin/use-plugin-selectors';
 import { sileo } from 'sileo';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
-import useAccessDenied from '@/shared/ui/hooks/use-access-denied';
 import { usePendingPluginExecutionsStore } from '../../store/use-pending-plugin-executions-store';
 import { DEFAULT_SCENE } from '@/modules/fractal/utils/scene-utils';
 
@@ -61,8 +60,6 @@ const scrollRightPanelToTop = (): (() => void) => {
 };
 
 const useCanvasSidebarScene = ({ trajectory, trajectoryId: propTrajectoryId }: UseCanvasSidebarSceneProps) => {
-    const { checkAccessDeniedError } = useAccessDenied();
-
     const trajectoryId = propTrajectoryId || trajectory?._id;
 
     const {
@@ -106,37 +103,16 @@ const useCanvasSidebarScene = ({ trajectory, trajectoryId: propTrajectoryId }: U
 
     const manualSelectionRef = useRef<string | null>(null);
 
-    const analysesQuery = useCanvasTrajectoryAnalyses(trajectoryId);
-
-    const bootstrapLoading = analysesQuery.isLoading;
-    const analysesData = analysesQuery.data?.data;
-    const analyses = useMemo(() => analysesData ?? [], [analysesData]);
+    // The analysis in the URL is one of the trajectory's: the canvas lists them all.
+    const { analyses: resolvedAnalyses, isLoading: bootstrapLoading } = useCanvasTrajectoryAnalyses(trajectoryId);
 
     const selectedAnalysis = useMemo(() => {
         if (!analysisConfigId) {
             return undefined;
         }
 
-        return findCachedAnalysisById({
-            analysisId: analysisConfigId,
-            trajectoryId,
-            fallbackAnalyses: analyses.length > 0 ? analyses : (trajectory?.analysis ?? [])
-        });
-    }, [analyses, analysisConfigId, trajectory?.analysis, trajectoryId]);
-
-    const resolvedAnalyses = useMemo(() => {
-        if (!selectedAnalysis || analyses.some((analysis) => analysis._id === selectedAnalysis._id)) {
-            return analyses;
-        }
-
-        return [selectedAnalysis, ...analyses];
-    }, [analyses, selectedAnalysis]);
-
-    useEffect(() => {
-        if (analysesQuery.error) {
-            checkAccessDeniedError(analysesQuery.error);
-        }
-    }, [analysesQuery.error, checkAccessDeniedError]);
+        return resolvedAnalyses.find((analysis) => analysis._id === analysisConfigId);
+    }, [resolvedAnalyses, analysisConfigId]);
 
     useEffect(() => {
         resetSectionState();
@@ -177,7 +153,6 @@ const useCanvasSidebarScene = ({ trajectory, trajectoryId: propTrajectoryId }: U
 
     useSidebarSceneSocketSync({
         trajectoryId,
-        trajectoryName: trajectory?.name ?? '',
         analyses: resolvedAnalyses,
         applyDeletedAnalysisLocally,
         announceAnalysisStatus
@@ -218,7 +193,7 @@ const useCanvasSidebarScene = ({ trajectory, trajectoryId: propTrajectoryId }: U
             return;
         }
 
-        const plugin = selectedAnalysis?.plugin ? pluginsById[selectedAnalysis.plugin] : undefined;
+        const plugin = selectedAnalysis ? pluginsById[resolveAnalysisPluginId(selectedAnalysis)] : undefined;
         const buildSceneForExposure = (exposure: RenderableExposure) => buildPluginScene({
             analysisId: exposure.analysisId,
             exposureId: exposure.exposureId,
