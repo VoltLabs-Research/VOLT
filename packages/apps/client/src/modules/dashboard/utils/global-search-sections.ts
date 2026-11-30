@@ -2,7 +2,7 @@ import { getListingRelevantExposures } from '@/modules/plugin/utils/listing/list
 import { buildCanvasPath } from '@/modules/canvas/utils/canvas-path';
 import { isTrajectoryNavigable } from '@/modules/trajectory/utils/trajectory-status';
 import { format, isValid } from 'date-fns';
-import type { GlobalSearchSectionKey } from '@/modules/dashboard/api/service';
+import type { GlobalSearchSectionKey } from '@/modules/dashboard/utils/global-search';
 import type { GlobalSearchResponse } from '@volt/contracts/modules/dashboard/domain';
 
 export interface DashboardGlobalSearchItem {

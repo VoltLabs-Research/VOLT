@@ -1,5 +1,5 @@
 import useDebouncedValue from '@/shared/ui/hooks/use-debounced-value';
-import { EMPTY_GLOBAL_SEARCH_RESULTS, MIN_SEARCH_QUERY_LENGTH } from '@/modules/dashboard/api/service';
+import { EMPTY_GLOBAL_SEARCH_RESULTS, MIN_SEARCH_QUERY_LENGTH } from '@/modules/dashboard/utils/global-search';
 import useGlobalSearchKeyboardNavigation from './use-global-search-keyboard-navigation';
 import { buildGlobalSearchSections } from '@/modules/dashboard/utils/global-search-sections';
 import { useTeamStore } from '@/modules/team/store/team/use-team-store';

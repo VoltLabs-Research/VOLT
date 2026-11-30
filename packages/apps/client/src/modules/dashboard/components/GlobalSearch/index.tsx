@@ -6,7 +6,7 @@ import useTip from '@/shared/tips/use-tip';
 import { FloatingPortal } from '@floating-ui/react';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent, MouseEvent } from 'react';
-import type { GlobalSearchSectionKey } from '@/modules/dashboard/api/service';
+import type { GlobalSearchSectionKey } from '@/modules/dashboard/utils/global-search';
 import Scrollable from '@/shared/ui/components/Scrollable';
 
 // Two sections of results while the search answers: each a label over titles and subtitles.

@@ -780,3 +780,16 @@ html [data-sileo-viewport][data-theme='light'] [data-sileo-description] {
         scroll-behavior: auto !important;
     }
 }
+
+/*
+ * Chromium 130, the desktop app's, paints a masked scroller's whole layer black when a
+ * `position: fixed` node with a clip sits inside it. Libraries draw their visually hidden nodes that
+ * way, inline where they are used: React Aria's hidden <select> under every Select, floating-ui's
+ * portal owners, dnd-kit's live region. Hidden and clipped, they look the same absolutely
+ * positioned, and the mask stays. A containing block on the scroller (contain, transform,
+ * will-change) would cure it too, but would also catch the real fixed descendants rendered inline:
+ * Monaco's overflow widgets in the notebook editor and dnd-kit's drag preview.
+ */
+.scroll-shadow :where([style*="position: fixed"][style*="clip"]) {
+    position: absolute !important;
+}
