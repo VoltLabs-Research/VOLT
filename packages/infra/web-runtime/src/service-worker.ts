@@ -4,7 +4,7 @@
 // backends' workers. Responses from the network get the COOP/COEP headers that make
 // the page cross-origin isolated, which the backends' SharedArrayBuffers need, wherever it is hosted.
 import { connectLoopbackThrough, isLoopbackHost, type MessageTarget } from './platform/loopback';
-import { bodyLength, loopbackFetch } from './platform/fetch';
+import { bodyLength, isRefused, loopbackFetch } from './platform/fetch';
 import { DEFAULT_SERVER_PORT, serverOriginFor } from '@volt/local-stack/defaults';
 
 // The parts of ServiceWorkerGlobalScope used here (the WebWorker lib cannot be combined with DOM).
@@ -59,7 +59,9 @@ const hostOf = async (clientId: string): Promise<WindowClient | undefined> => {
     return (await scope.clients.matchAll({ type: 'window' }))[0];
 };
 
-const relay = async (event: FetchEvent, target: URL): Promise<Response> => {
+// `machine`: the target is a loopback URL, which is the machine's own when no program of the page
+// listens on its port (a refused connection), and is then fetched from the network.
+const relay = async (event: FetchEvent, target: URL, machine = false): Promise<Response> => {
     const host = await hostOf(event.clientId);
     if(!host){
         return new Response('No page of this origin is running the local stack', { status: 503 });
@@ -75,7 +77,14 @@ const relay = async (event: FetchEvent, target: URL): Promise<Response> => {
         redirect: 'manual',
         signal: request.signal
     });
-    return loopbackFetch(forwarded, connectLoopbackThrough(host), bodyLength(body));
+    try{
+        return await loopbackFetch(forwarded, connectLoopbackThrough(host), bodyLength(body));
+    }catch(error){
+        if(!machine || !isRefused(error)){
+            throw error;
+        }
+        return fetch(new Request(target, { method: request.method, headers: request.headers, body, signal: request.signal }));
+    }
 };
 
 scope.addEventListener('install', () => {
@@ -91,7 +100,7 @@ scope.addEventListener('fetch', (event) => {
     if(url.origin === location.origin && SERVER_PATHS.some((prefix) => url.pathname.startsWith(prefix))){
         event.respondWith(relay(event, new URL(`${url.pathname}${url.search}`, serverOrigin)));
     }else if(isLoopbackHost(url.hostname) && url.origin !== location.origin){
-        event.respondWith(relay(event, url));
+        event.respondWith(relay(event, url, true));
     }else if(url.origin === location.origin){
         event.respondWith(fetch(event.request).then(isolate));
     }
