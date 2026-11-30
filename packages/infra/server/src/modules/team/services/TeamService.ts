@@ -71,7 +71,7 @@ class TeamService{
             teamId: team.id
         });
 
-        return team;
+        return this.getById(team.id);
     }
 
     async listUserTeams(userId: string): Promise<Team[]>{
@@ -91,8 +91,12 @@ class TeamService{
         });
     }
 
+    // A team is answered with its owner, whom the app shows by name.
     async getById(teamId: string): Promise<Team>{
-        const team = await Team.findOneBy({ id: teamId });
+        const team = await Team.findOne({
+            where: { id: teamId },
+            relations: { ownerRef: true }
+        });
         if(!team){
             throw ApplicationError.notFound(ErrorCodes.TEAM_NOT_FOUND, 'Team not found');
         }
@@ -100,11 +104,8 @@ class TeamService{
     }
 
     async updateById(teamId: string, data: UpdateTeamInput): Promise<Team>{
-        const team = await Team.findOneBy({ id: teamId });
-        if(!team){
-            throw ApplicationError.notFound(ErrorCodes.TEAM_NOT_FOUND, 'Team not found');
-        }
-        return Object.assign(team, data).save();
+        await Object.assign(await this.getById(teamId), data).save();
+        return this.getById(teamId);
     }
 
     async deleteById(teamId: string, userId: string): Promise<void>{
@@ -134,11 +135,6 @@ class TeamService{
     async generateInviteCode(teamId: string, userId: string): Promise<Team>{
         await this.#assertCanManageInviteCodes(teamId, userId);
 
-        const team = await Team.findOneBy({ id: teamId });
-        if(!team){
-            throw ApplicationError.notFound(ErrorCodes.TEAM_NOT_FOUND, 'Team not found');
-        }
-
         let code = generateCode();
         let existing = await Team.findOneBy({ inviteCode: code });
         while(existing){
@@ -146,16 +142,13 @@ class TeamService{
             existing = await Team.findOneBy({ inviteCode: code });
         }
 
-        return Object.assign(team, { inviteCode: code }).save();
+        await Team.update({ id: teamId }, { inviteCode: code });
+        return this.getById(teamId);
     }
 
-    async deleteInviteCode(teamId: string, userId: string): Promise<{ message: string }>{
+    async deleteInviteCode(teamId: string, userId: string): Promise<void>{
         await this.#assertCanManageInviteCodes(teamId, userId);
-        const team = await Team.findOneBy({ id: teamId });
-        if(team){
-            await Object.assign(team, { inviteCode: null }).save();
-        }
-        return { message: 'Invite code deleted successfully' };
+        await Team.update({ id: teamId }, { inviteCode: null });
     }
 
     async getMyPermissions(teamId: string, userId: string): Promise<{ permissions: string[] }>{

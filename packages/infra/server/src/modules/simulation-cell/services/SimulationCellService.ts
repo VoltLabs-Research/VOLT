@@ -7,20 +7,21 @@ import type {
 } from '@shared/contracts/operations/GetSimulationCellByTrajectory';
 import type { SimulationCellDims, SimulationCellGeometry } from '@volt/contracts/modules/simulation-cell/domain';
 import type { SimulationCellProps } from '@shared/contracts/types/SimulationCell';
-import type { PaginatedResult } from '@shared/persistence/persistence';
 import type { PersistedOutput } from '@shared/persistence/PersistedEntity';
-import { paginate, readPageRequest, skipFor } from '@shared/persistence/paginate';
+import { paginate, type Page } from '@shared/persistence/paginate';
+import type { Paginated } from '@pollium/readable/http/responses';
 import type { DeepPartial, FindManyOptions, FindOptionsWhere } from 'typeorm';
 
 interface ListSimulationCellsInput {
     teamId: string;
-    page?: string;
-    limit?: string;
     trajectoryId?: string;
     timestep?: string;
 }
 
-const DEFAULT_LIST_LIMIT = 10;
+export const SIMULATION_CELL_PAGE = {
+    defaultLimit: 10,
+    maxLimit: 500
+};
 
 const TRAJECTORY_REFERENCE_OPTIONS = {
     relations: { trajectoryRef: true },
@@ -57,8 +58,7 @@ const toInsertableSimulationCell = (item: Partial<SimulationCellProps>): DeepPar
 });
 
 class SimulationCellService{
-    async list(input: ListSimulationCellsInput): Promise<PaginatedResult<PersistedOutput<SimulationCellProps>>>{
-        const pageRequest = readPageRequest(Number(input.page), Number(input.limit), { defaultLimit: DEFAULT_LIST_LIMIT });
+    async list(input: ListSimulationCellsInput, page: Page): Promise<Paginated<PersistedOutput<SimulationCellProps>>>{
         const where: FindOptionsWhere<SimulationCell> = { team: input.teamId };
 
         if(input.trajectoryId){
@@ -72,11 +72,11 @@ class SimulationCellService{
         const [cells, total] = await SimulationCell.findAndCount({
             where,
             ...TRAJECTORY_REFERENCE_OPTIONS,
-            take: pageRequest.limit,
-            skip: skipFor(pageRequest)
+            take: page.limit,
+            skip: page.offset
         });
 
-        return paginate([cells.map(toSimulationCellView), total], pageRequest);
+        return paginate([cells.map(toSimulationCellView), total], page);
     }
 
     async getByTrajectory(input: GetSimulationCellByTrajectoryInput): Promise<GetSimulationCellByTrajectoryOutput>{
@@ -108,9 +108,13 @@ class SimulationCellService{
         return fallback ? toSimulationCellView(fallback) : null;
     }
 
-    async getById(simulationCellId: string): Promise<PersistedOutput<SimulationCellProps>>{
+    // A cell is reached only through the team it belongs to.
+    async getById(teamId: string, simulationCellId: string): Promise<PersistedOutput<SimulationCellProps>>{
         const simulationCell = await SimulationCell.findOne({
-            where: { id: simulationCellId },
+            where: {
+                id: simulationCellId,
+                team: teamId
+            },
             ...TRAJECTORY_REFERENCE_OPTIONS
         });
 

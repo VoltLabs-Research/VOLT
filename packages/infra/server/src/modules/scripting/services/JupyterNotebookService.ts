@@ -1,17 +1,18 @@
 import { ErrorCodes } from '@core/constants/error-codes';
 import ApplicationError from '@shared/errors/ApplicationError';
-import fs from 'node:fs/promises';
-import path from 'node:path';
+import defaultNotebookTemplate from './templates/default-scripting-notebook.ipynb?raw';
+import ovitoNotebookTemplate from './templates/ovito-usage-example.ipynb?raw';
 
 interface ScriptingNotebookTemplateDocument extends Record<string, unknown> {
     cells: Record<string, unknown>[];
 }
 
-// OVITO's example needs the package Jupyter's image has, which no kernel running in the browser
-// (NOTEBOOK_KERNELS=browser, a local stack's client) can install.
-const NOTEBOOK_TEMPLATE_PATHS = [
-    path.join(__dirname, 'templates', 'default-scripting-notebook.ipynb'),
-    ...(process.env.NOTEBOOK_KERNELS === 'browser' ? [] : [path.join(__dirname, 'templates', 'ovito-usage-example.ipynb')])
+// The templates are built into the server, so no file has to sit beside it at run time. OVITO's example
+// needs the package Jupyter's image has, which no kernel running in the browser (NOTEBOOK_KERNELS=browser,
+// a local stack's client) can install.
+const NOTEBOOK_TEMPLATES = [
+    defaultNotebookTemplate,
+    ...(process.env.NOTEBOOK_KERNELS === 'browser' ? [] : [ovitoNotebookTemplate])
 ];
 
 const isRecord = (value: unknown): value is Record<string, unknown> => {
@@ -34,9 +35,7 @@ const parseNotebookTemplate = (templateRaw: string): ScriptingNotebookTemplateDo
 
 export class JupyterNotebookService {
     async resolveNotebookTemplateContent(): Promise<Record<string, unknown>> {
-        const templates = await Promise.all(
-            NOTEBOOK_TEMPLATE_PATHS.map(async (templatePath) => parseNotebookTemplate(await fs.readFile(templatePath, 'utf8')))
-        );
+        const templates = NOTEBOOK_TEMPLATES.map(parseNotebookTemplate);
         const [baseNotebook, ...additionalNotebooks] = templates;
 
         return {

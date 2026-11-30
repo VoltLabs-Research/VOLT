@@ -9,7 +9,6 @@ const toSessionView = (entity: Session, currentToken?: string) => {
     return {
         _id: entity.id,
         user: entity.user,
-        token: null,
         userAgent: entity.userAgent,
         ip: entity.ip,
         isActive: entity.isActive,

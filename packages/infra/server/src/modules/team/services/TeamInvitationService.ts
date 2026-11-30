@@ -9,8 +9,8 @@ import TeamRole from '@modules/team/models/TeamRole';
 import { TeamInvitationStatus } from '@volt/contracts/modules/team/domain';
 import { addTeamToUser } from '@modules/team/services/team/user-team-links';
 import ApplicationError from '@shared/errors/ApplicationError';
-import { paginate, readPageRequest, skipFor } from '@shared/persistence/paginate';
-import type { PaginatedResult } from '@shared/persistence/persistence';
+import { paginate, type Page } from '@shared/persistence/paginate';
+import type { Paginated } from '@pollium/readable/http/responses';
 import crypto from 'crypto';
 import type {
     SendTeamInvitationInput,
@@ -18,7 +18,10 @@ import type {
     UpdateTeamInvitationInput
 } from '@volt/contracts/modules/team/http';
 
-const DEFAULT_INVITATION_LIMIT = 10;
+export const TEAM_INVITATION_PAGE = {
+    defaultLimit: 10,
+    maxLimit: 500
+};
 const INVITATION_TTL_MS = 24 * 60 * 60 * 1000;
 
 const assertInvitedUser = (invitation: TeamInvitation, userId: string): void => {
@@ -59,7 +62,10 @@ class TeamInvitationService{
         }
 
         const role = input.roleId
-            ? await TeamRole.findOneBy({ id: input.roleId })
+            ? await TeamRole.findOneBy({
+                id: input.roleId,
+                team: teamId
+            })
             : await TeamRole.findOneBy({
                 name: 'Member',
                 team: teamId
@@ -88,20 +94,18 @@ class TeamInvitationService{
         return invitation;
     }
 
-    async listByTeamId(teamId: string, page = 1, limit = DEFAULT_INVITATION_LIMIT): Promise<PaginatedResult<TeamInvitation>>{
-        const pageRequest = readPageRequest(page, limit, { defaultLimit: DEFAULT_INVITATION_LIMIT });
-
+    async listByTeamId(teamId: string, page: Page): Promise<Paginated<TeamInvitation>>{
         const [invitations, total] = await TeamInvitation.findAndCount({
             where: {
                 team: teamId,
                 status: TeamInvitationStatus.Pending
             },
             relations: { invitedUserRef: true },
-            skip: skipFor(pageRequest),
-            take: pageRequest.limit
+            skip: page.offset,
+            take: page.limit
         });
 
-        return paginate([invitations, total], pageRequest);
+        return paginate([invitations, total], page);
     }
 
     async deleteById(teamId: string, invitationId: string): Promise<void>{
@@ -111,6 +115,12 @@ class TeamInvitationService{
 
     async updateById(teamId: string, invitationId: string, data: UpdateTeamInvitationInput): Promise<TeamInvitation>{
         const invitation = await this.#requireInvitation(teamId, invitationId);
+        if(data.role !== undefined && !await TeamRole.existsBy({
+            id: data.role,
+            team: teamId
+        })){
+            throw ApplicationError.notFound(ErrorCodes.TEAM_ROLE_NOT_FOUND, 'Team role not found');
+        }
         return Object.assign(invitation, data as Partial<TeamInvitation>).save();
     }
 

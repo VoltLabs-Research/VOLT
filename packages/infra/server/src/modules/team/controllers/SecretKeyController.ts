@@ -1,20 +1,21 @@
-import typia from 'typia';
-import Controller, { Middleware } from '@shared/http/Controller';
-import { Route, Status } from '@shared/http/route';
-import { Body, schemaBody, Param, Query, CurrentUser, Req } from '@shared/http/params';
-import { teamScoped } from '@modules/team/controllers/middleware/team-scoped';
-import { protect } from '@modules/auth/controllers/middleware/authentication';
-import type { AuthenticatedRequest } from '@shared/contracts/types/AuthenticatedRequest';
+import { Route, Status } from '@pollium/readable/http/Controller';
+import { Body, Pagination, Param, Query, type Page } from '@pollium/readable/http/params';
+import { Middleware } from '@pollium/readable/http/middleware';
+import { AuthenticatedController } from '@pollium/readable/auth/guards';
+import { CurrentPrincipal, CurrentUser } from '@pollium/readable/auth/params';
+import { teamScoped } from '@modules/team/guards/team-scoped';
 import { Resource } from '@core/constants/resources';
-import secretKeyService from '@modules/team/services/SecretKeyService';
+import secretKeyService, { SECRET_KEY_PAGE } from '@modules/team/services/SecretKeyService';
 import { secretKeyRoutes } from '@volt/contracts/modules/team/routes';
 import type { CreateSecretKeyInput } from '@volt/contracts/modules/team/http';
+import type { Principal } from '@pollium/readable/auth/sessions';
 
-@Middleware(protect)
-export default class SecretKeyController extends Controller {
+const readDays = (days: string | undefined): number | undefined => days ? Number(days) : undefined;
+
+export default class SecretKeyController extends AuthenticatedController {
     @Route(secretKeyRoutes.current)
-    current(@Req() req: AuthenticatedRequest) {
-        return secretKeyService.current(req.authType, req.secretKeyId);
+    current(@CurrentPrincipal() principal: Principal) {
+        return secretKeyService.current(principal.authType, principal.secretKeyId);
     }
 
     @Route(secretKeyRoutes.teamMetrics)
@@ -23,7 +24,7 @@ export default class SecretKeyController extends Controller {
         @Param('teamId') teamId: string,
         @Query('days') days?: string
     ){
-        return secretKeyService.teamMetrics(teamId, days ? Number(days) : undefined);
+        return secretKeyService.teamMetrics(teamId, readDays(days));
     }
 
     @Route(secretKeyRoutes.keyUsage)
@@ -33,17 +34,16 @@ export default class SecretKeyController extends Controller {
         @Param('secretKeyId') secretKeyId: string,
         @Query('days') days?: string
     ){
-        return secretKeyService.keyUsage(teamId, secretKeyId, days ? Number(days) : undefined);
+        return secretKeyService.keyUsage(teamId, secretKeyId, readDays(days));
     }
 
     @Route(secretKeyRoutes.list)
     @Middleware(teamScoped(Resource.TEAM_SECRET_KEY))
     listByTeamId(
         @Param('teamId') teamId: string,
-        @Query('page') page?: string,
-        @Query('limit') limit?: string
+        @Pagination(SECRET_KEY_PAGE) page: Page
     ){
-        return secretKeyService.listByTeamId(teamId, page ? Number(page) : undefined, limit ? Number(limit) : undefined);
+        return secretKeyService.listByTeamId(teamId, page);
     }
 
     @Route(secretKeyRoutes.create)
@@ -52,9 +52,9 @@ export default class SecretKeyController extends Controller {
     create(
         @Param('teamId') teamId: string,
         @CurrentUser() userId: string,
-        @Body(schemaBody(typia.createValidate<CreateSecretKeyInput>())) body: CreateSecretKeyInput
+        @Body() input: CreateSecretKeyInput
     ){
-        return secretKeyService.create(teamId, userId, body);
+        return secretKeyService.create(teamId, userId, input);
     }
 
     @Route(secretKeyRoutes.revokeById)

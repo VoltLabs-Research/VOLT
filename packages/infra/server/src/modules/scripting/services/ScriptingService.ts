@@ -15,13 +15,16 @@ import type {
 } from '@volt/contracts/modules/scripting/domain';
 import ApplicationError from '@shared/errors/ApplicationError';
 import teamClusterSelectionService from '@modules/cluster/services/team-cluster/TeamClusterSelectionService';
-import type { PaginatedResult } from '@shared/persistence/persistence';
-import { paginate, readPageRequest, skipFor } from '@shared/persistence/paginate';
+import { paginate, type Page } from '@shared/persistence/paginate';
+import type { Paginated } from '@pollium/readable/http/responses';
 import { IsNull, Not } from 'typeorm';
 import type { FindOptionsWhere } from 'typeorm';
 import { randomUUID } from 'node:crypto';
 
-const DEFAULT_LIST_LIMIT = 500;
+export const SCRIPTING_NOTEBOOK_PAGE = {
+    defaultLimit: 500,
+    maxLimit: 500
+};
 
 const MIN_CONTAINER_CPUS = 0.5;
 const MIN_CONTAINER_MEMORY_MB = 128;
@@ -67,8 +70,6 @@ interface ListNotebooksInput{
     teamId: string;
     trajectoryId?: string;
     scope?: ScriptingNotebookScope;
-    page?: number;
-    limit?: number;
 }
 
 interface UpdateNotebookPatch{
@@ -104,8 +105,7 @@ const requireContainerResources = (resources: ScriptingNotebookContainerResource
 
 class ScriptingService{
     #notebookTemplate = new JupyterNotebookService();
-    async listNotebooks(input: ListNotebooksInput): Promise<PaginatedResult<ScriptingNotebookView>>{
-        const pageRequest = readPageRequest(input.page, input.limit, { defaultLimit: DEFAULT_LIST_LIMIT });
+    async listNotebooks(input: ListNotebooksInput, page: Page): Promise<Paginated<ScriptingNotebookView>>{
         const where: FindOptionsWhere<ScriptingNotebook> = { team: input.teamId };
 
         if(input.trajectoryId){
@@ -129,11 +129,11 @@ class ScriptingService{
                 createdByRef: CREATED_BY_SELECTION
             },
             order: { updatedAt: 'DESC' },
-            skip: skipFor(pageRequest),
-            take: pageRequest.limit
+            skip: page.offset,
+            take: page.limit
         });
 
-        return paginate([notebooks.map(toScriptingNotebookView), total], pageRequest);
+        return paginate([notebooks.map(toScriptingNotebookView), total], page);
     }
 
     async createNotebook(input: CreateNotebookInput): Promise<ScriptingNotebookView>{
@@ -245,7 +245,10 @@ class ScriptingService{
     }
 
     async deleteNotebook(input: NotebookIdentityInput): Promise<null>{
-        const notebook = await ScriptingNotebook.findOneBy({ id: input.notebookId });
+        const notebook = await ScriptingNotebook.findOneBy({
+            id: input.notebookId,
+            team: input.teamId
+        });
         if(!notebook){
             throw ApplicationError.notFound(ErrorCodes.RESOURCE_NOT_FOUND, 'Notebook not found');
         }
@@ -255,7 +258,10 @@ class ScriptingService{
         }
 
         await notebookCredentialService.revokeSecretKey(notebook);
-        await ScriptingNotebook.delete({ id: input.notebookId });
+        await ScriptingNotebook.delete({
+            id: notebook.id,
+            team: input.teamId
+        });
 
         await eventBus.emit('notebook.deleted', {
             notebookId: input.notebookId,

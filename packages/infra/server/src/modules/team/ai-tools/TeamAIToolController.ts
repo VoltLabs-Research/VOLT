@@ -3,7 +3,7 @@ import AIToolController from '@shared/ai/AIToolController';
 import { AITool, AIToolAccess } from '@shared/ai/tool';
 import type { AIToolScope } from '@shared/contracts/types/AiToolScope';
 import teamService from '@modules/team/services/TeamService';
-import teamMemberService from '@modules/team/services/TeamMemberService';
+import teamMemberService, { TEAM_MEMBER_PAGE } from '@modules/team/services/TeamMemberService';
 import teamAIIntegrationService from '@modules/team/services/TeamAIIntegrationService';
 import type { GetTeamContextInput } from '@volt/contracts/modules/team/ai-tools';
 
@@ -18,7 +18,10 @@ export default class TeamAIToolController extends AIToolController {
     })
     async getTeamContext(input: GetTeamContextInput & AIToolScope) {
         const team = await teamService.getById(input.teamId);
-        const { data: members } = await teamMemberService.listByTeamId(input.teamId);
+        const { items: members } = await teamMemberService.listByTeamId(input.teamId, {
+            limit: TEAM_MEMBER_PAGE.defaultLimit,
+            offset: 0
+        });
         const { integrations, providers } = await teamAIIntegrationService.listByTeamId(input.teamId);
         const { models } = await teamAIIntegrationService.listModels(input.teamId);
 

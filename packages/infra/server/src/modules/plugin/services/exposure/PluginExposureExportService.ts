@@ -6,7 +6,7 @@ import TrajectoryEntity from '@modules/trajectory/models/Trajectory';
 import path from 'node:path';
 import { v4 } from 'uuid';
 
-import type { DownloadStreamOutput } from '@shared/contracts/types/DownloadStream';
+import type { RawResponse } from '@pollium/readable/http/responses';
 import objectGatewayClient from '@modules/cluster/services/object-gateway/TeamClusterObjectGatewayClient';
 import clusterObjectArchiveService from '@modules/cluster/services/object-store/ClusterObjectArchiveService';
 import { TEAM_CLUSTER_OBJECT_STORE_BUCKET } from '@voltstack/daemon-cluster-client';
@@ -139,7 +139,7 @@ class PluginExposureExportService {
         return groups.flat().sort((left, right) => left.objectName.localeCompare(right.objectName));
     }
 
-    async exportAnalysisExposureBundle(params: PluginExposureExportParams): Promise<DownloadStreamOutput> {
+    async exportAnalysisExposureBundle(params: PluginExposureExportParams): Promise<RawResponse> {
         const pluginName = sanitizeDownloadName(params.pluginName, 'plugin');
         const teamClusterId = await this.resolveTeamClusterId(params.trajectoryId);
         const groupedFiles = groupAnalysisFilesByTimestep(

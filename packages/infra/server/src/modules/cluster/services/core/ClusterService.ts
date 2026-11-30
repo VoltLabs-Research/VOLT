@@ -39,8 +39,8 @@ import {
 import type { ClusterTransferJobState } from '@volt/contracts/modules/cluster/domain';
 import type { StoragePlacement } from '@modules/cluster/contracts/storage-placement';
 import ApplicationError from '@shared/errors/ApplicationError';
-import type { PaginatedResult } from '@shared/persistence/persistence';
-import { paginate, readPageRequest, skipFor } from '@shared/persistence/paginate';
+import { paginate, type Page } from '@shared/persistence/paginate';
+import type { Paginated } from '@pollium/readable/http/responses';
 import { TeamClusterStatus } from '@volt/contracts/modules/cluster/domain';
 import logger from '@shared/logger';
 import { ILike, In } from 'typeorm';
@@ -64,6 +64,16 @@ const TOKEN_REGENERATION_STATUSES = new Set<TeamClusterStatus>([
 ]);
 
 const escapeLikePattern = (value: string): string => value.replace(/[\\%_]/g, '\\$&');
+
+export const TEAM_CLUSTER_PAGE = {
+    defaultLimit: 100,
+    maxLimit: 500
+};
+
+export const CLUSTER_TRANSFER_JOB_PAGE = {
+    defaultLimit: 100,
+    maxLimit: 500
+};
 
 class ClusterService {
     async create(input: { teamId: string; userId: string; name: string }): Promise<{
@@ -105,47 +115,41 @@ class ClusterService {
         };
     }
 
-    async listByTeamId(input: {
-        teamId: string;
-        page?: number;
-        limit?: number;
-        search?: string;
-    }): Promise<PaginatedResult<TeamClusterView>> {
-        const search = input.search?.trim();
+    async listByTeamId(teamId: string, page: Page, searchText?: string): Promise<Paginated<TeamClusterView>> {
+        const search = searchText?.trim();
         const containsSearch = search ? ILike(`%${escapeLikePattern(search)}%`) : undefined;
         const where: FindOptionsWhere<TeamClusterEntity> | FindOptionsWhere<TeamClusterEntity>[] = containsSearch
             ? [
                 {
-                    team: input.teamId,
+                    team: teamId,
                     name: containsSearch
                 },
                 {
-                    team: input.teamId,
+                    team: teamId,
                     installedVersion: containsSearch
                 },
                 {
-                    team: input.teamId,
+                    team: teamId,
                     id: containsSearch
                 }
             ]
-            : { team: input.teamId };
+            : { team: teamId };
 
-        const pageRequest = readPageRequest(input.page, input.limit, { defaultLimit: 100 });
         const [entities, total] = await TeamClusterEntity.findAndCount({
             where,
             order: { createdAt: 'DESC' },
-            skip: skipFor(pageRequest),
-            take: pageRequest.limit
+            skip: page.offset,
+            take: page.limit
         });
         const activeTransfersByClusterId = await this.#findActiveTransfersByClusterId(
-            input.teamId,
+            teamId,
             entities.map((entity) => entity.id)
         );
         const data = entities.map((entity) => toTeamClusterViewFromEntity(entity, {
             activeTransfers: activeTransfersByClusterId.get(entity.id) ?? []
         }));
 
-        return paginate([data, total], pageRequest);
+        return paginate([data, total], page);
     }
 
     async getById(input: { teamId: string; teamClusterId: string }): Promise<{ teamCluster: TeamClusterView }> {
@@ -155,15 +159,12 @@ class ClusterService {
     async listTransferJobs(input: {
         teamId: string;
         teamClusterId: string;
-        page?: number;
-        limit?: number;
         state?: ClusterTransferJobState;
-    }): Promise<PaginatedResult<ClusterTransferJobView>> {
+    }, page: Page): Promise<Paginated<ClusterTransferJobView>> {
         const teamCluster = await requireOwnedTeamCluster(input.teamClusterId, input.teamId);
         const stateFilter = input.state === undefined
             ? {}
             : { state: input.state as ClusterTransferJobStateColumn };
-        const pageRequest = readPageRequest(input.page, input.limit, { defaultLimit: 100 });
 
         const [entities, total] = await ClusterTransferJobEntity.findAndCount({
             where: [
@@ -182,11 +183,11 @@ class ClusterService {
                 createdAt: 'DESC',
                 updatedAt: 'DESC'
             },
-            skip: skipFor(pageRequest),
-            take: pageRequest.limit
+            skip: page.offset,
+            take: page.limit
         });
 
-        return paginate([entities.map(toClusterTransferJobViewFromEntity), total], pageRequest);
+        return paginate([entities.map(toClusterTransferJobViewFromEntity), total], page);
     }
 
     async createTransferRequest(input: {

@@ -1,5 +1,6 @@
 import path from 'node:path';
-import type { CookieOptions, Request, Response } from 'express';
+import { stringifySetCookie, type SerializeOptions } from 'cookie';
+import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { ScriptingJupyterAccessGrant } from '@modules/scripting/services/ScriptingJupyterAccessGrant';
 import { resolveServerBaseUrl } from '@shared/utilities/server-url';
 import { TEAM_CLUSTER_SERVICE_EXPOSURE, type TeamClusterServiceExposure } from '@voltstack/daemon-cluster-client';
@@ -95,8 +96,9 @@ export const matchJupyterProxyPath = (requestUrl: string): JupyterProxyPathMatch
     };
 };
 
-const isSecureRequest = (req: Request): boolean => {
-    if (req.secure) {
+// Behind a TLS proxy the request arrives as http; X-Forwarded-Proto says the browser used https.
+const isSecureRequest = (req: FastifyRequest): boolean => {
+    if (req.protocol === 'https') {
         return true;
     }
 
@@ -106,36 +108,43 @@ const isSecureRequest = (req: Request): boolean => {
     return forwardedProto?.split(',')[0]?.trim()?.toLowerCase() === 'https';
 };
 
-const buildJupyterProxyAccessCookieOptions = (
-    req: Request,
+// The cookie the Jupyter proxy reads during the websocket upgrade, which carries no Authorization
+// header. It is sent only to the notebook's own proxy path.
+const accessCookie = (
+    req: FastifyRequest,
     teamId: string,
-    runtimeNotebookId: string
-): CookieOptions => ({
+    runtimeNotebookId: string,
+    value: string,
+    lifetime: Pick<SerializeOptions, 'maxAge' | 'expires'>
+): string => stringifySetCookie(JUPYTER_PROXY_ACCESS_TOKEN_COOKIE_NAME, value, {
     httpOnly: true,
     sameSite: 'lax',
     secure: isSecureRequest(req),
-    path: buildJupyterProxyBasePath(teamId, runtimeNotebookId)
+    path: buildJupyterProxyBasePath(teamId, runtimeNotebookId),
+    ...lifetime
 });
 
 export const setJupyterProxyAccessCookie = (
-    req: Request,
-    res: Response,
+    req: FastifyRequest,
+    reply: FastifyReply,
     accessGrant: ScriptingJupyterAccessGrant
 ): void => {
-    res.cookie(JUPYTER_PROXY_ACCESS_TOKEN_COOKIE_NAME, accessGrant.token, {
-        ...buildJupyterProxyAccessCookieOptions(req, accessGrant.teamId, accessGrant.runtimeNotebookId),
-        maxAge: accessGrant.maxAgeMs
-    });
+    const maxAgeSeconds = Math.floor(accessGrant.maxAgeMs / 1000);
+
+    reply.header('set-cookie', accessCookie(req, accessGrant.teamId, accessGrant.runtimeNotebookId, accessGrant.token, {
+        maxAge: maxAgeSeconds,
+        expires: new Date(Date.now() + maxAgeSeconds * 1000)
+    }));
 };
 
 export const clearJupyterProxyAccessCookie = (
-    req: Request,
-    res: Response,
+    req: FastifyRequest,
+    reply: FastifyReply,
     teamId: string,
     runtimeNotebookId: string
 ): void => {
-    res.clearCookie(
-        JUPYTER_PROXY_ACCESS_TOKEN_COOKIE_NAME,
-        buildJupyterProxyAccessCookieOptions(req, teamId, runtimeNotebookId)
-    );
+    reply.header('set-cookie', accessCookie(req, teamId, runtimeNotebookId, '', {
+        maxAge: 0,
+        expires: new Date(0)
+    }));
 };

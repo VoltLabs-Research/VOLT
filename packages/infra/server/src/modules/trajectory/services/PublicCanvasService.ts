@@ -16,7 +16,7 @@ import { PublicCanvasAccessMode } from '@modules/trajectory/services/TrajectoryS
 import trajectoryDumpStorageService from '@modules/trajectory/services/trajectory/TrajectoryDumpStorageService';
 import trajectoryAccessGuard from '@modules/trajectory/services/trajectory/TrajectoryAccessGuard';
 import {
-    ANALYSIS_LIST_MAX_LIMIT,
+    ALL_ANALYSES_PAGE,
     findAnalyses
 } from '@modules/trajectory/services/trajectory/TrajectoryQueries';
 import {
@@ -30,12 +30,12 @@ import { buildTrajectoryGlbObjectName } from '@modules/trajectory/services/traje
 import ApplicationError from '@shared/errors/ApplicationError';
 import { getClusterGlbStream } from '@shared/utilities/glb-stream-resolution';
 import { createDownloadStreamResponse } from '@shared/http/responses/download-response';
+import { paginate, type Page } from '@shared/persistence/paginate';
 
 import type Trajectory from '@modules/trajectory/models/Trajectory';
 import type { TrajectoryFrame } from '@shared/contracts/types/Trajectory';
-import type { DownloadStreamOutput } from '@shared/contracts/types/DownloadStream';
 import type { StreamableOutput } from '@shared/contracts/types/StreamableOutput';
-import type { PaginatedResult } from '@shared/persistence/persistence';
+import type { Paginated, RawResponse } from '@pollium/readable/http/responses';
 import type {
     CreateColoredModelInput,
     GetAtomsColumnarOutput,
@@ -63,7 +63,7 @@ import type { GetSimulationCellByTrajectoryOutput } from '@shared/contracts/oper
 import type { GetPluginByIdOutput } from '@shared/contracts/operations/GetPluginById';
 import type { GetPluginExposureGLBOutput } from '@shared/contracts/operations/GetPluginExposureGLB';
 import type { GetPluginListingDocumentsOutput } from '@shared/contracts/operations/GetPluginListingDocuments';
-import type { GetSubListingOutput } from '@shared/contracts/operations/GetSubListing';
+import type { SubListingInput, SubListingOutput } from '@modules/plugin/services/listing-row/PluginListingQueryService';
 import type { GetPluginExposurePanelsResponse } from '@volt/contracts/modules/plugin/panel';
 import trajectoryCatalogService from '@modules/trajectory/services/trajectory/TrajectoryCatalogService';
 import { getTrajectoryAtoms } from '@modules/trajectory/services/trajectory/TrajectoryAtomsService';
@@ -122,7 +122,7 @@ class PublicCanvasService{
         return preview;
     }
 
-    async dump(input: PublicCanvasRequest & { timestep: string }): Promise<DownloadStreamOutput>{
+    async dump(input: PublicCanvasRequest & { timestep: string }): Promise<RawResponse>{
         try{
             await trajectoryAccessGuard.assertReadable(input.trajectoryId, input.userId);
 
@@ -162,18 +162,17 @@ class PublicCanvasService{
         }
     }
 
-    async listAnalyses(input: PublicCanvasRequest & { page?: number; limit?: number }): Promise<GetAnalysesByTrajectoryIdOutput>{
+    async listAnalyses(input: PublicCanvasRequest, page: Page): Promise<GetAnalysesByTrajectoryIdOutput>{
         await trajectoryAccessGuard.assertReadable(input.trajectoryId, input.userId);
 
         const analyses = await findAnalyses({
             where: { trajectory: input.trajectoryId },
             relations: [AnalysisRelation.Trajectory, AnalysisRelation.Plugin],
-            page: input.page,
-            limit: input.limit,
+            page,
             order: { createdAt: 'DESC' }
         });
 
-        const data = analyses.data.map((entity) => {
+        const items = analyses.items.map((entity) => {
             const analysis = toAnalysisLike(entity);
             return {
                 ...analysis.props,
@@ -182,10 +181,7 @@ class PublicCanvasService{
             };
         });
 
-        return {
-            ...analyses,
-            data
-        } as unknown as GetAnalysesByTrajectoryIdOutput;
+        return paginate([items, analyses.total], page) as unknown as GetAnalysesByTrajectoryIdOutput;
     }
 
     async simulationCell(input: PublicCanvasRequest & { timestep?: number }): Promise<GetSimulationCellByTrajectoryOutput>{
@@ -197,9 +193,9 @@ class PublicCanvasService{
         });
     }
 
-    async listSceneArtifacts(input: Guest<ListTrajectorySceneArtifactsInput>): Promise<PaginatedResult<unknown>>{
+    async listSceneArtifacts(input: Guest<ListTrajectorySceneArtifactsInput>, page: Page): Promise<Paginated<unknown>>{
         await trajectoryAccessGuard.assertReadable(input.trajectoryId, input.userId);
-        return sceneArtifactQueryService.listByTrajectory(input);
+        return sceneArtifactQueryService.listByTrajectory(input, page);
     }
 
     async colorCodingProperties(input: Guest<TrajectoryExposureScope>): Promise<GetColorCodingPropertiesOutput>{
@@ -254,9 +250,9 @@ class PublicCanvasService{
 
         const analyses = await findAnalyses({
             where: { trajectory: input.trajectoryId },
-            limit: ANALYSIS_LIST_MAX_LIMIT
+            page: ALL_ANALYSES_PAGE
         });
-        const pluginAttached = analyses.data.some((analysis) => analysis.plugin === input.pluginId);
+        const pluginAttached = analyses.items.some((analysis) => analysis.plugin === input.pluginId);
         if(!pluginAttached) throw ApplicationError.notFound(ErrorCodes.PLUGIN_NOT_FOUND, 'Plugin not found');
 
         return pluginCrudService.getPluginById(input.pluginId);
@@ -267,10 +263,7 @@ class PublicCanvasService{
         exposureName?: string;
         exposureId?: string;
         analysisId?: string;
-        page?: number;
-        limit?: number;
-        sortAsc?: boolean;
-    }): Promise<GetPluginListingDocumentsOutput>{
+    }, page: Page): Promise<GetPluginListingDocumentsOutput>{
         const trajectory = await trajectoryAccessGuard.assertReadable(input.trajectoryId, input.userId);
         if(input.analysisId) await this.#requireOwnedAnalysis(input.analysisId, input.trajectoryId, input.pluginId);
 
@@ -280,11 +273,8 @@ class PublicCanvasService{
             exposureId: input.exposureId,
             teamId: trajectory.team,
             trajectoryId: input.trajectoryId,
-            analysisId: input.analysisId,
-            page: input.page,
-            limit: input.limit,
-            sortAsc: input.sortAsc
-        });
+            analysisId: input.analysisId
+        }, page);
     }
 
     async exposurePanels(input: AnalysisScopedRequest & { timestep: number }): Promise<GetPluginExposurePanelsResponse>{
@@ -298,13 +288,10 @@ class PublicCanvasService{
         });
     }
 
-    async subListing(input: AnalysisScopedRequest & {
-        exposureId: string;
-        timestep: number;
-        subListingName: string;
-        page?: number;
-        limit?: number;
-    }): Promise<GetSubListingOutput>{
+    async subListing(
+        input: AnalysisScopedRequest & Omit<SubListingInput, 'teamId'>,
+        page: Page
+    ): Promise<SubListingOutput>{
         await trajectoryAccessGuard.assertReadable(input.trajectoryId, input.userId);
         const analysis = await this.#requireOwnedAnalysis(input.analysisId, input.trajectoryId);
 
@@ -313,10 +300,8 @@ class PublicCanvasService{
             exposureId: input.exposureId,
             timestep: input.timestep,
             subListingName: input.subListingName,
-            teamId: analysis.team,
-            page: input.page,
-            limit: input.limit
-        });
+            teamId: analysis.team
+        }, page);
     }
 
     async pluginExposureGLB(input: AnalysisScopedRequest & {

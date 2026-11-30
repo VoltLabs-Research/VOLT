@@ -30,7 +30,8 @@ import registryGateway from '@modules/plugin/services/plugin/RegistryGateway';
 import { mapPluginToRecord } from '@modules/plugin/services/plugin/PluginQueries';
 import eventBus from '@shared/events/PostgresEventBus';
 import { createDownloadStreamResponse } from '@shared/http/responses/download-response';
-import type { DownloadStreamOutput } from '@shared/contracts/types/DownloadStream';
+import type { RawResponse } from '@pollium/readable/http/responses';
+import type { Readable } from 'node:stream';
 import type { PluginRecord } from '@modules/plugin/contracts/plugin';
 import { TEAM_CLUSTER_OBJECT_STORE_BUCKET } from '@voltstack/daemon-cluster-client';
 import { DaemonCommand } from '@volt/contracts/modules/cluster/daemon-commands';
@@ -96,8 +97,8 @@ class PluginArchiveService {
         return placement.props.primaryClusterId;
     }
 
-    async exportPlugin(pluginId: string): Promise<DownloadStreamOutput> {
-        const plugin = await requirePlugin(pluginId);
+    async exportPlugin(pluginId: string, teamId: string): Promise<RawResponse> {
+        const plugin = await requirePlugin(pluginId, teamId);
         const entrypoint = plugin.props.workflow.entrypoint;
         const ownerClusterId = await this.resolveOwnerClusterId(pluginId);
         const binaryObjectPath = entrypoint?.binaryObjectPath;
@@ -129,7 +130,7 @@ class PluginArchiveService {
         });
 
         return createDownloadStreamResponse({
-            stream: archive.stream,
+            stream: archive.body as Readable,
             contentType: 'application/zip',
             filename: `${pluginId}.zip`
         });

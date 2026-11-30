@@ -1,33 +1,33 @@
 import PipelineRunEntity from '@modules/plugin/models/PipelineRun';
-import { paginate, readPageRequest, skipFor } from '@shared/persistence/paginate';
-import type { PaginatedResult } from '@shared/persistence/persistence';
+import { paginate, type Page } from '@shared/persistence/paginate';
+import type { Paginated } from '@pollium/readable/http/responses';
 import type { PipelineRun } from '@volt/contracts/modules/plugin/pipeline-run';
 
-const LIST_DEFAULT_LIMIT = 50;
+export const PIPELINE_RUN_PAGE = {
+    defaultLimit: 50,
+    maxLimit: 500
+};
 
 export interface GetPipelineRunsByTrajectoryIdInput{
     teamId: string;
     trajectoryId: string;
-    page?: number;
-    limit?: number;
 }
 
 export const toWireRun = (run: PipelineRunEntity): PipelineRun => run.toJSON() as unknown as PipelineRun;
 
 export const getPipelineRunsByTrajectoryId = async (
-    input: GetPipelineRunsByTrajectoryIdInput
-): Promise<PaginatedResult<PipelineRun>> => {
-    const pageRequest = readPageRequest(input.page, input.limit, { defaultLimit: LIST_DEFAULT_LIMIT });
-
+    input: GetPipelineRunsByTrajectoryIdInput,
+    page: Page
+): Promise<Paginated<PipelineRun>> => {
     const [runs, total] = await PipelineRunEntity.findAndCount({
         where: {
             team: input.teamId,
             trajectory: input.trajectoryId
         },
         order: { createdAt: 'DESC' },
-        skip: skipFor(pageRequest),
-        take: pageRequest.limit
+        skip: page.offset,
+        take: page.limit
     });
 
-    return paginate([runs.map(toWireRun), total], pageRequest);
+    return paginate([runs.map(toWireRun), total], page);
 };

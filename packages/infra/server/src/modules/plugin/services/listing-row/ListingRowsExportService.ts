@@ -15,7 +15,7 @@ import type {
     ExportListingRowsByAnalysisIdOutput
 } from '@modules/plugin/services/listing-row/ListingRowTypes';
 import { LISTING_COLUMNS } from '@modules/plugin/services/listing-row/ListingTableAggregation';
-import type { DownloadStreamOutput } from '@shared/contracts/types/DownloadStream';
+import type { RawResponse } from '@pollium/readable/http/responses';
 import clusterObjectArchiveService from '@modules/cluster/services/object-store/ClusterObjectArchiveService';
 import type { ArchiveInlineEntry } from '@volt/contracts/modules/cluster/daemon-archive';
 
@@ -107,7 +107,7 @@ class ListingRowsExportService {
         return entries;
     }
 
-    private presentSingleInlineEntry(payload: ExportListingRowsByAnalysisIdOutput, entry: ArchiveInlineEntry): DownloadStreamOutput {
+    private presentSingleInlineEntry(payload: ExportListingRowsByAnalysisIdOutput, entry: ArchiveInlineEntry): RawResponse {
         const filename = entry.name.split('/').pop() || `AnalysisID-${payload.analysisId}.csv`;
 
         return createDownloadStreamResponse({
@@ -117,7 +117,7 @@ class ListingRowsExportService {
         });
     }
 
-    async present(payload: ExportListingRowsByAnalysisIdOutput): Promise<DownloadStreamOutput> {
+    async present(payload: ExportListingRowsByAnalysisIdOutput): Promise<RawResponse> {
         if (payload.listings.length <= 1 && payload.subListings.length === 0 && payload.config === undefined) {
             const listing = payload.listings[0] || this.getEmptyListing();
             const listingName = sanitizeDownloadName(listing.listingName, 'listing');

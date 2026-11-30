@@ -12,7 +12,7 @@ import { socketIOEmitter } from '@modules/socket/services/SocketIOEmitter';
 import { socketIOEventRegistry } from '@modules/socket/services/SocketIOEventRegistry';
 import { socketIORoomManager } from '@modules/socket/services/SocketIORoomManager';
 import { toSocketConnection } from '@modules/socket/socket/SocketConnectionMapper';
-import { TRACE_ID_HEADER } from '@shared/http/middleware/request-context';
+import { TRACE_ID_HEADER } from '@pollium/readable/app/trace';
 import { resolvePublicFileUrl } from '@shared/services/FilesystemStorageService';
 import logger from '@shared/logger';
 import type http from 'http';

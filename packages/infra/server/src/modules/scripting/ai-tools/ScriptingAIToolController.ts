@@ -2,7 +2,8 @@ import typia from 'typia';
 import AIToolController from '@shared/ai/AIToolController';
 import { AITool, AIToolAccess } from '@shared/ai/tool';
 import type { AIToolScope } from '@shared/contracts/types/AiToolScope';
-import scriptingService from '@modules/scripting/services/ScriptingService';
+import { parsePagination } from '@pollium/readable/http/params';
+import scriptingService, { SCRIPTING_NOTEBOOK_PAGE } from '@modules/scripting/services/ScriptingService';
 import scriptingSessionService from '@modules/scripting/services/ScriptingSessionService';
 import type {
     CreateScriptingNotebookInput,
@@ -35,7 +36,14 @@ export default class ScriptingAIToolController extends AIToolController {
         permission: 'scripting:read'
     })
     async listScriptingNotebooks(input: ListScriptingNotebooksInput & AIToolScope) {
-        const { total, data } = await scriptingService.listNotebooks(input);
+        const { total, items: data } = await scriptingService.listNotebooks({
+            teamId: input.teamId,
+            trajectoryId: input.trajectoryId,
+            scope: input.scope
+        }, parsePagination({
+            page: input.page ?? 1,
+            limit: input.limit ?? 500
+        }, SCRIPTING_NOTEBOOK_PAGE));
         return {
             summary: `Found ${total} scripting notebooks.`,
             data

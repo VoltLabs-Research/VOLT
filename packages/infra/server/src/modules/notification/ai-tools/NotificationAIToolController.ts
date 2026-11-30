@@ -2,7 +2,8 @@ import typia from 'typia';
 import AIToolController from '@shared/ai/AIToolController';
 import { AITool, AIToolAccess } from '@shared/ai/tool';
 import type { AIToolScope } from '@shared/contracts/types/AiToolScope';
-import notificationService from '@modules/notification/services/NotificationService';
+import { parsePagination } from '@pollium/readable/http/params';
+import notificationService, { NOTIFICATION_PAGE } from '@modules/notification/services/NotificationService';
 import type { GetNotificationsInput } from '@volt/contracts/modules/notification/ai-tools';
 
 export default class NotificationAIToolController extends AIToolController {
@@ -15,11 +16,11 @@ export default class NotificationAIToolController extends AIToolController {
         permission: null
     })
     async getNotifications(input: GetNotificationsInput & AIToolScope) {
-        const { data, total, page, limit, totalPages } = await notificationService.getMyNotifications({
-            page: 1,
-            limit: 20,
-            ...input
-        });
+        const pageNumber = input.page ?? 1;
+        const { items: data, total, page: { limit } } = await notificationService.getMyNotifications(input.userId, parsePagination({
+            page: pageNumber,
+            limit: input.limit ?? 20
+        }, NOTIFICATION_PAGE));
 
         const unreadCount = data.reduce((count, notification) => count + (notification.read ? 0 : 1), 0);
 
@@ -32,9 +33,9 @@ export default class NotificationAIToolController extends AIToolController {
             data: {
                 notifications,
                 total,
-                page,
+                page: pageNumber,
                 limit,
-                totalPages
+                totalPages: Math.ceil(total / limit)
             }
         };
     }

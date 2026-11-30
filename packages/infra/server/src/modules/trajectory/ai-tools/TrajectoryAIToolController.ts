@@ -14,7 +14,8 @@ import type {
     MoveTrajectoryInput,
     UpdateTrajectoryInput
 } from '@volt/contracts/modules/trajectory/ai-tools';
-import trajectoryCatalogService from '@modules/trajectory/services/trajectory/TrajectoryCatalogService';
+import { parsePagination } from '@pollium/readable/http/params';
+import trajectoryCatalogService, { TRAJECTORY_PAGE } from '@modules/trajectory/services/trajectory/TrajectoryCatalogService';
 import teamMetricsQueryService from '@modules/trajectory/services/trajectory/TeamMetricsQueryService';
 import { cloneTrajectory } from '@modules/trajectory/services/trajectory/TrajectoryCloneService';
 import trajectoryDownloadService from '@modules/trajectory/services/trajectory/TrajectoryDownloadService';
@@ -30,7 +31,7 @@ export default class TrajectoryAIToolController extends AIToolController {
         permission: 'trajectory:read'
     })
     async listTrajectories(input: ListTrajectoriesInput & AIToolScope) {
-        const { total, data } = await trajectoryCatalogService.getByTeamId(input);
+        const { total, items: data } = await trajectoryCatalogService.getByTeamId(input, parsePagination(input, TRAJECTORY_PAGE));
         return {
             summary: `Found ${total} trajectories.`,
             data
@@ -46,7 +47,7 @@ export default class TrajectoryAIToolController extends AIToolController {
         permission: 'trajectory:read'
     })
     async listPublicTrajectories(input: ListPublicTrajectoriesInput & AIToolScope) {
-        const { total, data } = await trajectoryCatalogService.listPublicByTeamId(input);
+        const { total, items: data } = await trajectoryCatalogService.listPublicByTeamId(input, parsePagination(input, TRAJECTORY_PAGE));
         return {
             summary: `Found ${total} public trajectories.`,
             data
@@ -77,8 +78,8 @@ export default class TrajectoryAIToolController extends AIToolController {
         access: AIToolAccess.Read,
         permission: 'trajectory:read'
     })
-    async getTrajectory(input: GetTrajectoryInput) {
-        const trajectory = await trajectoryCatalogService.getById(input.trajectoryId);
+    async getTrajectory(input: GetTrajectoryInput & AIToolScope) {
+        const trajectory = await trajectoryCatalogService.getById(input.trajectoryId, input.teamId);
         return {
             summary: `Trajectory "${trajectory.name}" (${trajectory.status}).`,
             data: trajectory

@@ -7,7 +7,7 @@ import SceneArtifactEntity from '@modules/trajectory/models/SceneArtifact';
 import TrajectoryEntity from '@modules/trajectory/models/Trajectory';
 import ApplicationError from '@shared/errors/ApplicationError';
 import { getClusterGlbStream } from '@shared/utilities/glb-stream-resolution';
-import type { DownloadStreamOutput } from '@shared/contracts/types/DownloadStream';
+import type { RawResponse } from '@pollium/readable/http/responses';
 import type { GetPluginExposureExportInput } from '@shared/contracts/operations/GetPluginExposureExport';
 import type {
     GetPluginExposureGLBInput,
@@ -125,7 +125,7 @@ class PluginExposureArtifactService {
         }
     }
 
-    async getExposureChart(input: GetPluginExposureChartInput): Promise<DownloadStreamOutput> {
+    async getExposureChart(input: GetPluginExposureChartInput): Promise<RawResponse> {
         const artifact = await SceneArtifactEntity.findOneBy({ id: input.artifactId });
         if (!artifact || artifact.sourceType !== 'plugin-exposure') {
             throw ApplicationError.notFound(ErrorCodes.FILE_NOT_FOUND, 'File not found');
@@ -171,7 +171,7 @@ class PluginExposureArtifactService {
         }
     }
 
-    async getExposureExport(input: GetPluginExposureExportInput): Promise<DownloadStreamOutput> {
+    async getExposureExport(input: GetPluginExposureExportInput): Promise<RawResponse> {
         const analysis = await this.#requireTeamAnalysis(input.analysisId, input.teamId);
         const pluginEntity = await PluginEntity.findOneBy({ id: analysis.plugin });
         const pluginName = pluginEntity

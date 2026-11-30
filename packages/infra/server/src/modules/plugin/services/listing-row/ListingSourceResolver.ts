@@ -6,8 +6,12 @@ interface ResolvedListingSource {
     analysisId: string;
 }
 
-export const resolveAnalysisCluster = async (analysisId: string): Promise<string | undefined> => {
-    const analysis = await AnalysisEntity.findOneBy({ id: analysisId });
+// The cluster holding an analysis's rows, for an analysis of the team asking only.
+export const resolveAnalysisCluster = async (analysisId: string, teamId: string): Promise<string | undefined> => {
+    const analysis = await AnalysisEntity.findOneBy({
+        id: analysisId,
+        team: teamId
+    });
     return analysis?.computeClusterId ?? undefined;
 };
 
@@ -15,7 +19,7 @@ export const resolvePluginListingSource = async (
     input: { pluginId: string; teamId: string; analysisId?: string; trajectoryId?: string }
 ): Promise<ResolvedListingSource | null> => {
     if (input.analysisId) {
-        const teamClusterId = await resolveAnalysisCluster(input.analysisId);
+        const teamClusterId = await resolveAnalysisCluster(input.analysisId, input.teamId);
 
         return teamClusterId
             ? {

@@ -41,7 +41,10 @@ class PipelineExecutionPlanner {
             throw cannotExecute('Pipeline has no stages to execute');
         }
 
-        const trajectory = await TrajectoryEntity.findOneBy({ id: input.trajectoryId });
+        const trajectory = await TrajectoryEntity.findOneBy({
+            id: input.trajectoryId,
+            team: input.teamId
+        });
         if (!trajectory) {
             throw ApplicationError.badRequest(ErrorCodes.TRAJECTORY_NOT_FOUND, 'Trajectory not found');
         }

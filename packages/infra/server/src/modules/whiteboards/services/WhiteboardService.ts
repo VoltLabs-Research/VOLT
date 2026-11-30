@@ -13,7 +13,7 @@ import objectGatewayClient from '@modules/cluster/services/object-gateway/TeamCl
 import teamClusterSelectionService from '@modules/cluster/services/team-cluster/TeamClusterSelectionService';
 import { CatalogFolderKind } from '@shared/catalog/CatalogFolder';
 import CatalogFolder from '@shared/persistence/models/CatalogFolder';
-import { paginate, readPageRequest, skipFor } from '@shared/persistence/paginate';
+import { paginate, type Page } from '@shared/persistence/paginate';
 import { IsNull } from 'typeorm';
 import type { FindOptionsWhere } from 'typeorm';
 import { Readable } from 'node:stream';
@@ -22,7 +22,10 @@ import { TEAM_CLUSTER_OBJECT_STORE_BUCKET } from '@voltstack/daemon-cluster-clie
 
 const EMPTY_STATE = Buffer.from(JSON.stringify(EMPTY_WHITEBOARD_SCENE));
 
-const DEFAULT_LIST_LIMIT = 500;
+export const WHITEBOARD_PAGE = {
+    defaultLimit: 500,
+    maxLimit: 500
+};
 
 const presentWhiteboard = (whiteboard: Whiteboard) => {
     const editor = whiteboard.lastEditedByRef;
@@ -50,7 +53,7 @@ class WhiteboardService{
 
     async createWhiteboard(teamId: string, userId: string, input: { title: string; folderId?: string | null }){
         if(input.folderId){
-            await this.#requireFolder(teamId, input.folderId);
+            await this.requireFolder(teamId, input.folderId);
         }
 
         const storageClusterId = await teamClusterSelectionService.resolveStorageClusterId(teamId);
@@ -88,8 +91,7 @@ class WhiteboardService{
         return presentWhiteboard(whiteboard);
     }
 
-    async listWhiteboards(teamId: string, query: { folderId?: string; page?: number; limit?: number }){
-        const pageRequest = readPageRequest(query.page, query.limit, { defaultLimit: DEFAULT_LIST_LIMIT });
+    async listWhiteboards(teamId: string, query: { folderId?: string }, page: Page){
         const where: FindOptionsWhere<Whiteboard> = { team: teamId };
 
         if(query.folderId){
@@ -109,11 +111,11 @@ class WhiteboardService{
                 }
             },
             order: { updatedAt: 'DESC' },
-            skip: skipFor(pageRequest),
-            take: pageRequest.limit
+            skip: page.offset,
+            take: page.limit
         });
 
-        return paginate([whiteboards.map(presentWhiteboard), total], pageRequest);
+        return paginate([whiteboards.map(presentWhiteboard), total], page);
     }
 
     async getWhiteboard(teamId: string, whiteboardId: string){
@@ -134,7 +136,10 @@ class WhiteboardService{
     async deleteWhiteboard(teamId: string, whiteboardId: string, userId: string): Promise<void>{
         const whiteboard = await this.#getOwned(teamId, whiteboardId);
 
-        await Whiteboard.delete({ id: whiteboardId });
+        await Whiteboard.delete({
+            id: whiteboard.id,
+            team: teamId
+        });
 
         try{
             await objectGatewayClient.deleteByPrefix(
@@ -157,7 +162,7 @@ class WhiteboardService{
         const whiteboard = await this.#getOwned(teamId, whiteboardId);
 
         if(folderId !== null){
-            await this.#requireFolder(teamId, folderId);
+            await this.requireFolder(teamId, folderId);
         }
 
         whiteboard.folder = folderId;
@@ -251,7 +256,7 @@ class WhiteboardService{
         };
     }
 
-    async #requireFolder(teamId: string, folderId: string): Promise<void>{
+    async requireFolder(teamId: string, folderId: string): Promise<void>{
         const exists = await CatalogFolder.existsBy({
             id: folderId,
             team: teamId,

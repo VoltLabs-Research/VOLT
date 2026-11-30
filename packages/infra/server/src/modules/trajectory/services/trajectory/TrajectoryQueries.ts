@@ -1,36 +1,41 @@
 import AnalysisEntity from '@modules/analysis/models/Analysis';
 import { buildAnalysisRelationOptions } from '@modules/analysis/services/AnalysisQueries';
-import { paginate, readPageRequest, skipFor } from '@shared/persistence/paginate';
+import { paginate, type Page } from '@shared/persistence/paginate';
 
 import type { AnalysisRelationName } from '@modules/analysis/contracts/analysis';
-import type { PaginatedResult } from '@shared/persistence/persistence';
+import type { Paginated } from '@pollium/readable/http/responses';
 import type { FindOptionsOrder, FindOptionsWhere } from 'typeorm';
 
-const ANALYSIS_LIST_DEFAULT_LIMIT = 100;
 export const ANALYSIS_LIST_MAX_LIMIT = 1000;
+
+export const ANALYSIS_LIST_PAGE = {
+    defaultLimit: 100,
+    maxLimit: ANALYSIS_LIST_MAX_LIMIT
+};
+
+// Every analysis a single query may return, for the callers that read them all at once.
+export const ALL_ANALYSES_PAGE: Page = {
+    limit: ANALYSIS_LIST_MAX_LIMIT,
+    offset: 0
+};
 
 interface FindAnalysesOptions{
     where: FindOptionsWhere<AnalysisEntity>;
     relations?: readonly AnalysisRelationName[];
     order?: FindOptionsOrder<AnalysisEntity>;
-    page?: number;
-    limit?: number;
+    page: Page;
 }
 
-export const findAnalyses = async (options: FindAnalysesOptions): Promise<PaginatedResult<AnalysisEntity>> => {
-    const { where, relations, order } = options;
-    const pageRequest = readPageRequest(options.page, options.limit, {
-        defaultLimit: ANALYSIS_LIST_DEFAULT_LIMIT,
-        maxLimit: ANALYSIS_LIST_MAX_LIMIT
-    });
+export const findAnalyses = async (options: FindAnalysesOptions): Promise<Paginated<AnalysisEntity>> => {
+    const { where, relations, order, page } = options;
 
     const [analyses, total] = await AnalysisEntity.findAndCount({
         where,
         ...buildAnalysisRelationOptions(relations),
         ...(order === undefined ? {} : { order }),
-        skip: skipFor(pageRequest),
-        take: pageRequest.limit
+        skip: page.offset,
+        take: page.limit
     });
 
-    return paginate([analyses, total], pageRequest);
+    return paginate([analyses, total], page);
 };

@@ -6,8 +6,7 @@ import { AIMessageRole } from '@volt/contracts/modules/ai/domain';
 import type { ChatMessagePart } from '@volt/contracts/modules/ai/chat';
 import ApplicationError from '@shared/errors/ApplicationError';
 import { ErrorCodes } from '@core/constants/error-codes';
-import type { PageRequest } from '@shared/persistence/paginate';
-import { skipFor } from '@shared/persistence/paginate';
+import type { Page } from '@shared/persistence/paginate';
 
 export interface ChatMessageDraft {
     id?: string;
@@ -62,12 +61,12 @@ class ChatMessageService {
         });
     }
 
-    newest(conversationId: string, page: PageRequest): Promise<[AIMessage[], number]> {
+    newest(conversationId: string, page: Page): Promise<[AIMessage[], number]> {
         return AIMessage.findAndCount({
             where: { conversationId },
             order: { position: 'DESC' },
             take: page.limit,
-            skip: skipFor(page)
+            skip: page.offset
         });
     }
 

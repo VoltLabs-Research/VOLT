@@ -1,14 +1,15 @@
-import Controller, { Middleware } from '@shared/http/Controller';
-import { Route } from '@shared/http/route';
-import { Param, Query, CurrentUser } from '@shared/http/params';
-import { teamScoped } from '@modules/team/controllers/middleware/team-scoped';
-import { protect } from '@modules/auth/controllers/middleware/authentication';
+import { Route } from '@pollium/readable/http/Controller';
+import { Param, Query } from '@pollium/readable/http/params';
+import { Middleware } from '@pollium/readable/http/middleware';
+import { AuthenticatedController } from '@pollium/readable/auth/guards';
+import { CurrentUser } from '@pollium/readable/auth/params';
+import { teamScoped } from '@modules/team/guards/team-scoped';
 import { Resource } from '@core/constants/resources';
 import dailyActivityService from '@modules/daily-activity/services/DailyActivityService';
 import { dailyActivityRoutes } from '@volt/contracts/modules/daily-activity/routes';
 
-@Middleware(protect, teamScoped(Resource.DAILY_ACTIVITY))
-export default class DailyActivityController extends Controller {
+@Middleware(teamScoped(Resource.DAILY_ACTIVITY))
+export default class DailyActivityController extends AuthenticatedController {
     @Route(dailyActivityRoutes.getTeamActivitySummary)
     async getTeamActivitySummary(
         @Param('teamId') teamId: string,

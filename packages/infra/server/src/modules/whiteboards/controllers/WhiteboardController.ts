@@ -1,13 +1,13 @@
-import typia from 'typia';
-import Controller, { Middleware } from '@shared/http/Controller';
-import { Route, Status } from '@shared/http/route';
-import { Body, schemaBody, Param, Query, CurrentUser, Res } from '@shared/http/params';
-import { teamScoped } from '@modules/team/controllers/middleware/team-scoped';
-import { protect } from '@modules/auth/controllers/middleware/authentication';
+import { Route, Status } from '@pollium/readable/http/Controller';
+import { Body, Pagination, Param, Query, type Page } from '@pollium/readable/http/params';
+import { Middleware } from '@pollium/readable/http/middleware';
+import { RawResponse } from '@pollium/readable/http/responses';
+import { AuthenticatedController } from '@pollium/readable/auth/guards';
+import { CurrentUser } from '@pollium/readable/auth/params';
+import { teamScoped } from '@modules/team/guards/team-scoped';
 import { Resource } from '@core/constants/resources';
-import { pipeStreamToResponse } from '@shared/http/responses/pipe-stream';
-import whiteboardService from '@modules/whiteboards/services/WhiteboardService';
-import whiteboardFolderService from '@modules/whiteboards/services/WhiteboardFolderService';
+import whiteboardService, { WHITEBOARD_PAGE } from '@modules/whiteboards/services/WhiteboardService';
+import whiteboardFolderService, { WHITEBOARD_FOLDER_PAGE } from '@modules/whiteboards/services/WhiteboardFolderService';
 import { whiteboardRoutes } from '@volt/contracts/modules/whiteboards/routes';
 import type {
     CreateWhiteboardInput,
@@ -18,48 +18,38 @@ import type {
     UploadWhiteboardAssetInput,
     SaveWhiteboardStateInput
 } from '@volt/contracts/modules/whiteboards/http';
-import express from 'express';
-import type { Response } from 'express';
 
-const stateBodyParser = express.json({ limit: '10mb' });
+// A board's scene, with the shapes and the embedded images it holds, outgrows the JSON limit of others.
+const STATE_BODY_LIMIT = 10 * 1024 * 1024;
 
-const readPage = (query: Record<string, string>) => ({
-    page: query.page !== undefined ? Number(query.page) : undefined,
-    limit: query.limit !== undefined ? Number(query.limit) : undefined
-});
-
-@Middleware(protect, teamScoped(Resource.WHITEBOARD))
-export default class WhiteboardController extends Controller {
+@Middleware(teamScoped(Resource.WHITEBOARD))
+export default class WhiteboardController extends AuthenticatedController {
     @Route(whiteboardRoutes.create)
     @Status(201)
     createWhiteboard(
         @Param('teamId') teamId: string,
         @CurrentUser() userId: string,
-        @Body(schemaBody(typia.createValidate<CreateWhiteboardInput>())) body: CreateWhiteboardInput
+        @Body() input: CreateWhiteboardInput
     ){
-        return whiteboardService.createWhiteboard(teamId, userId, body);
+        return whiteboardService.createWhiteboard(teamId, userId, input);
     }
 
     @Route(whiteboardRoutes.list)
     listWhiteboards(
         @Param('teamId') teamId: string,
-        @Query() query: Record<string, string>
+        @Pagination(WHITEBOARD_PAGE) page: Page,
+        @Query('folderId') folderId?: string
     ){
-        return whiteboardService.listWhiteboards(teamId, {
-            folderId: query.folderId,
-            ...readPage(query)
-        });
+        return whiteboardService.listWhiteboards(teamId, { folderId }, page);
     }
 
     @Route(whiteboardRoutes.listFolders)
     listFolders(
         @Param('teamId') teamId: string,
-        @Query() query: Record<string, string>
+        @Pagination(WHITEBOARD_FOLDER_PAGE) page: Page,
+        @Query('parentId') parentId?: string
     ){
-        return whiteboardFolderService.listFolders(teamId, {
-            parentId: query.parentId,
-            ...readPage(query)
-        });
+        return whiteboardFolderService.listFolders(teamId, { parentId }, page);
     }
 
     @Route(whiteboardRoutes.getFolder)
@@ -75,18 +65,18 @@ export default class WhiteboardController extends Controller {
     createFolder(
         @Param('teamId') teamId: string,
         @CurrentUser() userId: string,
-        @Body(schemaBody(typia.createValidate<CreateWhiteboardFolderInput>())) body: CreateWhiteboardFolderInput
+        @Body() input: CreateWhiteboardFolderInput
     ){
-        return whiteboardFolderService.createFolder(teamId, userId, body);
+        return whiteboardFolderService.createFolder(teamId, userId, input);
     }
 
     @Route(whiteboardRoutes.updateFolder)
     updateFolder(
         @Param('teamId') teamId: string,
         @Param('folderId') folderId: string,
-        @Body(schemaBody(typia.createValidate<UpdateWhiteboardFolderInput>())) body: UpdateWhiteboardFolderInput
+        @Body() input: UpdateWhiteboardFolderInput
     ){
-        return whiteboardFolderService.updateFolder(teamId, folderId, body);
+        return whiteboardFolderService.updateFolder(teamId, folderId, input);
     }
 
     @Route(whiteboardRoutes.removeFolder)
@@ -111,9 +101,9 @@ export default class WhiteboardController extends Controller {
         @Param('teamId') teamId: string,
         @Param('whiteboardId') whiteboardId: string,
         @CurrentUser() userId: string,
-        @Body(schemaBody(typia.createValidate<UpdateWhiteboardInput>())) body: UpdateWhiteboardInput
+        @Body() input: UpdateWhiteboardInput
     ) {
-        return whiteboardService.updateWhiteboard(teamId, whiteboardId, userId, body);
+        return whiteboardService.updateWhiteboard(teamId, whiteboardId, userId, input);
     }
 
     @Route(whiteboardRoutes.remove)
@@ -126,37 +116,32 @@ export default class WhiteboardController extends Controller {
     }
 
     @Route(whiteboardRoutes.move)
-    @Status(200)
     moveWhiteboard(
         @Param('teamId') teamId: string,
         @Param('whiteboardId') whiteboardId: string,
-        @Body(schemaBody(typia.createValidate<MoveWhiteboardInput>())) body: MoveWhiteboardInput
+        @Body() input: MoveWhiteboardInput
     ){
-        return whiteboardService.moveWhiteboard(teamId, whiteboardId, body.folderId);
+        return whiteboardService.moveWhiteboard(teamId, whiteboardId, input.folderId);
     }
 
     @Route(whiteboardRoutes.getState)
     async getWhiteboardState(
         @Param('teamId') teamId: string,
-        @Param('whiteboardId') whiteboardId: string,
-        @Res() res: Response
-    ): Promise<void>{
-        const stream = await whiteboardService.getWhiteboardState(teamId, whiteboardId);
-        await pipeStreamToResponse(res, stream, {
-            'Content-Type': 'application/json',
-            'Cache-Control': 'no-cache'
+        @Param('whiteboardId') whiteboardId: string
+    ): Promise<RawResponse>{
+        return new RawResponse(await whiteboardService.getWhiteboardState(teamId, whiteboardId), 'application/json', 200, {
+            'cache-control': 'no-cache'
         });
     }
 
-    @Route(whiteboardRoutes.saveState)
-    @Middleware(stateBodyParser)
+    @Route(whiteboardRoutes.saveState, { bodyLimit: STATE_BODY_LIMIT })
     saveWhiteboardState(
         @Param('teamId') teamId: string,
         @Param('whiteboardId') whiteboardId: string,
         @CurrentUser() userId: string,
-        @Body(schemaBody(typia.createValidate<SaveWhiteboardStateInput>())) body: SaveWhiteboardStateInput
+        @Body() state: SaveWhiteboardStateInput
     ) {
-        return whiteboardService.saveWhiteboardState(teamId, whiteboardId, userId, Buffer.from(JSON.stringify(body)));
+        return whiteboardService.saveWhiteboardState(teamId, whiteboardId, userId, Buffer.from(JSON.stringify(state)));
     }
 
     @Route(whiteboardRoutes.uploadAsset)
@@ -165,22 +150,21 @@ export default class WhiteboardController extends Controller {
         @Param('teamId') teamId: string,
         @Param('whiteboardId') whiteboardId: string,
         @CurrentUser() userId: string,
-        @Body(schemaBody(typia.createValidate<UploadWhiteboardAssetInput>())) body: UploadWhiteboardAssetInput
+        @Body() input: UploadWhiteboardAssetInput
     ) {
-        return whiteboardService.uploadWhiteboardAsset(teamId, whiteboardId, userId, body);
+        return whiteboardService.uploadWhiteboardAsset(teamId, whiteboardId, userId, input);
     }
 
     @Route(whiteboardRoutes.getAsset)
     async getWhiteboardAsset(
         @Param('teamId') teamId: string,
         @Param('whiteboardId') whiteboardId: string,
-        @Param('assetId') assetId: string,
-        @Res() res: Response
-    ): Promise<void> {
-        const output = await whiteboardService.getWhiteboardAsset(teamId, whiteboardId, assetId);
-        await pipeStreamToResponse(res, output.stream, {
-            'Content-Type': output.mimetype || 'application/octet-stream',
-            'Cache-Control': 'public, max-age=31536000'
+        @Param('assetId') assetId: string
+    ): Promise<RawResponse> {
+        const asset = await whiteboardService.getWhiteboardAsset(teamId, whiteboardId, assetId);
+
+        return new RawResponse(asset.stream, asset.mimetype || 'application/octet-stream', 200, {
+            'cache-control': 'public, max-age=31536000'
         });
     }
 }

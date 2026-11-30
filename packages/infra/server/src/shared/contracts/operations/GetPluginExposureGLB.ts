@@ -1,5 +1,4 @@
-
-import type { DownloadStreamOutput } from '@shared/contracts/types/DownloadStream';
+import type { RawResponse } from '@pollium/readable/http/responses';
 
 export interface GetPluginExposureGLBInput {
     teamId: string;
@@ -10,4 +9,4 @@ export interface GetPluginExposureGLBInput {
     acceptEncoding?: string;
 }
 
-export type GetPluginExposureGLBOutput = DownloadStreamOutput;
+export type GetPluginExposureGLBOutput = RawResponse;

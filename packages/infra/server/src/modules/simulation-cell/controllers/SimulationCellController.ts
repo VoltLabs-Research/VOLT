@@ -1,26 +1,26 @@
-import Controller, { Middleware } from '@shared/http/Controller';
-import { Route } from '@shared/http/route';
-import { Param, Query } from '@shared/http/params';
-import { teamScoped } from '@modules/team/controllers/middleware/team-scoped';
-import { protect } from '@modules/auth/controllers/middleware/authentication';
+import { Route } from '@pollium/readable/http/Controller';
+import { Pagination, Param, Query, type Page } from '@pollium/readable/http/params';
+import { Middleware } from '@pollium/readable/http/middleware';
+import { AuthenticatedController } from '@pollium/readable/auth/guards';
+import { teamScoped } from '@modules/team/guards/team-scoped';
 import { Resource } from '@core/constants/resources';
-import simulationCellService from '@modules/simulation-cell/services/SimulationCellService';
+import simulationCellService, { SIMULATION_CELL_PAGE } from '@modules/simulation-cell/services/SimulationCellService';
 import { simulationCellRoutes } from '@volt/contracts/modules/simulation-cell/routes';
 
-@Middleware(protect, teamScoped(Resource.SIMULATION_CELL))
-export default class SimulationCellController extends Controller {
+@Middleware(teamScoped(Resource.SIMULATION_CELL))
+export default class SimulationCellController extends AuthenticatedController {
     @Route(simulationCellRoutes.list)
     list(
         @Param('teamId') teamId: string,
-        @Query() query: Record<string, string>
+        @Pagination(SIMULATION_CELL_PAGE) page: Page,
+        @Query('trajectoryId') trajectoryId?: string,
+        @Query('timestep') timestep?: string
     ){
         return simulationCellService.list({
             teamId,
-            page: query.page,
-            limit: query.limit,
-            trajectoryId: query.trajectoryId,
-            timestep: query.timestep
-        });
+            trajectoryId,
+            timestep
+        }, page);
     }
 
     @Route(simulationCellRoutes.getByTrajectory)
@@ -37,7 +37,10 @@ export default class SimulationCellController extends Controller {
     }
 
     @Route(simulationCellRoutes.get)
-    getById(@Param('simulationCellId') simulationCellId: string) {
-        return simulationCellService.getById(simulationCellId);
+    getById(
+        @Param('teamId') teamId: string,
+        @Param('simulationCellId') simulationCellId: string
+    ) {
+        return simulationCellService.getById(teamId, simulationCellId);
     }
 }

@@ -7,7 +7,7 @@ import type {
 } from '@modules/cluster/services/reverse-channel/reverse-channel-protocol';
 import type { TeamClusterReverseTunnelStream } from '@modules/cluster/services/reverse-channel/TeamClusterReverseTunnelStream';
 import ApplicationError from '@shared/errors/ApplicationError';
-import { getHttpRequestContext } from '@shared/http/request-context';
+import { traceId } from '@pollium/readable/app/trace';
 import logger from '@shared/logger';
 import type { Readable } from 'node:stream';
 import {
@@ -65,8 +65,8 @@ const readPayloadBytes = (payload?: object): number | undefined => {
 
 class TeamClusterDaemonClient {
     private buildPayloadWithMetadata(payload?: object): Record<string, unknown> | undefined {
-        const requestContext = getHttpRequestContext();
-        if (!payload && !requestContext) {
+        const requestTraceId = traceId();
+        if (!payload && !requestTraceId) {
             return undefined;
         }
 
@@ -74,9 +74,7 @@ class TeamClusterDaemonClient {
             ...(payload || {}),
             metadata: {
                 ...(payload as { metadata?: Record<string, unknown> } | undefined)?.metadata,
-                traceId: requestContext?.traceId,
-                requestMethod: requestContext?.method,
-                requestPath: requestContext?.path
+                traceId: requestTraceId
             }
         };
     }
@@ -92,7 +90,6 @@ class TeamClusterDaemonClient {
         describeOutcome: (value: T) => string
     ): Promise<T> {
         logger.info({
-            traceId: getHttpRequestContext()?.traceId,
             teamClusterId,
             command,
             responseType,

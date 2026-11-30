@@ -1,7 +1,6 @@
 import type { TrajectoryProps } from '@shared/contracts/types/Trajectory';
 import type { SceneArtifactProps } from '@shared/contracts/types/SceneArtifact';
 import type { GlbContentEncoding } from '@shared/utilities/glb-stream-resolution';
-import type { PaginatedResult } from '@shared/persistence/persistence';
 import type { ParticleFilterCombinator } from '@volt/contracts/modules/trajectory/http';
 import type { Readable } from 'node:stream';
 import type { ReadStream } from 'node:fs';
@@ -20,16 +19,15 @@ export interface TrajectoryRecord extends TrajectoryProps {
 
 export interface GetTrajectoriesByTeamIdInput {
     teamId: string;
-    page?: number;
-    limit?: number;
     folderId?: string;
     search?: string;
 }
 
 export interface UpdateTrajectoryByIdInput {
+    teamId: string;
     trajectoryId: string;
-    name: string;
-    isPublic: boolean;
+    name?: string;
+    isPublic?: boolean;
 }
 
 export interface MoveTrajectoryInput extends WireMoveTrajectoryInput {
@@ -49,15 +47,11 @@ export interface PublicTeamDiscoveryView {
 
 export interface ListPublicTeamTrajectoriesInput {
     teamId: string;
-    page?: number;
-    limit?: number;
     search?: string;
 }
 
-export interface ListPublicTeamTrajectoriesOutput extends PaginatedResult<TrajectoryRecord> {
-    _meta: {
-        team: PublicTeamDiscoveryView;
-    };
+export interface PublicTeamTrajectoriesMeta {
+    team: PublicTeamDiscoveryView;
 }
 
 export interface CloneTrajectoryInput extends WireCloneTrajectoryInput {
@@ -213,8 +207,6 @@ export interface ListTeamSceneArtifactsInput {
     sourceType?: SceneArtifactProps['sourceType'];
     analysisId?: string;
     timestep?: number;
-    page?: number;
-    limit?: number;
 }
 
 export interface ListTrajectorySceneArtifactsInput {
@@ -223,8 +215,6 @@ export interface ListTrajectorySceneArtifactsInput {
     analysisId?: string;
     projection?: 'raw' | 'renderable-exposures';
     timestep?: number;
-    page?: number;
-    limit?: number;
 }
 
 export enum PublicCanvasAccessMode {

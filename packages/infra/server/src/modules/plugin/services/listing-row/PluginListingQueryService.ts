@@ -16,78 +16,83 @@ import {
     resolveAnalysisCluster,
     resolvePluginListingSource
 } from '@modules/plugin/services/listing-row/ListingSourceResolver';
-import {
-    resolveListingPagination,
-    type GetListingRowsByAnalysisIdInput,
-    type GetListingRowsByAnalysisIdOutput
+import type {
+    GetListingRowsByAnalysisIdInput,
+    GetListingRowsByAnalysisIdOutput
 } from '@modules/plugin/services/listing-row/ListingRowTypes';
 import teamClusterDaemonClient from '@modules/cluster/services/team-cluster/TeamClusterDaemonClient';
-import type { DownloadStreamOutput } from '@shared/contracts/types/DownloadStream';
 import type {
     ExportPluginListingDocumentsInput,
     GetPluginListingDocumentsInput,
     GetPluginListingDocumentsOutput
 } from '@shared/contracts/operations/GetPluginListingDocuments';
-import type { GetSubListingInput, GetSubListingOutput } from '@shared/contracts/operations/GetSubListing';
+import type { GetSubListingInput } from '@shared/contracts/operations/GetSubListing';
 import { createSerializedDownloadResponse } from '@shared/http/responses/download-response';
-import { ExportType, type PaginatedResult } from '@shared/persistence/persistence';
+import { paginate, type Page } from '@shared/persistence/paginate';
+import { ExportType } from '@shared/persistence/persistence';
 import { DaemonCommand } from '@volt/contracts/modules/cluster/daemon-commands';
+import type { Paginated, RawResponse } from '@pollium/readable/http/responses';
+import type { SubListingColumn } from '@volt/contracts/modules/plugin/listing';
 
-type PageMeta = Omit<PaginatedResult<never>, 'data' | '_meta'>;
+export { LISTING_PAGE } from '@modules/plugin/services/listing-row/ListingRowTypes';
 
-const emptyPage = () => ({
-    data: [],
-    total: 0,
-    page: 1,
-    totalPages: 0,
-    limit: 0
+export type SubListingInput = Omit<GetSubListingInput, 'page' | 'limit'>;
+
+export interface SubListingMeta {
+    subListingName: string;
+    columns: SubListingColumn[];
+}
+
+export type SubListingOutput = Paginated<Record<string, unknown> & { _id: string }, SubListingMeta>;
+
+// The daemon still pages by page number. A page asked for by offset is read from the page it falls
+// in, and the answer says the offset its rows start at.
+const daemonPageOf = (page: Page): number => Math.floor(page.offset / page.limit) + 1;
+
+const answeredPage = (daemonPage: number, limit: number): Page => ({
+    limit,
+    offset: (daemonPage - 1) * limit
 });
 
 class PluginListingQueryService {
-    async getListingRowsByAnalysisId(input: GetListingRowsByAnalysisIdInput): Promise<GetListingRowsByAnalysisIdOutput> {
-        const { page, limit } = resolveListingPagination(input);
-        const teamClusterId = await resolveAnalysisCluster(input.analysisId);
+    async getListingRowsByAnalysisId(input: GetListingRowsByAnalysisIdInput, page: Page): Promise<GetListingRowsByAnalysisIdOutput> {
+        const daemonPage = daemonPageOf(page);
+        const teamClusterId = await resolveAnalysisCluster(input.analysisId, input.teamId);
         if (!teamClusterId) {
-            return emptyPage();
+            return paginate([[], 0], answeredPage(daemonPage, page.limit));
         }
 
         const daemonResult = await this.#listListings(teamClusterId, {
             teamId: input.teamId,
             analysisId: input.analysisId,
-            page,
-            limit
+            page: daemonPage,
+            limit: page.limit
         });
         const rows = await enrichDaemonListingRows({
             rows: daemonResult.data,
             fallbackAnalysisId: input.analysisId
         });
 
-        return {
-            data: rows.map(mapDaemonRowByAnalysis),
-            ...this.#pageMeta(daemonResult, page, limit)
-        };
+        return paginate([rows.map(mapDaemonRowByAnalysis), daemonResult.total || 0], answeredPage(daemonPage, page.limit));
     }
 
-    async getPluginListingDocuments(input: GetPluginListingDocumentsInput): Promise<GetPluginListingDocumentsOutput> {
-        const { page, limit } = resolveListingPagination(input);
+    async getPluginListingDocuments(input: GetPluginListingDocumentsInput, page: Page): Promise<GetPluginListingDocumentsOutput> {
+        const daemonPage = daemonPageOf(page);
         const resolved = await resolvePluginListingSource(input);
         if (!resolved) {
-            return {
-                ...emptyPage(),
-                _meta: {
-                    pluginId: '',
-                    exposureName: '',
-                    exposureId: '',
-                    columns: [],
-                    subListingNames: []
-                }
-            };
+            return paginate([[], 0], answeredPage(daemonPage, page.limit), {
+                pluginId: '',
+                exposureName: '',
+                exposureId: '',
+                columns: [],
+                subListingNames: []
+            });
         }
 
         const daemonResult = await this.#listListings(resolved.teamClusterId, {
             ...this.#pluginListingFilter(input, resolved.analysisId),
-            page,
-            limit
+            page: daemonPage,
+            limit: page.limit
         });
         const rows = await enrichDaemonListingRows({
             rows: daemonResult.data,
@@ -95,20 +100,16 @@ class PluginListingQueryService {
         });
         const firstRow = rows[0];
 
-        return {
-            data: rows.map(mapDaemonRow),
-            ...this.#pageMeta(daemonResult, page, limit),
-            _meta: {
-                pluginId: input.pluginId,
-                exposureName: input.exposureName || firstRow?.exposureName || '',
-                exposureId: input.exposureId || firstRow?.exposureId || '',
-                columns: buildListingColumns(rows, daemonResult.columns),
-                subListingNames: daemonResult.subListingNames ?? firstRow?.subListingNames ?? []
-            }
-        };
+        return paginate([rows.map(mapDaemonRow), daemonResult.total || 0], answeredPage(daemonPage, page.limit), {
+            pluginId: input.pluginId,
+            exposureName: input.exposureName || firstRow?.exposureName || '',
+            exposureId: input.exposureId || firstRow?.exposureId || '',
+            columns: buildListingColumns(rows, daemonResult.columns),
+            subListingNames: daemonResult.subListingNames ?? firstRow?.subListingNames ?? []
+        });
     }
 
-    async exportPluginListingDocuments(input: ExportPluginListingDocumentsInput): Promise<DownloadStreamOutput> {
+    async exportPluginListingDocuments(input: ExportPluginListingDocumentsInput): Promise<RawResponse> {
         const format = input.format ?? ExportType.Json;
         const resolved = await resolvePluginListingSource(input);
 
@@ -138,16 +139,14 @@ class PluginListingQueryService {
         });
     }
 
-    async getSubListing(input: GetSubListingInput): Promise<GetSubListingOutput> {
-        const { page, limit } = resolveListingPagination(input);
-        const teamClusterId = await resolveAnalysisCluster(input.analysisId);
+    async getSubListing(input: SubListingInput, page: Page): Promise<SubListingOutput> {
+        const daemonPage = daemonPageOf(page);
+        const teamClusterId = await resolveAnalysisCluster(input.analysisId, input.teamId);
         if (!teamClusterId) {
-            return {
-                ...emptyPage(),
+            return paginate([[], 0], answeredPage(daemonPage, page.limit), {
                 subListingName: input.subListingName,
-                columns: [],
-                rows: []
-            };
+                columns: []
+            });
         }
 
         const daemonResult = await teamClusterDaemonClient.command<DaemonPaginatedResult<DaemonSubListingRow>>(
@@ -159,8 +158,8 @@ class PluginListingQueryService {
                 exposureId: input.exposureId,
                 timestep: input.timestep,
                 subListingName: input.subListingName,
-                page,
-                limit
+                page: daemonPage,
+                limit: page.limit
             }
         );
 
@@ -169,15 +168,13 @@ class PluginListingQueryService {
             ...(doc.row ?? {})
         }));
 
-        return {
+        return paginate([rows, daemonResult.total || 0], answeredPage(daemonPage, page.limit), {
             subListingName: input.subListingName,
             columns: Object.keys(daemonResult.data[0]?.row ?? {}).map((key) => ({
                 label: key,
                 sortable: true
-            })),
-            rows,
-            ...this.#pageMeta(daemonResult, page, limit)
-        };
+            }))
+        });
     }
 
     #listListings(teamClusterId: string, payload: Record<string, unknown>): Promise<DaemonPaginatedResult> {
@@ -199,15 +196,6 @@ class PluginListingQueryService {
             trajectoryId: input.trajectoryId,
             exposureId: input.exposureId,
             exposureName: input.exposureName
-        };
-    }
-
-    #pageMeta(daemonResult: DaemonPaginatedResult, page: number, limit: number): PageMeta {
-        return {
-            total: daemonResult.total || 0,
-            page: daemonResult.page || page,
-            totalPages: daemonResult.totalPages || 1,
-            limit: daemonResult.limit || limit
         };
     }
 }

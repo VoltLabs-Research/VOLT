@@ -2,7 +2,8 @@ import typia from 'typia';
 import AIToolController from '@shared/ai/AIToolController';
 import { AITool, AIToolAccess, BrowserAITool } from '@shared/ai/tool';
 import type { AIToolScope } from '@shared/contracts/types/AiToolScope';
-import conversationService from '@modules/ai/services/ConversationService';
+import { parsePagination } from '@pollium/readable/http/params';
+import conversationService, { CONVERSATION_PAGE } from '@modules/ai/services/ConversationService';
 import modelResolver from '@modules/ai/services/ModelResolver';
 import chatCompactionService from '@modules/ai/services/chat/ChatCompactionService';
 import chatStreamService from '@modules/ai/services/chat/ChatStreamService';
@@ -43,7 +44,10 @@ export default class AiAIToolController extends AIToolController {
         permission: 'ai-conversation:read'
     })
     async listConversations(input: ListConversationsInput & AIToolScope) {
-        const { total, data } = await conversationService.list(input);
+        const { total, items: data } = await conversationService.list(input, parsePagination({
+            page: input.page ?? 1,
+            limit: input.limit ?? CONVERSATION_PAGE.defaultLimit
+        }, CONVERSATION_PAGE));
         return {
             summary: `Found ${total} conversations.`,
             data,

@@ -50,8 +50,12 @@ export const projectWorkflowColumns = (workflow: Workflow, pluginId: string) => 
     };
 };
 
-export const requirePluginEntity = async (pluginId: string): Promise<PluginEntity> => {
-    const pluginEntity = await PluginEntity.findOneBy({ id: pluginId });
+// With a team, only that team's plugin is found; without one (the public canvas, internal work) any.
+export const requirePluginEntity = async (pluginId: string, teamId?: string): Promise<PluginEntity> => {
+    const pluginEntity = await PluginEntity.findOneBy({
+        id: pluginId,
+        ...(teamId === undefined ? {} : { team: teamId })
+    });
 
     if(!pluginEntity){
         throw ApplicationError.notFound(ErrorCodes.PLUGIN_NOT_FOUND, 'Plugin not found');
@@ -60,8 +64,8 @@ export const requirePluginEntity = async (pluginId: string): Promise<PluginEntit
     return pluginEntity;
 };
 
-export const requirePlugin = async (pluginId: string): Promise<Plugin> => {
-    return toPluginLike(await requirePluginEntity(pluginId));
+export const requirePlugin = async (pluginId: string, teamId?: string): Promise<Plugin> => {
+    return toPluginLike(await requirePluginEntity(pluginId, teamId));
 };
 
 export const persistProjectedWorkflow = async (pluginId: string, workflow: Workflow): Promise<Plugin> => {

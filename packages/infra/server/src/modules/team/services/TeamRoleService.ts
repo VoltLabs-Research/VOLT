@@ -3,27 +3,32 @@ import { ErrorCodes } from '@core/constants/error-codes';
 import TeamMember from '@modules/team/models/TeamMember';
 import TeamRole from '@modules/team/models/TeamRole';
 import ApplicationError from '@shared/errors/ApplicationError';
-import { paginate, readPageRequest, skipFor } from '@shared/persistence/paginate';
-import type { PaginatedResult } from '@shared/persistence/persistence';
+import { paginate, type Page } from '@shared/persistence/paginate';
+import type { Paginated } from '@pollium/readable/http/responses';
 import type { CreateTeamRoleInput, UpdateTeamRoleInput } from '@volt/contracts/modules/team/http';
 
-const DEFAULT_ROLE_LIMIT = 10;
+export const TEAM_ROLE_PAGE = {
+    defaultLimit: 10,
+    maxLimit: 500
+};
 
 class TeamRoleService{
-    async listByTeamId(teamId: string, page = 1, limit = DEFAULT_ROLE_LIMIT): Promise<PaginatedResult<TeamRole>>{
-        const pageRequest = readPageRequest(page, limit, { defaultLimit: DEFAULT_ROLE_LIMIT });
-
+    async listByTeamId(teamId: string, page: Page): Promise<Paginated<TeamRole>>{
         const [roles, total] = await TeamRole.findAndCount({
             where: { team: teamId },
-            skip: skipFor(pageRequest),
-            take: pageRequest.limit
+            skip: page.offset,
+            take: page.limit
         });
 
-        return paginate([roles, total], pageRequest);
+        return paginate([roles, total], page);
     }
 
-    async getById(roleId: string): Promise<TeamRole>{
-        const role = await TeamRole.findOneBy({ id: roleId });
+    // A role is reached only through the team it belongs to.
+    async getById(teamId: string, roleId: string): Promise<TeamRole>{
+        const role = await TeamRole.findOneBy({
+            id: roleId,
+            team: teamId
+        });
         if(!role){
             throw ApplicationError.notFound(ErrorCodes.TEAM_ROLE_NOT_FOUND, 'TeamRole not found');
         }
@@ -35,7 +40,8 @@ class TeamRoleService{
             team: teamId,
             name: input.name,
             permissions: [...new Set(input.permissions ?? [])],
-            isSystem: input.isSystem ?? false
+            // System roles come only with a new team: a role made here can always be renamed and deleted.
+            isSystem: false
         }).save();
 
         await eventBus.emit('team-role.created', {
@@ -48,11 +54,8 @@ class TeamRoleService{
         return newRole;
     }
 
-    async updateById(roleId: string, input: UpdateTeamRoleInput): Promise<TeamRole>{
-        const currentRole = await TeamRole.findOneBy({ id: roleId });
-        if(!currentRole){
-            throw ApplicationError.notFound(ErrorCodes.TEAM_ROLE_NOT_FOUND, 'Team role not found');
-        }
+    async updateById(teamId: string, roleId: string, input: UpdateTeamRoleInput): Promise<TeamRole>{
+        const currentRole = await this.getById(teamId, roleId);
         if(currentRole.isSystem && input.name && input.name !== currentRole.name){
             throw ApplicationError.forbidden(ErrorCodes.TEAM_ROLE_IS_SYSTEM, 'Cannot rename system roles');
         }
@@ -73,10 +76,7 @@ class TeamRoleService{
     }
 
     async deleteById(teamId: string, roleId: string, userId: string): Promise<{ success: boolean }>{
-        const roleToDelete = await TeamRole.findOneBy({ id: roleId });
-        if(!roleToDelete){
-            throw ApplicationError.notFound(ErrorCodes.TEAM_ROLE_NOT_FOUND, 'Team role not found');
-        }
+        const roleToDelete = await this.getById(teamId, roleId);
         if(roleToDelete.isSystem){
             throw ApplicationError.forbidden(ErrorCodes.TEAM_ROLE_IS_SYSTEM, 'Cannot delete system roles');
         }

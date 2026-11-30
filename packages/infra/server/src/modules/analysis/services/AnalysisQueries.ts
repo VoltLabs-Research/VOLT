@@ -3,13 +3,16 @@ import type { FindOptionsRelations, FindOptionsSelect, FindOptionsWhere } from '
 import AnalysisEntity from '@modules/analysis/models/Analysis';
 import BaseModel from '@shared/persistence/BaseModel';
 import { isEntityId } from '@shared/persistence/entity-id';
-import { paginate, readPageRequest, skipFor } from '@shared/persistence/paginate';
+import { paginate, type Page } from '@shared/persistence/paginate';
 import { AnalysisRelation } from '@modules/analysis/contracts/analysis';
 import type { AnalysisRelationName } from '@modules/analysis/contracts/analysis';
 import type { Analysis, AnalysisProps } from '@shared/contracts/types/AnalysisProps';
-import type { PaginatedResult } from '@shared/persistence/persistence';
+import type { Paginated } from '@pollium/readable/http/responses';
 
-const SEARCH_DEFAULT_LIMIT = 20;
+export const ANALYSIS_SEARCH_PAGE = {
+    defaultLimit: 20,
+    maxLimit: 500
+};
 
 const NAME_SELECTION = {
     id: true,
@@ -131,8 +134,6 @@ interface FindByTeamAndSearchOptions{
     teamId: string;
     search: string;
     trajectoryIds?: string[];
-    page?: number;
-    limit?: number;
     relations?: readonly AnalysisRelationName[];
 }
 
@@ -140,10 +141,8 @@ export const findByTeamAndSearch = async ({
     teamId,
     search,
     trajectoryIds = [],
-    page,
-    limit,
     relations
-}: FindByTeamAndSearchOptions): Promise<PaginatedResult<Analysis>> => {
+}: FindByTeamAndSearchOptions, page: Page): Promise<Paginated<Analysis>> => {
     const normalizedSearch = search.trim();
     const where: FindOptionsWhere<AnalysisEntity>[] = [{
         team: teamId,
@@ -164,14 +163,13 @@ export const findByTeamAndSearch = async ({
         });
     }
 
-    const pageRequest = readPageRequest(page, limit, { defaultLimit: SEARCH_DEFAULT_LIMIT });
     const [analyses, total] = await AnalysisEntity.findAndCount({
         where,
         ...buildAnalysisRelationOptions(relations),
         order: { createdAt: 'DESC' },
-        skip: skipFor(pageRequest),
-        take: pageRequest.limit
+        skip: page.offset,
+        take: page.limit
     });
 
-    return paginate([analyses.map((analysis) => toAnalysisLike(analysis)), total], pageRequest);
+    return paginate([analyses.map((analysis) => toAnalysisLike(analysis)), total], page);
 };

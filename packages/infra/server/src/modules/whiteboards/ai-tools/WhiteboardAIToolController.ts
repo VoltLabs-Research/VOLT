@@ -2,7 +2,8 @@ import typia from 'typia';
 import AIToolController from '@shared/ai/AIToolController';
 import { AITool, AIToolAccess, BrowserAITool } from '@shared/ai/tool';
 import type { AIToolScope } from '@shared/contracts/types/AiToolScope';
-import whiteboardService from '@modules/whiteboards/services/WhiteboardService';
+import { parsePagination } from '@pollium/readable/http/params';
+import whiteboardService, { WHITEBOARD_PAGE } from '@modules/whiteboards/services/WhiteboardService';
 import whiteboardFolderService from '@modules/whiteboards/services/WhiteboardFolderService';
 import { EMPTY_WHITEBOARD_SCENE } from '@modules/whiteboards/contracts/whiteboard';
 import type { WhiteboardScene } from '@modules/whiteboards/contracts/whiteboard';
@@ -42,11 +43,10 @@ export default class WhiteboardAIToolController extends AIToolController {
         permission: 'whiteboard:read'
     })
     async listWhiteboards(input: ListWhiteboardsInput & AIToolScope) {
-        const { total, data } = await whiteboardService.listWhiteboards(input.teamId, {
-            page: 1,
-            limit: 50,
-            ...input
-        });
+        const { total, items: data } = await whiteboardService.listWhiteboards(input.teamId, { folderId: input.folderId }, parsePagination({
+            page: input.page ?? 1,
+            limit: input.limit ?? 50
+        }, WHITEBOARD_PAGE));
         return {
             summary: `Found ${total} whiteboards.`,
             data

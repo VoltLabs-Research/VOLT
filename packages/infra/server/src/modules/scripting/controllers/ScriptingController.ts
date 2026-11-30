@@ -1,46 +1,47 @@
-import typia from 'typia';
-import express from 'express';
-import Controller, { Middleware } from '@shared/http/Controller';
-import { Route, Status } from '@shared/http/route';
-import { Body, schemaBody, Param, Query, CurrentUser, Req, Res } from '@shared/http/params';
-import { teamScoped } from '@modules/team/controllers/middleware/team-scoped';
-import { protect } from '@modules/auth/controllers/middleware/authentication';
+import { Route, Status } from '@pollium/readable/http/Controller';
+import { Body, Pagination, Param, Query, Reply, Req, type Page } from '@pollium/readable/http/params';
+import { Middleware } from '@pollium/readable/http/middleware';
+import { AuthenticatedController } from '@pollium/readable/auth/guards';
+import { CurrentUser } from '@pollium/readable/auth/params';
+import { teamScoped } from '@modules/team/guards/team-scoped';
 import { Resource } from '@core/constants/resources';
-import scriptingService from '@modules/scripting/services/ScriptingService';
+import scriptingService, { SCRIPTING_NOTEBOOK_PAGE } from '@modules/scripting/services/ScriptingService';
 import scriptingSessionService from '@modules/scripting/services/ScriptingSessionService';
 import notebookKernelService from '@modules/scripting/services/NotebookKernelService';
 import { clearJupyterProxyAccessCookie, setJupyterProxyAccessCookie } from '@modules/scripting/services/ScriptingJupyterProxySupport';
 import { scriptingRoutes } from '@volt/contracts/modules/scripting/routes';
-import { NOTEBOOK_MEDIA_TYPE, type ScriptingNotebookScope } from '@volt/contracts/modules/scripting/domain';
+import type { ScriptingNotebookScope } from '@volt/contracts/modules/scripting/domain';
 import type {
     CreateScriptingNotebookInput,
     UpdateScriptingNotebookInput,
     CreateScriptingJupyterSessionInput
 } from '@volt/contracts/modules/scripting/http';
-import BaseResponse from '@shared/http/responses/BaseResponse';
-import type { AuthenticatedRequest } from '@shared/contracts/types/AuthenticatedRequest';
-import type { Response } from 'express';
+import type { FastifyReply, FastifyRequest } from 'fastify';
+import type { IValidation } from 'typia';
 
 // A notebook's document, with the images its outputs hold: larger than the JSON bodies of other requests.
-const notebookDocumentBody = express.json({
-    type: NOTEBOOK_MEDIA_TYPE,
-    limit: '64mb'
+const NOTEBOOK_DOCUMENT_LIMIT = 64 * 1024 * 1024;
+
+// The document is checked as a notebook by the service, which answers its own code for a bad one.
+const notebookDocument = (input: unknown): IValidation<unknown> => ({
+    success: true,
+    data: input
 });
 
-@Middleware(protect, teamScoped(Resource.SCRIPTING))
-export default class ScriptingController extends Controller {
+@Middleware(teamScoped(Resource.SCRIPTING))
+export default class ScriptingController extends AuthenticatedController {
     @Route(scriptingRoutes.listNotebooks)
     listNotebooks(
         @Param('teamId') teamId: string,
-        @Query() query: Record<string, string>
+        @Pagination(SCRIPTING_NOTEBOOK_PAGE) page: Page,
+        @Query('trajectoryId') trajectoryId?: string,
+        @Query('scope') scope?: ScriptingNotebookScope
     ) {
         return scriptingService.listNotebooks({
             teamId,
-            trajectoryId: query.trajectoryId,
-            scope: query.scope as ScriptingNotebookScope | undefined,
-            page: query.page !== undefined ? Number(query.page) : undefined,
-            limit: query.limit !== undefined ? Number(query.limit) : undefined
-        });
+            trajectoryId,
+            scope
+        }, page);
     }
 
     @Route(scriptingRoutes.createNotebook)
@@ -48,13 +49,13 @@ export default class ScriptingController extends Controller {
     createNotebook(
         @Param('teamId') teamId: string,
         @CurrentUser() userId: string,
-        @Body(schemaBody(typia.createValidate<CreateScriptingNotebookInput>())) body: CreateScriptingNotebookInput
+        @Body() input: CreateScriptingNotebookInput
     ) {
         return scriptingService.createNotebook({
             teamId,
             userId,
-            title: body.title,
-            teamClusterId: body.teamClusterId
+            title: input.title,
+            teamClusterId: input.teamClusterId
         });
     }
 
@@ -62,14 +63,14 @@ export default class ScriptingController extends Controller {
     updateNotebook(
         @Param('teamId') teamId: string,
         @Param('notebookId') notebookId: string,
-        @Body(schemaBody(typia.createValidate<UpdateScriptingNotebookInput>())) body: UpdateScriptingNotebookInput
+        @Body() input: UpdateScriptingNotebookInput
     ) {
         return scriptingService.updateNotebook({
             teamId,
             notebookId,
-            title: body.title,
-            teamClusterId: body.teamClusterId,
-            containerResources: body.containerResources
+            title: input.title,
+            teamClusterId: input.teamClusterId,
+            containerResources: input.containerResources
         });
     }
 
@@ -84,12 +85,11 @@ export default class ScriptingController extends Controller {
         });
     }
 
-    @Route(scriptingRoutes.saveNotebookContent)
-    @Middleware(notebookDocumentBody)
+    @Route(scriptingRoutes.saveNotebookContent, { bodyLimit: NOTEBOOK_DOCUMENT_LIMIT })
     saveNotebookContent(
         @Param('teamId') teamId: string,
         @Param('notebookId') notebookId: string,
-        @Body() content: unknown
+        @Body(notebookDocument) content: unknown
     ) {
         return scriptingService.saveNotebookContent({
             teamId,
@@ -122,69 +122,68 @@ export default class ScriptingController extends Controller {
         });
     }
 
+    // The session answers carry the cookie the Jupyter proxy reads on the websocket upgrade.
     @Route(scriptingRoutes.getSessionStatus)
     async getSessionStatus(
         @Param('teamId') teamId: string,
         @Param('notebookId') notebookId: string,
         @CurrentUser() userId: string,
-        @Req() req: AuthenticatedRequest,
-        @Res() res: Response
-    ): Promise<void> {
-        const value = await scriptingSessionService.getSessionStatus({
+        @Req() req: FastifyRequest,
+        @Reply() reply: FastifyReply
+    ) {
+        const { accessGrant, ...status } = await scriptingSessionService.getSessionStatus({
             teamId,
             notebookId,
             userId
         });
-        const { accessGrant, ...response } = value;
 
         if (accessGrant) {
-            setJupyterProxyAccessCookie(req, res, accessGrant);
+            setJupyterProxyAccessCookie(req, reply, accessGrant);
         }
 
-        BaseResponse.success(res, response);
+        return status;
     }
 
     @Route(scriptingRoutes.deleteSession)
     async deleteSession(
         @Param('teamId') teamId: string,
         @Param('notebookId') notebookId: string,
-        @Req() req: AuthenticatedRequest,
-        @Res() res: Response
-    ): Promise<void> {
-        const value = await scriptingSessionService.deleteSession({
+        @Req() req: FastifyRequest,
+        @Reply() reply: FastifyReply
+    ) {
+        const { runtimeNotebookId, ...result } = await scriptingSessionService.deleteSession({
             teamId,
             notebookId
         });
-        const { runtimeNotebookId, ...response } = value;
 
         if (runtimeNotebookId) {
-            clearJupyterProxyAccessCookie(req, res, teamId, runtimeNotebookId);
+            clearJupyterProxyAccessCookie(req, reply, teamId, runtimeNotebookId);
         }
 
-        BaseResponse.success(res, response);
+        return result;
     }
 
     @Route(scriptingRoutes.createJupyterSession)
+    @Status(201)
     async createJupyterSession(
         @Param('teamId') teamId: string,
         @CurrentUser() userId: string,
-        @Body(schemaBody(typia.createValidate<CreateScriptingJupyterSessionInput>())) body: CreateScriptingJupyterSessionInput,
-        @Req() req: AuthenticatedRequest,
-        @Res() res: Response
-    ): Promise<void> {
-        const value = await scriptingSessionService.createJupyterSession({
+        @Body() input: CreateScriptingJupyterSessionInput,
+        @Req() req: FastifyRequest,
+        @Reply() reply: FastifyReply
+    ) {
+        const { accessGrant, ...session } = await scriptingSessionService.createJupyterSession({
             teamId,
             userId,
-            notebookId: body.notebookId,
-            trajectoryId: body.trajectoryId,
-            teamClusterId: body.teamClusterId
+            notebookId: input.notebookId,
+            trajectoryId: input.trajectoryId,
+            teamClusterId: input.teamClusterId
         });
 
-        const { accessGrant, ...response } = value;
         if (accessGrant) {
-            setJupyterProxyAccessCookie(req, res, accessGrant);
+            setJupyterProxyAccessCookie(req, reply, accessGrant);
         }
 
-        BaseResponse.success(res, response, 201);
+        return session;
     }
 }

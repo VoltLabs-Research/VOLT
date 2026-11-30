@@ -1,34 +1,33 @@
-import typia from 'typia';
-import Controller, { Middleware } from '@shared/http/Controller';
-import { Route, Status } from '@shared/http/route';
-import { Body, schemaBody, Param, Query, CurrentUser } from '@shared/http/params';
-import { teamScoped } from '@modules/team/controllers/middleware/team-scoped';
-import { protect } from '@modules/auth/controllers/middleware/authentication';
+import { Route, Status } from '@pollium/readable/http/Controller';
+import { Body, Pagination, Param, Query, type Page } from '@pollium/readable/http/params';
+import { Middleware } from '@pollium/readable/http/middleware';
+import { AuthenticatedController } from '@pollium/readable/auth/guards';
+import { CurrentUser } from '@pollium/readable/auth/params';
+import { teamScoped } from '@modules/team/guards/team-scoped';
 import { Resource } from '@core/constants/resources';
 import { ErrorCodes } from '@core/constants/error-codes';
 import ApplicationError from '@shared/errors/ApplicationError';
-import conversationService from '@modules/ai/services/ConversationService';
+import conversationService, { CONVERSATION_PAGE, MESSAGE_PAGE } from '@modules/ai/services/ConversationService';
 import modelResolver from '@modules/ai/services/ModelResolver';
 import chatCompactionService from '@modules/ai/services/chat/ChatCompactionService';
 import chatStreamService from '@modules/ai/services/chat/ChatStreamService';
 import { aiRoutes } from '@volt/contracts/modules/ai/routes';
 import type { CreateAIConversationInput, UpdateAIConversationInput } from '@volt/contracts/modules/ai/http';
 
-@Middleware(protect, teamScoped(Resource.AI_CONVERSATION))
-export default class AiController extends Controller {
+@Middleware(teamScoped(Resource.AI_CONVERSATION))
+export default class AiController extends AuthenticatedController {
     @Route(aiRoutes.listConversations)
     listConversations(
         @Param('teamId') teamId: string,
         @CurrentUser() userId: string,
-        @Query() query: Record<string, string>
+        @Pagination(CONVERSATION_PAGE) page: Page,
+        @Query('includeArchived') includeArchived?: string
     ) {
         return conversationService.list({
             teamId,
             userId,
-            page: Number(query.page),
-            limit: Number(query.limit),
-            includeArchived: query.includeArchived
-        });
+            includeArchived
+        }, page);
     }
 
     @Route(aiRoutes.createConversation)
@@ -36,12 +35,12 @@ export default class AiController extends Controller {
     createConversation(
         @Param('teamId') teamId: string,
         @CurrentUser() userId: string,
-        @Body(schemaBody(typia.createValidate<CreateAIConversationInput>())) body: CreateAIConversationInput
+        @Body() input: CreateAIConversationInput
     ) {
         return conversationService.create({
             teamId,
             userId
-        }, body);
+        }, input);
     }
 
     @Route(aiRoutes.getConversation)
@@ -62,13 +61,13 @@ export default class AiController extends Controller {
         @Param('teamId') teamId: string,
         @Param('conversationId') conversationId: string,
         @CurrentUser() userId: string,
-        @Body(schemaBody(typia.createValidate<UpdateAIConversationInput>())) body: UpdateAIConversationInput
+        @Body() input: UpdateAIConversationInput
     ) {
         return conversationService.update({
             teamId,
             userId,
             conversationId
-        }, body);
+        }, input);
     }
 
     @Route(aiRoutes.deleteConversation)
@@ -95,15 +94,13 @@ export default class AiController extends Controller {
         @Param('teamId') teamId: string,
         @Param('conversationId') conversationId: string,
         @CurrentUser() userId: string,
-        @Query() query: Record<string, string>
+        @Pagination(MESSAGE_PAGE) page: Page
     ) {
         return conversationService.messages({
             teamId,
             userId,
-            conversationId,
-            page: Number(query.page),
-            limit: Number(query.limit)
-        });
+            conversationId
+        }, page);
     }
 
     @Route(aiRoutes.compactConversation)

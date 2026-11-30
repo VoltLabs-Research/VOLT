@@ -6,7 +6,7 @@ import teamClusterSelectionService from '@modules/cluster/services/team-cluster/
 import trajectoryDumpStorageService from '@modules/trajectory/services/trajectory/TrajectoryDumpStorageService';
 import ApplicationError from '@shared/errors/ApplicationError';
 import { generateEntityId } from '@shared/persistence/entity-id';
-import type { QueryDeepPartialEntity } from 'typeorm/query-builder/QueryPartialEntity';
+import type { QueryDeepPartialEntity } from 'typeorm';
 import type {
     SceneArtifactParams,
     SceneArtifactSourceType,

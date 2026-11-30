@@ -1,36 +1,38 @@
-import typia from 'typia';
-import Controller, { Middleware } from '@shared/http/Controller';
-import { Route } from '@shared/http/route';
-import { Body, schemaBody, Param, Query } from '@shared/http/params';
-import { teamScoped } from '@modules/team/controllers/middleware/team-scoped';
-import { protect } from '@modules/auth/controllers/middleware/authentication';
+import { Route } from '@pollium/readable/http/Controller';
+import { Body, Pagination, Param, type Page } from '@pollium/readable/http/params';
+import { Middleware } from '@pollium/readable/http/middleware';
+import { AuthenticatedController } from '@pollium/readable/auth/guards';
+import { teamScoped } from '@modules/team/guards/team-scoped';
 import { Resource } from '@core/constants/resources';
-import teamMemberService from '@modules/team/services/TeamMemberService';
+import teamMemberService, { TEAM_MEMBER_PAGE } from '@modules/team/services/TeamMemberService';
 import { teamMemberRoutes } from '@volt/contracts/modules/team/routes';
 import type { UpdateTeamMemberInput } from '@volt/contracts/modules/team/http';
 
-@Middleware(protect, teamScoped(Resource.TEAM_MEMBER))
-export default class TeamMemberController extends Controller {
+@Middleware(teamScoped(Resource.TEAM_MEMBER))
+export default class TeamMemberController extends AuthenticatedController {
     @Route(teamMemberRoutes.list)
     listByTeamId(
         @Param('teamId') teamId: string,
-        @Query('page') page?: string,
-        @Query('limit') limit?: string
+        @Pagination(TEAM_MEMBER_PAGE) page: Page
     ){
-        return teamMemberService.listByTeamId(teamId, page ? Number(page) : undefined, limit ? Number(limit) : undefined);
+        return teamMemberService.listByTeamId(teamId, page);
     }
 
     @Route(teamMemberRoutes.get)
-    getById(@Param('teamMemberId') teamMemberId: string) {
-        return teamMemberService.getById(teamMemberId);
+    getById(
+        @Param('teamId') teamId: string,
+        @Param('teamMemberId') teamMemberId: string
+    ) {
+        return teamMemberService.getById(teamId, teamMemberId);
     }
 
     @Route(teamMemberRoutes.update)
     updateById(
+        @Param('teamId') teamId: string,
         @Param('teamMemberId') teamMemberId: string,
-        @Body(schemaBody(typia.createValidate<UpdateTeamMemberInput>())) body: UpdateTeamMemberInput
+        @Body() input: UpdateTeamMemberInput
     ){
-        return teamMemberService.updateById(teamMemberId, body);
+        return teamMemberService.updateById(teamId, teamMemberId, input);
     }
 
     @Route(teamMemberRoutes.remove)

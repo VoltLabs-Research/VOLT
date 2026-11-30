@@ -1,13 +1,10 @@
 import Notification from '@modules/notification/models/Notification';
-import { paginate, readPageRequest, skipFor } from '@shared/persistence/paginate';
+import { paginate, type Page } from '@shared/persistence/paginate';
 
-const DEFAULT_LIMIT = 100;
-
-interface GetMyNotificationsInput{
-    userId: string;
-    page?: number;
-    limit?: number;
-}
+export const NOTIFICATION_PAGE = {
+    defaultLimit: 100,
+    maxLimit: 500
+};
 
 const toNotificationView = (notification: Notification) => ({
     _id: notification.id,
@@ -21,16 +18,15 @@ const toNotificationView = (notification: Notification) => ({
 });
 
 class NotificationService{
-    async getMyNotifications(input: GetMyNotificationsInput){
-        const pageRequest = readPageRequest(input.page, input.limit, { defaultLimit: DEFAULT_LIMIT });
+    async getMyNotifications(userId: string, page: Page){
         const [notifications, total] = await Notification.findAndCount({
-            where: { recipient: input.userId },
+            where: { recipient: userId },
             order: { createdAt: 'DESC' },
-            skip: skipFor(pageRequest),
-            take: pageRequest.limit
+            skip: page.offset,
+            take: page.limit
         });
 
-        return paginate([notifications.map(toNotificationView), total], pageRequest);
+        return paginate([notifications.map(toNotificationView), total], page);
     }
 
     async markAllAsRead(userId: string): Promise<void>{

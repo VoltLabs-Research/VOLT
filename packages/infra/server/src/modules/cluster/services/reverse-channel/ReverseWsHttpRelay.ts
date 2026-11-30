@@ -6,23 +6,9 @@ import {
     normalizeWebSocketPayload,
     writeUpgradeError
 } from '@shared/utilities/proxy-relay';
-import httpProxy from 'http-proxy';
-import type { IncomingMessage, ServerResponse } from 'node:http';
-import http from 'node:http';
-import { type Duplex, Readable } from 'node:stream';
+import type { IncomingMessage } from 'node:http';
+import type { Duplex } from 'node:stream';
 import { WebSocket, WebSocketServer } from 'ws';
-
-interface ReverseWsHttpProxyOptions {
-    req: IncomingMessage;
-    res: ServerResponse;
-    agent: http.Agent;
-    upstreamOrigin: string;
-    rewrittenUrl: string;
-    requestBody?: Buffer;
-    onProxyRes?: (proxyRes: IncomingMessage) => void;
-    onSettled?: () => void;
-    onError: (error: Error) => void;
-}
 
 interface ReverseWsWebSocketUpgradeOptions {
     teamClusterId: string;
@@ -34,62 +20,6 @@ interface ReverseWsWebSocketUpgradeOptions {
 }
 
 class ReverseWsHttpRelay {
-    createSingleUseTunnelHttpAgent(tunnel: Duplex): http.Agent {
-        const agent = new http.Agent({
-            keepAlive: false,
-            maxSockets: 1
-        });
-
-        agent.createConnection = (): Duplex => tunnel;
-        return agent;
-    }
-
-    proxyHttp(options: ReverseWsHttpProxyOptions): void {
-        const proxy = httpProxy.createProxyServer();
-        const originalUrl = options.req.url;
-        let settled = false;
-
-        const settle = (): void => {
-            if (settled) {
-                return;
-            }
-
-            settled = true;
-            proxy.removeAllListeners();
-            options.req.url = originalUrl;
-            options.onSettled?.();
-        };
-
-        proxy.once('proxyReq', (proxyRequest) => {
-            if (options.requestBody) {
-                proxyRequest.setHeader('content-length', String(options.requestBody.length));
-            }
-        });
-
-        proxy.once('proxyRes', (proxyResponse) => {
-            options.onProxyRes?.(proxyResponse);
-            proxyResponse.once('end', settle);
-            proxyResponse.once('close', settle);
-        });
-
-        proxy.once('error', (error: Error) => {
-            settle();
-            options.onError(error);
-        });
-
-        options.req.once('aborted', settle);
-        options.res.once('close', settle);
-
-        options.req.url = options.rewrittenUrl;
-        proxy.web(options.req, options.res, {
-            target: options.upstreamOrigin,
-            agent: options.agent,
-            changeOrigin: true,
-            xfwd: true,
-            buffer: options.requestBody ? Readable.from(options.requestBody) : undefined
-        });
-    }
-
     async proxyWebSocketUpgrade(options: ReverseWsWebSocketUpgradeOptions): Promise<void> {
         const upstreamWebSocket = await teamClusterReverseChannelService.attachWebSocket(
             options.teamClusterId,

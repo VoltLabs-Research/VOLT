@@ -1,23 +1,22 @@
-import typia from 'typia';
-import Controller, { Middleware } from '@shared/http/Controller';
-import { Route, Status } from '@shared/http/route';
-import { Body, schemaBody, Param, Query, CurrentUser } from '@shared/http/params';
-import { teamScoped } from '@modules/team/controllers/middleware/team-scoped';
-import { protect } from '@modules/auth/controllers/middleware/authentication';
+import { Route, Status } from '@pollium/readable/http/Controller';
+import { Body, Pagination, Param, type Page } from '@pollium/readable/http/params';
+import { Middleware } from '@pollium/readable/http/middleware';
+import { AuthenticatedController } from '@pollium/readable/auth/guards';
+import { CurrentUser } from '@pollium/readable/auth/params';
+import { teamScoped } from '@modules/team/guards/team-scoped';
 import { Resource } from '@core/constants/resources';
-import teamRoleService from '@modules/team/services/TeamRoleService';
+import teamRoleService, { TEAM_ROLE_PAGE } from '@modules/team/services/TeamRoleService';
 import { teamRoleRoutes } from '@volt/contracts/modules/team/routes';
 import type { CreateTeamRoleInput, UpdateTeamRoleInput } from '@volt/contracts/modules/team/http';
 
-@Middleware(protect, teamScoped(Resource.TEAM_ROLE))
-export default class TeamRoleController extends Controller {
+@Middleware(teamScoped(Resource.TEAM_ROLE))
+export default class TeamRoleController extends AuthenticatedController {
     @Route(teamRoleRoutes.list)
     listByTeamId(
         @Param('teamId') teamId: string,
-        @Query('page') page?: string,
-        @Query('limit') limit?: string
+        @Pagination(TEAM_ROLE_PAGE) page: Page
     ){
-        return teamRoleService.listByTeamId(teamId, page ? Number(page) : 1, limit ? Number(limit) : 10);
+        return teamRoleService.listByTeamId(teamId, page);
     }
 
     @Route(teamRoleRoutes.create)
@@ -25,9 +24,9 @@ export default class TeamRoleController extends Controller {
     create(
         @Param('teamId') teamId: string,
         @CurrentUser() userId: string,
-        @Body(schemaBody(typia.createValidate<CreateTeamRoleInput>())) body: CreateTeamRoleInput
+        @Body() input: CreateTeamRoleInput
     ){
-        return teamRoleService.create(teamId, userId, body);
+        return teamRoleService.create(teamId, userId, input);
     }
 
     @Route(teamRoleRoutes.remove)
@@ -40,15 +39,19 @@ export default class TeamRoleController extends Controller {
     }
 
     @Route(teamRoleRoutes.get)
-    getById(@Param('roleId') roleId: string) {
-        return teamRoleService.getById(roleId);
+    getById(
+        @Param('teamId') teamId: string,
+        @Param('roleId') roleId: string
+    ) {
+        return teamRoleService.getById(teamId, roleId);
     }
 
     @Route(teamRoleRoutes.update)
     updateById(
+        @Param('teamId') teamId: string,
         @Param('roleId') roleId: string,
-        @Body(schemaBody(typia.createValidate<UpdateTeamRoleInput>())) body: UpdateTeamRoleInput
+        @Body() input: UpdateTeamRoleInput
     ){
-        return teamRoleService.updateById(roleId, body);
+        return teamRoleService.updateById(teamId, roleId, input);
     }
 }

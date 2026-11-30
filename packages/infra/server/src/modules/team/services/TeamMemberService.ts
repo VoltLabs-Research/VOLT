@@ -1,18 +1,22 @@
 import eventBus from '@shared/events/PostgresEventBus';
 import { ErrorCodes } from '@core/constants/error-codes';
 import TeamMember from '@modules/team/models/TeamMember';
+import TeamRole from '@modules/team/models/TeamRole';
 import teamRoomPresenceService from '@modules/team/services/team-member/TeamRoomPresenceService';
 import teamMembershipService from '@modules/team/services/team/TeamMembershipService';
 import ApplicationError from '@shared/errors/ApplicationError';
 import { resolvePublicFileUrl } from '@shared/services/FilesystemStorageService';
 import type { IMemberContentCounter } from '@shared/contracts/types/IMemberContentCounter';
-import { paginate, readPageRequest, skipFor } from '@shared/persistence/paginate';
+import { paginate, type Page } from '@shared/persistence/paginate';
 import analysisMemberContentCounter from '@modules/analysis/services/AnalysisMemberContentCounter';
 import trajectoryMemberContentCounter from '@modules/trajectory/services/TrajectoryMemberContentCounter';
 import whiteboardMemberContentCounter from '@modules/whiteboards/services/WhiteboardMemberContentCounter';
 import type { UpdateTeamMemberInput } from '@volt/contracts/modules/team/http';
 
-const DEFAULT_MEMBER_LIMIT = 100;
+export const TEAM_MEMBER_PAGE = {
+    defaultLimit: 100,
+    maxLimit: 500
+};
 
 const buildContentCounters = (): IMemberContentCounter[] => [
     trajectoryMemberContentCounter,
@@ -23,13 +27,11 @@ const buildContentCounters = (): IMemberContentCounter[] => [
 class TeamMemberService{
     #contentCounters: IMemberContentCounter[] = buildContentCounters();
 
-    async listByTeamId(teamId: string, page?: number, limit?: number){
-        const pageRequest = readPageRequest(page, limit, { defaultLimit: DEFAULT_MEMBER_LIMIT });
-
+    async listByTeamId(teamId: string, page: Page){
         const [members, total] = await TeamMember.findAndCount({
             where: { team: teamId },
-            skip: skipFor(pageRequest),
-            take: pageRequest.limit,
+            skip: page.offset,
+            take: page.limit,
             relations: {
                 roleRef: true,
                 userRef: true
@@ -81,27 +83,34 @@ class TeamMemberService{
             };
         });
 
-        return paginate([data, total], pageRequest);
+        return paginate([data, total], page);
     }
 
-    async getById(teamMemberId: string): Promise<TeamMember>{
-        const member = await TeamMember.findOneBy({ id: teamMemberId });
+    // A member, and the role they are given, are reached only through the team they belong to.
+    async getById(teamId: string, teamMemberId: string): Promise<TeamMember>{
+        const member = await TeamMember.findOneBy({
+            id: teamMemberId,
+            team: teamId
+        });
         if(!member){
             throw ApplicationError.notFound(ErrorCodes.TEAM_MEMBER_NOT_FOUND, 'TeamMember not found');
         }
         return member;
     }
 
-    async updateById(teamMemberId: string, data: UpdateTeamMemberInput): Promise<TeamMember>{
-        const member = await this.getById(teamMemberId);
+    async updateById(teamId: string, teamMemberId: string, data: UpdateTeamMemberInput): Promise<TeamMember>{
+        const member = await this.getById(teamId, teamMemberId);
+        if(data.role !== undefined && !await TeamRole.existsBy({
+            id: data.role,
+            team: teamId
+        })){
+            throw ApplicationError.notFound(ErrorCodes.TEAM_ROLE_NOT_FOUND, 'Team role not found');
+        }
         return Object.assign(member, data).save();
     }
 
     async deleteById(teamId: string, teamMemberId: string): Promise<void>{
-        const teamMember = await TeamMember.findOneBy({ id: teamMemberId });
-        if(!teamMember){
-            throw ApplicationError.notFound(ErrorCodes.TEAM_MEMBER_NOT_FOUND, 'Team member not found');
-        }
+        await this.getById(teamId, teamMemberId);
         await teamMembershipService.removeMemberFromTeam(teamMemberId, teamId);
         await eventBus.emit('team-member.deleted', {
             teamMemberId,

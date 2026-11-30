@@ -1,22 +1,17 @@
-import Controller, { Middleware } from '@shared/http/Controller';
-import { Route } from '@shared/http/route';
-import { Query, CurrentUser } from '@shared/http/params';
-import { protect } from '@modules/auth/controllers/middleware/authentication';
-import notificationService from '@modules/notification/services/NotificationService';
+import { Route } from '@pollium/readable/http/Controller';
+import { Pagination, type Page } from '@pollium/readable/http/params';
+import { AuthenticatedController } from '@pollium/readable/auth/guards';
+import { CurrentUser } from '@pollium/readable/auth/params';
+import notificationService, { NOTIFICATION_PAGE } from '@modules/notification/services/NotificationService';
 import { notificationRoutes } from '@volt/contracts/modules/notification/routes';
 
-@Middleware(protect)
-export default class NotificationController extends Controller {
+export default class NotificationController extends AuthenticatedController {
     @Route(notificationRoutes.list)
     list(
         @CurrentUser() userId: string,
-        @Query() query: Record<string, string>
+        @Pagination(NOTIFICATION_PAGE) page: Page
     ){
-        return notificationService.getMyNotifications({
-            userId,
-            page: query.page ? Number(query.page) : undefined,
-            limit: query.limit ? Number(query.limit) : undefined
-        });
+        return notificationService.getMyNotifications(userId, page);
     }
 
     @Route(notificationRoutes.markAllRead)

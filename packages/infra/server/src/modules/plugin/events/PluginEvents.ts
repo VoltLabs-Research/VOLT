@@ -94,7 +94,7 @@ export default class PluginEvents {
             label: 'PluginEvents',
             ids: plugins.map((plugin) => plugin.id),
             deleteOne: async (pluginId) => {
-                await pluginCrudService.deletePluginById({ pluginId }.pluginId);
+                await pluginCrudService.deletePluginById(pluginId, teamId);
             }
         });
     }

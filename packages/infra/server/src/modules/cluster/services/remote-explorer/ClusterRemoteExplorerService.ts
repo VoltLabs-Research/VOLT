@@ -13,7 +13,7 @@ import ApplicationError from '@shared/errors/ApplicationError';
 import { readFilenameFromContentDisposition } from '@shared/http/responses/content-disposition';
 import { createDownloadStreamResponse } from '@shared/http/responses/download-response';
 import logger from '@shared/logger';
-import type { Readable } from 'node:stream';
+import type { RawResponse } from '@pollium/readable/http/responses';
 import {
     TeamClusterRemoteAccessTarget,
     type TeamClusterRemoteExplorerEntry,
@@ -99,11 +99,7 @@ class ClusterRemoteExplorerService {
         };
     }
 
-    async downloadRemoteExplorerObject(input: RemoteExplorerRequest): Promise<{
-        stream: Readable;
-        headers: Record<string, string>;
-        prepare?: () => Promise<void>;
-    }> {
+    async downloadRemoteExplorerObject(input: RemoteExplorerRequest): Promise<RawResponse> {
         await this.#preflight(input);
 
         const response = await this.#viaDaemon(

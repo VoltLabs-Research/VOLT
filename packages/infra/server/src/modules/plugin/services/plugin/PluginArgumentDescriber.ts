@@ -32,8 +32,8 @@ interface DescribePluginArgumentsOutput {
 
 class PluginArgumentDescriber{
 
-    async describePluginArguments(input: PluginRefInput): Promise<DescribePluginArgumentsOutput> {
-        const plugin = await requirePlugin(input.pluginId);
+    async describePluginArguments(input: PluginRefInput & { teamId: string }): Promise<DescribePluginArgumentsOutput> {
+        const plugin = await requirePlugin(input.pluginId, input.teamId);
         const definitions = plugin.props.arguments ?? [];
 
         return {

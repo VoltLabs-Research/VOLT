@@ -6,7 +6,7 @@ import clusterObjectArchiveService from '@modules/cluster/services/object-store/
 import objectGatewayClient from '@modules/cluster/services/object-gateway/TeamClusterObjectGatewayClient';
 import pluginExposureArtifactService from '@modules/plugin/services/exposure/PluginExposureArtifactService';
 import {
-    ANALYSIS_LIST_MAX_LIMIT,
+    ALL_ANALYSES_PAGE,
     findAnalyses
 } from '@modules/trajectory/services/trajectory/TrajectoryQueries';
 import trajectoryDumpStorageService from '@modules/trajectory/services/trajectory/TrajectoryDumpStorageService';
@@ -20,7 +20,7 @@ import {
 import { readFilenameFromContentDisposition } from '@shared/http/responses/content-disposition';
 
 import type { ClusterArchiveReference } from '@modules/cluster/services/object-store/ClusterObjectArchiveService';
-import type { DownloadStreamOutput } from '@shared/contracts/types/DownloadStream';
+import type { RawResponse } from '@pollium/readable/http/responses';
 import type {
     DownloadSampleSimulationsOutput,
     DownloadTrajectoryAnalysesInput,
@@ -30,6 +30,7 @@ import type {
 import pLimit from 'p-limit';
 import { v4 } from 'uuid';
 import { createReadStream } from 'node:fs';
+import { Readable } from 'node:stream';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { TEAM_CLUSTER_OBJECT_STORE_BUCKET } from '@voltstack/daemon-cluster-client';
@@ -53,7 +54,7 @@ const buildAnalysisArchiveEntry = async (
     analysisId: string,
     teamId: string
 ): Promise<ArchiveObjectEntry | null> => {
-    let exportArtifact: DownloadStreamOutput;
+    let exportArtifact: RawResponse;
 
     try {
         exportArtifact = await pluginExposureArtifactService.getExposureExport({
@@ -67,11 +68,9 @@ const buildAnalysisArchiveEntry = async (
         throw error;
     }
 
-    await exportArtifact.prepare?.();
-
-    const candidate = exportArtifact as DownloadStreamOutput & { clusterObject?: ClusterArchiveReference };
-    const clusterObject = candidate.clusterObject;
-    exportArtifact.stream.destroy();
+    // Only where the exported archive lives is needed; its bytes are never read here.
+    const clusterObject = (exportArtifact as RawResponse & { clusterObject?: ClusterArchiveReference }).clusterObject;
+    if (exportArtifact.body instanceof Readable) exportArtifact.body.destroy();
     if (!clusterObject) {
         return null;
     }
@@ -81,14 +80,13 @@ const buildAnalysisArchiveEntry = async (
         ownerClusterId: clusterObject.teamClusterId,
         bucket: clusterObject.bucket,
         objectKey: clusterObject.objectKey,
-        name: readFilenameFromContentDisposition(exportArtifact.headers['Content-Disposition'])
-            || readFilenameFromContentDisposition(exportArtifact.headers['content-disposition'])
+        name: readFilenameFromContentDisposition(String(exportArtifact.headers['content-disposition'] ?? ''))
             || `AnalysisID-${analysisId}.zip`
     };
 };
 
 class TrajectoryDownloadService {
-    async downloadTrajectory(input: DownloadTrajectoryInput): Promise<DownloadStreamOutput> {
+    async downloadTrajectory(input: DownloadTrajectoryInput): Promise<RawResponse> {
         const { trajectoryId } = input;
         const trajectory = await requireTeamTrajectory(trajectoryId, input.teamId);
 
@@ -131,7 +129,7 @@ class TrajectoryDownloadService {
         });
     }
 
-    async downloadTrajectoryAnalyses(input: DownloadTrajectoryAnalysesInput): Promise<DownloadStreamOutput> {
+    async downloadTrajectoryAnalyses(input: DownloadTrajectoryAnalysesInput): Promise<RawResponse> {
         const trajectory = await requireTeamTrajectory(input.trajectoryId, input.teamId);
 
         const analyses = await findAnalyses({
@@ -140,10 +138,10 @@ class TrajectoryDownloadService {
                 team: input.teamId
             },
             order: { createdAt: 'DESC' },
-            limit: ANALYSIS_LIST_MAX_LIMIT
+            page: ALL_ANALYSES_PAGE
         });
 
-        const completedAnalyses = analyses.data.filter((analysis) => (
+        const completedAnalyses = analyses.items.filter((analysis) => (
             analysis.status.toLowerCase() === ANALYSIS_STATUS_COMPLETED
         ));
 

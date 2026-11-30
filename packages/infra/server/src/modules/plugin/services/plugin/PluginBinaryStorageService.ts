@@ -7,7 +7,7 @@ import {
     requirePluginEntity
 } from '@modules/plugin/services/plugin/PluginQueries';
 import ApplicationError from '@shared/errors/ApplicationError';
-import type { DownloadStreamOutput } from '@shared/contracts/types/DownloadStream';
+import type { RawResponse } from '@pollium/readable/http/responses';
 import { createDownloadStreamResponse } from '@shared/http/responses/download-response';
 import logger from '@shared/logger';
 import { PluginStatus } from '@volt/contracts/modules/plugin/enums';
@@ -32,6 +32,7 @@ interface CreateBinaryUploadTargetInput extends WireUploadBinaryInput {
 
 interface CommitBinaryUploadInput extends WireCommitBinaryUploadInput {
     pluginId: string;
+    teamId: string;
 }
 
 export const computeSha256 = (buffer: Buffer): string => {
@@ -49,7 +50,7 @@ class PluginBinaryStorageService {
     }
 
     async createUploadTarget(input: CreateBinaryUploadTargetInput): Promise<BinaryUploadTarget> {
-        await requirePluginEntity(input.pluginId);
+        await requirePluginEntity(input.pluginId, input.teamId);
 
         const originalName = normalizeBinaryFileName(input.fileName);
         const objectPath = `plugin-binaries/${input.pluginId}/${v4()}${path.extname(originalName)}`;
@@ -82,7 +83,7 @@ class PluginBinaryStorageService {
     }
 
     async commitUpload(input: CommitBinaryUploadInput): Promise<BinaryUploadResult> {
-        const plugin = await requirePlugin(input.pluginId);
+        const plugin = await requirePlugin(input.pluginId, input.teamId);
 
         if (!input.objectPath.startsWith(`plugin-binaries/${input.pluginId}/`)) {
             throw ApplicationError.badRequest(
@@ -138,8 +139,8 @@ class PluginBinaryStorageService {
         };
     }
 
-    async deleteBinary(pluginId: string): Promise<void> {
-        const plugin: Plugin = await requirePlugin(pluginId);
+    async deleteBinary(pluginId: string, teamId: string): Promise<void> {
+        const plugin: Plugin = await requirePlugin(pluginId, teamId);
         const pathToDelete = plugin.props.workflow.entrypoint?.binaryObjectPath;
         if (!pathToDelete) {
             throw ApplicationError.notFound(
@@ -166,12 +167,8 @@ class PluginBinaryStorageService {
         logger.info(`@plugin-binary-storage-service: binary deleted: ${pathToDelete}`);
     }
 
-    async downloadBinary(pluginId: string, teamId: string): Promise<DownloadStreamOutput> {
-        const plugin = await requirePlugin(pluginId);
-
-        if (plugin.props.team !== teamId) {
-            throw ApplicationError.notFound(ErrorCodes.PLUGIN_NOT_FOUND, 'Plugin not found');
-        }
+    async downloadBinary(pluginId: string, teamId: string): Promise<RawResponse> {
+        const plugin = await requirePlugin(pluginId, teamId);
 
         const entrypoint = plugin.props.workflow.entrypoint;
         if (!entrypoint?.binaryObjectPath) {

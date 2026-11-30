@@ -1,16 +1,16 @@
-import typia from 'typia';
-import Controller, { Middleware } from '@shared/http/Controller';
-import { Route } from '@shared/http/route';
-import { Param, Query, Body, schemaBody } from '@shared/http/params';
-import { teamScoped } from '@modules/team/controllers/middleware/team-scoped';
-import { protect } from '@modules/auth/controllers/middleware/authentication';
+import { Route } from '@pollium/readable/http/Controller';
+import { Body, Param, Query } from '@pollium/readable/http/params';
+import { Middleware } from '@pollium/readable/http/middleware';
+import { AuthenticatedController } from '@pollium/readable/auth/guards';
+import { teamScoped } from '@modules/team/guards/team-scoped';
 import { Resource } from '@core/constants/resources';
 import jobsService from '@modules/jobs/services/JobsService';
 import { jobsRoutes } from '@volt/contracts/modules/jobs/routes';
 import type { RetryTeamFailedJobsInput } from '@volt/contracts/modules/jobs/http';
 
-@Middleware(protect, teamScoped(Resource.TRAJECTORY))
-export default class JobsController extends Controller {
+// The trajectory narrows the jobs of the path's team; jobs of any other team are never collected.
+@Middleware(teamScoped(Resource.TRAJECTORY))
+export default class JobsController extends AuthenticatedController {
     @Route(jobsRoutes.removeRunningJobs)
     removeRunningJobs(
         @Param('teamId') teamId: string,
@@ -25,11 +25,11 @@ export default class JobsController extends Controller {
     @Route(jobsRoutes.retryFailedJobs)
     retryFailedJobs(
         @Param('teamId') teamId: string,
-        @Body(schemaBody(typia.createValidate<RetryTeamFailedJobsInput>())) body: RetryTeamFailedJobsInput
+        @Body() input: RetryTeamFailedJobsInput
     ){
         return jobsService.retryFailedJobs({
             teamId,
-            trajectoryId: body.trajectoryId
+            trajectoryId: input.trajectoryId
         });
     }
 }

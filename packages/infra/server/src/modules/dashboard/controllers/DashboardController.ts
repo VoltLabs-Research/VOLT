@@ -1,13 +1,14 @@
-import Controller, { Middleware } from '@shared/http/Controller';
-import { Route } from '@shared/http/route';
-import { Param, Query, CurrentUser } from '@shared/http/params';
-import { protect } from '@modules/auth/controllers/middleware/authentication';
-import { checkTeamMembership } from '@modules/team/controllers/middleware/check-team-membership';
+import { Route } from '@pollium/readable/http/Controller';
+import { Param, Query } from '@pollium/readable/http/params';
+import { Middleware } from '@pollium/readable/http/middleware';
+import { AuthenticatedController } from '@pollium/readable/auth/guards';
+import { CurrentUser } from '@pollium/readable/auth/params';
+import { teamMember } from '@modules/team/guards/team-scoped';
 import dashboardService from '@modules/dashboard/services/DashboardService';
 import { dashboardRoutes } from '@volt/contracts/modules/dashboard/routes';
 
-@Middleware(protect, checkTeamMembership)
-export default class DashboardController extends Controller {
+@Middleware(teamMember)
+export default class DashboardController extends AuthenticatedController {
     @Route(dashboardRoutes.getGlobalSearch)
     getGlobalSearch(
         @Param('teamId') teamId: string,

@@ -71,7 +71,7 @@ class PluginStagePlanner {
             throw ApplicationError.badRequest(ErrorCodes.PLUGIN_NOT_FOUND, 'Pipeline plugin stage is missing a pluginId');
         }
 
-        const plugin = await requirePlugin(stage.pluginId);
+        const plugin = await requirePlugin(stage.pluginId, teamId);
         if (plugin.props.status !== PluginStatus.PUBLISHED) {
             throw ApplicationError.badRequest(ErrorCodes.PLUGIN_NOT_FOUND, `Plugin ${stage.pluginId} is not published`);
         }

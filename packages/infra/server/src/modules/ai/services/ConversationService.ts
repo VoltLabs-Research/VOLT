@@ -6,18 +6,18 @@ import type { AIConversationMessage } from '@volt/contracts/modules/ai/chat';
 import type { AIModelChoice } from '@volt/contracts/modules/ai/domain';
 import type { CreateAIConversationInput, UpdateAIConversationInput } from '@volt/contracts/modules/ai/http';
 import ApplicationError from '@shared/errors/ApplicationError';
-import type { PaginatedResult } from '@shared/persistence/persistence';
-import { paginate, readPageRequest, skipFor } from '@shared/persistence/paginate';
+import { paginate, type Page } from '@shared/persistence/paginate';
+import type { Paginated } from '@pollium/readable/http/responses';
 import { ErrorCodes } from '@core/constants/error-codes';
 
 const DEFAULT_TITLE = 'New Conversation';
 
-const CONVERSATION_PAGE_OPTIONS = {
+export const CONVERSATION_PAGE = {
     defaultLimit: 50,
     maxLimit: 200
 };
 
-const MESSAGE_PAGE_OPTIONS = {
+export const MESSAGE_PAGE = {
     defaultLimit: 40,
     maxLimit: 100
 };
@@ -32,21 +32,13 @@ export interface AIConversationRef extends AIConversationScope {
 }
 
 interface ListAIConversationsInput extends AIConversationScope {
-    page?: number;
-    limit?: number;
     includeArchived?: string | boolean;
-}
-
-interface ListAIConversationMessagesInput extends AIConversationRef {
-    page?: number;
-    limit?: number;
 }
 
 const notFound = (): ApplicationError => ApplicationError.notFound(ErrorCodes.AI_CONVERSATION_NOT_FOUND, 'AI conversation not found');
 
 class ConversationService {
-    async list(input: ListAIConversationsInput): Promise<PaginatedResult<AIConversation>> {
-        const page = readPageRequest(input.page, input.limit, CONVERSATION_PAGE_OPTIONS);
+    async list(input: ListAIConversationsInput, page: Page): Promise<Paginated<AIConversation>> {
         const where: FindOptionsWhere<AIConversation> = {
             teamId: input.teamId,
             userId: input.userId
@@ -61,7 +53,7 @@ class ConversationService {
                 createdAt: 'DESC'
             },
             take: page.limit,
-            skip: skipFor(page)
+            skip: page.offset
         }), page);
     }
 
@@ -126,9 +118,8 @@ class ConversationService {
         await AIConversation.delete({ id: conversation.id });
     }
 
-    async messages(input: ListAIConversationMessagesInput): Promise<PaginatedResult<AIConversationMessage>> {
-        const conversation = await this.owned(input);
-        const page = readPageRequest(input.page, input.limit, MESSAGE_PAGE_OPTIONS);
+    async messages(ref: AIConversationRef, page: Page): Promise<Paginated<AIConversationMessage>> {
+        const conversation = await this.owned(ref);
         const [messages, total] = await chatMessageService.newest(conversation.id, page);
 
         return paginate([messages.map(wireMessageOf), total], page);

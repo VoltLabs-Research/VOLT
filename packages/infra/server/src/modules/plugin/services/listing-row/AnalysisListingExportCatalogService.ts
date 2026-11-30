@@ -41,8 +41,8 @@ const emptyExcludedExposures = (): ExcludedExposureSet => ({
 });
 
 class AnalysisListingExportCatalogService {
-    async getExportOptions(analysisId: string): Promise<GetAnalysisListingExportOptionsOutput> {
-        const { analysis, teamClusterId, excludedExposures } = await this.resolveContext(analysisId);
+    async getExportOptions(analysisId: string, teamId: string): Promise<GetAnalysisListingExportOptionsOutput> {
+        const { analysis, teamClusterId, excludedExposures } = await this.resolveContext(analysisId, teamId);
         const rows = await this.collectEnrichedListingRows(teamClusterId, analysisId, excludedExposures);
 
         return {
@@ -61,7 +61,7 @@ class AnalysisListingExportCatalogService {
     }
 
     async buildExportPayload(input: ExportListingRowsByAnalysisIdInput): Promise<ExportListingRowsByAnalysisIdOutput> {
-        const { analysis, teamClusterId, excludedExposures } = await this.resolveContext(input.analysisId);
+        const { analysis, teamClusterId, excludedExposures } = await this.resolveContext(input.analysisId, input.teamId);
         const config = analysis?.config;
         const rows = await this.collectEnrichedListingRows(teamClusterId, input.analysisId, excludedExposures);
 
@@ -111,8 +111,12 @@ class AnalysisListingExportCatalogService {
         }, emptyExcludedExposures());
     }
 
-    private async resolveContext(analysisId: string): Promise<AnalysisExportContext> {
-        const analysis = await AnalysisEntity.findOneBy({ id: analysisId });
+    // Only an analysis of the team asking is read; another team's reads as one with no results.
+    private async resolveContext(analysisId: string, teamId: string): Promise<AnalysisExportContext> {
+        const analysis = await AnalysisEntity.findOneBy({
+            id: analysisId,
+            team: teamId
+        });
 
         return {
             analysis,

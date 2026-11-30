@@ -1,14 +1,17 @@
 import SceneArtifact from '@modules/trajectory/models/SceneArtifact';
-import { paginate, readPageRequest, skipFor } from '@shared/persistence/paginate';
+import { paginate, type Page } from '@shared/persistence/paginate';
 
-import type { PaginatedResult } from '@shared/persistence/persistence';
+import type { Paginated } from '@pollium/readable/http/responses';
 import type { FindOptionsWhere } from 'typeorm';
 import type {
     ListTeamSceneArtifactsInput,
     ListTrajectorySceneArtifactsInput
 } from '@modules/trajectory/services/TrajectoryServiceTypes';
 
-const LIST_DEFAULT_LIMIT = 100;
+export const SCENE_ARTIFACT_PAGE = {
+    defaultLimit: 100,
+    maxLimit: 500
+};
 
 const RENDERABLE_SCENE_EXPORTERS = new Set(['AtomisticExporter', 'MeshExporter', 'LineExporter']);
 
@@ -52,36 +55,29 @@ const projectRenderableExposures = (artifacts: SceneArtifact[]) => {
 };
 
 class SceneArtifactQueryService {
-    async listByTrajectory(input: ListTrajectorySceneArtifactsInput): Promise<PaginatedResult<unknown>> {
+    async listByTrajectory(input: ListTrajectorySceneArtifactsInput, page: Page): Promise<Paginated<unknown>> {
         const where: FindOptionsWhere<SceneArtifact> = { trajectory: input.trajectoryId };
         if (input.sourceType) where.sourceType = input.sourceType;
         if (input.analysisId) where.analysis = input.analysisId;
         if (input.timestep !== undefined) where.timestep = Number(input.timestep);
 
-        const pageRequest = readPageRequest(input.page, input.limit, { defaultLimit: LIST_DEFAULT_LIMIT });
-
         const [artifacts, total] = await SceneArtifact.findAndCount({
             where,
             order: { createdAt: 'DESC' },
-            skip: skipFor(pageRequest),
-            take: pageRequest.limit
+            skip: page.offset,
+            take: page.limit
         });
 
+        // One entry per exposure, so the page holds as many as the projection kept.
         if (input.sourceType === 'plugin-exposure' && input.projection === 'renderable-exposures') {
-            const data = projectRenderableExposures(artifacts);
-            return {
-                ...paginate([data, total], pageRequest),
-                total: data.length,
-                data
-            };
+            const exposures = projectRenderableExposures(artifacts);
+            return paginate([exposures, exposures.length], page);
         }
 
-        return paginate([artifacts.map((artifact) => artifact.toJSON()), total], pageRequest);
+        return paginate([artifacts.map((artifact) => artifact.toJSON()), total], page);
     }
 
-    async listByTeam(input: ListTeamSceneArtifactsInput): Promise<PaginatedResult<unknown>> {
-        const pageRequest = readPageRequest(input.page, input.limit, { defaultLimit: LIST_DEFAULT_LIMIT });
-
+    async listByTeam(input: ListTeamSceneArtifactsInput, page: Page): Promise<Paginated<unknown>> {
         const query = SceneArtifact.createQueryBuilder('artifact')
             .innerJoinAndSelect('artifact.trajectoryRef', 'trajectory')
             .leftJoinAndSelect('trajectory.storageClusterIdRef', 'trajectoryStorageCluster')
@@ -111,11 +107,11 @@ class SceneArtifactQueryService {
         const [artifacts, total] = await query
             .orderBy('artifact.updatedAt', 'DESC')
             .addOrderBy('artifact.id', 'DESC')
-            .skip(skipFor(pageRequest))
-            .take(pageRequest.limit)
+            .skip(page.offset)
+            .take(page.limit)
             .getManyAndCount();
 
-        return paginate([artifacts.map((artifact) => artifact.toJSON()), total], pageRequest);
+        return paginate([artifacts.map((artifact) => artifact.toJSON()), total], page);
     }
 }
 

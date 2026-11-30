@@ -1,4 +1,4 @@
-import type { PaginatedResult } from '@shared/persistence/persistence';
+import type { Paginated } from '@pollium/readable/http/responses';
 import type {
     GetAnalysisListingExportOptionsResponse,
     ListingRowByAnalysisData
@@ -10,11 +10,9 @@ export type GetAnalysisListingExportOptionsOutput = GetAnalysisListingExportOpti
 export interface GetListingRowsByAnalysisIdInput {
     analysisId: string;
     teamId: string;
-    page?: number;
-    limit?: number;
 }
 
-export type GetListingRowsByAnalysisIdOutput = PaginatedResult<ListingRowByAnalysisData>;
+export type GetListingRowsByAnalysisIdOutput = Paginated<ListingRowByAnalysisData>;
 
 export interface ExportListingRowsByAnalysisIdInput {
     analysisId: string;
@@ -102,15 +100,7 @@ export interface SummarizeAnalysisResultOutput {
     note?: string;
 }
 
-const DEFAULT_PAGE = 1;
-const DEFAULT_LIMIT = 50;
-const MAX_LIMIT = 200;
-
-export const resolveListingPagination = (
-    { page, limit }: { page?: number; limit?: number }
-): { page: number; limit: number } => {
-    return {
-        page: Math.max(DEFAULT_PAGE, Number(page) || DEFAULT_PAGE),
-        limit: Math.min(MAX_LIMIT, Math.max(1, Number(limit) || DEFAULT_LIMIT))
-    };
+export const LISTING_PAGE = {
+    defaultLimit: 50,
+    maxLimit: 200
 };

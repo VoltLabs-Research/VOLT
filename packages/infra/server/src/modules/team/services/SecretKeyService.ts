@@ -9,14 +9,16 @@ import {
 import { toKeyMetrics, toTeamMetrics } from '@modules/team/services/secret-key/SecretKeyUsageMetricsMapper';
 import ApplicationError from '@shared/errors/ApplicationError';
 import { resolvePublicFileUrl } from '@shared/services/FilesystemStorageService';
-import { paginate, readPageRequest, skipFor } from '@shared/persistence/paginate';
-import type { PaginatedResult } from '@shared/persistence/persistence';
+import { paginate, type Page } from '@shared/persistence/paginate';
+import type { Paginated } from '@pollium/readable/http/responses';
 import crypto from 'node:crypto';
 import type { CreateSecretKeyInput } from '@volt/contracts/modules/team/http';
 
 const MAX_KEYS_PER_TEAM = 500;
-const DEFAULT_SECRET_KEY_LIMIT = 50;
-const MAX_SECRET_KEY_LIMIT = 200;
+export const SECRET_KEY_PAGE = {
+    defaultLimit: 50,
+    maxLimit: 200
+};
 const DEFAULT_METRICS_DAYS = 30;
 const UNKNOWN_ROLE_NAME = 'Unknown';
 
@@ -83,17 +85,12 @@ class SecretKeyService{
         return secretKey.toJSON();
     }
 
-    async listByTeamId(teamId: string, page?: number, limit?: number): Promise<PaginatedResult<Record<string, unknown>>>{
-        const pageRequest = readPageRequest(page, limit, {
-            defaultLimit: DEFAULT_SECRET_KEY_LIMIT,
-            maxLimit: MAX_SECRET_KEY_LIMIT
-        });
-
+    async listByTeamId(teamId: string, page: Page): Promise<Paginated<Record<string, unknown>>>{
         const [secretKeys, total] = await SecretKey.findAndCount({
             where: { team: teamId },
             order: { createdAt: 'DESC' },
-            skip: skipFor(pageRequest),
-            take: pageRequest.limit,
+            skip: page.offset,
+            take: page.limit,
             relations: {
                 roleRef: true,
                 createdByRef: true
@@ -122,7 +119,7 @@ class SecretKeyService{
             updatedAt: secretKey.updatedAt
         }));
 
-        return paginate([data, total], pageRequest);
+        return paginate([data, total], page);
     }
 
     async revokeById(teamId: string, secretKeyId: string): Promise<{ _id: string; teamId: string; isActive: boolean; updatedAt: Date }>{
