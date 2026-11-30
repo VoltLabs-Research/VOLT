@@ -8,13 +8,30 @@ import { cn } from '@heroui/react';
 import { DndContext, DragOverlay, pointerWithin, rectIntersection } from '@dnd-kit/core';
 import { GripVertical } from 'lucide-react';
 import { useRef, useState } from 'react';
-import type { CollisionDetection, DragEndEvent, DragStartEvent } from '@dnd-kit/core';
+import { getEventCoordinates } from '@dnd-kit/utilities';
+import type { CollisionDetection, DragEndEvent, DragStartEvent, Modifier } from '@dnd-kit/core';
 import type { DocumentListingDragAndDropConfig } from '@/shared/ui/components/DocumentListing/drag-and-drop';
 import type { Identifiable } from '@/shared/contracts/entity';
 import type { MenuOption } from '@/shared/contracts/menu';
 import type { ReactNode } from 'react';
 
 const DRAG_ACTIVATION_DISTANCE = 8;
+const DRAG_CHIP_POINTER_OFFSET = 12;
+
+// The overlay is a small chip where the dragged card was: it would start at the card's corner, far from
+// a pointer that grabbed the card anywhere else. It follows the pointer, just below and right of it.
+const followPointer: Modifier = ({ activatorEvent, draggingNodeRect, transform }) => {
+    const pointer = activatorEvent ? getEventCoordinates(activatorEvent) : null;
+    if(!pointer || !draggingNodeRect) return transform;
+
+    return {
+        ...transform,
+        x: transform.x + pointer.x - draggingNodeRect.left + DRAG_CHIP_POINTER_OFFSET,
+        y: transform.y + pointer.y - draggingNodeRect.top + DRAG_CHIP_POINTER_OFFSET
+    };
+};
+
+const DRAG_OVERLAY_MODIFIERS = [followPointer];
 
 interface DocumentListingGridProps<T extends Identifiable> {
     data: T[];
@@ -215,7 +232,7 @@ const DocumentListingGrid = <T extends Identifiable,>({
             onDragEnd={handleDragEnd}
         >
             {gridContent}
-            <DragOverlay>
+            <DragOverlay modifiers={DRAG_OVERLAY_MODIFIERS}>
                 {activeDragItem ? (
                     <div className='glass-surface inline-flex min-w-60 max-w-88 items-center gap-3 rounded-2xl bg-overlay px-4 py-3.5 text-foreground shadow-overlay'>
                         {showDragAffordance ? (
