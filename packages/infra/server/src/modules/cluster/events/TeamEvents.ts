@@ -1,4 +1,4 @@
-import { DefineEventGroup, Event } from '@shared/events/EventGroup';
+import { DefineEventGroup, Event } from '@pollium/readable/events/EventBus';
 import teamClusterDaemonClient from '@modules/cluster/services/team-cluster/TeamClusterDaemonClient';
 import teamClusterLifecycleService from '@modules/cluster/services/team-cluster/TeamClusterLifecycleService';
 import TeamClusterEntity from '@modules/cluster/models/TeamCluster';
@@ -9,9 +9,9 @@ import { TeamClusterStatus } from '@volt/contracts/modules/cluster/domain';
 import logger from '@shared/logger';
 import { DaemonCommand } from '@volt/contracts/modules/cluster/daemon-commands';
 
-@DefineEventGroup('cluster')
-export default class ClusterEvents {
-    @Event('team.deleted')
+@DefineEventGroup('team')
+export default class TeamEvents {
+    @Event('deleted')
     async deleteTeamClusters({ teamId, userId }: EventMap['team.deleted']) {
         const teamClusterEntities = await TeamClusterEntity.findBy({ team: teamId });
         const teamClusters = teamClusterEntities.map(toTeamClusterLike);
@@ -32,7 +32,7 @@ export default class ClusterEvents {
                 } catch (error) {
                     logger.warn(
                         error,
-                        `[ClusterEvents] Failed to request remote uninstall for teamCluster ${teamCluster.id}`
+                        `[cluster] Failed to request remote uninstall for teamCluster ${teamCluster.id}`
                     );
                 }
             }
@@ -42,7 +42,7 @@ export default class ClusterEvents {
             } catch (error) {
                 logger.warn(
                     error,
-                    `[ClusterEvents] Failed to delete teamCluster ${teamCluster.id} on team.deleted`
+                    `[cluster] Failed to delete teamCluster ${teamCluster.id} on team.deleted`
                 );
             }
         }

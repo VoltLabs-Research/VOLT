@@ -1,4 +1,3 @@
-import { ErrorCodes } from '@core/constants/error-codes';
 import type { ISocketConnection } from '@modules/socket/socket/ISocketModule';
 import { socketIOEmitter } from '@modules/socket/services/SocketIOEmitter';
 import { socketIOEventRegistry } from '@modules/socket/services/SocketIOEventRegistry';
@@ -27,6 +26,7 @@ import {
     type TeamClusterDaemonRegisterPayload,
     type TeamClusterDaemonSocketChannel
 } from '@voltstack/daemon-cluster-client';
+import { TeamErrors } from '@volt/contracts/modules/team/errors';
 
 interface SubscribeToTeamClusterSocketPayload {
     teamClusterIds: string[];
@@ -197,7 +197,7 @@ class TeamClusterSocketModule extends BaseSocketModule {
         const teamCluster = entity ? toTeamClusterLike(entity) : null;
 
         if (!teamCluster || !new Set(conn.user?.teams ?? []).has(teamCluster.props.team)) {
-            this.emitErrorToSocket(conn.id, ErrorCodes.TEAM_MEMBERSHIP_FORBIDDEN, forbiddenMessage);
+            this.emitErrorToSocket(conn.id, TeamErrors.MembershipForbidden().message, forbiddenMessage);
             return null;
         }
 

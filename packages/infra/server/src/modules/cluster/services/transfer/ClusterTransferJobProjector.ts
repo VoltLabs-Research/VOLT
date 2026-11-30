@@ -1,4 +1,4 @@
-import eventBus from '@shared/events/PostgresEventBus';
+import { eventBus } from '@pollium/readable/events/EventBus';
 import Analysis from '@modules/analysis/models/Analysis';
 import Trajectory from '@modules/trajectory/models/Trajectory';
 import { type ClusterTransferJob } from '@modules/cluster/contracts/cluster-transfer-job';
@@ -121,7 +121,7 @@ const publishTransferJobProjection = async (job: ClusterTransferJob): Promise<vo
     try {
         const context = await resolveProjectionContext(job.props.scopeType, job.props.scopeId);
 
-        await eventBus.emit('job.status.changed', {
+        eventBus.emit('job.status.changed', {
             jobId: job.id,
             teamId: job.props.team,
             status: mapTransferStateToJobStatus(job.props.state),

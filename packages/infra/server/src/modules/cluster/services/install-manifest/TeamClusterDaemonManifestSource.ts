@@ -1,4 +1,3 @@
-import ApplicationError from '@shared/errors/ApplicationError';
 import logger from '@shared/logger';
 import { access, readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -110,7 +109,7 @@ export const getTeamClusterDaemonDistributionMode = async (): Promise<DaemonDist
 
 export const readTeamClusterDaemonBuildContextFiles = async (): Promise<DaemonManifestFile[]> => {
     if (!await hasDaemonBuildContext()) {
-        throw ApplicationError.internalServerError('Unable to locate the VOLT workspace sources the cluster daemon builds from for build distribution mode');
+        throw new Error('Unable to locate the VOLT workspace sources the cluster daemon builds from for build distribution mode');
     }
 
     const manifestFiles: DaemonManifestFile[] = [];

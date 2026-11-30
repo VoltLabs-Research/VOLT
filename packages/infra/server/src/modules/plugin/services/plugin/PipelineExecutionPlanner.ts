@@ -1,4 +1,3 @@
-import { ErrorCodes } from '@core/constants/error-codes';
 import AnalysisEntity from '@modules/analysis/models/Analysis';
 import { AnalysisStatus } from '@modules/analysis/contracts/analysis';
 import PipelineRunEntity from '@modules/plugin/models/PipelineRun';
@@ -6,18 +5,19 @@ import pluginExecutionRouter, {
     type PipelineStageExecutionInput
 } from '@modules/plugin/services/plugin/PluginExecutionRouter';
 import pluginStagePlanner from '@modules/plugin/services/plugin/PluginStagePlanner';
-import { cannotExecute } from '@modules/plugin/services/plugin/plugin-execution-closure';
 import { computeDumpStageHash } from '@modules/plugin/services/plugin/WorkflowProjection';
 import TrajectoryEntity from '@modules/trajectory/models/Trajectory';
 import { getTrajectoryFrames, toFlatTrajectoryFrame } from '@modules/trajectory/services/trajectory/TrajectoryReader';
 import teamClusterSelectionService from '@modules/cluster/services/team-cluster/TeamClusterSelectionService';
-import ApplicationError from '@shared/errors/ApplicationError';
 import type { Analysis } from '@shared/contracts/types/AnalysisProps';
 import { generateEntityId } from '@shared/persistence/entity-id';
 import logger from '@shared/logger';
 import type { ExecutePipelineInput as WireExecutePipelineInput, ExecutePipelineStageInput } from '@volt/contracts/modules/plugin/http';
 import type { PipelineRunStage } from '@volt/contracts/modules/plugin/pipeline-run';
 import type { ExecutePipelineResponse } from '@volt/contracts/modules/plugin/plugin';
+import { TrajectoryErrors } from '@volt/contracts/modules/trajectory/errors';
+import { PluginErrors } from '@volt/contracts/modules/plugin/errors';
+import { eventBus } from '@pollium/readable/events/EventBus';
 
 
 export interface ExecutePipelineInput extends WireExecutePipelineInput {
@@ -38,7 +38,7 @@ const savedStageAnalysisId = (stage: PipelineRunStage): string | undefined =>
 class PipelineExecutionPlanner {
     async executePipeline(input: ExecutePipelineInput): Promise<ExecutePipelineResponse> {
         if (input.stages.length === 0) {
-            throw cannotExecute('Pipeline has no stages to execute');
+            throw PluginErrors.NotValidCannotExecute();
         }
 
         const trajectory = await TrajectoryEntity.findOneBy({
@@ -46,7 +46,7 @@ class PipelineExecutionPlanner {
             team: input.teamId
         });
         if (!trajectory) {
-            throw ApplicationError.badRequest(ErrorCodes.TRAJECTORY_NOT_FOUND, 'Trajectory not found');
+            throw TrajectoryErrors.NotFound();
         }
 
         const extendedRun = input.pipelineRunId ? await this.#loadExtendableRun(input) : null;
@@ -71,10 +71,7 @@ class PipelineExecutionPlanner {
                 : trajectoryFramePayloads.map((frame) => frame.timestep);
 
         if (selectedTimesteps.length === 0) {
-            throw ApplicationError.unprocessableEntity(
-                ErrorCodes.TRAJECTORY_DATA_PARSE_FAILED,
-                'This trajectory has no frames to run the pipeline on. Wait for trajectory processing to finish, or re-upload a valid trajectory.'
-            );
+            throw TrajectoryErrors.NoFrames();
         }
 
         const upstreamStageHashes: string[] = [];
@@ -126,7 +123,7 @@ class PipelineExecutionPlanner {
                     createdAnalyses.push(planned.createdAnalysis);
                 }
                 if (isSaved && !planned.cacheHit) {
-                    throw cannotExecute('This pipeline changed since it ran (a plugin was updated or a result was removed). Duplicate it into the draft and run it again.');
+                    throw PluginErrors.NotValidCannotExecute();
                 }
 
                 upstreamStageHashes.push(planned.stageHash);
@@ -177,6 +174,19 @@ class PipelineExecutionPlanner {
             throw error;
         }
 
+        for (const stage of runStages) {
+            if (stage.kind !== 'plugin' || stage.cacheHit || !stage.pluginId) continue;
+
+            eventBus.emit('plugin.execution.requested', {
+                pluginId: stage.pluginId,
+                trajectoryId: input.trajectoryId,
+                userId: input.userId,
+                pluginName: stage.pluginDisplayName ?? stage.pluginId,
+                teamId: input.teamId,
+                trajectoryName: trajectory.name
+            });
+        }
+
         // For an extended run these are only the stages it gained.
         return {
             runId: pipelineRunId,
@@ -192,7 +202,7 @@ class PipelineExecutionPlanner {
         });
 
         if (!run) {
-            throw ApplicationError.notFound(ErrorCodes.RESOURCE_NOT_FOUND, 'Pipeline run not found');
+            throw PluginErrors.PipelineRunNotFound();
         }
 
         // A stage still computing has no result for the new stages to build on yet.
@@ -202,7 +212,7 @@ class PipelineExecutionPlanner {
             .filter((analysisId): analysisId is string => Boolean(analysisId));
         const analyses = await Promise.all(analysisIds.map((id) => AnalysisEntity.findOneBy({ id })));
         if (analyses.some((analysis) => analysis?.status !== AnalysisStatus.Completed)) {
-            throw cannotExecute('Wait for this pipeline to finish before adding stages to it.');
+            throw PluginErrors.NotValidCannotExecute();
         }
 
         return run;

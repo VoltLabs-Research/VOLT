@@ -1,17 +1,16 @@
-import { ErrorCodes } from '@core/constants/error-codes';
-import type { ErrorCode } from '@core/constants/error-codes';
+import { RuntimeError } from '@pollium/readable/app/errors';
 import {
     HARD_STORAGE_LIMIT_PCT,
     SOFT_STORAGE_ASSIGNMENT_PENALTY,
     SOFT_STORAGE_LIMIT_PCT
 } from '@shared/utilities/cluster-storage-policy';
-import ApplicationError from '@shared/errors/ApplicationError';
 import { TeamClusterStatus } from '@volt/contracts/modules/cluster/domain';
 import type { SystemMetrics } from '@modules/system/services/SystemMetrics';
 import systemMetricsRepository from '@modules/system/services/SystemMetricsRepository';
 import TeamClusterEntity from '@modules/cluster/models/TeamCluster';
 import type { TeamCluster } from '@modules/cluster/contracts/team-cluster';
 import { findTeamClusterByIdWithSensitiveData, toTeamClusterLike } from '@modules/cluster/contracts/team-cluster';
+import { TeamClusterErrors } from '@volt/contracts/modules/cluster/errors';
 
 
 type SelectionCapability = 'compute' | 'storage';
@@ -26,17 +25,15 @@ const REMOTE_PEER_PENALTY = {
 } as const satisfies Record<SelectionCapability, number>;
 
 const NO_CANDIDATE_ERRORS = {
-    storage: [ErrorCodes.TEAM_CLUSTER_STORAGE_CLUSTER_REQUIRED, 'A connected storage-capable team cluster is required for this operation'],
-    compute: [ErrorCodes.TEAM_CLUSTER_COMPUTE_CLUSTER_REQUIRED, 'A connected compute-capable team cluster is required for this operation'],
-    connected: [ErrorCodes.TEAM_CLUSTER_CONNECTED_CLUSTER_REQUIRED, 'A connected team cluster is required for this operation']
-} as const satisfies Record<SelectionTarget, readonly [ErrorCode, string]>;
+    storage: TeamClusterErrors.StorageClusterRequired,
+    compute: TeamClusterErrors.ComputeClusterRequired,
+    connected: TeamClusterErrors.ConnectedClusterRequired
+} as const satisfies Record<SelectionTarget, () => RuntimeError>;
 
 const CAPABILITY_MISMATCH_ERRORS = {
-    storage: [ErrorCodes.TEAM_CLUSTER_STORAGE_CAPABILITY_REQUIRED, 'The requested team cluster cannot accept storage ownership for this operation'],
-    compute: [ErrorCodes.TEAM_CLUSTER_COMPUTE_CAPABILITY_REQUIRED, 'The requested team cluster cannot accept compute work for this operation']
-} as const satisfies Record<SelectionCapability, readonly [ErrorCode, string]>;
-
-const buildSelectionError = ([code, message]: readonly [ErrorCode, string]): ApplicationError => ApplicationError.conflict(code, message);
+    storage: TeamClusterErrors.StorageCapabilityRequired,
+    compute: TeamClusterErrors.ComputeCapabilityRequired
+} as const satisfies Record<SelectionCapability, () => RuntimeError>;
 
 const clampPercent = (value: number): number => Math.min(100, Math.max(0, value));
 
@@ -109,11 +106,11 @@ class TeamClusterSelectionService {
 
         if (requestedCluster) {
             if (requestedCluster.props.status !== TeamClusterStatus.Connected) {
-                throw buildSelectionError(NO_CANDIDATE_ERRORS[target]);
+                throw NO_CANDIDATE_ERRORS[target]();
             }
 
             if (target !== 'connected' && !acceptsCapability(requestedCluster, target)) {
-                throw buildSelectionError(CAPABILITY_MISMATCH_ERRORS[target]);
+                throw CAPABILITY_MISMATCH_ERRORS[target]();
             }
 
             return requestedCluster._id;
@@ -124,7 +121,7 @@ class TeamClusterSelectionService {
             ? connectedClusters
             : connectedClusters.filter((cluster) => acceptsCapability(cluster, target));
         if (!candidates.length) {
-            throw buildSelectionError(NO_CANDIDATE_ERRORS[target]);
+            throw NO_CANDIDATE_ERRORS[target]();
         }
 
         return this.#pickBestClusterId(target, candidates, preferredPeerClusterId);
@@ -133,10 +130,7 @@ class TeamClusterSelectionService {
     async #requireTeamOwnedCluster(teamId: string, requestedTeamClusterId: string): Promise<TeamCluster> {
         const requestedCluster = await findTeamClusterByIdWithSensitiveData(requestedTeamClusterId);
         if (!requestedCluster || requestedCluster.props.team !== teamId) {
-            throw ApplicationError.notFound(
-                ErrorCodes.TEAM_CLUSTER_NOT_FOUND,
-                'Team cluster not found for the requested team'
-            );
+            throw TeamClusterErrors.NotFound();
         }
 
         return requestedCluster;

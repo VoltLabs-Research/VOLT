@@ -1,4 +1,3 @@
-import { ErrorCodes } from '@core/constants/error-codes';
 
 import clusterTransferJobStore from '@modules/cluster/services/transfer/ClusterTransferJobStore';
 import {
@@ -11,13 +10,14 @@ import {
     TRANSFER_PROGRESS_FLUSH_EVERY_BYTES,
     TRANSFER_PROGRESS_FLUSH_EVERY_OBJECTS
 } from '@modules/cluster/services/transfer/cluster-transfer-constants';
-import ApplicationError from '@shared/errors/ApplicationError';
 import type {
     TeamClusterObjectGatewayHeadResponse,
     TeamClusterObjectGatewayListEntry
 } from '@shared/contracts/types/TeamClusterObjectGateway';
 import type { StoragePlacementBucketRef } from '@shared/contracts/types/team-cluster';
 import logger from '@shared/logger';
+import { ClusterTransferErrors } from '@volt/contracts/modules/cluster/errors';
+import { isNotFound } from '@shared/errors/upstream-error';
 
 const normalizeOpaqueTag = (value?: string): string | undefined => {
     if (!value) {
@@ -175,18 +175,12 @@ class ClusterTransferObjectCopier{
                 sourceObjectCount += 1;
                 const destinationEntry = destinationEntryMap.get(sourceEntry.key);
                 if (!destinationEntry) {
-                    throw ApplicationError.conflict(
-                        ErrorCodes.CLUSTER_TRANSFER_VERIFICATION_MISSING_DESTINATION_OBJECT,
-                        `Verification failed because destination is missing object ${sourceEntry.key}`
-                    );
+                    throw ClusterTransferErrors.VerificationMissingDestinationObject();
                 }
 
                 const listingComparison = compareObjectListingEntries(sourceEntry, destinationEntry);
                 if (listingComparison === 'mismatch') {
-                    throw ApplicationError.conflict(
-                        ErrorCodes.CLUSTER_TRANSFER_VERIFICATION_SIZE_MISMATCH,
-                        `Verification failed because ${sourceEntry.key} has mismatched content length`
-                    );
+                    throw ClusterTransferErrors.VerificationSizeMismatch();
                 }
 
                 if (listingComparison === 'match') {
@@ -202,17 +196,11 @@ class ClusterTransferObjectCopier{
                 const headComparison = compareObjectHeads(sourceHead, destinationHead);
 
                 if (!headComparison.sizesMatch) {
-                    throw ApplicationError.conflict(
-                        ErrorCodes.CLUSTER_TRANSFER_VERIFICATION_SIZE_MISMATCH,
-                        `Verification failed because ${sourceEntry.key} has mismatched content length`
-                    );
+                    throw ClusterTransferErrors.VerificationSizeMismatch();
                 }
 
                 if (headComparison.hashesMatch === false) {
-                    throw ApplicationError.conflict(
-                        ErrorCodes.CLUSTER_TRANSFER_VERIFICATION_HASH_MISMATCH,
-                        `Verification failed because ${sourceEntry.key} has mismatched sha256 metadata`
-                    );
+                    throw ClusterTransferErrors.VerificationHashMismatch();
                 }
 
                 verifiedObjects += 1;
@@ -220,10 +208,7 @@ class ClusterTransferObjectCopier{
             }
 
             if (sourceObjectCount !== destinationEntries.length) {
-                throw ApplicationError.conflict(
-                    ErrorCodes.CLUSTER_TRANSFER_VERIFICATION_MISMATCH,
-                    `Verification failed for ${bucketRef.bucket}:${bucketRef.prefix} because object counts do not match`
-                );
+                throw ClusterTransferErrors.VerificationMismatch();
             }
         }
 
@@ -326,7 +311,7 @@ class ClusterTransferObjectCopier{
         try {
             return await objectGatewayClient.head(ownerClusterId, bucket, objectKey);
         } catch (error) {
-            if (error instanceof ApplicationError && error.statusCode === 404) {
+            if (isNotFound(error)) {
                 return null;
             }
 

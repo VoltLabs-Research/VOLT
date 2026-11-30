@@ -1,11 +1,12 @@
 import crypto from 'node:crypto';
 import { parseCookie, stringifySetCookie } from 'cookie';
-import { ErrorCodes } from '@core/constants/error-codes';
 import authService from '@modules/auth/services/AuthService';
 import { OAUTH_PROVIDERS, type OAuthProviderConfig } from '@modules/auth/services/oauth/providers';
 import type { OAuthProvider } from '@modules/auth/contracts/user';
 import logger from '@shared/logger';
 import type { FastifyRequest } from 'fastify';
+import { OAuthErrors } from '@volt/contracts/modules/auth/errors';
+import { RuntimeError } from '@pollium/readable/app/errors';
 
 // The state a sign-in started with rides in a cookie only this browser holds, so a callback someone
 // else started (a login CSRF) is refused.
@@ -109,7 +110,7 @@ class OAuthService {
     async complete(provider: OAuthProvider, query: OAuthCallbackQuery, req: FastifyRequest): Promise<OAuthOutcome> {
         const expected = parseCookie(req.headers.cookie ?? '')[STATE_COOKIE];
         if (!query.code || !query.state || !expected || query.state !== expected) {
-            return { errorCode: ErrorCodes.OAUTH_STRATEGY_ERROR };
+            return { errorCode: OAuthErrors.StrategyFailed().message };
         }
 
         const config = OAUTH_PROVIDERS[provider];
@@ -117,7 +118,7 @@ class OAuthService {
             const accessToken = await exchangeCode(config, query.code, redirectUri(req, clientOf(config).callbackUrl, provider));
             const profile = await config.profile(accessToken);
             const email = profile.email?.trim();
-            if (!email) return { errorCode: ErrorCodes.OAUTH_STRATEGY_ERROR };
+            if (!email) return { errorCode: OAuthErrors.StrategyFailed().message };
 
             const { token } = await authService.oauthLogin({
                 email: email.toLowerCase(),
@@ -133,7 +134,7 @@ class OAuthService {
             return { token };
         } catch (error: unknown) {
             logger.warn(`@oauth: ${provider} sign-in failed: ${error instanceof Error ? error.message : String(error)}`);
-            return { errorCode: ErrorCodes.OAUTH_STRATEGY_ERROR };
+            return { errorCode: error instanceof RuntimeError ? error.message : OAuthErrors.StrategyFailed().message };
         }
     }
 }

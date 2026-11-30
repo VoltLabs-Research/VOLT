@@ -1,21 +1,11 @@
-import { DefineEventGroup, Event } from '@shared/events/EventGroup';
+import { DefineEventGroup, Event } from '@pollium/readable/events/EventBus';
 import Notification from '@modules/notification/models/Notification';
 import notificationService from '@modules/notification/services/NotificationService';
 import deploymentSettingsService from '@modules/system/services/DeploymentSettingsService';
 
-@DefineEventGroup('notification')
-export default class NotificationEvents {
-    @Event('invitation.sent')
-    async notifyInvitedUser({ teamName, invitedUserId, invitationId }: EventMap['invitation.sent']) {
-        await notificationService.create({
-            recipient: invitedUserId,
-            title: 'Team Invitation',
-            content: `You have been invited to join the team "${teamName}"`,
-            link: `/team-invitation/${invitationId}`
-        });
-    }
-
-    @Event('user.created')
+@DefineEventGroup('user')
+export default class UserEvents {
+    @Event('created')
     async welcomeUser({ id, firstName }: EventMap['user.created']) {
         const capitalizedFirstName = firstName.charAt(0).toUpperCase() + firstName.slice(1);
 
@@ -27,7 +17,7 @@ export default class NotificationEvents {
         });
     }
 
-    @Event('user.created')
+    @Event('created')
     async onboardTeam({ id, firstName }: EventMap['user.created']) {
         const settings = await deploymentSettingsService.getSettings();
         if (settings.props.autoJoinNewMembers && settings.props.defaultTeam) return;
@@ -40,7 +30,7 @@ export default class NotificationEvents {
         });
     }
 
-    @Event('user.deleted')
+    @Event('deleted')
     async deleteUserNotifications({ userId }: EventMap['user.deleted']) {
         await Notification.delete({ recipient: userId });
     }

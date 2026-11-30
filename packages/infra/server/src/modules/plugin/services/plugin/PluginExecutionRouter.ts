@@ -1,11 +1,9 @@
-import { ErrorCodes } from '@core/constants/error-codes';
 import daemonAnalysisCompletionService from '@modules/cluster/services/daemon/DaemonAnalysisCompletionService';
 import teamClusterDaemonClient from '@modules/cluster/services/team-cluster/TeamClusterDaemonClient';
 import {
     buildPluginDispatch,
     type RoutePluginExecutionInput
 } from '@modules/plugin/services/plugin/plugin-dispatch-payload';
-import ApplicationError from '@shared/errors/ApplicationError';
 import logger from '@shared/logger';
 import type { PipelineStageKind } from '@volt/contracts/modules/plugin/http';
 import { DaemonCommand } from '@volt/contracts/modules/cluster/daemon-commands';
@@ -15,6 +13,7 @@ import type {
     PipelineStartTransportRequest,
     TrajectoryFrame
 } from '@volt/contracts/modules/analysis/daemon';
+import { PluginErrors } from '@volt/contracts/modules/plugin/errors';
 
 export interface PipelineStageExecutionInput {
     kind: PipelineStageKind;
@@ -83,10 +82,7 @@ class PluginExecutionRouter {
             }
 
             if (!stage.execution) {
-                throw ApplicationError.badRequest(
-                    ErrorCodes.PLUGIN_NOT_VALID_CANNOT_EXECUTE,
-                    'Pipeline plugin stage is missing its execution payload'
-                );
+                throw PluginErrors.NotValidCannotExecute();
             }
 
             const { dispatchPayload, syncTasks: stageSyncTasks } = await buildPluginDispatch(stage.execution);

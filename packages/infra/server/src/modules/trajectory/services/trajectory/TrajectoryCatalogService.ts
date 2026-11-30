@@ -1,4 +1,3 @@
-import { ErrorCodes } from '@core/constants/error-codes';
 
 import Trajectory from '@modules/trajectory/models/Trajectory';
 import CatalogFolder from '@shared/persistence/models/CatalogFolder';
@@ -18,8 +17,7 @@ import {
     withFrameSummaries
 } from '@modules/trajectory/services/trajectory/trajectory-record';
 
-import ApplicationError from '@shared/errors/ApplicationError';
-import eventBus from '@shared/events/PostgresEventBus';
+import { eventBus } from '@pollium/readable/events/EventBus';
 import { paginate, type Page } from '@shared/persistence/paginate';
 
 import { ILike, In, IsNull } from 'typeorm';
@@ -35,6 +33,8 @@ import type {
     TrajectoryRecord,
     UpdateTrajectoryByIdInput
 } from '@modules/trajectory/services/TrajectoryServiceTypes';
+import { TrajectoryErrors } from '@volt/contracts/modules/trajectory/errors';
+import { TeamErrors } from '@volt/contracts/modules/team/errors';
 
 export type TrajectoryFolderView = Awaited<ReturnType<CatalogFolderService['get']>>;
 export type TrajectoryFolderListingView = TrajectoryFolderView & { stats: TrajectoryStats; previewTrajectoryIds: string[] };
@@ -76,7 +76,7 @@ const requireTrajectoryWithTeam = async (trajectoryId: string, teamId?: string):
         relations: { teamRef: true }
     });
     if (!trajectory) {
-        throw ApplicationError.notFound(ErrorCodes.TRAJECTORY_NOT_FOUND, 'Trajectory not found');
+        throw TrajectoryErrors.NotFound();
     }
 
     return trajectory;
@@ -119,7 +119,7 @@ class TrajectoryCatalogService {
     ): Promise<Paginated<TrajectoryRecord, PublicTeamTrajectoriesMeta>> {
         const team = await Team.findOneBy({ id: input.teamId });
         if (!team) {
-            throw ApplicationError.notFound(ErrorCodes.TEAM_NOT_FOUND, 'Team not found');
+            throw TeamErrors.NotFound();
         }
 
         const where: FindOptionsWhere<Trajectory> = {
@@ -167,7 +167,7 @@ class TrajectoryCatalogService {
             team: input.teamId
         });
         if (!trajectory) {
-            throw ApplicationError.notFound(ErrorCodes.RESOURCE_NOT_FOUND, 'Trajectory not found');
+            throw TrajectoryErrors.NotFound();
         }
 
         if (input.folderId !== null) {
@@ -177,7 +177,7 @@ class TrajectoryCatalogService {
                 kind: CatalogFolderKind.Trajectory
             });
             if (!folder) {
-                throw ApplicationError.notFound(ErrorCodes.RESOURCE_NOT_FOUND, 'Target Trajectory folder not found');
+                throw TrajectoryErrors.FolderNotFound();
             }
         }
 
@@ -192,13 +192,13 @@ class TrajectoryCatalogService {
             team: input.teamId
         });
         if (!trajectory) {
-            throw ApplicationError.notFound(ErrorCodes.TRAJECTORY_NOT_FOUND, 'Trajectory not found');
+            throw TrajectoryErrors.NotFound();
         }
 
         const analysisRuntimeTargets = await findRuntimeTargetsByTrajectoryId(input.trajectoryId);
         await trajectory.remove();
 
-        await eventBus.emit('trajectory.deleted', {
+        eventBus.emit('trajectory.deleted', {
             trajectoryId: input.trajectoryId,
             teamId: input.teamId,
             storageClusterId: trajectory.storageClusterId,

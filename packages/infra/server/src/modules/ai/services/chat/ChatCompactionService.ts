@@ -7,9 +7,8 @@ import { isToolPart, readable, toolNameOf, uiMessageOf } from '@modules/ai/servi
 import type { ChatHistory } from '@modules/ai/contracts/chat';
 import type { AIConversationCompacted } from '@volt/contracts/modules/ai/domain';
 import type { ChatMessagePart, ChatUIMessage } from '@volt/contracts/modules/ai/chat';
-import ApplicationError from '@shared/errors/ApplicationError';
 import logger from '@shared/logger';
-import { ErrorCodes } from '@core/constants/error-codes';
+import { AIErrors } from '@volt/contracts/modules/ai/errors';
 
 // Providers do not tell VOLT their context windows, so the history the model is sent is held under
 // a fixed size: roughly sixty thousand tokens, which every model a team can configure accepts.
@@ -91,7 +90,7 @@ class ChatCompactionService {
         const history = await this.load(conversation);
         const folded = await this.#fold(conversation, history, keepFrom(history.messages), model, remember);
         if (folded === null) {
-            throw ApplicationError.conflict(ErrorCodes.AI_CONVERSATION_NOTHING_TO_COMPACT, 'There is nothing earlier to fold into the summary');
+            throw AIErrors.ConversationNothingToCompact();
         }
 
         return {

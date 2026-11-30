@@ -1,13 +1,12 @@
 import { In } from 'typeorm';
-import { ErrorCodes } from '@core/constants/error-codes';
 import PluginEntity from '@modules/plugin/models/Plugin';
 import Workflow from '@modules/plugin/models/plugin/workflow/Workflow';
 import WorkflowProjectionService from '@modules/plugin/services/plugin/WorkflowProjection';
 import type { PluginProjection } from '@modules/plugin/services/plugin/WorkflowProjection';
-import ApplicationError from '@shared/errors/ApplicationError';
 import { mapPluginToRecord as mapPluginToRecordNeutral } from '@shared/utilities/mapPluginToRecord';
 import type { Plugin, PluginProps, PluginRecord } from '@modules/plugin/contracts/plugin';
 import type { IWorkflow } from '@volt/contracts/modules/plugin/workflow';
+import { PluginErrors } from '@volt/contracts/modules/plugin/errors';
 
 const buildPluginLike = (id: string, workflowProps: IWorkflow, rest: Record<string, unknown>): Plugin => {
     const workflow = new Workflow(id, workflowProps);
@@ -58,7 +57,7 @@ export const requirePluginEntity = async (pluginId: string, teamId?: string): Pr
     });
 
     if(!pluginEntity){
-        throw ApplicationError.notFound(ErrorCodes.PLUGIN_NOT_FOUND, 'Plugin not found');
+        throw PluginErrors.NotFound();
     }
 
     return pluginEntity;

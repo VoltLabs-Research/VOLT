@@ -1,7 +1,4 @@
-import { DefineEventGroup, Event } from '@shared/events/EventGroup';
-import { cascadeDeleteEach } from '@shared/events/cascadeDeleteEach';
-import Analysis from '@modules/analysis/models/Analysis';
-import analysisService from '@modules/analysis/services/AnalysisService';
+import { DefineEventGroup, Event } from '@pollium/readable/events/EventBus';
 import analysisExecutionLogService from '@modules/analysis/services/AnalysisExecutionLogService';
 import ClusterTransferJob from '@modules/cluster/models/ClusterTransferJob';
 import StoragePlacement from '@modules/cluster/models/StoragePlacement';
@@ -13,7 +10,6 @@ import SceneArtifact from '@modules/trajectory/models/SceneArtifact';
 import { getAnalysisStorageCleanupTargets } from '@shared/utilities/storage-cleanup-prefixes';
 import { getKeyValueStore } from '@shared/keyvalue/KeyValueStore';
 import logger from '@shared/logger';
-import type { FindOptionsWhere } from 'typeorm';
 import { DaemonCommand } from '@volt/contracts/modules/cluster/daemon-commands';
 
 const JOB_STATUS_KEY_PREFIX = 'jobs:status:';
@@ -23,9 +19,7 @@ const DAEMON_LISTING_DOCUMENT_TYPES = ['listing', 'sub-listing'] as const;
 
 @DefineEventGroup('analysis')
 export default class AnalysisEvents{
-    #service?: typeof analysisService;
-
-    @Event('analysis.deleted')
+    @Event('deleted')
     async purgeJobsAndArtifacts(payload: EventMap['analysis.deleted']){
         const { analysisId, teamId } = payload;
 
@@ -50,7 +44,7 @@ export default class AnalysisEvents{
         await SceneArtifact.delete({ analysis: analysisId });
     }
 
-    @Event('analysis.deleted')
+    @Event('deleted')
     async cleanupStorage({ analysisId, trajectoryId, teamClusterId }: EventMap['analysis.deleted']){
         const targets = getAnalysisStorageCleanupTargets(trajectoryId, analysisId);
 
@@ -73,7 +67,7 @@ export default class AnalysisEvents{
         ]);
     }
 
-    @Event('analysis.deleted')
+    @Event('deleted')
     async purgeDaemonListings({ analysisId, teamClusterId }: EventMap['analysis.deleted']){
         if(!teamClusterId){
             return;
@@ -92,41 +86,6 @@ export default class AnalysisEvents{
                 );
             }
         }
-    }
-
-    @Event('team.deleted')
-    async deleteTeamAnalyses({ teamId, userId }: EventMap['team.deleted']){
-        await this.#deleteEach({ team: teamId }, teamId, userId);
-    }
-
-    @Event('trajectory.deleted')
-    async deleteTrajectoryAnalyses({ trajectoryId, teamId, userId }: EventMap['trajectory.deleted']){
-        await this.#deleteEach({ trajectory: trajectoryId }, teamId, userId);
-    }
-
-    @Event('pipelineRun.deleted')
-    async deletePipelineRunAnalyses({ pipelineRunId, teamId, userId }: EventMap['pipelineRun.deleted']){
-        await this.#deleteEach({ pipelineRunId }, teamId, userId);
-    }
-
-    async #deleteEach(where: FindOptionsWhere<Analysis>, teamId: string, userId?: string): Promise<void>{
-        const analyses = await Analysis.find({
-            where,
-            select: { id: true }
-        });
-        this.#service ??= analysisService;
-
-        await cascadeDeleteEach({
-            label: 'AnalysisEvents',
-            ids: analyses.map((analysis) => analysis.id),
-            deleteOne: async (analysisId) => {
-                await this.#service!.deleteAnalysisById({
-                    analysisId,
-                    teamId,
-                    userId
-                });
-            }
-        });
     }
 
     async #deleteRemotePrefixes(

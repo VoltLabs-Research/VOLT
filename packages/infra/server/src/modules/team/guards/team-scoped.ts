@@ -1,14 +1,13 @@
 import { Action } from '@core/constants/permissions';
-import { ErrorCodes } from '@core/constants/error-codes';
 import { SystemRoles } from '@core/constants/system-roles';
 import TeamMember from '@modules/team/models/TeamMember';
 import type TeamRole from '@modules/team/models/TeamRole';
 import { AuthenticationType } from '@shared/contracts/types/Principal';
-import ApplicationError from '@shared/errors/ApplicationError';
-import { HttpStatus } from '@shared/http/constants/HttpStatus';
 import logger from '@shared/logger';
 import type { MiddlewareFn } from '@pollium/readable/http/middleware';
 import type { FastifyRequest } from 'fastify';
+import { RbacErrors, TeamErrors } from '@volt/contracts/modules/team/errors';
+import { AuthErrors } from '@volt/contracts/modules/auth/errors';
 
 const METHOD_ACTION: Record<string, Action> = {
     GET: Action.READ,
@@ -38,14 +37,14 @@ const requestTeamId = (req: FastifyRequest): string | undefined =>
 // secret key only ever reaches the team it belongs to.
 export const teamMember: MiddlewareFn = async (req) => {
     const teamId = requestTeamId(req);
-    if (!teamId) throw new ApplicationError(ErrorCodes.TEAM_ID_REQUIRED, ErrorCodes.TEAM_ID_REQUIRED, HttpStatus.BadRequest);
+    if (!teamId) throw TeamErrors.IdRequired();
 
     const principal = req.principal;
-    if (!principal) throw new ApplicationError(ErrorCodes.AUTHENTICATION_REQUIRED, ErrorCodes.AUTHENTICATION_REQUIRED, HttpStatus.Unauthorized);
+    if (!principal) throw AuthErrors.Unauthorized();
 
     if (principal.authType === AuthenticationType.SecretKey) {
         if (principal.secretKeyTeamId !== teamId) {
-            throw new ApplicationError(ErrorCodes.TEAM_ACCESS_DENIED, ErrorCodes.TEAM_ACCESS_DENIED, HttpStatus.Forbidden);
+            throw TeamErrors.AccessDenied();
         }
         return;
     }
@@ -58,7 +57,7 @@ export const teamMember: MiddlewareFn = async (req) => {
         relations: { roleRef: true }
     });
     if (!member) {
-        throw new ApplicationError(ErrorCodes.TEAM_MEMBERSHIP_FORBIDDEN, ErrorCodes.TEAM_MEMBERSHIP_FORBIDDEN, HttpStatus.Forbidden);
+        throw TeamErrors.MembershipForbidden();
     }
 
     principal.teamPermissions = rolePermissions(member.roleRef);
@@ -74,5 +73,5 @@ export const teamScoped = (resource: string): MiddlewareFn => async (req, reply)
     const permissions = req.principal?.teamPermissions ?? [];
     if (permissions.includes('*') || permissions.includes(permission)) return;
 
-    throw new ApplicationError(ErrorCodes.RBAC_INSUFFICIENT_PERMISSIONS, `Missing permission: ${permission}`, HttpStatus.Forbidden);
+    throw RbacErrors.InsufficientPermissions(permission);
 };

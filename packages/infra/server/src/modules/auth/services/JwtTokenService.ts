@@ -1,4 +1,3 @@
-import { ErrorCodes } from '@core/constants/error-codes';
 import { parseJwtTtlSeconds, signJwt, verifyJwt } from '@shared/utilities/jwt';
 
 interface TokenPayload {
@@ -19,7 +18,7 @@ const isTokenPayload = (value: unknown): value is TokenPayload => {
 const getSecretKey = (): string => {
     const key = process.env.SECRET_KEY;
     if (!key) {
-        throw new Error(ErrorCodes.INTERNAL_SERVER_ERROR);
+        throw new Error('SECRET_KEY is not set');
     }
     return key;
 };

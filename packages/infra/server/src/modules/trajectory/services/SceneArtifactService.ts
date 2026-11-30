@@ -1,10 +1,8 @@
-import { ErrorCodes } from '@core/constants/error-codes';
 import Analysis from '@modules/analysis/models/Analysis';
 import SceneArtifact from '@modules/trajectory/models/SceneArtifact';
 import Trajectory from '@modules/trajectory/models/Trajectory';
 import teamClusterSelectionService from '@modules/cluster/services/team-cluster/TeamClusterSelectionService';
 import trajectoryDumpStorageService from '@modules/trajectory/services/trajectory/TrajectoryDumpStorageService';
-import ApplicationError from '@shared/errors/ApplicationError';
 import { generateEntityId } from '@shared/persistence/entity-id';
 import type { QueryDeepPartialEntity } from 'typeorm';
 import type {
@@ -14,6 +12,7 @@ import type {
 } from '@volt/contracts/modules/trajectory/domain';
 import type { SceneArtifactMetadata } from '@modules/trajectory/contracts/scene-artifact';
 import { TEAM_CLUSTER_OBJECT_STORE_BUCKET } from '@voltstack/daemon-cluster-client';
+import { TrajectoryErrors } from '@volt/contracts/modules/trajectory/errors';
 
 interface RecordSceneArtifactInput {
     objectName: string;
@@ -45,14 +44,6 @@ interface SceneArtifactExecutionContext {
     computeClusterId: string;
     storageClusterId: string;
 }
-
-export const buildClusterRequiredError = (): ApplicationError => {
-    return new ApplicationError(
-        ErrorCodes.COLOR_CODING_DUMP_NOT_FOUND,
-        'This operation requires a team cluster. No local native modules available.',
-        501
-    );
-};
 
 const RECORDED_COLUMNS = [
     'trajectory',
@@ -135,7 +126,7 @@ export const resolveSceneArtifactExecutionContext = async ({
 
     const trajectory = await Trajectory.findOneBy({ id: trajectoryId });
     if (!trajectory || !storageClusterId) {
-        throw buildClusterRequiredError();
+        throw TrajectoryErrors.StorageClusterRequired();
     }
 
     const computeClusterId = await teamClusterSelectionService.resolveComputeClusterId(
@@ -145,10 +136,7 @@ export const resolveSceneArtifactExecutionContext = async ({
     );
 
     if (!await trajectoryDumpStorageService.existsDump(trajectoryId, timestep)) {
-        throw ApplicationError.notFound(
-            ErrorCodes.TRAJECTORY_DUMP_NOT_FOUND,
-            `Trajectory dump for timestep ${timestep} not found`
-        );
+        throw TrajectoryErrors.DumpNotFound();
     }
 
     return {

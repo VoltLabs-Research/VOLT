@@ -49,7 +49,6 @@ class ClusterRuntimeSettingsService {
         capturedAt: string;
         queueConcurrency: TeamClusterQueueConcurrency;
         daemonQueues: DaemonQueueSnapshotEntry[];
-        serverQueues: never[];
     }> {
         const teamCluster = await requireOwnedTeamCluster(input.teamClusterId, input.teamId);
 
@@ -73,8 +72,7 @@ class ClusterRuntimeSettingsService {
         return {
             capturedAt,
             queueConcurrency: teamCluster.queueConcurrency,
-            daemonQueues,
-            serverQueues: []
+            daemonQueues
         };
     }
 
@@ -83,7 +81,7 @@ class ClusterRuntimeSettingsService {
         teamClusterId: string;
         queueConcurrency: TeamClusterQueueConcurrency;
         queueScopeLimits: TeamClusterQueueScopeLimits;
-    }): Promise<{ message: string; teamCluster: TeamClusterView }> {
+    }): Promise<{ teamCluster: TeamClusterView }> {
         const teamCluster = await requireOwnedTeamCluster(input.teamClusterId, input.teamId);
         const updated = await Object.assign(teamCluster, {
             queueConcurrency: {
@@ -122,7 +120,6 @@ class ClusterRuntimeSettingsService {
         }
 
         return {
-            message: 'Queue settings saved.',
             teamCluster: toTeamClusterViewFromEntity(updated)
         };
     }
@@ -132,7 +129,7 @@ class ClusterRuntimeSettingsService {
         userId: string;
         teamClusterId: string;
         role: TeamClusterRole;
-    }): Promise<{ message: string; teamCluster: TeamClusterView }> {
+    }): Promise<{ teamCluster: TeamClusterView }> {
         const teamCluster = await requireOwnedTeamCluster(input.teamClusterId, input.teamId);
         const currentRoleConfig = teamCluster.roleConfig;
 
@@ -174,7 +171,6 @@ class ClusterRuntimeSettingsService {
         }
 
         return {
-            message: 'Team cluster role saved.',
             teamCluster: toTeamClusterViewFromEntity(updated)
         };
     }

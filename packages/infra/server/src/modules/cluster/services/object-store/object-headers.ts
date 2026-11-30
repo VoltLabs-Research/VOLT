@@ -1,6 +1,6 @@
-import ApplicationError from '@shared/errors/ApplicationError';
 import { RuntimeError } from '@pollium/readable/app/errors';
 import type { TeamClusterObjectGatewayHeadResponse } from '@shared/contracts/types/TeamClusterObjectGateway';
+import { ClusterObjectErrors } from '@volt/contracts/modules/cluster/errors';
 
 export const parseContentLength = (value: string | undefined): number | undefined =>
     value ? Number(value) : undefined;
@@ -26,6 +26,6 @@ export const isPartialContent = (headers: Record<string, string> | undefined): b
     Boolean(headers?.['content-range']);
 
 // An object request that fails for a reason of its own keeps its code; anything else (the daemon gone,
-// a socket cut) is answered with the gateway's own failure code.
-export const asObjectFailure = (error: unknown, code: string): unknown =>
-    error instanceof ApplicationError || error instanceof RuntimeError ? error : new RuntimeError(code, 500);
+// a socket cut) is the gateway failing.
+export const asObjectFailure = (error: unknown): unknown =>
+    error instanceof RuntimeError ? error : ClusterObjectErrors.GatewayFailed();

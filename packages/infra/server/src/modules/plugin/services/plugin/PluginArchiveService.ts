@@ -1,4 +1,3 @@
-import { ErrorCodes } from '@core/constants/error-codes';
 import PluginEntity from '@modules/plugin/models/Plugin';
 import Workflow from '@modules/plugin/models/plugin/workflow/Workflow';
 import type { Plugin } from '@modules/plugin/contracts/plugin';
@@ -15,7 +14,6 @@ import {
     readPluginArchive
 } from '@modules/plugin/services/plugin/plugin-archive-reader';
 import workflowValidatorService, { WorkflowValidationMode } from '@modules/plugin/services/plugin/WorkflowValidatorService';
-import ApplicationError from '@shared/errors/ApplicationError';
 import logger from '@shared/logger';
 import { PluginStatus } from '@volt/contracts/modules/plugin/enums';
 import path from 'node:path';
@@ -28,7 +26,7 @@ import teamClusterDaemonClient from '@modules/cluster/services/team-cluster/Team
 import teamClusterSelectionService from '@modules/cluster/services/team-cluster/TeamClusterSelectionService';
 import registryGateway from '@modules/plugin/services/plugin/RegistryGateway';
 import { mapPluginToRecord } from '@modules/plugin/services/plugin/PluginQueries';
-import eventBus from '@shared/events/PostgresEventBus';
+import { eventBus } from '@pollium/readable/events/EventBus';
 import { createDownloadStreamResponse } from '@shared/http/responses/download-response';
 import type { RawResponse } from '@pollium/readable/http/responses';
 import type { Readable } from 'node:stream';
@@ -40,6 +38,7 @@ import type {
     PluginRegistryInstallResult,
     PluginRegistryInstallRequest
 } from '@volt/contracts/modules/plugin/daemon';
+import { RegistryErrors } from '@volt/contracts/modules/plugin/errors';
 
 export interface RegistryInstallPluginInput {
     teamId: string;
@@ -53,7 +52,7 @@ const PLATFORM_WAIT_ATTEMPTS = 30;
 class PluginArchiveService {
     async installFromRegistry(input: RegistryInstallPluginInput): Promise<PluginRecord> {
         if (!input.name) {
-            throw ApplicationError.badRequest(ErrorCodes.REGISTRY_PACKAGE_NAME_REQUIRED, 'A registry package name is required');
+            throw RegistryErrors.PackageNameRequired();
         }
 
         const computeClusterId = await teamClusterSelectionService.resolveComputeClusterId(input.teamId);
@@ -84,7 +83,7 @@ class PluginArchiveService {
             input.teamId
         );
 
-        await eventBus.emit('plugin.created', {
+        eventBus.emit('plugin.created', {
             pluginId: plugin._id,
             teamId: input.teamId
         });
@@ -154,7 +153,7 @@ class PluginArchiveService {
         logger.info(`@plugin-archive-service: plugin imported ${newPlugin._id}`);
         const plugin = await this.publishIfValid(newPlugin);
 
-        await eventBus.emit('plugin.created', {
+        eventBus.emit('plugin.created', {
             pluginId: plugin._id,
             teamId
         });
@@ -169,10 +168,7 @@ class PluginArchiveService {
         teamId: string
     ): Promise<Plugin> {
         if (!isWorkflowProps(workflowProps)) {
-            throw ApplicationError.badRequest(
-                ErrorCodes.VALIDATION_INVALID_INPUT,
-                'Invalid plugin workflow from registry'
-            );
+            throw RegistryErrors.PackageInvalid();
         }
 
         const workflow = new Workflow('', workflowProps);
@@ -262,10 +258,7 @@ class PluginArchiveService {
             await new Promise((resolve) => { setTimeout(resolve, PLATFORM_WAIT_MS); });
         }
 
-        throw ApplicationError.serviceUnavailable(
-            ErrorCodes.REGISTRY_PLATFORM_UNAVAILABLE,
-            'The compute daemon has not reported its host platform yet. Wait until the cluster is connected and try again.'
-        );
+        throw RegistryErrors.PlatformUnavailable();
     }
 
     private async publishIfValid(plugin: Plugin): Promise<Plugin> {

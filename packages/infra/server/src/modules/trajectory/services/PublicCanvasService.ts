@@ -1,4 +1,3 @@
-import { ErrorCodes } from '@core/constants/error-codes';
 
 import AnalysisEntity from '@modules/analysis/models/Analysis';
 import { AnalysisRelation } from '@modules/analysis/contracts/analysis';
@@ -27,7 +26,7 @@ import {
 import { createPreviewOutput } from '@modules/trajectory/services/trajectory/TrajectoryPreviewService';
 import { buildTrajectoryGlbObjectName } from '@modules/trajectory/services/trajectory/TrajectoryStoragePaths';
 
-import ApplicationError from '@shared/errors/ApplicationError';
+import { RuntimeError } from '@pollium/readable/app/errors';
 import { getClusterGlbStream } from '@shared/utilities/glb-stream-resolution';
 import { createDownloadStreamResponse } from '@shared/http/responses/download-response';
 import { paginate, type Page } from '@shared/persistence/paginate';
@@ -70,6 +69,9 @@ import { getTrajectoryAtoms } from '@modules/trajectory/services/trajectory/Traj
 import sceneArtifactQueryService from '@modules/trajectory/services/trajectory/SceneArtifactQueryService';
 import colorCodingService from '@modules/trajectory/services/color-coding/ColorCodingService';
 import particleFilterService from '@modules/trajectory/services/particle-filter/ParticleFilterService';
+import { TrajectoryErrors } from '@volt/contracts/modules/trajectory/errors';
+import { PluginErrors } from '@volt/contracts/modules/plugin/errors';
+import { AnalysisErrors } from '@volt/contracts/modules/analysis/errors';
 
 interface PublicCanvasRequest{
     trajectoryId: string;
@@ -82,9 +84,9 @@ interface AnalysisScopedRequest extends PublicCanvasRequest{
     analysisId: string;
 }
 
-const notFound = (error: unknown, message: string): never => {
-    if(error instanceof ApplicationError) throw error;
-    throw new ApplicationError(ErrorCodes.RESOURCE_NOT_FOUND, message, 404);
+const notFound = (error: unknown, missing: () => RuntimeError): never => {
+    if(error instanceof RuntimeError) throw error;
+    throw missing();
 };
 
 class PublicCanvasService{
@@ -117,7 +119,7 @@ class PublicCanvasService{
             objectGatewayClient,
             createOutput: createPreviewOutput
         });
-        if(!preview) throw new ApplicationError(ErrorCodes.RESOURCE_NOT_FOUND, 'No preview available for this trajectory', 404);
+        if(!preview) throw TrajectoryErrors.PreviewNotFound();
 
         return preview;
     }
@@ -143,7 +145,7 @@ class PublicCanvasService{
                 cacheControl: 'public, max-age=31536000, immutable'
             });
         }catch(error){
-            return notFound(error, 'Trajectory dump not found');
+            return notFound(error, TrajectoryErrors.DumpNotFound);
         }
     }
 
@@ -158,7 +160,7 @@ class PublicCanvasService{
                 { acceptEncoding: input.acceptEncoding }
             );
         }catch(error){
-            return notFound(error, 'GLB model not found');
+            return notFound(error, TrajectoryErrors.GlbNotFound);
         }
     }
 
@@ -253,7 +255,7 @@ class PublicCanvasService{
             page: ALL_ANALYSES_PAGE
         });
         const pluginAttached = analyses.items.some((analysis) => analysis.plugin === input.pluginId);
-        if(!pluginAttached) throw ApplicationError.notFound(ErrorCodes.PLUGIN_NOT_FOUND, 'Plugin not found');
+        if(!pluginAttached) throw PluginErrors.NotFound();
 
         return pluginCrudService.getPluginById(input.pluginId);
     }
@@ -344,20 +346,14 @@ class PublicCanvasService{
 
     async #requireOwnedAnalysis(analysisId: string, trajectoryId: string, pluginId?: string): Promise<AnalysisEntity>{
         const analysis = await AnalysisEntity.findOneBy({ id: analysisId });
-        if(!analysis) throw ApplicationError.notFound(ErrorCodes.ANALYSIS_NOT_FOUND, 'Analysis not found');
+        if(!analysis) throw AnalysisErrors.NotFound();
 
         if(analysis.trajectory !== trajectoryId){
-            throw ApplicationError.badRequest(
-                ErrorCodes.TRAJECTORY_ANALYSIS_MISMATCH,
-                'Analysis does not belong to the requested trajectory'
-            );
+            throw TrajectoryErrors.AnalysisMismatch();
         }
 
         if(pluginId !== undefined && analysis.plugin !== pluginId){
-            throw ApplicationError.badRequest(
-                ErrorCodes.TRAJECTORY_ANALYSIS_MISMATCH,
-                'Analysis does not belong to the requested plugin'
-            );
+            throw TrajectoryErrors.AnalysisMismatch();
         }
 
         return analysis;

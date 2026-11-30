@@ -42,7 +42,7 @@ class AvatarService {
             });
             return this.#storageService.getPublicURL(SYS_BUCKETS.AVATARS, fileName);
         } catch (error) {
-            logger.error(`AvatarService::Default::Error generating avatar`);
+            logger.error({ err: error }, '@avatar: generating the default avatar failed');
             throw error;
         }
     }
@@ -63,7 +63,7 @@ class AvatarService {
             });
             return this.#storageService.getPublicURL(SYS_BUCKETS.AVATARS, fileName);
         } catch (error) {
-            logger.error(`AvatarService::Custom::Error uploading avatar`);
+            logger.error({ err: error }, '@avatar: uploading the avatar failed');
             throw error;
         }
     }

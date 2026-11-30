@@ -1,4 +1,3 @@
-import { RuntimeError } from '@pollium/readable/app/errors';
 import { RawResponse } from '@pollium/readable/http/responses';
 import { encodeAtomsBinary } from '@modules/trajectory/services/trajectory/atoms-binary-format';
 import type { FastifyReply } from 'fastify';
@@ -7,6 +6,7 @@ import type {
     GetAtomsColumnarOutput,
     TrajectoryPreviewResult
 } from '@modules/trajectory/services/TrajectoryServiceTypes';
+import { TrajectoryErrors } from '@volt/contracts/modules/trajectory/errors';
 
 const OCTET_STREAM = 'application/octet-stream';
 
@@ -81,10 +81,10 @@ export interface AtomsRequest {
 // Atoms are only ever sent in VOLT's columnar binary format; the page and limit are of atoms in the
 // frame, and the header tells the viewer where it is.
 export const readAtomsRequest = (timestep: string, query: AtomsQuery): AtomsRequest => {
-    if (query.fmt !== undefined && query.fmt !== 'bin') throw new RuntimeError('TRAJECTORY::ATOMS_UNSUPPORTED_FORMAT', 400);
+    if (query.fmt !== undefined && query.fmt !== 'bin') throw TrajectoryErrors.AtomsFormatUnsupported();
 
     const frame = Number(timestep);
-    if (!Number.isFinite(frame) || frame < 0) throw new RuntimeError('TRAJECTORY::INVALID_TIMESTEP', 400);
+    if (!Number.isFinite(frame) || frame < 0) throw TrajectoryErrors.InvalidTimestep();
 
     return {
         timestep: frame,

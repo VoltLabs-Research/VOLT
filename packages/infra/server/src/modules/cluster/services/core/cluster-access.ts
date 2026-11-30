@@ -1,8 +1,8 @@
-import { ErrorCodes } from '@core/constants/error-codes';
 import User from '@modules/auth/models/User';
 import bcryptPasswordHasher from '@modules/auth/services/BcryptPasswordHasher';
 import TeamClusterEntity from '@modules/cluster/models/TeamCluster';
-import ApplicationError from '@shared/errors/ApplicationError';
+import { TeamClusterErrors } from '@volt/contracts/modules/cluster/errors';
+import { AuthErrors, UserErrors } from '@volt/contracts/modules/auth/errors';
 
 export const requireOwnedTeamCluster = async (
     teamClusterId: string,
@@ -10,7 +10,7 @@ export const requireOwnedTeamCluster = async (
 ): Promise<TeamClusterEntity> => {
     const entity = await TeamClusterEntity.findOneBy({ id: teamClusterId });
     if (!entity || entity.team !== teamId) {
-        throw ApplicationError.notFound(ErrorCodes.TEAM_CLUSTER_NOT_FOUND, 'Team cluster not found');
+        throw TeamClusterErrors.NotFound();
     }
 
     return entity;
@@ -19,20 +19,14 @@ export const requireOwnedTeamCluster = async (
 export const requireConfirmedPassword = async (userId: string, password: string): Promise<void> => {
     const user = await User.findOneBy({ id: userId });
     if (!user) {
-        throw ApplicationError.notFound(ErrorCodes.USER_NOT_FOUND, 'User not found');
+        throw UserErrors.NotFound();
     }
 
     if (!user.password) {
-        throw ApplicationError.badRequest(
-            ErrorCodes.TEAM_CLUSTER_PASSWORD_CONFIRMATION_UNAVAILABLE,
-            'Password confirmation is not available for this account'
-        );
+        throw TeamClusterErrors.PasswordConfirmationUnavailable();
     }
 
     if (!await bcryptPasswordHasher.compare(password, user.password)) {
-        throw ApplicationError.badRequest(
-            ErrorCodes.AUTHENTICATION_UPDATE_PASSWORD_INCORRECT,
-            'Password confirmation failed'
-        );
+        throw AuthErrors.PasswordIncorrect();
     }
 };

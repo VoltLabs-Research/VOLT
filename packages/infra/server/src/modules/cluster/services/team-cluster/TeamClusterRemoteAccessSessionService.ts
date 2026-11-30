@@ -1,11 +1,11 @@
-import { ErrorCodes } from '@core/constants/error-codes';
+import { RuntimeError } from '@pollium/readable/app/errors';
 import type {
     TeamClusterRemoteAccessSessionView
 } from '@modules/cluster/services/team-cluster/TeamClusterRemoteAccess';
-import ApplicationError from '@shared/errors/ApplicationError';
 import { InMemoryAbsoluteExpiryStore } from '@shared/services/InMemoryAbsoluteExpiryStore';
 import { randomUUID } from 'node:crypto';
 import { TeamClusterRemoteAccessTarget } from '@volt/contracts/modules/cluster/domain';
+import { TeamClusterErrors } from '@volt/contracts/modules/cluster/errors';
 
 interface CreateRemoteAccessSessionParams {
     userId: string;
@@ -58,50 +58,32 @@ class TeamClusterRemoteAccessSessionService {
         return this.toView(session);
     }
 
-    validateSession(params: ValidateRemoteAccessSessionParams): StoredRemoteAccessSession | ApplicationError {
+    validateSession(params: ValidateRemoteAccessSessionParams): StoredRemoteAccessSession | RuntimeError {
         const session = this.sessions.get(params.sessionId);
         if (!session) {
-            return ApplicationError.notFound(
-                ErrorCodes.TEAM_CLUSTER_REMOTE_ACCESS_SESSION_NOT_FOUND,
-                'Remote access session not found or expired'
-            );
+            return TeamClusterErrors.RemoteAccessSessionNotFound();
         }
 
         if (this.sessions.isExpired(session)) {
             this.sessions.delete(params.sessionId);
 
-            return ApplicationError.notFound(
-                ErrorCodes.TEAM_CLUSTER_REMOTE_ACCESS_SESSION_EXPIRED,
-                'Remote access session expired'
-            );
+            return TeamClusterErrors.RemoteAccessSessionExpired();
         }
 
         if (session.userId !== params.userId) {
-            return ApplicationError.forbidden(
-                ErrorCodes.TEAM_CLUSTER_REMOTE_ACCESS_SESSION_FORBIDDEN,
-                'Remote access session does not belong to this user'
-            );
+            return TeamClusterErrors.RemoteAccessSessionForbidden();
         }
 
         if (params.teamId && session.teamId !== params.teamId) {
-            return ApplicationError.forbidden(
-                ErrorCodes.TEAM_CLUSTER_REMOTE_ACCESS_SESSION_TEAM_MISMATCH,
-                'Remote access session does not belong to this team'
-            );
+            return TeamClusterErrors.RemoteAccessSessionTeamMismatch();
         }
 
         if (params.teamClusterId && session.teamClusterId !== params.teamClusterId) {
-            return ApplicationError.forbidden(
-                ErrorCodes.TEAM_CLUSTER_REMOTE_ACCESS_SESSION_CLUSTER_MISMATCH,
-                'Remote access session does not belong to this cluster'
-            );
+            return TeamClusterErrors.RemoteAccessSessionClusterMismatch();
         }
 
         if (params.target && session.target !== params.target) {
-            return ApplicationError.forbidden(
-                ErrorCodes.TEAM_CLUSTER_REMOTE_ACCESS_SESSION_TARGET_MISMATCH,
-                'Remote access session does not match this action'
-            );
+            return TeamClusterErrors.RemoteAccessSessionTargetMismatch();
         }
 
         return session;

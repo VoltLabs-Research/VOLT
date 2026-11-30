@@ -1,9 +1,9 @@
-import { DefineEventGroup, Event } from '@shared/events/EventGroup';
+import { DefineEventGroup, Event } from '@pollium/readable/events/EventBus';
 import Session from '@modules/session/models/Session';
 
-@DefineEventGroup('session')
-export default class SessionEvents {
-    @Event('user.deleted')
+@DefineEventGroup('user')
+export default class UserEvents {
+    @Event('deleted')
     async deleteUserSessions({ userId }: EventMap['user.deleted']) {
         await Session.delete({ user: userId });
     }

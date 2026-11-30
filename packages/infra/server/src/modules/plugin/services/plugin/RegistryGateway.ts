@@ -1,9 +1,10 @@
-import { ErrorCodes } from '@core/constants/error-codes';
+import type { RuntimeError } from '@pollium/readable/app/errors';
 import { getRegistryUrl } from '@core/config/registry';
-import ApplicationError from '@shared/errors/ApplicationError';
 import { paginate, type Page } from '@shared/persistence/paginate';
 import type { Paginated } from '@pollium/readable/http/responses';
 import type { RegistryPackageSummary } from '@volt/contracts/modules/plugin/registry';
+import { RegistryErrors } from '@volt/contracts/modules/plugin/errors';
+import logger from '@shared/logger';
 
 // What the registry answers a search with; it pages by page number.
 interface RegistrySearchAnswer {
@@ -33,10 +34,7 @@ interface ParsedPackageName {
 const parsePackageName = (fullName: string): ParsedPackageName => {
     const match = /^@([a-z0-9][a-z0-9-]*)\/([a-z0-9][a-z0-9._-]*)$/.exec(fullName.trim().toLowerCase());
     if (!match) {
-        throw ApplicationError.badRequest(
-            ErrorCodes.REGISTRY_INVALID_PACKAGE_NAME,
-            'Registry package name must be @username/name'
-        );
+        throw RegistryErrors.InvalidPackageName();
     }
 
     return {
@@ -101,7 +99,7 @@ class RegistryGateway {
     private async resolveLatestVersion(username: string, name: string): Promise<string> {
         const response = await this.fetch(`/packages/${encodeURIComponent(username)}/${encodeURIComponent(name)}`);
         if (response.status === 404) {
-            throw ApplicationError.notFound(ErrorCodes.REGISTRY_PACKAGE_NOT_FOUND, `Package @${username}/${name} not found`);
+            throw RegistryErrors.PackageNotFound(`@${username}/${name}`);
         }
         if (!response.ok) {
             throw this.unavailable(`packument lookup failed with status ${response.status}`);
@@ -122,11 +120,9 @@ class RegistryGateway {
         });
     }
 
-    private unavailable(message: string, cause?: unknown): ApplicationError {
-        return new ApplicationError(ErrorCodes.REGISTRY_UNAVAILABLE, `Plugin registry unavailable: ${message}`, {
-            statusCode: 502,
-            cause
-        });
+    private unavailable(message: string, cause?: unknown): RuntimeError {
+        logger.warn({ err: cause }, `@registry: ${message}`);
+        return RegistryErrors.Unavailable();
     }
 }
 

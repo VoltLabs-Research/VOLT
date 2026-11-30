@@ -1,3 +1,4 @@
+import { RuntimeError, ServerError } from '@pollium/readable/app/errors';
 import typia from 'typia';
 import { socketIOEmitter } from '@modules/socket/services/SocketIOEmitter';
 import { socketIOEventRegistry } from '@modules/socket/services/SocketIOEventRegistry';
@@ -13,9 +14,10 @@ import { TURN_FAILED } from '@modules/ai/services/chat/ChatTurnEngine';
 import type { ChatFrame } from '@modules/ai/contracts/chat';
 import { AI_CHAT_EVENTS, aiConversationRoom } from '@volt/contracts/modules/ai/socket';
 import type { ChatChunkFrame, ChatJoined, ChatJoinPayload, ChatLeavePayload, ChatSavedFrame, ChatStopPayload, ChatTurnPayload } from '@volt/contracts/modules/ai/socket';
-import ApplicationError from '@shared/errors/ApplicationError';
 import logger from '@shared/logger';
-import { ErrorCodes } from '@core/constants/error-codes';
+import { AuthErrors } from '@volt/contracts/modules/auth/errors';
+import { AIErrors } from '@volt/contracts/modules/ai/errors';
+import { RbacErrors } from '@volt/contracts/modules/team/errors';
 
 const READ_PERMISSION = 'ai-conversation:read';
 
@@ -28,10 +30,10 @@ const asksSomething = (payload: ChatTurnPayload): boolean =>
     payload.message !== undefined || (payload.approvals?.length ?? 0) > 0;
 
 const codeOf = (error: unknown): string => {
-    if (error instanceof ApplicationError) return error.code;
+    if (error instanceof RuntimeError) return error.message;
 
     logger.error(`@ai-chat-socket: ${error instanceof Error ? error.stack ?? error.message : String(error)}`);
-    return ErrorCodes.INTERNAL_SERVER_ERROR;
+    return ServerError.Internal().message;
 };
 
 const userOf = (connection: ISocketConnection): string | undefined => connection.user?._id ?? connection.userId;
@@ -56,13 +58,13 @@ class AIChatSocketModule extends BaseSocketModule {
     async #join(connection: ISocketConnection, payload: unknown): Promise<SocketAck<ChatJoined>> {
         try {
             const userId = userOf(connection);
-            if (!userId) return ackError(ErrorCodes.AUTHENTICATION_UNAUTHORIZED);
-            if (!isJoinPayload(payload)) return ackError(ErrorCodes.AI_TURN_MALFORMED);
+            if (!userId) return ackError(AuthErrors.Unauthorized().message);
+            if (!isJoinPayload(payload)) return ackError(AIErrors.TurnMalformed().message);
 
             const conversation = await conversationService.ownedBy(userId, payload.conversationId);
             const permissions = await chatStreamService.permissionsOf(conversation);
             if (!permissions.includes('*') && !permissions.includes(READ_PERMISSION)) {
-                return ackError(ErrorCodes.RBAC_INSUFFICIENT_PERMISSIONS);
+                return ackError(RbacErrors.InsufficientPermissions(READ_PERMISSION).message);
             }
 
             await this.joinRoom(connection.id, aiConversationRoom(conversation.id));
@@ -86,7 +88,7 @@ class AIChatSocketModule extends BaseSocketModule {
     }
 
     async #leave(connection: ISocketConnection, payload: unknown): Promise<SocketAck> {
-        if (!isLeavePayload(payload)) return ackError(ErrorCodes.AI_TURN_MALFORMED);
+        if (!isLeavePayload(payload)) return ackError(AIErrors.TurnMalformed().message);
 
         chatPresence.leave(connection.id, payload.conversationId);
         await this.leaveRoom(connection.id, aiConversationRoom(payload.conversationId));
@@ -97,9 +99,9 @@ class AIChatSocketModule extends BaseSocketModule {
     async #send(connection: ISocketConnection, payload: unknown): Promise<SocketAck> {
         try {
             const userId = userOf(connection);
-            if (!userId) return ackError(ErrorCodes.AUTHENTICATION_UNAUTHORIZED);
-            if (!isTurnPayload(payload) || !asksSomething(payload)) return ackError(ErrorCodes.AI_TURN_MALFORMED);
-            if (!chatPresence.isJoined(connection.id, payload.conversationId)) return ackError(ErrorCodes.AI_CONVERSATION_NOT_JOINED);
+            if (!userId) return ackError(AuthErrors.Unauthorized().message);
+            if (!isTurnPayload(payload) || !asksSomething(payload)) return ackError(AIErrors.TurnMalformed().message);
+            if (!chatPresence.isJoined(connection.id, payload.conversationId)) return ackError(AIErrors.ConversationNotJoined().message);
 
             const prepared = await chatStreamService.prepare(userId, payload, connection.id);
             void this.#run(prepared, payload);
@@ -111,8 +113,8 @@ class AIChatSocketModule extends BaseSocketModule {
     }
 
     #stop(connection: ISocketConnection, payload: unknown): SocketAck {
-        if (!isStopPayload(payload)) return ackError(ErrorCodes.AI_TURN_MALFORMED);
-        if (!chatPresence.isJoined(connection.id, payload.conversationId)) return ackError(ErrorCodes.AI_CONVERSATION_NOT_JOINED);
+        if (!isStopPayload(payload)) return ackError(AIErrors.TurnMalformed().message);
+        if (!chatPresence.isJoined(connection.id, payload.conversationId)) return ackError(AIErrors.ConversationNotJoined().message);
 
         chatStreamService.stop(payload.conversationId);
         return ackOk();
