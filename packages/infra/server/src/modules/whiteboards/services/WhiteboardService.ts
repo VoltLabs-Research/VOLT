@@ -18,6 +18,7 @@ import { Readable } from 'node:stream';
 import { v4 as uuidv4 } from 'uuid';
 import { TEAM_CLUSTER_OBJECT_STORE_BUCKET } from '@voltstack/daemon-cluster-client';
 import { WhiteboardErrors } from '@volt/contracts/modules/whiteboards/errors';
+import { isNotFound } from '@shared/errors/upstream-error';
 
 const EMPTY_STATE = Buffer.from(JSON.stringify(EMPTY_WHITEBOARD_SCENE));
 
@@ -226,7 +227,9 @@ class WhiteboardService{
             storageClusterId,
             TEAM_CLUSTER_OBJECT_STORE_BUCKET.Whiteboards,
             `${teamId}/${whiteboardId}/assets/${assetId}`
-        );
+        ).catch((error: unknown) => {
+            throw isNotFound(error) ? WhiteboardErrors.AssetNotFound() : error;
+        });
 
         return {
             stream: response.stream,
