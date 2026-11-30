@@ -37,6 +37,15 @@ interface TeamClusterResponse{
     teamCluster: { _id: string };
 }
 
+interface ClusterCredentials{
+    teamClusterId: string;
+    daemonPassword: string;
+}
+
+// A local account has one cluster, and one more each time the stack lost the secrets it encrypted
+// the previous one with.
+const CLUSTER_SCAN_LIMIT = 100;
+
 const SESSION_RENEWAL_MS = 24 * 60 * 60 * 1000;
 
 // What is left of a session token's life, from its `exp`; zero when it can't be read.
@@ -116,18 +125,9 @@ export default class Bootstrap{
         }
 
         const clusterName = acc?.clusterName ?? LOCAL_DEFAULTS.clusterName;
-        const cluster = reused
-            ? await this.#findOrCreateCluster(auth.token, team._id, clusterName)
-            : await this.#createCluster(auth.token, team._id, clusterName);
-
-        this.props.log('stdout', '[bootstrap] revealing daemon credentials');
-        const { teamClusterId, daemonPassword } = await this.#resolveDaemonCredentials(
-            auth.token,
-            team._id,
-            cluster.teamCluster._id,
-            password,
-            clusterName
-        );
+        const { teamClusterId, daemonPassword } = reused
+            ? await this.#findOrCreateCluster(auth.token, team._id, clusterName, password)
+            : await this.#createClusterWithCredentials(auth.token, team._id, clusterName, password);
 
         const state: BootstrapState = {
             done: true,
@@ -142,35 +142,6 @@ export default class Bootstrap{
 
         await this.props.store.setBootstrap(state);
         return state;
-    }
-
-    async #resolveDaemonCredentials(
-        token: string,
-        teamId: string,
-        teamClusterId: string,
-        password: string,
-        clusterName: string
-    ): Promise<{ teamClusterId: string; daemonPassword: string }>{
-        try{
-            return {
-                teamClusterId,
-                daemonPassword: await this.#revealDaemonPassword(token, teamId, teamClusterId, password)
-            };
-        }catch(err){
-            if(!(err instanceof HttpError) || err.code !== CLUSTER_CREDENTIALS_UNREADABLE){
-                throw err;
-            }
-
-            this.props.log('stderr', `[bootstrap] cluster ${teamClusterId} was encrypted with a key this stack no longer has; provisioning a replacement`);
-
-            const replacement = await this.#createCluster(token, teamId, `${clusterName} (${new Date().toISOString().slice(0, 10)})`);
-            const replacementId = replacement.teamCluster._id;
-
-            return {
-                teamClusterId: replacementId,
-                daemonPassword: await this.#revealDaemonPassword(token, teamId, replacementId, password)
-            };
-        }
     }
 
     async #isSessionValid(token: string): Promise<boolean>{
@@ -210,19 +181,44 @@ export default class Bootstrap{
         return this.#createTeam(token, name);
     }
 
-    async #findOrCreateCluster(token: string, teamId: string, name: string): Promise<TeamClusterResponse>{
-        const clusters = await this.#api.request<PageOf<{ _id: string }>>(teamClusterRoutes.list, {
+    // The account's cluster this stack can run: the first whose credentials it can read. A cluster
+    // encrypted with secrets the stack no longer has stays with its data, and the stack gets a new
+    // one beside it, under a name no other cluster of the team has.
+    async #findOrCreateCluster(token: string, teamId: string, name: string, password: string): Promise<ClusterCredentials>{
+        const clusters = await this.#api.request<PageOf<{ _id: string; name: string }>>(teamClusterRoutes.list, {
             params: { teamId },
-            query: { limit: '1' },
+            query: { limit: String(CLUSTER_SCAN_LIMIT) },
             token
         });
-        const existing = clusters.items[0];
-        if(existing){
-            this.props.log('stdout', `[bootstrap] reusing cluster ${existing._id}`);
-            return { teamCluster: existing };
+        for(const cluster of clusters.items){
+            try{
+                const daemonPassword = await this.#revealDaemonPassword(token, teamId, cluster._id, password);
+                this.props.log('stdout', `[bootstrap] reusing cluster ${cluster._id}`);
+                return { teamClusterId: cluster._id, daemonPassword };
+            }catch(err){
+                if(!(err instanceof HttpError) || err.code !== CLUSTER_CREDENTIALS_UNREADABLE){
+                    throw err;
+                }
+                this.props.log('stderr', `[bootstrap] cluster ${cluster._id} was encrypted with a key this stack no longer has`);
+            }
         }
-        this.props.log('stdout', '[bootstrap] creating cluster');
-        return this.#createCluster(token, teamId, name);
+
+        const taken = new Set(clusters.items.map((cluster) => cluster.name));
+        let freeName = name;
+        for(let suffix = 2; taken.has(freeName); suffix++){
+            freeName = `${name} ${suffix}`;
+        }
+        return this.#createClusterWithCredentials(token, teamId, freeName, password);
+    }
+
+    async #createClusterWithCredentials(token: string, teamId: string, name: string, password: string): Promise<ClusterCredentials>{
+        this.props.log('stdout', `[bootstrap] creating cluster ${name}`);
+        const created = await this.#createCluster(token, teamId, name);
+        const teamClusterId = created.teamCluster._id;
+        return {
+            teamClusterId,
+            daemonPassword: await this.#revealDaemonPassword(token, teamId, teamClusterId, password)
+        };
     }
 
     async #signUp(email: string, password: string, firstName: string, lastName: string): Promise<AuthResponse>{
