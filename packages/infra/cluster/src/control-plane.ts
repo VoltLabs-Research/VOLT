@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 
 import { loadConfig } from '@core/config/daemon';
 import { connectPlaneLink, registerSignalHandlers, sendToParent } from '@shared/planes/plane-shared';
+import { DaemonCommandErrors } from '@volt/contracts/modules/cluster/daemon-errors';
 import {
     TEAM_CLUSTER_DAEMON_SOCKET_CHANNEL,
     type DaemonLink,
@@ -75,7 +76,7 @@ const failInboundCommands = (reason: string): void => {
     for (const resolve of pendingInboundCommands.values()) {
         resolve({
  answer: {
- ok: false, status: 503, message: `Control plane link lost: ${reason}` 
+ ok: false, status: 503, error: DaemonCommandErrors.LinkLost(reason).message 
 } 
 });
     }

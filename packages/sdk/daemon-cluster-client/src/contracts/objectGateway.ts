@@ -19,7 +19,13 @@ export const TEAM_CLUSTER_OBJECT_STORE_BUCKET = Object.freeze({
 
 export type TeamClusterObjectStoreBucket = typeof TEAM_CLUSTER_OBJECT_STORE_BUCKET[keyof typeof TEAM_CLUSTER_OBJECT_STORE_BUCKET];
 
-// JSON bodies of the object gateway's list endpoint and error responses.
+// The HTTP API each daemon serves for the objects it stores, published as the exposure below. Its
+// answers are Readable's: `{ data }`, or `{ error: 'ObjectGateway::<Cause>' }`.
+export const TEAM_CLUSTER_OBJECT_GATEWAY_BASE_PATH = '/internal/object-gateway/v1';
+export const TEAM_CLUSTER_OBJECT_GATEWAY_EXPOSURE_ID = 'daemon:object-gateway';
+export const TEAM_CLUSTER_OBJECT_GATEWAY_EXPOSURE_NAME = 'object-gateway';
+
+// The `data` of the object gateway's list answer.
 export interface TeamClusterObjectGatewayJsonListEntry {
     key: string;
     contentLength?: number;
@@ -31,11 +37,6 @@ export interface TeamClusterObjectGatewayJsonListResponse {
     keys: string[];
     objects: TeamClusterObjectGatewayJsonListEntry[];
     nextCursor?: string;
-};
-
-export interface TeamClusterObjectGatewayJsonError {
-    code?: string;
-    message?: string;
 };
 
 // Claims of the short-lived JWT the server signs for direct (non-relayed) exposure access.

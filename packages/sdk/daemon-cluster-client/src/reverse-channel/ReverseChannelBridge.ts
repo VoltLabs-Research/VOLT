@@ -61,7 +61,7 @@ export class ReverseChannelBridge {
     private async handleCommand(link: ReverseChannelBridgeLink, request: TeamClusterDaemonCommandRequest): Promise<DaemonLinkCommandReply> {
         const handler = this.handlers.get(request.command);
         if (!handler) {
-            return { answer: { ok: false, status: 404, message: `Unknown daemon command: ${request.command}` } };
+            return { answer: { ok: false, status: 404, error: `DaemonCommand::Unknown:${request.command}` } };
         }
 
         let result: CommandResult;
@@ -70,7 +70,11 @@ export class ReverseChannelBridge {
         } catch (error: unknown) {
             const clientError = DaemonClientError.handlerError(request.command, error);
             this.notifyError(clientError);
-            return { answer: { ok: false, status: 500, message: clientError.message } };
+            return { answer: { ok: false, status: 500, error: 'Server::Internal' } };
+        }
+
+        if (result.error) {
+            return { answer: { ok: false, status: result.status ?? 500, error: result.error } };
         }
 
         const status = result.status ?? 200;
@@ -91,7 +95,7 @@ export class ReverseChannelBridge {
             return { answer: { ok: true, status, headers }, body: result.body };
         }
 
-        return { answer: { ok: true, status, headers, data: { status: 'success', data: result.data } } };
+        return { answer: { ok: true, status, headers, data: result.data } };
     }
 
     private notifyError(error: DaemonClientError): void {

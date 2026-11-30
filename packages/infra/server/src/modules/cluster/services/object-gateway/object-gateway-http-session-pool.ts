@@ -1,6 +1,6 @@
 
 import teamClusterDaemonClient from '@modules/cluster/services/team-cluster/TeamClusterDaemonClient';
-import { OBJECT_GATEWAY_EXPOSURE_ID } from '@modules/cluster/services/object-gateway/object-gateway-paths';
+import { TEAM_CLUSTER_OBJECT_GATEWAY_EXPOSURE_ID } from '@voltstack/daemon-cluster-client';
 import {
     headersFromIncoming,
     headersToObject
@@ -75,7 +75,7 @@ class ObjectGatewayHttpSessionPool {
         const tunnelAttachTimeoutMs = isFastOperation(operation) ? FAST_ATTACH_TIMEOUT_MS : ATTACH_TIMEOUT_MS;
         const tunnel = await teamClusterDaemonClient.openTunnel(
             teamClusterId,
-            OBJECT_GATEWAY_EXPOSURE_ID,
+            TEAM_CLUSTER_OBJECT_GATEWAY_EXPOSURE_ID,
             TEAM_CLUSTER_SERVICE_EXPOSURE.AccessMode.Http,
             {
                 timeoutMs: tunnelAttachTimeoutMs,

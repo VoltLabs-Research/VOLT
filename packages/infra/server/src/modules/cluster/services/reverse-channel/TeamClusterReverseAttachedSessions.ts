@@ -16,6 +16,8 @@ import type ReverseChannelPendingEntries from '@modules/cluster/services/reverse
 import { TeamClusterReverseWebSocketStream } from '@modules/cluster/services/reverse-channel/TeamClusterReverseWebSocket';
 import type { DaemonConnection } from '@modules/cluster/services/team-cluster/TeamClusterDaemonConnectionRegistry';
 import { randomUUID } from 'node:crypto';
+import { UpstreamError } from '@shared/errors/upstream-error';
+import { TeamClusterErrors } from '@volt/contracts/modules/cluster/errors';
 
 interface TeamClusterReverseAttachedSessionsOptions {
     pending: ReverseChannelPendingEntries;
@@ -73,10 +75,10 @@ export default class TeamClusterReverseAttachedSessions {
                 payload: attach
             });
             if (!answer.ok) {
-                throw new Error(answer.message || 'Daemon session attach failed');
+                throw new UpstreamError(TeamClusterErrors.DaemonRequestFailed(answer.error), answer.status);
             }
 
-            const attachResult = answer.data?.data as TeamClusterDaemonSessionAttachResult | undefined;
+            const attachResult = answer.data as TeamClusterDaemonSessionAttachResult | undefined;
             stream.protocol = attachResult?.selectedProtocol;
             this.#pending.touch(sessionId);
             return stream;

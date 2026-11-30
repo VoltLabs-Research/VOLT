@@ -35,11 +35,9 @@ export type { CommandResult, HandlerContext } from './reverse-channel/types';
 export { DaemonClientError } from './errors/DaemonClientError';
 export { DaemonClientErrorCode } from './errors/error-codes';
 
-export { ProgressStageType } from './contracts/events';
 export type {
     RuntimeLifecycleEventType,
-    RuntimeLifecycleEvent,
-    RuntimeProgressEvent
+    RuntimeLifecycleEvent
 } from './contracts/events';
 
 export {
@@ -54,13 +52,15 @@ export {
     TEAM_CLUSTER_OBJECT_STORE_METADATA_HEADER_PREFIX,
     TEAM_CLUSTER_OBJECT_STORE_SKIP_METADATA_HEADER,
     TEAM_CLUSTER_DIRECT_ACCESS_TOKEN_HEADER,
-    TEAM_CLUSTER_OBJECT_STORE_BUCKET
+    TEAM_CLUSTER_OBJECT_STORE_BUCKET,
+    TEAM_CLUSTER_OBJECT_GATEWAY_BASE_PATH,
+    TEAM_CLUSTER_OBJECT_GATEWAY_EXPOSURE_ID,
+    TEAM_CLUSTER_OBJECT_GATEWAY_EXPOSURE_NAME
 } from './contracts/objectGateway';
 export type {
     TeamClusterObjectStoreBucket,
     TeamClusterObjectGatewayJsonListEntry,
     TeamClusterObjectGatewayJsonListResponse,
-    TeamClusterObjectGatewayJsonError,
     TeamClusterDirectAccessTokenClaims
 } from './contracts/objectGateway';
 
@@ -84,8 +84,6 @@ export type {
     TeamClusterDaemonSocketChannel,
     TeamClusterDaemonSocketHeaders,
     TeamClusterDaemonCommandRequest,
-    TeamClusterDaemonSuccessEnvelope,
-    TeamClusterDaemonErrorResult,
     TeamClusterDaemonCommandAnswer,
     TeamClusterDaemonSocketStreamPayload,
     TeamClusterDaemonSocketStreamStatePayload,
@@ -103,8 +101,6 @@ export type {
     TeamClusterDaemonTunnelDataPayload,
     TeamClusterDaemonTunnelDrainPayload,
     TeamClusterDaemonTunnelClosePayload,
-    TeamClusterDaemonContainerCreateProgress,
-    TeamClusterDaemonRuntimeProgressPayload,
     TeamClusterDaemonEventPayload,
     TeamClusterDaemonInboundMessage,
     TeamClusterDaemonOutboundMessage
@@ -129,8 +125,7 @@ export type {
     TeamClusterDaemonNetworkMetrics,
     TeamClusterDaemonHeartbeatMetrics,
     TeamClusterDaemonHeartbeatCommand,
-    TeamClusterDaemonLifecycleCommand,
-    TeamClusterDaemonDeleteCompletedCommand
+    TeamClusterDaemonLifecycleCommand
 } from './contracts/runtime';
 export {
     DEFAULT_TEAM_CLUSTER_QUEUE_CONCURRENCY,

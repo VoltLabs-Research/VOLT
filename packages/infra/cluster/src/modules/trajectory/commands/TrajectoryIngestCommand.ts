@@ -1,5 +1,4 @@
 import { errorMessage } from '@shared/utilities/error-message';
-import { ErrorCodes } from '@core/constants/error-codes';
 import { getConfig } from '@core/config/daemon';
 import { getFilesystemObjectStore } from '@shared/storage/FilesystemObjectStore';
 import { getQueueService } from '@shared/queues/QueueService';
@@ -10,7 +9,6 @@ import { pipeline } from 'node:stream/promises';
 import unzipper from 'unzipper';
 import type { File as ZipEntry } from 'unzipper';
 import { Command, commandGroupFactory } from '@shared/commands/command';
-import ApplicationError from '@shared/errors/ApplicationError';
 import { logger } from '@shared/logger';
 import type { DaemonConfig } from '@core/config/daemon';
 import type { FilesystemObjectStore } from '@shared/storage/FilesystemObjectStore';
@@ -23,6 +21,7 @@ import { mapLimited } from '@shared/utilities/map-limited';
 import { readPositiveIntegerEnv } from '@shared/utilities/env';
 import { TEAM_CLUSTER_OBJECT_STORE_BUCKET } from '@voltstack/daemon-cluster-client';
 import { DaemonCommand } from '@volt/contracts/modules/cluster/daemon-commands';
+import { DaemonTrajectoryErrors } from '@volt/contracts/modules/cluster/daemon-errors';
 
 const INGEST_FRAME_CONCURRENCY = readPositiveIntegerEnv('TRAJECTORY_INGEST_CONCURRENCY') ?? 8;
 const DEFAULT_FRAME_JOB_ATTEMPTS = readPositiveIntegerEnv('TRAJECTORY_FRAME_JOB_ATTEMPTS') ?? 3;
@@ -182,18 +181,12 @@ export class TrajectoryIngestCommand {
             try {
                 return (await this.objectStore.statObject(INGEST_BUCKET, objectKey)).size;
             } catch {
-                throw ApplicationError.unprocessableEntity(
-                    ErrorCodes.TRAJECTORY_UPLOAD_INCOMPLETE,
-                    `${label} was never uploaded`
-                );
+                throw DaemonTrajectoryErrors.UploadIncomplete(label);
             }
         };
 
         const rejectSizeMismatch = (label: string, expected: number, actual: number): never => {
-            throw ApplicationError.unprocessableEntity(
-                ErrorCodes.TRAJECTORY_UPLOAD_SIZE_MISMATCH,
-                `${label} is ${actual} bytes but ${expected} bytes were declared`
-            );
+            throw DaemonTrajectoryErrors.UploadSizeMismatch(`${label}:${actual}/${expected}`);
         };
 
         if (parts.length === 0) {

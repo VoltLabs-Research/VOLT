@@ -1,8 +1,8 @@
-import { ErrorCodes } from '@core/constants/error-codes';
-import ApplicationError from '@shared/errors/ApplicationError';
 import { toBytes, type BinaryChunk } from '@voltstack/daemon-cluster-client';
 import type { ParsedTrajectory, TrajectoryParser } from '@modules/trajectory/services/parsing/TrajectoryParser';
 import type { ModifierScalarValues, PluginPropertyStore } from '@modules/plugin/services/properties/PluginPropertyStore';
+import type { RuntimeError } from '@pollium/readable-contracts/errors';
+import { FilterErrors, ModifierErrors } from '@volt/contracts/modules/cluster/daemon-errors';
 
 interface PerAtomValueSource {
     trajectoryId: string;
@@ -51,10 +51,7 @@ const remapExternalStringValues = (
     return values;
 };
 
-const propertyNotFound = (input: PerAtomValueSource): ApplicationError => ApplicationError.unprocessableEntity(
-    ErrorCodes.FILTER_PROPERTY_NOT_FOUND,
-    `Property "${input.property}" is not present in the trajectory at timestep ${input.timestep}.`
-);
+const propertyNotFound = (input: PerAtomValueSource): RuntimeError => FilterErrors.PropertyNotFound(input.property);
 
 const resolveExternalValues = async (
     pluginPropertyStore: PluginPropertyStore,
@@ -81,11 +78,7 @@ const resolveExternalValues = async (
     });
 
     if (!modifierValues) {
-        throw ApplicationError.unprocessableEntity(
-            ErrorCodes.MODIFIER_VALUES_UNAVAILABLE,
-            `Per-atom property "${input.property}" is not available for exposure "${input.exposureId}" ` +
-            `on analysis "${input.analysisId}" at timestep ${input.timestep}.`
-        );
+        throw ModifierErrors.ValuesUnavailable(input.property);
     }
 
     return modifierValues;

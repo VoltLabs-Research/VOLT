@@ -1,4 +1,4 @@
-import { OBJECT_GATEWAY_EXPOSURE_ID } from '@modules/cluster/services/object-gateway/object-gateway-paths';
+import { TEAM_CLUSTER_OBJECT_GATEWAY_EXPOSURE_ID } from '@voltstack/daemon-cluster-client';
 import teamClusterExposureRegistryService from '@modules/cluster/services/team-cluster/TeamClusterExposureRegistryService';
 import logger from '@shared/logger';
 import { readPositiveIntegerEnv } from '@shared/utilities/env';
@@ -33,7 +33,7 @@ class BytePlaneResolver {
 
         const exposure = teamClusterExposureRegistryService
             .listTeamClusterExposures(teamClusterId)
-            .find((candidate) => candidate.id === OBJECT_GATEWAY_EXPOSURE_ID);
+            .find((candidate) => candidate.id === TEAM_CLUSTER_OBJECT_GATEWAY_EXPOSURE_ID);
 
         const baseUrl = exposure?.labels?.[OBJECT_GATEWAY_BASE_URL_LABEL];
         if (!baseUrl) {

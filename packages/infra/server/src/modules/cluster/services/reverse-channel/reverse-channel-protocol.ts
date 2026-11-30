@@ -1,4 +1,4 @@
-import { OBJECT_GATEWAY_EXPOSURE_ID } from '@modules/cluster/services/object-gateway/object-gateway-paths';
+import { TEAM_CLUSTER_OBJECT_GATEWAY_EXPOSURE_ID } from '@voltstack/daemon-cluster-client';
 import {
     type TeamClusterServiceExposureAccessMode,
     TEAM_CLUSTER_DAEMON_SOCKET_CHANNEL,
@@ -66,7 +66,7 @@ export const bufferOf = (bytes: Uint8Array): Buffer => Buffer.from(bytes.buffer,
 export const resolveTunnelChannel = (
     request: TeamClusterTunnelOpenRequest
 ): TeamClusterDaemonSocketChannel => {
-    return 'exposureId' in request && request.exposureId === OBJECT_GATEWAY_EXPOSURE_ID
+    return 'exposureId' in request && request.exposureId === TEAM_CLUSTER_OBJECT_GATEWAY_EXPOSURE_ID
         ? TEAM_CLUSTER_DAEMON_SOCKET_CHANNEL.ObjectGateway
         : TEAM_CLUSTER_DAEMON_SOCKET_CHANNEL.Control;
 };

@@ -1,0 +1,97 @@
+import { defineErrors } from '@pollium/readable-contracts/errors';
+
+// What a cluster daemon answers: its object gateway's HTTP errors and its command answers' `error`.
+// The server never forwards these as they are; it answers its own 502 with the daemon's code as the
+// detail (`ClusterObject::GatewayFailed:<code>`, `TeamCluster::DaemonRequestFailed:<code>`).
+
+export const ObjectGatewayErrors = defineErrors({
+    domain: 'ObjectGateway',
+    causes: {
+        BucketNotAllowed: 403,
+        DirectAccessTokenRequired: 401,
+        InvalidDirectAccessToken: 401,
+        InvalidListLimit: 400,
+        InvalidPathEncoding: 400,
+        InvalidRange: 416,
+        MethodNotAllowed: 405,
+        MissingContentLength: 400,
+        MissingPrefix: 400,
+        ObjectNotFound: 404,
+        RangeNotSatisfiable: 416,
+        RouteNotFound: 404
+    }
+});
+
+export const DaemonCommandErrors = defineErrors({
+    domain: 'DaemonCommand',
+    causes: {
+        LinkLost: 503,
+        StreamNotRequested: 406,
+        Unknown: 404
+    }
+});
+
+// A session the server asked the daemon to attach (the Jupyter websocket proxy).
+export const DaemonSessionErrors = defineErrors({
+    domain: 'DaemonSession',
+    causes: {
+        AttachFailed: 502,
+        AttachInProgress: 409,
+        AttachTimedOut: 504,
+        KindUnsupported: 400,
+        TargetUrlRequired: 400
+    }
+});
+
+export const AnalysisStartErrors = defineErrors({
+    domain: 'AnalysisStart',
+    causes: {
+        EmptyExecutionPlan: 422,
+        InvalidEntrypoint: 400,
+        MissingTimestep: 422
+    }
+});
+
+export const PluginRegistryErrors = defineErrors({
+    domain: 'PluginRegistry',
+    causes: {
+        BinaryMissing: 422,
+        ChecksumMismatch: 422,
+        DownloadFailed: 502,
+        WorkflowMissing: 422
+    }
+});
+
+export const PluginSyncErrors = defineErrors({
+    domain: 'PluginSync',
+    causes: {
+        Unavailable: 503
+    }
+});
+
+export const DaemonTrajectoryErrors = defineErrors({
+    domain: 'DaemonTrajectory',
+    causes: {
+        CloneInvalidTimestep: 400,
+        OwnerClusterRequired: 400,
+        UploadIncomplete: 422,
+        UploadSizeMismatch: 422
+    }
+});
+
+export const FilterErrors = defineErrors({
+    domain: 'Filter',
+    causes: {
+        EmptyResult: 422,
+        MaskLengthMismatch: 400,
+        PropertyNotFound: 422,
+        StringOperatorUnsupported: 400
+    }
+});
+
+export const ModifierErrors = defineErrors({
+    domain: 'Modifier',
+    causes: {
+        ValuesUnavailable: 422
+    }
+});

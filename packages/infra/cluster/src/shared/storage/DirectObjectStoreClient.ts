@@ -21,9 +21,9 @@ import {
     TEAM_CLUSTER_OBJECT_STORE_PROXY_BASE_PATH,
     TEAM_CLUSTER_OBJECT_STORE_SKIP_METADATA_HEADER,
     type TeamClusterObjectGatewayJsonListEntry,
-    type TeamClusterObjectGatewayJsonListResponse,
-    type TeamClusterObjectGatewayJsonError
+    type TeamClusterObjectGatewayJsonListResponse
 } from '@voltstack/daemon-cluster-client';
+import type { ApiError, ApiResponse } from '@pollium/readable-contracts/http';
 
 interface DirectObjectStoreRequestInit {
     method: string;
@@ -49,27 +49,18 @@ const toListEntry = (entry: TeamClusterObjectGatewayJsonListEntry): ClusterObjec
     lastModified: entry.lastModified ? new Date(entry.lastModified) : undefined
 });
 
-// Older gateways may send only keys or only objects.
-const normalizeListResponse = (payload: Partial<TeamClusterObjectGatewayJsonListResponse>): ClusterObjectListResponse => {
-    const objects = payload.objects ?? [];
-    const keys = payload.keys ?? [];
-    const resolvedKeys = keys.length > 0 ? keys : objects.map((object) => object.key);
+const toListResponse = (payload: TeamClusterObjectGatewayJsonListResponse): ClusterObjectListResponse => ({
+    keys: payload.keys,
+    objects: payload.objects.map(toListEntry),
+    nextCursor: payload.nextCursor
+});
 
-    return {
-        keys: resolvedKeys,
-        objects: objects.length > 0
-            ? objects.map(toListEntry)
-            : resolvedKeys.map((key) => ({ key })),
-        nextCursor: payload.nextCursor
-    };
-};
-
-const parseErrorPayload = (payloadText: string): TeamClusterObjectGatewayJsonError | null => {
+const readErrorCode = (payloadText: string): string | undefined => {
     try {
-        const parsed = JSON.parse(payloadText) as TeamClusterObjectGatewayJsonError;
-        return typeof parsed?.message === 'string' ? parsed : null;
+        const { error } = JSON.parse(payloadText) as Partial<ApiError>;
+        return typeof error === 'string' ? error : undefined;
     } catch {
-        return null;
+        return undefined;
     }
 };
 
@@ -124,7 +115,7 @@ export class DirectObjectStoreClient {
             { method: 'GET' },
             OBJECT_STORE_PROXY_FAST_REQUEST_TIMEOUT_MS
         );
-        return normalizeListResponse(await response.json() as Partial<TeamClusterObjectGatewayJsonListResponse>);
+        return toListResponse((await response.json() as ApiResponse<TeamClusterObjectGatewayJsonListResponse>).data);
     }
 
     readonly head = async (ownerClusterId: string, bucket: string, objectKey: string): Promise<ClusterObjectHeadResponse> => {
@@ -228,13 +219,13 @@ export class DirectObjectStoreClient {
             return response;
         }
 
-        const payload = parseErrorPayload(await response.text());
+        const code = readErrorCode(await response.text());
         throw Object.assign(
-            new Error(payload?.message ?? `Object store proxy request failed with status ${response.status}`),
+            new Error(`Object store proxy request failed with status ${response.status}${code ? ` (${code})` : ''}`),
             {
                 name: 'ObjectStoreProxyError',
                 statusCode: response.status,
-                code: payload?.code
+                code
             }
         );
     }

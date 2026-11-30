@@ -1,6 +1,6 @@
 import { createTraceLogContext, extractDaemonTraceContext } from '@shared/observability/daemon-instrumentation';
 import { logger } from '@shared/logger';
-import ApplicationError from '@shared/errors/ApplicationError';
+import { RuntimeError } from '@pollium/readable-contracts/errors';
 import type {
     ReverseChannelCommandExecutor,
     ReverseChannelCommandPayloadView
@@ -15,16 +15,13 @@ export const createReverseChannelCommandHandler = (
         try {
             return await execute(payload as object | undefined);
         } catch (error) {
-            if (error instanceof ApplicationError) {
-                logger.warn('Daemon command rejected');
+            if (error instanceof RuntimeError) {
+                logger.warn({
+ command: commandName, error: error.message 
+}, 'Daemon command rejected');
                 return {
-                    status: error.statusCode,
-                    data: {
-                        status: 'error',
-                        code: error.code,
-                        message: error.message
-                    }
-                };
+ status: error.statusCode, error: error.message 
+};
             }
 
             const commandPayloadView = payload as ReverseChannelCommandPayloadView | undefined;
@@ -34,7 +31,6 @@ export const createReverseChannelCommandHandler = (
             logger.error(
                 {
                     command: commandName,
-                    code: 'INTERNAL_ERROR',
                     message: unhandledError.message,
                     stack: unhandledError.stack,
                     requestId: commandPayloadView?.requestId,
@@ -43,13 +39,8 @@ export const createReverseChannelCommandHandler = (
                 'Daemon command failed with unhandled exception'
             );
             return {
-                status: 500,
-                data: {
-                    status: 'error',
-                    code: 'INTERNAL_ERROR',
-                    message: unhandledError.message
-                }
-            };
+ status: 500, error: 'Server::Internal' 
+};
         }
     }
 });
