@@ -7,7 +7,7 @@ import AIToolController from '@shared/ai/AIToolController';
 import { AITool, AIToolAccess, BrowserAITool } from '@shared/ai/tool';
 import type { AIToolScope } from '@shared/contracts/types/AiToolScope';
 import { generateEntityId } from '@shared/persistence/entity-id';
-import { socketIOEmitter } from '@modules/socket/services/SocketIOEmitter';
+import { browserRealtime } from '@modules/socket/services/browser-channel';
 import AIMessage from '@modules/ai/models/AIMessage';
 import conversationService from '@modules/ai/services/ConversationService';
 import chatPresence from '@modules/ai/services/chat/ChatPresence';
@@ -285,17 +285,17 @@ describe('AI chat turns', () => {
 
     test('asks the tab that drives the turn to run a browser tool', async () => {
         const asked: unknown[] = [];
-        const original = socketIOEmitter.emitWithAckToSocket;
-        socketIOEmitter.emitWithAckToSocket = async (socketId, event, data) => {
+        const original = browserRealtime.request;
+        browserRealtime.request = async <T>(connectionId: string, event: string, data: unknown): Promise<T> => {
             asked.push({
-                socketId,
+                connectionId,
                 event,
                 data
             });
             return {
                 ok: true,
                 summary: 'Opened the viewer.'
-            };
+            } as T;
         };
 
         try {
@@ -307,7 +307,7 @@ describe('AI chat turns', () => {
 
             assert.equal(asked.length, 1);
             assert.deepEqual(asked[0], {
-                socketId: 'socket-1',
+                connectionId: 'socket-1',
                 event: AI_CHAT_EVENTS.toolInvoke,
                 data: {
                     conversationId: conversation.id,
@@ -329,7 +329,7 @@ describe('AI chat turns', () => {
             });
             chatPresence.drop('socket-1');
         } finally {
-            socketIOEmitter.emitWithAckToSocket = original;
+            browserRealtime.request = original;
         }
     });
 

@@ -1,18 +1,14 @@
-import type SocketIOEmitter from '@modules/socket/services/SocketIOEmitter';
-import { socketIOEmitter } from '@modules/socket/services/SocketIOEmitter';
+import { browserRealtime } from '@modules/socket/services/browser-channel';
 import type { ExecutionLogSegment } from '@volt/contracts/modules/cluster/daemon-events';
 
 interface PluginDebugSessionRegistryEntry {
-    socketId: string;
+    // The tab that started the session, on this instance: the daemon running it reports here.
+    connectionId: string;
     teamClusterId: string;
 }
 
 class PluginDebugSessionRegistryService {
     private readonly sessions = new Map<string, PluginDebugSessionRegistryEntry>();
-
-    constructor(
-        private readonly emitter: SocketIOEmitter
-    ) {}
 
     registerSession(sessionId: string, entry: PluginDebugSessionRegistryEntry): void {
         this.sessions.set(sessionId, entry);
@@ -28,11 +24,11 @@ class PluginDebugSessionRegistryService {
         return entry;
     }
 
-    unregisterSessionsForSocket(socketId: string): Array<[string, PluginDebugSessionRegistryEntry]> {
+    unregisterSessionsOf(connectionId: string): Array<[string, PluginDebugSessionRegistryEntry]> {
         const removed: Array<[string, PluginDebugSessionRegistryEntry]> = [];
 
         for (const [sessionId, entry] of this.sessions.entries()) {
-            if (entry.socketId !== socketId) {
+            if (entry.connectionId !== connectionId) {
                 continue;
             }
 
@@ -58,14 +54,12 @@ class PluginDebugSessionRegistryService {
             return false;
         }
 
-        this.emitter.emitToSocket(entry.socketId, 'debug:node:log-chunk', {
+        return browserRealtime.send(entry.connectionId, 'debug:node:log-chunk', {
             sessionId,
             nodeId,
             segments
         });
-
-        return true;
     }
 }
 
-export default new PluginDebugSessionRegistryService(socketIOEmitter);
+export default new PluginDebugSessionRegistryService();

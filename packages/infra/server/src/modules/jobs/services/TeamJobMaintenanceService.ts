@@ -1,7 +1,7 @@
 import teamClusterDaemonClient from '@modules/cluster/services/team-cluster/TeamClusterDaemonClient';
 import { JobStatus } from '@volt/contracts/modules/jobs/domain';
 import type { RemoveTeamJobsResult, RetryTeamJobsResult, TeamClusterFailureDetail } from '@volt/contracts/modules/jobs/domain';
-import teamJobsService, { type TeamJobSummary } from '@modules/team/socket/team/TeamJobsService';
+import teamJobsService, { type TeamJobSummary } from '@modules/team/services/team-jobs/TeamJobsService';
 import type { AnalysisDeletedEventPayload } from '@shared/events/AnalysisDeletedPayload';
 import type { TrajectoryDeletedEventPayload } from '@shared/events/TrajectoryDeletedPayload';
 import logger from '@shared/logger';

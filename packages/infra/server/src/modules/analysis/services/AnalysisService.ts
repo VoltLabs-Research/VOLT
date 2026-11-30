@@ -11,7 +11,7 @@ import { AnalysisRelation } from '@modules/analysis/contracts/analysis';
 import type { AnalysisRelationName } from '@modules/analysis/contracts/analysis';
 import analysisExecutionLogService from '@modules/analysis/services/AnalysisExecutionLogService';
 import teamJobMaintenanceService from '@modules/jobs/services/TeamJobMaintenanceService';
-import teamJobsService from '@modules/team/socket/team/TeamJobsService';
+import teamJobsService from '@modules/team/services/team-jobs/TeamJobsService';
 import Trajectory from '@modules/trajectory/models/Trajectory';
 import { ILike } from 'typeorm';
 import type { FindOptionsOrder, FindOptionsWhere } from 'typeorm';

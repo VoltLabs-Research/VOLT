@@ -1,10 +1,11 @@
-import { socketIOEmitter } from '@modules/socket/services/SocketIOEmitter';
+import { browserRealtime } from '@modules/socket/services/browser-channel';
+import { teamRoom } from '@modules/socket/services/team-subscription';
 import teamJobsService, { type TeamJobsInitialPayload } from './TeamJobsService';
 
 class TeamJobsRealtimeSyncService {
     async broadcastSnapshot(teamId: string): Promise<TeamJobsInitialPayload> {
         const snapshot = await teamJobsService.getInitialTeamJobs(teamId);
-        socketIOEmitter.emitToRoom(`team:${teamId}`, 'team.jobs.initial', snapshot);
+        await browserRealtime.toRoom(teamRoom(teamId), 'team.jobs.initial', snapshot);
         return snapshot;
     }
 }

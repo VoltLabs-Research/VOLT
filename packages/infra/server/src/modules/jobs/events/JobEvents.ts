@@ -1,7 +1,8 @@
 import { DefineEventGroup, Event } from '@pollium/readable/events/EventBus';
 import teamJobProjectionService from '@modules/jobs/services/TeamJobProjectionService';
 import type { TeamJobSnapshot } from '@shared/contracts/types/TeamJobSnapshot';
-import { socketIOEmitter } from '@modules/socket/services/SocketIOEmitter';
+import { browserRealtime } from '@modules/socket/services/browser-channel';
+import { teamRoom } from '@modules/socket/services/team-subscription';
 import logger from '@shared/logger';
 
 @DefineEventGroup('job')
@@ -22,13 +23,10 @@ export default class JobEvents {
             return;
         }
 
-        try {
-            await socketIOEmitter.emitToRoom(`team:${snapshot.teamId}`, 'team.job.updated', {
-                ...snapshot,
-                timestamp: snapshot.timestamp ?? new Date().toISOString()
-            });
-        } catch (error) {
-            logger.warn(error, `[jobs] Failed to emit projected team job update ${jobId}`);
-        }
+        // Every instance hears the event and projects it, so each one tells only its own tabs.
+        browserRealtime.toLocalRoom(teamRoom(snapshot.teamId), 'team.job.updated', {
+            ...snapshot,
+            timestamp: snapshot.timestamp ?? new Date().toISOString()
+        });
     }
 }

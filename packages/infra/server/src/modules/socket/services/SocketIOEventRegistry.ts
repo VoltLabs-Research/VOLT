@@ -1,3 +1,4 @@
+// Temporary: the daemon link's socket.io host, until gw-daemon moves it to a Readable gateway.
 import type { ISocketConnection, SocketEventHandler } from '@modules/socket/socket/ISocketModule';
 import { toSocketConnection } from '@modules/socket/socket/SocketConnectionMapper';
 import { type Socket } from 'socket.io';

@@ -18,7 +18,7 @@ import {
 import analysisFrameLogRuntime from '@modules/analysis/services/AnalysisFrameLogRuntime';
 import type { FrameLogRuntimeState } from '@modules/analysis/services/AnalysisFrameLogRuntime';
 import { readStoredFrameLog } from '@modules/analysis/services/AnalysisFrameLogStore';
-import { emitAnalysisLogChunk } from '@modules/analysis/socket/AnalysisLogSocketProtocol';
+import { emitAnalysisLogChunk } from '@modules/analysis/services/analysis-log-room';
 import Trajectory from '@modules/trajectory/models/Trajectory';
 import type {
     AnalysisFrameLogSnapshot,

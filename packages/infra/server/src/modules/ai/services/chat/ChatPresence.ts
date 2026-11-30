@@ -1,5 +1,5 @@
-// The sockets joined to each conversation, in the order they joined. A conversation belongs to one
-// user, so every socket here is that user's: the most recent one is the tab they are looking at.
+// The connections joined to each conversation on this instance, in the order they joined. A conversation
+// belongs to one user, so every connection here is that user's: the most recent one is the tab they are looking at.
 class ChatPresence {
     #byConversation = new Map<string, Set<string>>();
     #bySocket = new Map<string, Set<string>>();

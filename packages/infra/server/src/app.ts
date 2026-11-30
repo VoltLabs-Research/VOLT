@@ -11,7 +11,7 @@ import type Application from '@pollium/readable/app/Application';
 import type { FastifyInstance } from 'fastify';
 import type { DataSource } from 'typeorm';
 
-// What only a running server adds to the app: the socket gateway and the runners.
+// What only a running server adds to the app: the upgrade routing, the daemon link and the runners.
 export interface AppRuntime {
     plugins?: (app: FastifyInstance) => Promise<void>;
     afterDatabase?: (dataSource: DataSource) => Promise<void>;
@@ -28,6 +28,7 @@ export const createApp = (runtime: AppRuntime = {}): Application => readable({
         './modules/*/controllers/*.ts',
         './modules/*/models/*.ts',
         './modules/*/events/*.ts',
+        './modules/*/gateways/*.ts',
         '!./modules/*/events/*.d.ts',
         './shared/persistence/models/*.ts'
     ], { eager: true }),

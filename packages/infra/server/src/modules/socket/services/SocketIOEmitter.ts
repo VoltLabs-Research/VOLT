@@ -1,13 +1,8 @@
-import { type Server, type Socket } from 'socket.io';
-import logger from '@shared/logger';
+// Temporary: the daemon link's socket.io host, until gw-daemon moves it to a Readable gateway.
+import { type Socket } from 'socket.io';
 
 export default class SocketIOEmitter {
-    private io?: Server;
     private sockets: Map<string, Socket> = new Map();
-
-    setServer(io: Server): void{
-        this.io = io;
-    }
 
     registerConnection(socket: Socket): void{
         this.sockets.set(socket.id, socket);
@@ -17,57 +12,12 @@ export default class SocketIOEmitter {
         this.sockets.delete(socketId);
     }
 
-    emitToRoom(
-        room: string,
-        event: string,
-        data: unknown
-    ): void{
-        if(!this.io){
-            logger.warn('@socket-io-emitter - cannot emit, server not initialized');
-            return;
-        }
-
-        this.io.to(room).emit(event, data);
-    }
-
     emitToSocket(
         socketId: string,
         event: string,
         data: unknown
     ): void {
-        const socket = this.sockets.get(socketId);
-
-        if(socket){
-            socket.emit(event, data);
-            return;
-        }
-
-        this.io?.to(socketId).emit(event, data);
-    }
-
-    emitToRoomExcept(
-        socketId: string,
-        room: string,
-        event: string,
-        data: unknown
-    ): void {
-        const socket = this.sockets.get(socketId);
-        if(!socket) return;
-        socket.to(room).emit(event, data);
-    }
-
-    async emitWithAckToSocket(
-        socketId: string,
-        event: string,
-        data: unknown,
-        timeoutMs: number
-    ): Promise<unknown> {
-        const socket = this.sockets.get(socketId);
-        if(!socket){
-            throw new Error(`socket ${socketId} is not connected`);
-        }
-
-        return socket.timeout(timeoutMs).emitWithAck(event, data);
+        this.sockets.get(socketId)?.emit(event, data);
     }
 }
 

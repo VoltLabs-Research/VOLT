@@ -1,53 +1,51 @@
 import { AI_TOOL_CONTROLLERS } from '@core/bootstrap/ai-tools';
 import { startRuntimeStateMaintenance, stopRuntimeStateMaintenance } from '@core/bootstrap/runtime-state-maintenance';
 import { startTempStorageLifecycle } from '@core/bootstrap/start-temp-storage-lifecycle';
-import aiChatSocketModule from '@modules/ai/socket/AIChatSocketModule';
 import toolRegistry from '@modules/ai/services/tools/ToolRegistry';
-import analysisLogSocketModule from '@modules/analysis/socket/AnalysisLogSocketModule';
 import { ClusterTransferRunner } from '@modules/cluster/services/transfer/ClusterTransferRunner';
 import teamClusterSocketModule from '@modules/cluster/socket/TeamClusterSocketModule';
-import pluginDebugSocketModule from '@modules/plugin/socket/PluginDebugSocketModule';
 import scriptingJupyterProxyService from '@modules/scripting/services/ScriptingJupyterProxyService';
 import socketGateway from '@modules/socket/socket/SocketGateway';
-import { socketModules } from '@modules/socket/socket/socket-modules';
-import teamJobsSocketModule from '@modules/team/socket/team/TeamJobsSocketModule';
-import teamPresenceSocketModule from '@modules/team/socket/team-member/TeamPresenceSocketModule';
 import trajectoryCloneRunner from '@modules/trajectory/services/trajectory/TrajectoryCloneRunner';
-import canvasWorkspaceSocketModule from '@modules/trajectory/socket/CanvasWorkspaceSocketModule';
-import trajectoryPresenceSocketModule from '@modules/trajectory/socket/TrajectoryPresenceSocketModule';
-import whiteboardSocketModule from '@modules/whiteboards/socket/WhiteboardSocketModule';
 import logger from '@shared/logger';
 import { readNumberEnv } from '@shared/utilities/env';
 import { writeUpgradeError } from '@shared/utilities/proxy-relay';
 import type { AppRuntime } from '../../app';
+import websocket from '@fastify/websocket';
 import type { FastifyInstance } from 'fastify';
+import { EventEmitter } from 'node:events';
+import type http from 'node:http';
 
 const SHUTDOWN_GRACE_PERIOD = readNumberEnv('SERVER_SHUTDOWN_GRACE_PERIOD', 1000);
 const SHUTDOWN_FORCE_EXIT_TIMEOUT = readNumberEnv('SERVER_SHUTDOWN_FORCE_EXIT_TIMEOUT', 5000);
 
-const SOCKET_MODULES = [
-    teamClusterSocketModule,
-    canvasWorkspaceSocketModule,
-    trajectoryPresenceSocketModule,
-    teamJobsSocketModule,
-    teamPresenceSocketModule,
-    whiteboardSocketModule,
-    aiChatSocketModule,
-    pluginDebugSocketModule,
-    analysisLogSocketModule,
-    ...socketModules
-];
+// What the server hands an upgrade on: socket.io and @fastify/websocket each listen on one of their own,
+// so neither answers (or destroys) an upgrade meant for the other.
+class UpgradeTarget extends EventEmitter {
+    close(callback?: () => void): void {
+        callback?.();
+    }
+}
+
+const asServer = (target: UpgradeTarget): http.Server => target as unknown as http.Server;
 
 const isSocketIoRequest = (url: string): boolean => url.startsWith('/socket.io/') || url.startsWith('/socket.io?');
 
-// socket.io takes its own upgrades and the Jupyter proxy takes /api/jupyter; anything else has no
-// websocket behind it.
-const routeUpgrades = (app: FastifyInstance): void => {
+// The daemon link's socket.io takes /socket.io (temporary, until gw-daemon's gateway replaces it), the
+// Jupyter proxy takes /api/jupyter, and every other upgrade is Readable's gateways', through
+// @fastify/websocket, which answers a path no gateway serves itself.
+const routeUpgrades = async (app: FastifyInstance, daemonSocketIo: UpgradeTarget): Promise<void> => {
+    const gateways = new UpgradeTarget();
+    await app.register(websocket, { options: { server: asServer(gateways) } });
+
     app.server.on('upgrade', (request, socket, head) => {
-        if (isSocketIoRequest(request.url ?? '')) return;
+        if (isSocketIoRequest(request.url ?? '')) {
+            daemonSocketIo.emit('upgrade', request, socket, head);
+            return;
+        }
 
         if (!scriptingJupyterProxyService.isJupyterUpgradeRequest(request)) {
-            socket.destroy();
+            gateways.emit('upgrade', request, socket, head);
             return;
         }
 
@@ -75,17 +73,14 @@ export const serverRuntime = (): AppRuntime => {
         plugins: async (app) => {
             toolRegistry.register(AI_TOOL_CONTROLLERS);
             await startTempStorageLifecycle();
-            routeUpgrades(app);
-
-            for (const module of SOCKET_MODULES) {
-                socketGateway.register(module);
-            }
+            const daemonSocketIo = new UpgradeTarget();
+            await routeUpgrades(app, daemonSocketIo);
+            socketGateway.register(teamClusterSocketModule);
 
             app.addHook('onReady', async () => {
-                await socketGateway.initialize(app.server);
+                await socketGateway.initialize(asServer(daemonSocketIo));
                 clusterTransferRunner.start();
                 trajectoryCloneRunner.start();
-                logger.info('@server: SocketGateway ready');
             });
 
             app.addHook('preClose', async () => {

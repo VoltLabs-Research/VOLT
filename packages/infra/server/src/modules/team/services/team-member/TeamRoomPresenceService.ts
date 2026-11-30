@@ -1,24 +1,19 @@
-import { socketIORoomManager } from '@modules/socket/services/SocketIORoomManager';
+import { browserRealtime } from '@modules/socket/services/browser-channel';
+import { teamRoom } from '@modules/socket/services/team-subscription';
 
+// Who has the team open, from the tabs connected to this instance: the channel's rooms reach other
+// instances only by sending to them, never by listing them.
 class TeamRoomPresenceService {
-    async getOnlineUserIds(teamId: string): Promise<string[]> {
-        const users = await socketIORoomManager.collectPresence(
-            `team:${teamId}`,
-            (connection) => {
-                const id = connection.user?._id ?? connection.userId ?? '';
+    getOnlineUserIds(teamId: string): string[] {
+        const ids = browserRealtime.members(teamRoom(teamId))
+            .map((connection) => connection.data.user?._id)
+            .filter((id): id is string => Boolean(id));
 
-                return {
-                    id,
-                    isAnonymous: !id
-                };
-            }
-        );
-
-        return users.map((user) => user.id).filter((id) => Boolean(id));
+        return [...new Set(ids)];
     }
 
-    async isUserOnline(teamId: string, userId: string): Promise<boolean> {
-        return (await this.getOnlineUserIds(teamId)).includes(userId);
+    isUserOnline(teamId: string, userId: string): boolean {
+        return this.getOnlineUserIds(teamId).includes(userId);
     }
 }
 
