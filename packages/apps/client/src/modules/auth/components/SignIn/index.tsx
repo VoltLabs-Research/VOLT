@@ -12,7 +12,7 @@ import { isApiError, reportError } from '@/shared/errors/core/report-error';
 import { fieldChecks } from '@/shared/forms/field-checks';
 import { Button } from '@heroui/react';
 import { useStepper } from '@/shared/ui/hooks/use-stepper';
-import { buildBackendUrl, isEndpointPinnedByEnv } from '@/app/core/http/utils/backend-origin';
+import { buildBackendUrl, isEndpointPinnedByEnv } from '@/app/backend/backend-origin';
 import { resetBackendEndpoint } from '@/modules/auth/services/endpoint-session';
 import { authRoutes } from '@volt/contracts/modules/auth/routes';
 import { useForm } from '@pollium/readable-react/forms/useForm';

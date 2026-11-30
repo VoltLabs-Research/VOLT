@@ -1,4 +1,4 @@
-import { reportHotspotDuration } from '@/app/core/http/utils/trace';
+import { reportHotspotDuration } from '@/app/backend/trace';
 import EndpointGuard from '@/app/frame/EndpointGuard';
 import WorkspaceSession from '@/app/frame/WorkspaceSession';
 import { ErrorSurface } from '@/shared/contracts/errors';

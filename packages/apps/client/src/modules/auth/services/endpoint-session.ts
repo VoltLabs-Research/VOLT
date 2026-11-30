@@ -1,4 +1,4 @@
-import { endpointStorage } from '@/app/core/http/utils/endpoint-storage';
+import { endpointStorage } from '@/app/backend/endpoint-storage';
 import { localStackMode } from '@/modules/local-stack/services/local-stack-mode';
 import { session } from '@pollium/readable-react/session/session';
 import teamStorage from '@/modules/team/services/team/team-storage';

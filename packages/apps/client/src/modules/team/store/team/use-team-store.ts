@@ -1,7 +1,6 @@
 import teamStorage from '@/modules/team/services/team/team-storage';
 import { useTeamPresenceStore } from '@/modules/team/store/team/use-team-presence-store';
 import { resetTeamScopedStores } from '@/shared/utils/application-store-cleanups';
-import queryClient from '@/shared/query/query-client';
 import { runManualAppCleanup } from '@/shared/utils/app-cleanup-registry';
 import { create } from 'zustand';
 import type { Team } from '@volt/contracts/modules/team/domain';
@@ -104,12 +103,9 @@ const resetTeamDependentStores = (): void => {
 
 // readable-react keeps each answer under its filled path, and every team-scoped route carries
 // :teamId, so the next team never reads the last one's; those answers go once nobody reads them.
-// What is purged here is the old query client's and the stores'.
+// What is purged here is the stores'.
 export const resetTeamScopedApplicationState = (): void => {
     resetTeamScopedStores();
-
-    queryClient.removeQueries();
-
     resetTeamDependentStores();
 };
 

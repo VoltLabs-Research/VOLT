@@ -1,10 +1,8 @@
 import DocumentListingGrid from '@/shared/ui/components/DocumentListingGrid';
 import DocumentListingHeader from '@/shared/ui/components/DocumentListing/DocumentListingHeader';
 import DocumentListingTable, { getColumnKey } from '@/shared/ui/components/DocumentListingTable';
-import useDocumentListingPagination from './use-document-listing-pagination';
 import type { ListingRows } from './use-listing-pages';
 import useListingViewPreferences from '@/shared/ui/components/DocumentListing/use-listing-view-preferences';
-import useSocketQueryInvalidation from '@/modules/socket/hooks/use-socket-query-invalidation';
 import { copyTextToClipboard } from '@/shared/ui/utils/copy-to-clipboard';
 import { describeSortState, getColumnAriaSort, getColumnSortIndicator } from '@/shared/ui/components/DocumentListing/sort-affordances';
 import { sortData } from '@/shared/utils/sort';
@@ -20,14 +18,6 @@ import type { DocumentListingDragAndDropConfig } from '@/shared/ui/components/Do
 import type { Identifiable } from '@/shared/contracts/entity';
 import type { MenuOption } from '@/shared/contracts/menu';
 import type { MouseEvent, ReactNode } from 'react';
-import type { PaginatedResponse } from '@voltstack/voltclient';
-import type { PaginationParams } from '@/shared/ui/hooks/use-pagination-params';
-import type { QueryKey } from '@tanstack/react-query';
-
-export interface SocketInvalidationConfig {
-    event: string;
-    queryKeys: QueryKey[];
-};
 
 type ViewMode = 'table' | 'grid';
 
@@ -59,31 +49,14 @@ interface DocumentListingViewProps<T extends Identifiable> {
     tabs?: DocumentListingTab[];
     defaultTabId?: string;
     onTabChange?: (tabId: string) => void;
-    socketInvalidation?: SocketInvalidationConfig[];
 };
 
-// A listing on readable-react: the rows come from useListingPages, and `name` keeps its view
+// The rows come from useListingPages (or a list of their own), and `name` keeps the listing's view
 // preferences (columns, sort, tab) apart from other listings'.
-interface PagedListingSource<T> {
+interface DocumentListingProps<T extends Identifiable> extends DocumentListingViewProps<T> {
     rows: ListingRows<T>;
     name: string;
-    queryKey?: never;
-    fetchData?: never;
 };
-
-// A listing not yet on readable-react, which pages through a service with react-query.
-interface QueryListingSource<T, TContext> {
-    rows?: never;
-    queryKey: QueryKey;
-    fetchData: (params: PaginationParams & TContext) => Promise<PaginatedResponse<T>>;
-    transformData?: (data: T[]) => T[];
-    context?: TContext;
-    defaultLimit?: number;
-    enabled?: boolean;
-};
-
-type DocumentListingProps<T extends Identifiable, TContext = Record<string, never>> = DocumentListingViewProps<T>
-    & (PagedListingSource<T> | QueryListingSource<T, TContext>);
 
 const DEFAULT_TABS: DocumentListingTab[] = [
     {
@@ -92,13 +65,11 @@ const DEFAULT_TABS: DocumentListingTab[] = [
     }
 ];
 
-const NO_INVALIDATION_RULES: SocketInvalidationConfig[] = [];
-
 const COPY_DOCUMENT_ID_LABEL = 'Copy Document ID';
 
-const DocumentListingView = <T extends Identifiable>({
+const DocumentListing = <T extends Identifiable>({
     rows,
-    preferencesKey,
+    name,
     title,
     description,
     columns = [],
@@ -125,14 +96,13 @@ const DocumentListingView = <T extends Identifiable>({
     includeCopyDocumentId = true,
     tabs,
     defaultTabId,
-    onTabChange,
-    socketInvalidation
-}: DocumentListingViewProps<T> & { rows: ListingRows<T>; preferencesKey: QueryKey }) => {
+    onTabChange
+}: DocumentListingProps<T>) => {
     const prefersReducedMotion = usePrefersReducedMotion();
     const scrollContainerRef = useRef<HTMLDivElement>(null);
     const resolvedTabs = tabs?.length ? tabs : DEFAULT_TABS;
     const preferences = useListingViewPreferences({
-        queryKey: preferencesKey,
+        name,
         columns,
         tabIds: resolvedTabs.map((tab) => tab.id),
         defaultTabId,
@@ -150,10 +120,6 @@ const DocumentListingView = <T extends Identifiable>({
         handleLoadMore,
         refresh
     } = rows;
-
-    useSocketQueryInvalidation(socketInvalidation ?? NO_INVALIDATION_RULES, {
-        enabled: Boolean(socketInvalidation?.length)
-    });
 
     const wrappedGetMenuOptions = useCallback((item: T, selectedItems: T[]): MenuOption[] => {
         const menuOptions = getMenuOptions ? getMenuOptions(item, selectedItems) : [];
@@ -282,36 +248,6 @@ const DocumentListingView = <T extends Identifiable>({
             {renderContent()}
         </div>
     );
-};
-
-const QueryDocumentListing = <T extends Identifiable, TContext>({
-    queryKey,
-    fetchData,
-    transformData,
-    context,
-    defaultLimit = 20,
-    enabled = true,
-    ...view
-}: DocumentListingViewProps<T> & QueryListingSource<T, TContext>) => {
-    const rows = useDocumentListingPagination<T, TContext>({
-        queryKey,
-        fetchData,
-        transformData,
-        context,
-        defaultLimit,
-        enabled
-    });
-
-    return <DocumentListingView {...view} rows={rows} preferencesKey={queryKey} />;
-};
-
-const DocumentListing = <T extends Identifiable, TContext = Record<string, never>>(props: DocumentListingProps<T, TContext>) => {
-    if (props.rows) {
-        const { rows, name, ...view } = props;
-        return <DocumentListingView {...view} rows={rows} preferencesKey={[name]} />;
-    }
-
-    return <QueryDocumentListing<T, TContext> {...props} />;
 };
 
 export default DocumentListing;

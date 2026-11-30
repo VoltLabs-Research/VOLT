@@ -1,5 +1,5 @@
-import { getBackendOrigin } from '@/app/core/http/utils/backend-origin';
-import { getClientTraceId } from '@/app/core/http/utils/trace';
+import { getBackendOrigin } from '@/app/backend/backend-origin';
+import { getClientTraceId } from '@/app/backend/trace';
 import { useTeamStore } from '@/modules/team/store/team/use-team-store';
 import { appCopy } from '@/shared/errors/copy';
 import type { WebOptions } from '@pollium/readable-react/app/config';

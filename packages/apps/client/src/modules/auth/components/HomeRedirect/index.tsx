@@ -1,4 +1,4 @@
-import { hasResolvedBackendEndpoint } from '@/app/core/http/utils/backend-origin';
+import { hasResolvedBackendEndpoint } from '@/app/backend/backend-origin';
 import { Navigate } from 'react-router-dom';
 
 // VOLT's own root: the landing is a separate site. A deployment that knows its server opens

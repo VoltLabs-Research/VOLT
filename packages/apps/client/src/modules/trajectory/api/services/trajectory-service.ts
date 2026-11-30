@@ -48,18 +48,7 @@ export interface AtomData {
     [key: string]: unknown;
 }
 
-// The public canvas service reads a trajectory's preview with these.
-export interface GetPreviewInput {
-    trajectoryId: string;
-    frame?: number;
-    quality?: 'low' | 'medium' | 'high';
-}
-
-export interface GetPreviewResponse {
-    blob: Blob;
-}
-
-// The trajectory reads the canvas works from, behind its data access.
+// A frame's atoms through the team's route; the canvas's own read is readCanvasAtoms.
 const trajectoryService = {
     getAtoms: (params: GetAtomsInput): Promise<GetAtomsResponse> => readAtoms(trajectoryRoutes.getAtoms, params)
 };

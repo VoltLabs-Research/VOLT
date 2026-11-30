@@ -13,9 +13,9 @@ const refreshAnalyses = () => {
 };
 
 /**
- * The team's analyses for the analyses listing, on readable-react. An analysis created, finished,
- * failed or deleted elsewhere refreshes the rows through the socket events until the gateways wave;
- * a delete here also leaves the canvas's analysis caches, which are still react-query's.
+ * The team's analyses for the analyses listing. An analysis finished, failed or deleted elsewhere
+ * refreshes the rows through the socket events; a delete here also takes it out of the canvas's
+ * pages, which the DELETE's branch does not reach on a public link.
  */
 const useAnalysesListing = () => {
     const rows = useListingPages(analysisRoutes.listByTeamId, {}, {

@@ -36,7 +36,7 @@ const SubListingsPage = () => {
     const listingName = `sub-listings:${analysisId}:${exposureId}:${timestep}`;
 
     const [activeTab, setActiveTab] = useState(() => {
-        const persistedTab = searchParams.get(`${resolvePersistenceKey([listingName])}-tab`);
+        const persistedTab = searchParams.get(`${resolvePersistenceKey(listingName)}-tab`);
         if(persistedTab && names.includes(persistedTab)) return persistedTab;
 
         const tabFromUrl = searchParams.get('tab');

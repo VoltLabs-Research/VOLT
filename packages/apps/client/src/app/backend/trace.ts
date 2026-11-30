@@ -2,17 +2,13 @@ const HOTSPOT_WARN_THRESHOLD_MS = 1_000;
 
 let clientTraceId: string | null = null;
 
-// One id for the life of the page, sent with every call and socket so the server's logs tie them together.
+// One id for the life of the page, sent with every call so the server's logs tie them together.
 export const getClientTraceId = (): string => {
     clientTraceId ??= `${Date.now()}-${Math.random().toString(16).slice(2)}`;
     return clientTraceId;
 };
 
-export const createSocketTraceAuth = (): Record<string, string> => {
-    return { traceId: getClientTraceId() };
-};
-
-export const logInstrumentation = (
+const logInstrumentation = (
     label: string,
     durationMs: number,
     metadata?: Record<string, unknown>,

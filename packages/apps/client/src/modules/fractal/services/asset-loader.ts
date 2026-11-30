@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { call } from '@pollium/readable-react/http/call';
-import { getBackendOrigin } from '@/app/core/http/utils/backend-origin';
+import { getBackendOrigin } from '@/app/backend/backend-origin';
 import { disposeObject3DResources } from '@/modules/fractal/utils/resource-disposal';
 import { debugFractal, warnFractal } from '@/modules/fractal/utils/debug-log';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';

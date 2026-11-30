@@ -1,4 +1,4 @@
-import { buildBackendUrl } from '@/app/core/http/utils/backend-origin';
+import { buildBackendUrl } from '@/app/backend/backend-origin';
 import type { CanvasAccessMode } from '@/modules/canvas/contracts/data-access';
 import type {
     SceneObjectType,

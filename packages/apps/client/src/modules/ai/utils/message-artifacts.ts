@@ -1,4 +1,4 @@
-import { getBackendOrigin } from '@/app/core/http/utils/backend-origin';
+import { getBackendOrigin } from '@/app/backend/backend-origin';
 import { isRecord } from '@/shared/utils/type-guards';
 
 interface AIImageArtifactPayload {

@@ -1,4 +1,4 @@
-import { getBackendOrigin } from '@/app/core/http/utils/backend-origin';
+import { getBackendOrigin } from '@/app/backend/backend-origin';
 
 export enum ClusterInstallPlatform {
     Windows = 'windows',

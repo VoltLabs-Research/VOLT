@@ -1,4 +1,4 @@
-import { getBackendOrigin } from '@/app/core/http/utils/backend-origin';
+import { getBackendOrigin } from '@/app/backend/backend-origin';
 import { getCategoricalColor } from '@/shared/ui/utils/categorical-palette';
 
 const USER_FILES_PREFIX = '/api/files/';

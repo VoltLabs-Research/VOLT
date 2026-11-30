@@ -1,4 +1,4 @@
-import { hasResolvedBackendEndpoint } from '@/app/core/http/utils/backend-origin';
+import { hasResolvedBackendEndpoint } from '@/app/backend/backend-origin';
 import { restoreSession } from '@/modules/auth/services/restore-session';
 import { localStackMode } from '@/modules/local-stack/services/local-stack-mode';
 import { BootPending } from '@/shared/ui/components/PagePending';

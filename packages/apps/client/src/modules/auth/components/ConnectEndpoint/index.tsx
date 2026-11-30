@@ -6,7 +6,7 @@ import {
     describeEndpointFailure,
     probeEndpointHealth
 } from '@/modules/auth/services/endpoint-health';
-import { hasResolvedBackendEndpoint } from '@/app/core/http/utils/backend-origin';
+import { hasResolvedBackendEndpoint } from '@/app/backend/backend-origin';
 import { fieldChecks } from '@/shared/forms/field-checks';
 import FormField from '@/shared/ui/components/FormField';
 import { useForm } from '@pollium/readable-react/forms/useForm';
