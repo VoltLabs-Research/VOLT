@@ -12,7 +12,7 @@ import type { OAuthProvider } from '@modules/auth/contracts/user';
 import authSessionService from '@modules/auth/services/AuthSessionService';
 import avatarService from '@modules/auth/services/AvatarService';
 import bcryptPasswordHasher from '@modules/auth/services/BcryptPasswordHasher';
-import { getConfiguredOAuthProviders } from '@modules/auth/services/oauth/config';
+import { getConfiguredOAuthProviders } from '@modules/auth/services/oauth/providers';
 import Session from '@modules/session/models/Session';
 import { SessionActivityType } from '@volt/contracts/modules/session/domain';
 import defaultTeamEnroller from '@modules/team/services/team/DefaultTeamEnroller';
@@ -26,6 +26,7 @@ import type {
     UpdateAccountInput
 } from '@volt/contracts/modules/auth/http';
 import crypto from 'node:crypto';
+import type { UploadedFile } from '@pollium/readable/http/params';
 
 interface RequestContext{
     ip: string;
@@ -239,7 +240,7 @@ class AuthService{
     async updateAccount(
         userId: string,
         input: UpdateAccountInput,
-        file?: Express.Multer.File
+        avatar?: UploadedFile
     ): Promise<WireUser & { fullName: string }>{
         const user = await User.findOneBy({ id: userId });
         if(!user){
@@ -272,8 +273,8 @@ class AuthService{
         if(normalizedEmail){
             updateData.email = normalizedEmail;
         }
-        if(file?.buffer){
-            updateData.avatar = await avatarService.uploadCustomAvatar(userId, file.buffer);
+        if(avatar){
+            updateData.avatar = await avatarService.uploadCustomAvatar(userId, avatar.buffer);
         }
 
         const updatedUser = await Object.assign(user, updateData).save();

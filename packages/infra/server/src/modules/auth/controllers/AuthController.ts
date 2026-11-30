@@ -1,13 +1,12 @@
-import { ErrorCodes } from '@core/constants/error-codes';
-import Controller, { Middleware } from '@shared/http/Controller';
-import { Route, Status } from '@shared/http/route';
-import { Body, Param, Query, CurrentUser, Ip, UserAgent, Req } from '@shared/http/params';
-import { protect } from '@modules/auth/controllers/middleware/authentication';
-import { RATE_LIMIT_POLICIES } from '@shared/http/routing/rate-limit-policies';
+import typia from 'typia';
+import BaseController, { Route, Status } from '@pollium/readable/http/Controller';
+import { Body, Ip, Param, Query, UserAgent } from '@pollium/readable/http/params';
+import { AuthenticatedRoute } from '@pollium/readable/auth/guards';
+import { CurrentUser } from '@pollium/readable/auth/params';
+import { Middleware, RateLimit } from '@pollium/readable/http/middleware';
 import authService from '@modules/auth/services/AuthService';
-import { OAuthProvider } from '@modules/auth/contracts/user';
-import { createOAuthCallbackMiddleware, createOAuthLoginRoute } from '@modules/auth/controllers/oauth-route-helpers';
-import { signInBody, signUpBody, updatePasswordBody } from '@modules/auth/controllers/credential-body';
+import { checkNewPassword, checkSignIn, checkSignUp } from '@modules/auth/services/credentials';
+import { OptionalUploadedFile } from '@shared/http/optional-upload';
 import { authRoutes } from '@volt/contracts/modules/auth/routes';
 import type {
     SignInInput,
@@ -15,65 +14,40 @@ import type {
     UpdatePasswordInput,
     UpdateAccountInput
 } from '@volt/contracts/modules/auth/http';
-import type { AuthenticatedRequest } from '@shared/contracts/types/AuthenticatedRequest';
-import multer from 'multer';
-import type { RequestHandler, Response, Router } from 'express';
+import type { UploadedFile } from '@pollium/readable/http/params';
+import type { IValidation } from 'typia';
 
-const avatarUpload = multer({
-    storage: multer.memoryStorage(),
-    limits: {
-        fileSize: 5 * 1024 * 1024
-    },
-    fileFilter: (_req, file, cb) => {
-        if (file.mimetype.startsWith('image/')) {
-            cb(null, true);
-        } else {
-            cb(null, false);
-        }
-    }
-});
+const AVATAR_MAX_BYTES = 5 * 1024 * 1024;
 
-const appendQueryParameter = (url: string, key: string, value: string): string => {
-    const hashIndex = url.indexOf('#');
-    let baseUrl = url;
-    if (hashIndex >= 0) {
-        baseUrl = url.slice(0, hashIndex);
-    }
+// The account is updated from a JSON body, or from a form that carries only the new avatar.
+const accountUpdateBody = (input: unknown): IValidation<UpdateAccountInput> =>
+    typia.misc.validatePrune<UpdateAccountInput>(input ?? {});
 
-    let hash = '';
-    if (hashIndex >= 0) {
-        hash = url.slice(hashIndex);
-    }
-
-    let separator = '?';
-    if (baseUrl.includes('?')) {
-        separator = '&';
-    }
-
-    return `${baseUrl}${separator}${encodeURIComponent(key)}=${encodeURIComponent(value)}${hash}`;
-};
-
-export default class AuthController extends Controller {
+export default class AuthController extends BaseController {
     @Route(authRoutes.signIn)
-    @Middleware(RATE_LIMIT_POLICIES.authPublic)
-    @Status(200)
+    @RateLimit({
+        max: 15,
+        window: '15m'
+    })
     signIn(
-        @Body(signInBody) body: SignInInput,
+        @Body() input: SignInInput,
         @Ip() ip: string,
-        @UserAgent() userAgent: string
+        @UserAgent() userAgent = ''
     ){
-        return authService.signIn(body, {
+        return authService.signIn(checkSignIn(input), {
             ip,
             userAgent
         });
     }
 
     @Route(authRoutes.localSignIn)
-    @Middleware(RATE_LIMIT_POLICIES.authPublic)
-    @Status(200)
+    @RateLimit({
+        max: 15,
+        window: '15m'
+    })
     localSignIn(
         @Ip() ip: string,
-        @UserAgent() userAgent: string
+        @UserAgent() userAgent = ''
     ){
         return authService.localSignIn({
             ip,
@@ -84,11 +58,11 @@ export default class AuthController extends Controller {
     @Route(authRoutes.signUp)
     @Status(201)
     signUp(
-        @Body(signUpBody) body: SignUpInput,
+        @Body() input: SignUpInput,
         @Ip() ip: string,
-        @UserAgent() userAgent: string
+        @UserAgent() userAgent = ''
     ){
-        return authService.signUp(body, {
+        return authService.signUp(checkSignUp(input), {
             ip,
             userAgent
         });
@@ -110,84 +84,52 @@ export default class AuthController extends Controller {
     }
 
     @Route(authRoutes.passwordInfo)
-    @Middleware(protect)
+    @Middleware(AuthenticatedRoute)
     getPasswordInfo(@CurrentUser() userId: string) {
         return authService.getPasswordInfo(userId);
     }
 
     @Route(authRoutes.updatePassword)
-    @Middleware(protect, RATE_LIMIT_POLICIES.passwordUpdate)
-    @Status(200)
+    @Middleware(AuthenticatedRoute)
+    @RateLimit({
+        max: 5,
+        window: '15m'
+    })
     updatePassword(
         @CurrentUser() userId: string,
-        @Body(updatePasswordBody) body: UpdatePasswordInput,
+        @Body() input: UpdatePasswordInput,
         @Ip() ip: string,
-        @UserAgent() userAgent: string
+        @UserAgent() userAgent = ''
     ) {
-        return authService.updatePassword(userId, body, {
+        return authService.updatePassword(userId, checkNewPassword(input), {
             ip,
             userAgent
         });
     }
 
     @Route(authRoutes.getMyAccount)
-    @Middleware(protect)
+    @Middleware(AuthenticatedRoute)
     getMyAccount(@CurrentUser() userId: string) {
         return authService.getMyAccount(userId);
     }
 
     @Route(authRoutes.updateMyAccount)
-    @Middleware(protect, avatarUpload.single('avatar'))
-    @Status(200)
+    @Middleware(AuthenticatedRoute)
     updateMyAccount(
         @CurrentUser() userId: string,
-        @Body() body: UpdateAccountInput,
-        @Req() req: AuthenticatedRequest
+        @Body(accountUpdateBody) input: UpdateAccountInput,
+        @OptionalUploadedFile({
+            field: 'avatar',
+            maxBytes: AVATAR_MAX_BYTES,
+            accept: 'image/*'
+        }) avatar: UploadedFile | undefined
     ){
-        return authService.updateAccount(userId, body, req.file);
+        return authService.updateAccount(userId, input, avatar);
     }
 
     @Route(authRoutes.deleteMyAccount)
-    @Middleware(protect)
-    @Status(204)
+    @Middleware(AuthenticatedRoute)
     async deleteMyAccount(@CurrentUser() userId: string): Promise<void> {
         await authService.deleteAccount(userId);
-    }
-
-    #oauthLoginCallback: RequestHandler = (req: AuthenticatedRequest, res: Response): void => {
-        if (!req.token) {
-            const errorCode = req.oauthErrorCode || ErrorCodes.OAUTH_STRATEGY_ERROR;
-            const errorMessage = req.oauthErrorMessage || errorCode;
-            const frontendUrl = process.env.OAUTH_FAILURE_REDIRECT || 'http://localhost:3000/auth/sign-in';
-
-            res.redirect(
-                appendQueryParameter(
-                    appendQueryParameter(
-                        appendQueryParameter(frontendUrl, 'error', errorCode),
-                        'code',
-                        errorCode
-                    ),
-                    'message',
-                    errorMessage
-                )
-            );
-            return;
-        }
-
-        const frontendUrl = process.env.OAUTH_SUCCESS_REDIRECT || 'http://localhost:3000/auth/oauth/success';
-        res.redirect(appendQueryParameter(frontendUrl, 'token', req.token));
-    };
-
-    override buildRouter(): Router {
-        const router = super.buildRouter();
-
-        router.get('/api/auth/github', createOAuthLoginRoute(OAuthProvider.GitHub, ['user:email']));
-        router.get('/api/auth/github/callback', createOAuthCallbackMiddleware(OAuthProvider.GitHub), this.#oauthLoginCallback);
-        router.get('/api/auth/google', createOAuthLoginRoute(OAuthProvider.Google, ['profile', 'email']));
-        router.get('/api/auth/google/callback', createOAuthCallbackMiddleware(OAuthProvider.Google), this.#oauthLoginCallback);
-        router.get('/api/auth/microsoft', createOAuthLoginRoute(OAuthProvider.Microsoft, ['user.read']));
-        router.get('/api/auth/microsoft/callback', createOAuthCallbackMiddleware(OAuthProvider.Microsoft), this.#oauthLoginCallback);
-
-        return router;
     }
 }
