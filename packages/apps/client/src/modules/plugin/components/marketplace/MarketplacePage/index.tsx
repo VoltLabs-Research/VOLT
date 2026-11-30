@@ -4,11 +4,12 @@ import MarketplaceRow, { MarketplaceRowSkeleton } from '@/modules/plugin/compone
 import RecoveryState, { RecoveryStateTone } from '@/shared/ui/components/RecoveryState';
 import { SearchField, cn } from '@heroui/react';
 import { buildInstalledVersionIndex } from '@/modules/plugin/components/marketplace/registry-version';
-import {
-    useInstallRegistryPluginMutation,
-    usePluginsCatalogQuery,
-    useRegistrySearchQuery
-} from '@/modules/plugin/hooks/plugin/queries';
+import { syncPluginEntityCaches, usePluginCatalogQuery } from '@/modules/plugin/hooks/plugin/catalog-query';
+import { pluginCopy } from '@/modules/plugin/i18n/errors';
+import { resolveErrorTitle } from '@/shared/errors/core/report-error';
+import { pluginRoutes } from '@volt/contracts/modules/plugin/routes';
+import { useMutation } from '@pollium/readable-react/query/useMutation';
+import { useQuery } from '@pollium/readable-react/query/useQuery';
 import { runAction } from '@/shared/ui/actions/run-action';
 import { createPromiseToastOptions } from '@/shared/ui/utils/toast-options';
 import { usePageTitle } from '@/shared/ui/hooks/use-page-title';
@@ -22,17 +23,19 @@ import Scrollable from '@/shared/ui/components/Scrollable';
 
 const SEARCH_DEBOUNCE_MS = 400;
 const RESULTS_PER_PAGE = 30;
-const INSTALLED_LOOKUP_LIMIT = 200;
 
 const SELECTED_PACKAGE_PARAM = 'package';
 // Plugin names of a few typical lengths, for the rows shown while the registry answers.
 const ROW_SKELETON_NAME_WIDTHS = ['62%', '48%', '70%', '55%', '40%', '66%', '52%', '45%'];
 
-const INSTALL_REGISTRY_PLUGIN_TOAST_OPTIONS = createPromiseToastOptions({
-    loading: 'Installing plugin onto a cluster...',
-    success: 'Plugin installed',
-    error: 'Failed to install plugin'
-});
+const INSTALL_REGISTRY_PLUGIN_TOAST_OPTIONS = {
+    ...createPromiseToastOptions({
+        loading: 'Installing plugin onto a cluster...',
+        success: 'Plugin installed',
+        error: 'Failed to install plugin'
+    }),
+    copy: pluginCopy
+};
 
 const MarketplacePage = () => {
     usePageTitle('Marketplace');
@@ -47,22 +50,18 @@ const MarketplacePage = () => {
     const debouncedSearch = useDebouncedValue(search.trim(), SEARCH_DEBOUNCE_MS);
     // Tracked per package so one install only locks its own button.
     const [installingNames, setInstallingNames] = useState<ReadonlySet<string>>(() => new Set());
-    const installRegistryPlugin = useInstallRegistryPluginMutation();
+    // The catalog the rest of the app reads takes the installed plugin at once.
+    const installRegistryPlugin = useMutation(pluginRoutes.installRegistry, { onSuccess: syncPluginEntityCaches });
 
-    const { data, isFetching, error } = useRegistrySearchQuery({
-        q: debouncedSearch,
-        page: 1,
-        limit: RESULTS_PER_PAGE
+    const { data, loading, error } = useQuery(pluginRoutes.searchRegistry, {
+        query: { q: debouncedSearch || undefined, limit: RESULTS_PER_PAGE }
     });
 
-    const installedQuery = usePluginsCatalogQuery({
-        page: 1,
-        limit: INSTALLED_LOOKUP_LIMIT
-    });
+    const installed = usePluginCatalogQuery();
 
     const installedVersionByKey = useMemo(
-        () => buildInstalledVersionIndex(installedQuery.data?.data ?? []),
-        [installedQuery.data]
+        () => buildInstalledVersionIndex(installed.items),
+        [installed.items]
     );
 
     const items = useMemo(() => data?.items ?? [], [data?.items]);
@@ -95,7 +94,7 @@ const MarketplacePage = () => {
         setInstallingNames((current) => new Set(current).add(name));
         try {
             await runAction({
-                action: () => installRegistryPlugin.mutateAsync({ name }),
+                action: () => installRegistryPlugin.run({ body: { name } }),
                 toast: INSTALL_REGISTRY_PLUGIN_TOAST_OPTIONS
             });
         } finally {
@@ -112,13 +111,13 @@ const MarketplacePage = () => {
             return (
                 <RecoveryState
                     title='Unable to reach the registry'
-                    description={error.message}
+                    description={resolveErrorTitle(error, 'The registry did not answer', pluginCopy)}
                     tone={RecoveryStateTone.Error}
                 />
             );
         }
 
-        if (isFetching && items.length === 0) {
+        if (loading && items.length === 0) {
             return (
                 <div className='flex flex-col gap-0.5' role='status' aria-label='Loading registry results'>
                     {ROW_SKELETON_NAME_WIDTHS.map((width, index) => (
