@@ -42,7 +42,7 @@ describe('authentication', () => {
 
     test('refuses a request without a token, and a token it did not sign', async () => {
         expectError(await request(ctx.app, authRoutes.getMyAccount), 401, 'Auth::Unauthorized');
-        expectError(await request(ctx.app, authRoutes.getMyAccount, { headers: bearer('not-a-token') }), 401, 'Authentication::Unauthorized');
+        expectError(await request(ctx.app, authRoutes.getMyAccount, { headers: bearer('not-a-token') }), 401, 'Auth::InvalidToken');
     });
 
     test('refuses the token of a revoked session and keeps the others', async () => {
@@ -60,7 +60,7 @@ describe('authentication', () => {
         });
         expect(revoke.status).toBe(204);
 
-        expectError(await request(ctx.app, authRoutes.getMyAccount, { headers: bearer(revoked) }), 401, 'Authentication::Unauthorized');
+        expectError(await request(ctx.app, authRoutes.getMyAccount, { headers: bearer(revoked) }), 401, 'Auth::InvalidToken');
         expect((await request(ctx.app, authRoutes.getMyAccount, { headers: bearer(current) })).status).toBe(200);
     });
 
@@ -68,7 +68,7 @@ describe('authentication', () => {
         const token = await signUp();
         await User.update({ email: credentials.email }, { passwordChangedAt: new Date(Date.now() + 60_000) });
 
-        expectError(await request(ctx.app, authRoutes.getMyAccount, { headers: bearer(token) }), 401, 'Authentication::Unauthorized');
+        expectError(await request(ctx.app, authRoutes.getMyAccount, { headers: bearer(token) }), 401, 'Auth::InvalidToken');
     });
 
     test('answers a wrong password with VOLT\'s own code', async () => {

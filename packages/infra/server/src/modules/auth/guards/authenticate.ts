@@ -1,5 +1,4 @@
 import crypto from 'node:crypto';
-import { ErrorCodes } from '@core/constants/error-codes';
 import User from '@modules/auth/models/User';
 import authSessionService from '@modules/auth/services/AuthSessionService';
 import jwtTokenService from '@modules/auth/services/JwtTokenService';
@@ -7,7 +6,7 @@ import Session from '@modules/session/models/Session';
 import SecretKey from '@modules/team/models/SecretKey';
 import { logSecretKeyUsageRequest } from '@modules/team/services/secret-key/SecretKeyUsageAnalyticsQueries';
 import { AuthenticationType } from '@shared/contracts/types/Principal';
-import ApplicationError from '@shared/errors/ApplicationError';
+import { SecretKeyErrors } from '@volt/contracts/modules/team/errors';
 import logger from '@shared/logger';
 import { SessionActivityType } from '@volt/contracts/modules/session/domain';
 import type { Authenticate, SignTestToken } from '@pollium/readable/auth/authentication';
@@ -15,9 +14,6 @@ import type { Principal } from '@pollium/readable/auth/sessions';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 
 const SECRET_KEY_PREFIX = 'vsk_';
-
-const unauthorized = (code: typeof ErrorCodes[keyof typeof ErrorCodes]): ApplicationError =>
-    ApplicationError.unauthorized(code, code);
 
 const signInWithSecretKey = async (token: string): Promise<Principal> => {
     const keyHash = crypto.createHash('sha256').update(token).digest('hex');
@@ -28,7 +24,7 @@ const signInWithSecretKey = async (token: string): Promise<Principal> => {
         },
         relations: { roleRef: true }
     });
-    if (!secretKey) throw unauthorized(ErrorCodes.SECRET_KEY_INVALID);
+    if (!secretKey) throw SecretKeyErrors.Invalid();
 
     await SecretKey.update({ id: secretKey.id }, { lastUsedAt: new Date() });
     logger.info(`@authentication authType=${AuthenticationType.SecretKey} secretKeyId=${secretKey.id} teamId=${secretKey.team}`);
@@ -45,20 +41,20 @@ const signInWithSecretKey = async (token: string): Promise<Principal> => {
 };
 
 // A user token signs in only while its Session row is active, which is how a session is revoked, and
-// only if the password has not changed since the token was issued.
-const signInWithUserToken = async (token: string, req: FastifyRequest): Promise<Principal> => {
+// only if the password has not changed since the token was issued. Any other token is refused as
+// Readable refuses one, Auth::InvalidToken, which ends the web app's session.
+const signInWithUserToken = async (token: string, req: FastifyRequest): Promise<Principal | null> => {
     const decoded = await jwtTokenService.verify(token);
-    if (!decoded) throw unauthorized(ErrorCodes.AUTHENTICATION_UNAUTHORIZED);
+    if (!decoded) return null;
 
     const user = await User.findOneBy({ id: decoded.id });
-    if (!user) throw unauthorized(ErrorCodes.USER_NOT_FOUND);
-    if (user.isPasswordChangedAfterTokenIssued(decoded.iat ?? 0)) throw unauthorized(ErrorCodes.AUTHENTICATION_UNAUTHORIZED);
+    if (!user || user.isPasswordChangedAfterTokenIssued(decoded.iat ?? 0)) return null;
 
     const session = await Session.findOneBy({
         token,
         isActive: true
     });
-    if (!session) throw unauthorized(ErrorCodes.AUTHENTICATION_UNAUTHORIZED);
+    if (!session) return null;
 
     req.sessionExpiresAt = decoded.exp;
     logger.debug(`@authentication authType=${AuthenticationType.User} userId=${user.id}`);
