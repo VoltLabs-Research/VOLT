@@ -14,7 +14,7 @@ import {
 } from '@/modules/auth/services/post-auth-destination-storage';
 import { refreshSocketSession } from '@/modules/socket/services/socket-auth-session';
 import { teamCopy } from '@/modules/team/i18n/errors';
-import { switchSelectedTeam } from '@/modules/team/store/team/use-team-store';
+import { enterJoinedTeam } from '@/modules/team/store/team/use-team-store';
 import { ErrorSurface } from '@/shared/contracts/errors';
 import { isApiError, reportError } from '@/shared/errors/core/report-error';
 import { teamRoutes } from '@volt/contracts/modules/team/routes';
@@ -62,7 +62,7 @@ const TeamInvitationByCodeTemplate = () => {
         try {
             const result = await joinByCodeMutation.run({ path: { code: normalizedCode } });
 
-            switchSelectedTeam(result.teamId);
+            enterJoinedTeam(result.teamId);
             await refreshSocketSession();
             clearPostAuthDestination();
 

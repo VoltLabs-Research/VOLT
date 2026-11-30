@@ -2,6 +2,7 @@ import teamStorage from '@/modules/team/services/team/team-storage';
 import { useTeamPresenceStore } from '@/modules/team/store/team/use-team-presence-store';
 import { resetTeamScopedStores } from '@/shared/utils/application-store-cleanups';
 import { runManualAppCleanup } from '@/shared/utils/app-cleanup-registry';
+import { clearData } from '@pollium/readable-react/query/data';
 import { create } from 'zustand';
 import type { Team } from '@volt/contracts/modules/team/domain';
 
@@ -77,17 +78,19 @@ export const useTeamStore = create<TeamStore>((set) => ({
 export const selectTeamFrom = (teams: Team[]): void => {
     const { selectedTeamId, pendingSelectedTeamId, setSelectedTeamId, confirmSelectedTeamId } = useTeamStore.getState();
 
-    if (teams.length === 0) {
-        setSelectedTeamId(null);
-        return;
-    }
-
     if (pendingSelectedTeamId && teams.some((team) => team._id === pendingSelectedTeamId)) {
         confirmSelectedTeamId(pendingSelectedTeamId);
         return;
     }
 
+    // Before the empty check: the list read before the user's first team was joined is empty, and
+    // clearing the pick there sent a new member to set up a cluster their team already had.
     if (pendingSelectedTeamId && selectedTeamId === pendingSelectedTeamId) {
+        return;
+    }
+
+    if (teams.length === 0) {
+        setSelectedTeamId(null);
         return;
     }
 
@@ -121,6 +124,16 @@ export const switchSelectedTeam = (teamId: string | null): void => {
     }
 
     teamState.setSelectedTeamId(teamId);
+};
+
+/**
+ * Opens a team the user just joined (an invitation, an invite code). What the app read before was
+ * answered to someone outside it, a refused cluster list or permissions included, so it is all read
+ * again rather than shown, or thrown, as the new member's.
+ */
+export const enterJoinedTeam = (teamId: string): void => {
+    clearData();
+    switchSelectedTeam(teamId);
 };
 
 export const resetTeamSessionState = (): void => {

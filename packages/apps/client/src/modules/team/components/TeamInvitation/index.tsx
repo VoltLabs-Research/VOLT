@@ -15,7 +15,7 @@ import {
     resolvePostAuthDestination
 } from '@/modules/auth/services/post-auth-destination-storage';
 import { refreshSocketSession } from '@/modules/socket/services/socket-auth-session';
-import { useTeamStore } from '@/modules/team/store/team/use-team-store';
+import { enterJoinedTeam } from '@/modules/team/store/team/use-team-store';
 import { ErrorSurface } from '@/shared/contracts/errors';
 import { isAccessDeniedError, reportError } from '@/shared/errors/core/report-error';
 import { runAction } from '@/shared/ui/actions/run-action';
@@ -43,7 +43,6 @@ export default function TeamInvitationTemplate() {
     const location = useLocation();
     const navigate = useNavigate();
     const [error, setError] = useState<string | null>(null);
-    const setSelectedTeamId = useTeamStore((state) => state.setSelectedTeamId);
     const nextDestination = resolvePostAuthDestination({
         queryNext: new URLSearchParams(location.search).get('next')
     });
@@ -88,7 +87,7 @@ export default function TeamInvitationTemplate() {
                 toast: { ...(isAccept ? ACCEPT_INVITATION_TOAST_OPTIONS : REJECT_INVITATION_TOAST_OPTIONS), copy: teamInvitationCopy },
                 afterSuccess: async () => {
                     if (isAccept) {
-                        setSelectedTeamId(invitation.team._id);
+                        enterJoinedTeam(invitation.team._id);
                         await refreshSocketSession();
                     }
                     setError(null);
