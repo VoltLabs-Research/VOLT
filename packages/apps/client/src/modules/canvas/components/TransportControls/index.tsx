@@ -1,105 +1,42 @@
 import { useEditorStore } from '@/modules/canvas/store/editor';
-import { resolveRangedTimesteps } from '@/modules/canvas/utils/timeline-range';
 
-import { SkipBack, Rewind, ChevronLeft, Play, ChevronRight, FastForward, SkipForward, Pause } from 'lucide-react';
+import { SkipBack, Rewind, ChevronLeft, Play, ChevronRight, FastForward, SkipForward, Pause, Square } from 'lucide-react';
 import { useCallback, useMemo } from 'react';
 import { useShallow } from 'zustand/react/shallow';
-import { Button, ProgressCircle, Tooltip } from '@heroui/react';
-import type { LucideIcon } from 'lucide-react';
+import { Button, Tooltip } from '@heroui/react';
 
 interface TransportControlsProps {
     trajectoryId?: string;
-    currentTimestep: number | undefined;
-    availableTimesteps: number[];
 }
 
 const ICON_STYLE = { width: 13, height: 13 };
 
-// While Play caches frames, its button rings with the share cached and pressing it cancels.
-const CachingIcon = ({ Icon, progress }: { Icon: LucideIcon; progress: number }) => (
-    <span className='relative flex size-5 items-center justify-center'>
-        <ProgressCircle
-            aria-hidden='true'
-            value={progress * 100}
-            size='sm'
-            color='default'
-            className='absolute inset-0 [--progress-circle-track-stroke:color-mix(in_oklab,var(--foreground)_10%,transparent)]'
-        >
-            <ProgressCircle.Track>
-                <ProgressCircle.TrackCircle />
-                <ProgressCircle.FillCircle />
-            </ProgressCircle.Track>
-        </ProgressCircle>
-        <Icon style={{ width: 10, height: 10 }} />
-    </span>
-);
-
-const TransportControls = ({ trajectoryId, currentTimestep, availableTimesteps }: TransportControlsProps) => {
+const TransportControls = ({ trajectoryId }: TransportControlsProps) => {
     const {
         isPlaying,
         isPreloading,
-        preloadProgress,
         togglePlay,
-        setCurrentTimestep,
-        rangeStart,
-        rangeEnd
+        stepTimestep,
+        seekTimestep
     } = useEditorStore(useShallow((state) => ({
         isPlaying: state.isPlaying,
         isPreloading: Boolean(state.isPreloading),
-        preloadProgress: state.preloadProgress ?? 0,
         togglePlay: state.togglePlay,
-        setCurrentTimestep: state.setCurrentTimestep,
-        rangeStart: state.rangeStart,
-        rangeEnd: state.rangeEnd
+        stepTimestep: state.stepTimestep,
+        seekTimestep: state.seekTimestep
     })));
 
-    const timesteps = useMemo(() => {
-        return resolveRangedTimesteps(availableTimesteps, rangeStart, rangeEnd);
-    }, [availableTimesteps, rangeStart, rangeEnd]);
-    const currentIndex = currentTimestep !== undefined ? timesteps.indexOf(currentTimestep) : -1;
-
-    const jumpToStart = useCallback(() => {
-        if (timesteps.length === 0) return;
-        setCurrentTimestep(timesteps[0]);
-    }, [timesteps, setCurrentTimestep]);
-
-    const jumpToEnd = useCallback(() => {
-        if (timesteps.length === 0) return;
-        setCurrentTimestep(timesteps[timesteps.length - 1]);
-    }, [timesteps, setCurrentTimestep]);
-
-    const jumpBack10 = useCallback(() => {
-        if (timesteps.length === 0) return;
-        const baseIndex = currentIndex === -1 ? 0 : currentIndex;
-        const nextIndex = Math.max(0, baseIndex - 10);
-        setCurrentTimestep(timesteps[nextIndex]);
-    }, [timesteps, currentIndex, setCurrentTimestep]);
-
-    const jumpForward10 = useCallback(() => {
-        if (timesteps.length === 0) return;
-        const baseIndex = currentIndex === -1 ? 0 : currentIndex;
-        const nextIndex = Math.min(timesteps.length - 1, baseIndex + 10);
-        setCurrentTimestep(timesteps[nextIndex]);
-    }, [timesteps, currentIndex, setCurrentTimestep]);
-
-    const prevTimestep = useCallback(() => {
-        if (timesteps.length === 0) return;
-        const nextIndex = currentIndex <= 0 ? 0 : currentIndex - 1;
-        setCurrentTimestep(timesteps[nextIndex]);
-    }, [timesteps, currentIndex, setCurrentTimestep]);
-
-    const nextTimestep = useCallback(() => {
-        if (timesteps.length === 0) return;
-        const nextIndex = currentIndex === -1 ? 0 : Math.min(currentIndex + 1, timesteps.length - 1);
-        setCurrentTimestep(timesteps[nextIndex]);
-    }, [timesteps, currentIndex, setCurrentTimestep]);
+    // The store steps through the frames playback goes through, as the keyboard and timeline do.
+    const jumpToStart = useCallback(() => seekTimestep('first'), [seekTimestep]);
+    const jumpToEnd = useCallback(() => seekTimestep('last'), [seekTimestep]);
+    const jumpBack10 = useCallback(() => stepTimestep(-10), [stepTimestep]);
+    const jumpForward10 = useCallback(() => stepTimestep(10), [stepTimestep]);
+    const prevTimestep = useCallback(() => stepTimestep(-1), [stepTimestep]);
+    const nextTimestep = useCallback(() => stepTimestep(1), [stepTimestep]);
 
     const handleTogglePlay = useCallback(() => {
-        togglePlay({
-            trajectoryId,
-            timesteps: availableTimesteps
-        });
-    }, [togglePlay, trajectoryId, availableTimesteps]);
+        togglePlay({ trajectoryId });
+    }, [togglePlay, trajectoryId]);
 
     const buttons = useMemo(() => ([
         {
@@ -120,9 +57,11 @@ const TransportControls = ({ trajectoryId, currentTimestep, availableTimesteps }
             label: 'Previous timestep',
             onPress: prevTimestep
         },
+        // While Play caches frames, PlaybackCachingIsland shows the progress; the button only turns
+        // into Stop, drawn like its neighbours, and pressing it cancels.
         {
             action: 'play',
-            Icon: isPlaying || isPreloading ? Pause : Play,
+            Icon: isPreloading ? Square : isPlaying ? Pause : Play,
             label: isPreloading ? 'Cancel caching' : isPlaying ? 'Pause' : 'Play',
             onPress: handleTogglePlay
         },
@@ -156,9 +95,7 @@ const TransportControls = ({ trajectoryId, currentTimestep, availableTimesteps }
                 data-transport-action={btn.action}
                 onPress={btn.onPress}
             >
-                {btn.action === 'play' && isPreloading
-                    ? <CachingIcon Icon={btn.Icon} progress={preloadProgress} />
-                    : <btn.Icon style={ICON_STYLE} />}
+                <btn.Icon style={ICON_STYLE} />
             </Button>
             <Tooltip.Content placement='top'>{btn.label}</Tooltip.Content>
         </Tooltip>

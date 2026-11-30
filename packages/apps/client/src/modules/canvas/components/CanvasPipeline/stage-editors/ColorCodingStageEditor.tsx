@@ -12,14 +12,16 @@ import { parseNumericInput } from '@/modules/canvas/utils/parse-numeric-input';
 import { showPromise } from '@/shared/ui/hooks/toast';
 import { createPromiseToastOptions } from '@/shared/ui/utils/toast-options';
 import { useEditorStore } from '@/modules/canvas/store/editor';
+import usePipelineAnalysis from '@/modules/canvas/hooks/use-pipeline-analysis';
+import { hideAppliedScene } from '@/modules/canvas/utils/stage-scenes';
 import type { ColorCodingStageConfig } from '@/modules/canvas/store/canvas-pipeline';
+import type { ColorCodingScene } from '@/modules/fractal/contracts/scene';
 
 interface ColorCodingStageEditorProps {
     stageId: string;
     trajectoryId?: string;
     // The stage's pipeline in the store; defaults to the trajectory's draft.
     pipelineKey?: string;
-    analysisId?: string;
     currentTimestep?: number;
     canMutateCanvas?: boolean;
 }
@@ -39,12 +41,16 @@ const ColorCodingStageEditor = ({
     stageId,
     trajectoryId,
     pipelineKey = trajectoryId,
-    analysisId,
     currentTimestep,
     canMutateCanvas
 }: ColorCodingStageEditorProps) => {
     const { config, patch } = useStageConfig<ColorCodingStageConfig>(stageId, pipelineKey);
     const setActiveScene = useEditorStore((s) => s.setActiveScene);
+    // The analysis every stage of this pipeline reads, Expression Select's included.
+    const { analysisId } = usePipelineAnalysis({
+        trajectoryId,
+        pipelineKey
+    });
 
     const gradient = config?.gradient ?? 'Viridis';
     const manualRange = config?.manualRange;
@@ -60,7 +66,8 @@ const ColorCodingStageEditor = ({
     } = usePropertySelector({
         trajectoryId,
         analysisId,
-        timestep: currentTimestep
+        timestep: currentTimestep,
+        saved: config
     });
     const exposureId = selectedExposureId ?? undefined;
 
@@ -117,7 +124,7 @@ const ColorCodingStageEditor = ({
                 BAKE_TOAST
             );
 
-            setActiveScene({
+            const scene: ColorCodingScene = {
                 analysisId,
                 endValue: String(endValue),
                 exposureId: exposureId ?? '',
@@ -126,7 +133,10 @@ const ColorCodingStageEditor = ({
                 source: 'color-coding',
                 startValue: String(startValue),
                 sceneType: 'color-coding'
-            });
+            };
+            // The model this stage baked before gives way to the new one.
+            hideAppliedScene(config);
+            setActiveScene(scene);
 
             window.dispatchEvent(new CustomEvent('canvas:scene-artifacts:changed', {
                 detail: {
@@ -141,10 +151,17 @@ const ColorCodingStageEditor = ({
                 propertyValue,
                 propertyType,
                 exposureId,
-                manualRange: {
-                    min: startValue,
-                    max: endValue
-                },
+                // Only a range the user typed is theirs to keep; an automatic one is the property's.
+                manualRange: manualMin !== null && manualMax !== null
+                    ? {
+                        min: manualMin,
+                        max: manualMax
+                    }
+                    : undefined,
+                appliedScene: {
+                    timestep: currentTimestep,
+                    scene
+                }
             });
         } catch {
         } finally {
@@ -173,7 +190,12 @@ const ColorCodingStageEditor = ({
                 fieldType='select'
                 label='Property'
                 fieldValue={propertyValue}
-                onFieldChange={(_, value) => handlePropertyChange(String(value))}
+                onFieldChange={(_, value) => {
+                    // A typed range belongs to the property it was typed for.
+                    setMinInput('');
+                    setMaxInput('');
+                    handlePropertyChange(String(value));
+                }}
                 options={propertyOptions}
                 variant='canvas'
             />

@@ -44,6 +44,30 @@ const syncFocusedPane = (
     });
 };
 
+// The focused pane draws straight from activeScenes and sceneMergeGroups; its own scenes are only
+// the copy it goes back to when focus returns. Focus changes take that copy here, from the store,
+// so a scene change made without the pane in mind is never lost or brought back.
+const withFocusedPaneSnapshot = (state: ModelState): ViewportPane[] => syncFocusedPane(
+    state.viewportPanes,
+    state.focusedViewportPaneId,
+    state.activeScenes,
+    state.sceneMergeGroups
+);
+
+// Drops the scenes `isRemoved` matches from the panes out of focus, which keep their own copies.
+const withScenesRemovedFromPanes = (
+    panes: ViewportPane[],
+    focusedPaneId: string,
+    isRemoved: (scene: SceneObjectType) => boolean
+): ViewportPane[] => panes.map((pane) => {
+    if (pane.id === focusedPaneId || !pane.scenes.some(isRemoved)) return pane;
+    const scenes = pane.scenes.filter((scene) => !isRemoved(scene));
+    return {
+        ...pane,
+        scenes: scenes.length > 0 ? scenes : [DEFAULT_SCENE]
+    };
+});
+
 const POINT_CLOUD_SETTINGS_INITIAL: PointCloudSettingsState = {
     overridesEnabled: false,
     detailLevel: PointCloudDetailLevel.Auto,
@@ -127,6 +151,9 @@ const createInitialState = (): ModelState => {
     };
 };
 
+// The thinnest a scene's lines may be drawn; the panel's line width field stops here too.
+export const MIN_SCENE_LINE_WIDTH = 0.01;
+
 export const createModelSlice: StateCreator<EditorStore, [], [], ModelStore> = (set, get) => ({
     ...createInitialState(),
 
@@ -143,8 +170,45 @@ export const createModelSlice: StateCreator<EditorStore, [], [], ModelStore> = (
 
     clearTimestepScopedScenes() {
         set((state) => {
-            return getSceneStateWithoutTimestepScopedScenes(state) ?? state;
+            const sceneState = getSceneStateWithoutTimestepScopedScenes(state);
+            const viewportPanes = withScenesRemovedFromPanes(state.viewportPanes, state.focusedViewportPaneId, isTimestepScopedScene);
+            if (!sceneState && viewportPanes === state.viewportPanes) return state;
+            return {
+                ...sceneState,
+                viewportPanes
+            };
         });
+    },
+
+    // Scenes whose source went away (an analysis deleted, a stage turned off) leave every pane,
+    // with their merge and drag state; the trajectory takes over a pane they leave empty.
+    removeScenes(isRemoved: (scene: SceneObjectType) => boolean) {
+        set((state) => {
+            const removed = state.activeScenes.filter(isRemoved);
+            const viewportPanes = withScenesRemovedFromPanes(state.viewportPanes, state.focusedViewportPaneId, isRemoved);
+            if (removed.length === 0 && viewportPanes === state.viewportPanes) return state;
+
+            const remaining = state.activeScenes.filter((scene) => !isRemoved(scene));
+            const activeScenes = remaining.length > 0 ? remaining : [DEFAULT_SCENE];
+            const modelDragOffsets = { ...state.modelDragOffsets };
+            let sceneMergeGroups = state.sceneMergeGroups;
+            for (const scene of removed) {
+                const key = getSceneKey(scene);
+                delete modelDragOffsets[key];
+                sceneMergeGroups = withSceneRemovedFromMergeGroups(sceneMergeGroups, key) ?? sceneMergeGroups;
+            }
+            return {
+                activeScene: isRemoved(state.activeScene) ? activeScenes[0] : state.activeScene,
+                activeScenes,
+                sceneMergeGroups,
+                modelDragOffsets,
+                viewportPanes
+            };
+        });
+    },
+
+    removeAnalysisScenes(analysisId: string) {
+        get().removeScenes((scene) => scene.source !== 'default' && scene.analysisId === analysisId);
     },
 
     addScene(scene: SceneObjectType) {
@@ -153,6 +217,8 @@ export const createModelSlice: StateCreator<EditorStore, [], [], ModelStore> = (
             if (exists) return state;
             const nextScenes = [...state.activeScenes, scene];
             return {
+                // The scene last brought in is the one the lighting and the run badge follow.
+                activeScene: scene,
                 activeScenes: nextScenes,
                 viewportPanes: syncFocusedPane(
                     state.viewportPanes,
@@ -213,6 +279,9 @@ export const createModelSlice: StateCreator<EditorStore, [], [], ModelStore> = (
                 ?? state.sceneMergeGroups;
 
             return {
+                activeScene: isSameScene(state.activeScene, scene)
+                    ? nextScenes[nextScenes.length - 1] ?? DEFAULT_SCENE
+                    : state.activeScene,
                 activeScenes: nextScenes,
                 modelDragOffsets: nextOffsets,
                 sceneMergeGroups: nextMergeGroups,
@@ -288,7 +357,7 @@ export const createModelSlice: StateCreator<EditorStore, [], [], ModelStore> = (
 
     setSceneLineWidth(sceneKey: string, lineWidth: number) {
         const nextLineWidth = Number.isFinite(lineWidth)
-            ? Math.max(0.01, lineWidth)
+            ? Math.max(MIN_SCENE_LINE_WIDTH, lineWidth)
             : 0.01;
 
         set((state) => ({
@@ -447,7 +516,7 @@ export const createModelSlice: StateCreator<EditorStore, [], [], ModelStore> = (
 
         const pane = createDefaultPane([], {});
         set({
-            viewportPanes: [...state.viewportPanes, pane],
+            viewportPanes: [...withFocusedPaneSnapshot(state), pane],
             focusedViewportPaneId: pane.id,
             activeScene: DEFAULT_SCENE,
             activeScenes: [],
@@ -464,6 +533,7 @@ export const createModelSlice: StateCreator<EditorStore, [], [], ModelStore> = (
             }
 
             return {
+                viewportPanes: withFocusedPaneSnapshot(state),
                 focusedViewportPaneId: pane.id,
                 activeScene: pane.scenes[0] ?? DEFAULT_SCENE,
                 activeScenes: pane.scenes,
@@ -478,7 +548,7 @@ export const createModelSlice: StateCreator<EditorStore, [], [], ModelStore> = (
                 return state;
             }
 
-            const nextPanes = state.viewportPanes.filter((pane) => pane.id !== paneId);
+            const nextPanes = withFocusedPaneSnapshot(state).filter((pane) => pane.id !== paneId);
             if (nextPanes.length === state.viewportPanes.length) {
                 return state;
             }

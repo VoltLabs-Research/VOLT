@@ -12,15 +12,15 @@ import {
 } from '../../utils/sidebar-scene-sections';
 import {
     extractTrajectoryTimesteps,
-    getNearestTimestep,
-    getSelectedTimestepsForAnalysis
+    getSelectedTimestepsForAnalysis,
+    resolveTimestepForAnalysis
 } from '../../utils/selected-timestep-analysis';
 import { useEditorStore } from '@/modules/canvas/store/editor';
 import { useScreenshotStore } from '@/modules/canvas/store/use-screenshot-store';
 import useCanvasUrlState from '../../hooks/use-canvas-url-state';
 import { buildPluginScene, resolveExposureSceneRenderMetadata } from '../../utils/plugin-exposure-export';
 
-import { useAnalysesByTrajectoryQuery } from '@/modules/analysis/hooks/queries';
+import useCanvasTrajectoryAnalyses from '../../hooks/use-canvas-trajectory-analyses';
 import { findCachedAnalysisById } from '@/modules/analysis/services/cache';
 import usePluginSelectors from '@/modules/plugin/hooks/plugin/use-plugin-selectors';
 import { sileo } from 'sileo';
@@ -106,14 +106,7 @@ const useCanvasSidebarScene = ({ trajectory, trajectoryId: propTrajectoryId }: U
 
     const manualSelectionRef = useRef<string | null>(null);
 
-    const analysesQuery = useAnalysesByTrajectoryQuery(
-        {
-            trajectoryId: trajectoryId ?? '',
-            page: 1,
-            limit: 100
-        },
-        { enabled: !!trajectoryId }
-    );
+    const analysesQuery = useCanvasTrajectoryAnalyses(trajectoryId);
 
     const bootstrapLoading = analysesQuery.isLoading;
     const analysesData = analysesQuery.data?.data;
@@ -285,34 +278,7 @@ const useCanvasSidebarScene = ({ trajectory, trajectoryId: propTrajectoryId }: U
         return activeScenes.some((candidate) => isSameScene(candidate, scene));
     }, [activeScenes]);
 
-    const prevTimestepRef = useRef(currentTimestep);
-    const prevDeselectAnalysisIdRef = useRef(analysisConfigId);
-
-    useEffect(() => {
-        const previousTimestep = prevTimestepRef.current;
-        const previousAnalysisId = prevDeselectAnalysisIdRef.current;
-        prevTimestepRef.current = currentTimestep;
-        prevDeselectAnalysisIdRef.current = analysisConfigId;
-
-        if (currentTimestep === undefined) return;
-        if (!selectedAnalysis) return;
-
-        const scopedTimesteps = getSelectedTimestepsForAnalysis(selectedAnalysis, trajectoryTimesteps);
-        if (!scopedTimesteps || scopedTimesteps.includes(currentTimestep)) return;
-
-        if (previousAnalysisId !== analysisConfigId) {
-            const nextTimestep = getNearestTimestep(currentTimestep, scopedTimesteps);
-            if (nextTimestep !== undefined && nextTimestep !== currentTimestep) {
-                setCurrentTimestep(nextTimestep);
-            }
-            return;
-        }
-
-        if (previousTimestep === currentTimestep) return;
-        if (useScreenshotStore.getState().isFigureBatchActive) return;
-        setActiveScene(DEFAULT_SCENE);
-        setAnalysisId(undefined, { replace: true });
-    }, [currentTimestep, analysisConfigId, selectedAnalysis, trajectoryTimesteps, setActiveScene, setAnalysisId, setCurrentTimestep]);
+    // The canvas page holds the timestep to the frames of the analysis on screen; see the coordinator.
 
     const onSelectScene = useCallback((scene: SceneObjectType, analysis?: Analysis) => {
         clearAutoSelectChain();
@@ -320,16 +286,15 @@ const useCanvasSidebarScene = ({ trajectory, trajectoryId: propTrajectoryId }: U
             manualSelectionRef.current = scene.analysisId;
         }
 
+        // Moved to a frame the analysis covers before it shows, so its model is never asked for
+        // at a frame it lacks; the coordinator holds the same rule from then on.
         if (analysis?._id) {
-            const selectedAnalysisTimesteps = getSelectedTimestepsForAnalysis(analysis, trajectoryTimesteps);
-            const currentTimestepHasData = selectedAnalysisTimesteps === undefined
-                || (currentTimestep !== undefined && selectedAnalysisTimesteps.includes(currentTimestep));
-
-            if (!currentTimestepHasData) {
-                const nextTimestep = getNearestTimestep(currentTimestep, selectedAnalysisTimesteps ?? trajectoryTimesteps);
-                if (nextTimestep !== undefined && nextTimestep !== currentTimestep) {
-                    setCurrentTimestep(nextTimestep);
-                }
+            const nextTimestep = resolveTimestepForAnalysis(
+                getSelectedTimestepsForAnalysis(analysis, trajectoryTimesteps),
+                currentTimestep
+            );
+            if (nextTimestep !== undefined && nextTimestep !== currentTimestep) {
+                setCurrentTimestep(nextTimestep);
             }
         }
 

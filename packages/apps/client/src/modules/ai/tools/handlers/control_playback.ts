@@ -1,4 +1,5 @@
 import { useEditorStore } from '@/modules/canvas/store/editor';
+import { selectIsPlaybackActive } from '@/modules/canvas/store/editor/playback-slice';
 import type { ClientToolHandler, ClientToolResult } from '@/modules/ai/contracts/tools';
 import type { ControlPlaybackInput } from '@volt/contracts/modules/ai/ai-tools';
 
@@ -11,7 +12,7 @@ const controlPlayback: ClientToolHandler<ControlPlaybackInput> = {
         const store = useEditorStore.getState();
 
         if (action === 'play') {
-            if (store.isPlaying) {
+            if (selectIsPlaybackActive(store)) {
                 return {
                     ok: true,
                     summary: 'Playback is already running.',
@@ -23,6 +24,7 @@ const controlPlayback: ClientToolHandler<ControlPlaybackInput> = {
             }
 
             const { trajectoryId, timesteps } = ctx.getCanvasBridge();
+            // Play caches the frames first, so it is running once that starts.
             if (!trajectoryId || timesteps.length === 0) {
                 return {
                     ok: false,
@@ -33,18 +35,23 @@ const controlPlayback: ClientToolHandler<ControlPlaybackInput> = {
             }
 
             ctx.markViewerActing();
-            store.togglePlay({
-                trajectoryId,
-                timesteps
-            });
-            return {
-                ok: true,
-                summary: 'Started trajectory playback.',
-                data: {
-                    action,
-                    isPlaying: true
+            store.togglePlay({ trajectoryId });
+            const started = selectIsPlaybackActive(useEditorStore.getState());
+            return started
+                ? {
+                    ok: true,
+                    summary: 'Started trajectory playback.',
+                    data: {
+                        action,
+                        isPlaying: true
+                    }
                 }
-            };
+                : {
+                    ok: false,
+                    summary: 'There are no frames to play in the current range.',
+                    reason: 'no_frames',
+                    hint: 'Widen the playback range or choose another analysis.'
+                };
         }
 
         ctx.markViewerActing();

@@ -24,7 +24,8 @@ const registryCopy = copyFor(RegistryErrors, {
     PackageInvalid: 'That package is not a valid plugin',
     PackageNameRequired: 'Enter a package name',
     PackageNotFound: 'That package is not in the registry',
-    PlatformUnavailable: 'That package has no build for this platform',
+    PlatformBuildMissing: 'This plugin has no build for this cluster\'s platform',
+    PlatformUnavailable: 'The cluster has not reported its platform yet. Try again once it is connected',
     Unavailable: 'The plugin registry is not answering right now'
 });
 

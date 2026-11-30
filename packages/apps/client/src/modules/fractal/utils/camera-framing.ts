@@ -50,6 +50,8 @@ interface ApplyCameraAnglePresetOptions {
 }
 
 const FRAMING_CAPTURE_TARGET_KEY = 'isScreenshotCaptureTarget';
+// Marks a drawn simulation cell, which captures frame and crop to as it is on screen.
+export const SIMULATION_CELL_CAPTURE_KEY = 'isSimulationCellCaptureTarget';
 const FRAMING_PADDING = 1.15;
 
 const getAngleDirection = (anglePreset: CameraAnglePreset): Vector3 | null => {
@@ -131,6 +133,30 @@ export const getFallbackBoxFromModelWorldBounds = (modelWorldBounds?: ModelWorld
         new Vector3(modelWorldBounds.min.x, modelWorldBounds.min.y, modelWorldBounds.min.z),
         new Vector3(modelWorldBounds.max.x, modelWorldBounds.max.y, modelWorldBounds.max.z)
     );
+};
+
+// The world box of the simulation cells drawn in the scene, as they are now: edited, with their
+// periodic images, and wherever the user dragged them. Hidden cells count, so a capture crops to
+// the cell whether or not it shows. Null when the scene draws no cell.
+export const measureSimulationCellBounds = (scene: Scene): ModelWorldBounds | null => {
+    const bounds = new Box3();
+    scene.traverse((object) => {
+        if (!object.userData?.[SIMULATION_CELL_CAPTURE_KEY]) return;
+        bounds.union(new Box3().setFromObject(object));
+    });
+    if (bounds.isEmpty()) return null;
+    return {
+        min: {
+            x: bounds.min.x,
+            y: bounds.min.y,
+            z: bounds.min.z
+        },
+        max: {
+            x: bounds.max.x,
+            y: bounds.max.y,
+            z: bounds.max.z
+        }
+    };
 };
 
 export const getCaptureBounds = (

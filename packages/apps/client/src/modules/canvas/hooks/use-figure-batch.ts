@@ -1,8 +1,8 @@
-import { useAnalysesByTrajectoryQuery } from '@/modules/analysis/hooks/queries';
+import useCanvasTrajectoryAnalyses from '@/modules/canvas/hooks/use-canvas-trajectory-analyses';
+import useCanvasPipelineRuns from '@/modules/canvas/hooks/use-canvas-pipeline-runs';
 import { useEditorStore } from '@/modules/canvas/store/editor';
 import { useScreenshotStore } from '@/modules/canvas/store/use-screenshot-store';
 import usePluginSelectors from '@/modules/plugin/hooks/plugin/use-plugin-selectors';
-import { usePipelineRunsQuery } from '@/modules/plugin/hooks/plugin/queries';
 import { getSceneKey } from '@/modules/fractal/utils/scene-utils';
 import {
     captureFigureRecipe,
@@ -158,24 +158,10 @@ const useFigureBatch = ({ trajectoryId }: UseFigureBatchParams) => {
     const isCapturing = useScreenshotStore((state) => state.isCapturing);
     const isBatching = useScreenshotStore((state) => state.isFigureBatchActive);
 
-    const analysesQuery = useAnalysesByTrajectoryQuery(
-        {
-            trajectoryId: trajectoryId ?? '',
-            page: 1,
-            limit: 100
-        },
-        { enabled: Boolean(trajectoryId) }
-    );
+    const analysesQuery = useCanvasTrajectoryAnalyses(trajectoryId);
     const analyses = useMemo(() => analysesQuery.data?.data ?? [], [analysesQuery.data?.data]);
     const currentTimestep = useEditorStore((state) => state.currentTimestep);
-    const pipelineRunsQuery = usePipelineRunsQuery(
-        {
-            trajectoryId: trajectoryId ?? '',
-            page: 1,
-            limit: 50
-        },
-        { enabled: Boolean(trajectoryId) }
-    );
+    const pipelineRunsQuery = useCanvasPipelineRuns(trajectoryId);
     const pipelineRuns = useMemo(() => pipelineRunsQuery.data?.data ?? [], [pipelineRunsQuery.data?.data]);
 
     const recipe = useMemo<FigureRecipe | null>(() => {

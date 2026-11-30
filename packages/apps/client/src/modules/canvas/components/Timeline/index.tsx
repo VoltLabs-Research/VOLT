@@ -60,20 +60,7 @@ const Timeline = ({
         preloadedTimesteps: state.preloadedTimesteps
     })));
 
-    useEffect(() => {
-        if (!availableTimesteps.length) {
-            setRangeStart(undefined);
-            setRangeEnd(undefined);
-            return;
-        }
-        if (rangeStart === undefined || !availableTimesteps.includes(rangeStart)) {
-            setRangeStart(availableTimesteps[0]);
-        }
-        if (rangeEnd === undefined || !availableTimesteps.includes(rangeEnd)) {
-            setRangeEnd(availableTimesteps[availableTimesteps.length - 1]);
-        }
-    }, [availableTimesteps, rangeStart, rangeEnd, setRangeStart, setRangeEnd]);
-
+    // The store keeps the range on timesteps the trajectory has; unset ends span all of it.
     const rangedTimesteps = useMemo(() => {
         return resolveRangedTimesteps(availableTimesteps, rangeStart, rangeEnd);
     }, [availableTimesteps, rangeStart, rangeEnd]);
@@ -111,8 +98,7 @@ const Timeline = ({
 
     const { rulerRef, playheadLeft, rulerHandlers } = useTimelineScrubber({
         rangedTimesteps,
-        currentTimestep,
-        currentFrame
+        currentTimestep
     });
 
     const [zoomPercent, setZoomPercent] = useState(100);
@@ -151,7 +137,6 @@ const Timeline = ({
                 onTabChange={handleTabChange}
                 tabs={tabs}
                 trajectoryId={trajectoryId}
-                currentTimestep={currentTimestep}
                 startFrame={startFrame}
                 endFrame={endFrame}
                 availableTimesteps={availableTimesteps}

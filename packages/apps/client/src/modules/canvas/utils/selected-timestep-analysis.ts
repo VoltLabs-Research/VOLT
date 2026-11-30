@@ -81,3 +81,15 @@ export const getSelectedTimestepsForAnalysis = (
         trajectoryTimesteps
     );
 };
+
+// The timestep to show an analysis at: the current one when the analysis covers it, else the
+// nearest frame it does. `analysisTimesteps` undefined means it covers every frame.
+export const resolveTimestepForAnalysis = (
+    analysisTimesteps: number[] | undefined,
+    currentTimestep: number | undefined
+): number | undefined => {
+    if (!analysisTimesteps || (currentTimestep !== undefined && analysisTimesteps.includes(currentTimestep))) {
+        return currentTimestep;
+    }
+    return getNearestTimestep(currentTimestep, analysisTimesteps);
+};

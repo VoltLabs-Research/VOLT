@@ -28,6 +28,7 @@ export const RegistryErrors = defineErrors({
         PackageInvalid: 422,
         PackageNameRequired: 400,
         PackageNotFound: 404,
+        PlatformBuildMissing: 422,
         PlatformUnavailable: 503,
         Unavailable: 502
     }

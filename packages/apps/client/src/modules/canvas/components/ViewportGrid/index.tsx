@@ -3,6 +3,8 @@ import { X } from 'lucide-react';
 import { useEditorStore } from '@/modules/canvas/store/editor';
 import Viewport from '../Viewport';
 import { useShallow } from 'zustand/react/shallow';
+import { useMemo } from 'react';
+import { DEFAULT_SCENE } from '@/modules/fractal/utils/scene-utils';
 
 import type { FractalSceneRef } from '@/modules/fractal/contracts/scene-ref';
 import type { FractalSceneConfig } from '@/modules/fractal/contracts/scene-config';
@@ -58,6 +60,18 @@ const ViewportGrid = ({
         closeViewportPane: state.closeViewportPane
     })));
 
+    // Each pane is lit for what it shows: the focused one by the store's scene, the others by the
+    // scene last brought into them, as the store chooses its own.
+    const paneSceneConfigs = useMemo(() => new Map(viewportPanes.map((pane) => [
+        pane.id,
+        pane.id === focusedViewportPaneId
+            ? sceneConfig
+            : {
+                ...sceneConfig,
+                activeScene: pane.scenes[pane.scenes.length - 1] ?? DEFAULT_SCENE
+            }
+    ])), [focusedViewportPaneId, sceneConfig, viewportPanes]);
+
     return (
         <div className='relative flex min-h-0 w-full flex-1 flex-col overflow-hidden'>
             {viewportPanes.length <= 1 ? (
@@ -103,17 +117,18 @@ const ViewportGrid = ({
                                 <Viewport
                                     trajectory={trajectory}
                                     currentTimestep={currentTimestep}
-                                    sceneConfig={sceneConfig}
-                                    analysisId={pane.analysisId ?? analysisId}
+                                    sceneConfig={paneSceneConfigs.get(pane.id) ?? sceneConfig}
+                                    analysisId={focused ? analysisId : pane.analysisId ?? analysisId}
                                     forcedGlbUrl={forcedGlbUrl}
                                     showGrid={showGrid}
                                     showGizmo={showGizmo}
                                     sceneRef={focused ? sceneRef : { current: null }}
                                     bodyContent={focused ? bodyContent : undefined}
                                     renderScene={renderScene}
-                                    paneScenes={pane.scenes}
-                                    paneMergeGroups={pane.mergeGroups}
-                                    paneAnalysisId={pane.analysisId}
+                                    // The pane in focus draws what the panel shows; the others keep their own.
+                                    paneScenes={focused ? undefined : pane.scenes}
+                                    paneMergeGroups={focused ? undefined : pane.mergeGroups}
+                                    paneAnalysisId={focused ? undefined : pane.analysisId}
                                     screenshotEnabled={focused}
                                     playbackEnabled={focused}
                                 />

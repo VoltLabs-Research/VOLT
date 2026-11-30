@@ -1,6 +1,7 @@
 import useStageConfig from '@/modules/canvas/hooks/use-stage-config';
 import useExpressionSelect from './use-expression-select';
 import useExpressionFrameAtoms from '@/modules/canvas/hooks/use-expression-frame-atoms';
+import useExpressionFrameVariables from '@/modules/canvas/hooks/use-expression-frame-variables';
 import StageEditorLayout from '../StageEditorLayout';
 import {
     Button,
@@ -25,7 +26,6 @@ interface ExpressionSelectStageEditorProps {
     trajectoryId?: string;
     // The stage's pipeline in the store; defaults to the trajectory's draft.
     pipelineKey?: string;
-    analysisId?: string;
     currentTimestep?: number;
     onSave?: () => void;
 }
@@ -42,7 +42,6 @@ const ExpressionSelectStageEditor = ({
     stageId,
     trajectoryId,
     pipelineKey = trajectoryId,
-    analysisId,
     currentTimestep,
     onSave
 }: ExpressionSelectStageEditorProps) => {
@@ -54,19 +53,22 @@ const ExpressionSelectStageEditor = ({
     const [draft, setDraft] = useState(appliedExpression);
     const textareaRef = useRef<HTMLTextAreaElement>(null);
 
-    const { data: atomBuffer, isLoading: isLoadingAtoms } = useExpressionFrameAtoms({
+    // The same atoms, with the same analysis's properties, that the viewer selects from.
+    const { atoms: atomBuffer, isLoading: isLoadingAtoms } = useExpressionFrameAtoms({
         trajectoryId,
-        analysisId,
+        pipelineKey,
         timestep: currentTimestep
     });
 
+    const { frame, cellVolume } = useExpressionFrameVariables(trajectoryId, currentTimestep);
+
     // Typing stays responsive on large frames: the count follows the draft as soon as it can.
     const deferredDraft = useDeferredValue(draft);
-    const { matchCount, isValid, error, autoRoute } = useExpressionSelect(
+    const { matchCount, isValid, error } = useExpressionSelect(
         deferredDraft,
         atomBuffer,
-        currentTimestep,
-        0
+        frame,
+        cellVolume
     );
 
     // The field grows with the expression instead of showing a resize handle.
@@ -80,16 +82,14 @@ const ExpressionSelectStageEditor = ({
     const hasExpression = draft.trim().length > 0;
     const isDirty = draft !== appliedExpression;
     const isEvaluatingDraft = deferredDraft !== draft;
-    const canApply = hasExpression && isDirty && !isEvaluatingDraft && (autoRoute || isValid);
+    const canApply = hasExpression && isDirty && !isEvaluatingDraft && isValid;
     const isDelete = action === 'delete';
 
     const atomCount = atomBuffer?.count ?? 0;
     const hasCount = hasExpression && isValid && matchCount !== null;
 
     let status: string | null = null;
-    if (autoRoute && hasExpression) {
-        status = 'Large dataset — evaluated on the daemon';
-    } else if (hasExpression && isLoadingAtoms) {
+    if (hasExpression && isLoadingAtoms) {
         status = 'Loading atoms…';
     } else if (hasCount) {
         status = `${matchCount.toLocaleString()} of ${atomCount.toLocaleString()} atoms`;
@@ -133,7 +133,7 @@ const ExpressionSelectStageEditor = ({
             <div
                 className={cn(
                     'flex flex-col rounded-xl bg-surface-secondary transition-shadow focus-within:ring-2 focus-within:ring-foreground/20',
-                    hasExpression && !isValid && !autoRoute && error && 'ring-1 ring-danger/70 focus-within:ring-danger/70'
+                    hasExpression && !isValid && error && 'ring-1 ring-danger/70 focus-within:ring-danger/70'
                 )}
             >
                 <textarea
@@ -150,7 +150,7 @@ const ExpressionSelectStageEditor = ({
                 />
                 <div className='flex min-h-5 flex-row items-center justify-between gap-2 px-2.5 pb-1.5 text-2xs tabular-nums text-muted'>
                     <span className='min-w-0 truncate text-danger'>
-                        {hasExpression && !isValid && !autoRoute ? error : null}
+                        {hasExpression && !isValid ? error : null}
                     </span>
                     {status && <span className='shrink-0'>{status}</span>}
                 </div>

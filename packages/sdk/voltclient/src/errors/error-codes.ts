@@ -14,7 +14,9 @@ export const ERROR_CODE_MESSAGES: Record<string, string> = {
     'Network::Unreachable': 'Network connection error - Check your internet connection',
     'Server::Internal': 'An unexpected error occurred',
     'RateLimit::TooManyRequests': 'Too many requests - Please try again later',
-    'Request::ValidationFailed': 'Some fields are not valid'
+    'Request::ValidationFailed': 'Some fields are not valid',
+
+    'Registry::PlatformBuildMissing': 'This plugin has no build for this cluster\'s platform'
 };
 
 export const getErrorMessage = (code: string, fallback: string = 'Unknown error'): string => {

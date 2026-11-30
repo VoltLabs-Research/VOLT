@@ -13,7 +13,7 @@ import type {
 } from '@shared/contracts/types/Trajectory';
 import { TEAM_CLUSTER_OBJECT_STORE_BUCKET } from '@voltstack/daemon-cluster-client';
 import type { TrajectoryFrame as DaemonTrajectoryFrame } from '@volt/contracts/modules/analysis/daemon';
-import type { NativeAtomsPage } from '@volt/contracts/modules/trajectory/daemon';
+import type { NativeAtomsPageResponse } from '@volt/contracts/modules/trajectory/daemon';
 
 interface ReadTrajectoryPreviewInput{
     trajectoryId: string;
@@ -114,7 +114,7 @@ export const readAtomsPage = async (
     limit: number,
     analysisId?: string,
     ownerClusterId?: string
-): Promise<NativeAtomsPage> => trajectoryNativeDaemonService.getAtomsPage({
+): Promise<NativeAtomsPageResponse> => trajectoryNativeDaemonService.getAtomsPage({
     teamClusterId,
     trajectoryId,
     timestep,

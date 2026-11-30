@@ -80,6 +80,10 @@ class RegistryGateway {
         const path = `/packages/${encodeURIComponent(username)}/${encodeURIComponent(name)}/${encodeURIComponent(resolvedVersion)}/-/${encodeURIComponent(platform)}.tgz`;
 
         const response = await this.fetch(path, { headers: { accept: 'application/json' } });
+        if (response.status === 404) {
+            // The version exists (its packument named it), but it was published without a build for this platform.
+            throw RegistryErrors.PlatformBuildMissing(platform);
+        }
         if (!response.ok) {
             throw this.unavailable(`tarball resolution failed with status ${response.status}`);
         }

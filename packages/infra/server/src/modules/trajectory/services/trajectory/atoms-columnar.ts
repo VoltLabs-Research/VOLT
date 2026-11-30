@@ -1,5 +1,13 @@
+import { toBytes } from '@voltstack/daemon-cluster-client';
+import { isColumnarAtomsPage } from '@volt/contracts/modules/trajectory/daemon';
 import type { AtomColumn, GetAtomsColumnarOutput } from '@modules/trajectory/services/TrajectoryServiceTypes';
-import type { NativeAtomsPage } from '@volt/contracts/modules/trajectory/daemon';
+import type {
+    NativeAtomColumn,
+    NativeAtomColumnDType,
+    NativeAtomsPage,
+    NativeAtomsPageResponse,
+    NativeColumnarAtomsPage
+} from '@volt/contracts/modules/trajectory/daemon';
 
 const ID_PROPERTY_NAME = 'id';
 const TYPE_PROPERTY_NAME = 'type';
@@ -53,11 +61,13 @@ export const concatAtomsColumnarOutputs = (
             const expected = dtypes.get(column.name);
             if (expected === undefined) {
                 throw new Error(`Atoms page mismatch: column ${column.name} `
-                    + 'appeared only in part of the atoms range');
+                    + 'appeared only in part of the atoms range'
+                );
             }
             if (expected !== column.dtype) {
                 throw new Error(`Atoms page mismatch: column ${column.name} `
-                    + `changed type between atom chunks (${expected} then ${column.dtype})`);
+                    + `changed type between atom chunks (${expected} then ${column.dtype})`
+                );
             }
             buffers.get(column.name)!.push(column.buffer);
         }
@@ -90,6 +100,157 @@ const concatBuffers = (parts: Uint8Array[]): Uint8Array => {
 };
 
 export const toAtomsColumnarOutput = (
+    atomsPage: NativeAtomsPageResponse,
+    page: number,
+    limit: number
+): GetAtomsColumnarOutput => (
+    isColumnarAtomsPage(atomsPage)
+        ? columnsToAtomsColumnarOutput(atomsPage, page, limit)
+        : rowsToAtomsColumnarOutput(atomsPage, page, limit)
+);
+
+const DTYPE_BYTES: Record<NativeAtomColumnDType, number> = {
+    u32: 4,
+    u16: 2,
+    i32: 4,
+    f32: 4
+};
+
+type NativeTypedArray = Uint32Array | Uint16Array | Int32Array | Float32Array;
+
+// The bytes of a daemon column, checked against the page's atom count.
+const readColumnBytes = (column: NativeAtomColumn, atomCount: number): Uint8Array => {
+    const bytes = toBytes(column.bytes);
+    const expected = atomCount * DTYPE_BYTES[column.dtype];
+    if (bytes.byteLength !== expected) {
+        throw new Error(`Atoms page mismatch: column ${column.name} has ${bytes.byteLength} bytes, `
+            + `expected ${expected} for ${atomCount} atoms`
+        );
+    }
+    return bytes;
+};
+
+const viewColumn = (column: NativeAtomColumn, atomCount: number): NativeTypedArray => {
+    const bytes = readColumnBytes(column, atomCount);
+    // Socket buffers can start at any offset; a typed view needs one aligned to its element size.
+    const aligned = bytes.byteOffset % DTYPE_BYTES[column.dtype] === 0 ? bytes : new Uint8Array(bytes);
+    switch (column.dtype) {
+        case 'u32': return new Uint32Array(aligned.buffer, aligned.byteOffset, atomCount);
+        case 'u16': return new Uint16Array(aligned.buffer, aligned.byteOffset, atomCount);
+        case 'i32': return new Int32Array(aligned.buffer, aligned.byteOffset, atomCount);
+        case 'f32': return new Float32Array(aligned.buffer, aligned.byteOffset, atomCount);
+    }
+};
+
+// Columns go out in the dtype the client format gives them: ids and types as u32, every
+// numeric property as f32. Columns already in that dtype are passed on as their bytes.
+const toOutputColumn = (
+    column: NativeAtomColumn,
+    atomCount: number,
+    dtype: 'u32' | 'f32'
+): AtomColumn => {
+    if (column.dtype === dtype) {
+        return {
+ name: column.name, dtype, buffer: readColumnBytes(column, atomCount) 
+};
+    }
+    const source = viewColumn(column, atomCount);
+    const converted = dtype === 'u32' ? Uint32Array.from(source) : Float32Array.from(source);
+    return {
+ name: column.name, dtype, buffer: new Uint8Array(converted.buffer) 
+};
+};
+
+const columnsToAtomsColumnarOutput = (
+    atomsPage: NativeColumnarAtomsPage,
+    page: number,
+    limit: number
+): GetAtomsColumnarOutput => {
+    const { atomCount } = atomsPage;
+    const propertyNames = [...atomsPage.nativeProperties, ...(atomsPage.analysisPropertyNames ?? [])];
+    const nativeColumns = new Map(atomsPage.columns.map((column) => [column.name, column]));
+
+    const requireColumn = (name: string): NativeAtomColumn => {
+        const column = nativeColumns.get(name);
+        if (!column) {
+            throw new Error(`Atoms page mismatch: the daemon page has no ${name} column`
+            );
+        }
+        return column;
+    };
+
+    const idColumn = requireColumn(ID_PROPERTY_NAME);
+    const columns: AtomColumn[] = [
+        toOutputColumn(idColumn, atomCount, 'u32'),
+        toOutputColumn(requireColumn(TYPE_PROPERTY_NAME), atomCount, 'u32'),
+        ...POSITION_PROPERTY_NAMES.map((name) => toOutputColumn(requireColumn(name), atomCount, 'f32'))
+    ];
+
+    // Analysis values are matched to the page's atoms by id; a native column of the same name wins.
+    const extraNames = new Set(propertyNames.filter((name) => !FIXED_COLUMN_NAMES.has(name)));
+    const analysisNames = [...extraNames].filter((name) => !nativeColumns.has(name));
+    const analysisValues = analysisNames.length > 0
+        ? alignAnalysisValues(atomsPage, viewColumn(idColumn, atomCount), analysisNames)
+        : new Map<string, unknown[]>();
+
+    const stringColumns: AtomColumn[] = [];
+    for (const property of extraNames) {
+        const native = nativeColumns.get(property);
+        if (native) {
+            columns.push(toOutputColumn(native, atomCount, 'f32'));
+            continue;
+        }
+        const values = analysisValues.get(property) ?? new Array<unknown>(atomCount).fill(undefined);
+        if (isStringColumn(values)) {
+            stringColumns.push({
+                name: property,
+                dtype: 'str',
+                buffer: encodeStringColumn(values)
+            });
+            continue;
+        }
+        columns.push({
+            name: property,
+            dtype: 'f32',
+            buffer: encodeFloatColumn(values)
+        });
+    }
+    columns.push(...stringColumns);
+
+    return {
+        count: atomCount,
+        total: atomsPage.totalAtoms,
+        page,
+        limit,
+        totalPages: Math.ceil(atomsPage.totalAtoms / limit),
+        columns,
+        propertyNames
+    };
+};
+
+const alignAnalysisValues = (
+    atomsPage: NativeColumnarAtomsPage,
+    ids: NativeTypedArray,
+    names: string[]
+): Map<string, unknown[]> => {
+    const analysisByAtomId = new Map<number, Record<string, unknown>>();
+    for (const item of atomsPage.analysisAtoms ?? []) {
+        if (item.id === undefined) continue;
+        analysisByAtomId.set(Number(item.id), item);
+    }
+
+    const aligned = new Map(names.map((name) => [name, new Array<unknown>(atomsPage.atomCount).fill(undefined)]));
+    for (let row = 0; row < atomsPage.atomCount; row += 1) {
+        const analysis = analysisByAtomId.get(ids[row]);
+        if (!analysis) continue;
+        for (const [name, values] of aligned) {
+            values[row] = analysis[name];
+        }
+    }
+    return aligned;
+};
+
+const rowsToAtomsColumnarOutput = (
     atomsPage: NativeAtomsPage,
     page: number,
     limit: number

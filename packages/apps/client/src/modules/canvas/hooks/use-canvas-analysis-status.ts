@@ -1,4 +1,4 @@
-import { useAnalysesByTrajectoryQuery } from '@/modules/analysis/hooks/queries';
+import useCanvasTrajectoryAnalyses from '@/modules/canvas/hooks/use-canvas-trajectory-analyses';
 import { teamJobsGroups } from '@/modules/jobs/hooks/queries';
 import { useCallback, useMemo } from 'react';
 import {
@@ -23,14 +23,7 @@ const useCanvasAnalysisStatus = ({
     trajectoryId,
     enabled = true
 }: UseCanvasAnalysisStatusProps) => {
-    const analysesQuery = useAnalysesByTrajectoryQuery(
-        {
-            trajectoryId: trajectoryId ?? '',
-            page: 1,
-            limit: 100
-        },
-        { enabled: enabled && !!trajectoryId }
-    );
+    const analysesQuery = useCanvasTrajectoryAnalyses(trajectoryId, { enabled });
 
     const { data: groups = [] } = teamJobsGroups();
 

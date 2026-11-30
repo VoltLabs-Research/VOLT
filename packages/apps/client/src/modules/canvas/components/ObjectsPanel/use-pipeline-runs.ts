@@ -7,18 +7,15 @@ import { invalidateSceneArtifacts } from '@/modules/trajectory/hooks/scene-artif
 import { showPromise } from '@/shared/ui/hooks/toast';
 import {
     useDeletePipelineRunMutation,
-    usePipelineRunsQuery,
     useUpdatePipelineRunMutation
 } from '@/modules/plugin/hooks/plugin/queries';
-import { useCanvasAccessMode } from '@/modules/canvas/api/access/use-canvas-access-store';
 import { useCanvasPipelineStore } from '@/modules/canvas/store/canvas-pipeline';
 import { buildPipelineRunSections } from '../../utils/pipeline-run-sections';
+import useCanvasPipelineRuns from '../../hooks/use-canvas-pipeline-runs';
 import { toDraftStages } from '../../utils/pipeline-run-restore';
 
 import type { AnalysisSectionData } from '../../utils/sidebar-scene-sections';
 import type { PipelineRun } from '@volt/contracts/modules/plugin/pipeline-run';
-
-const RUNS_PAGE_LIMIT = 50;
 
 const EMPTY_RUNS: PipelineRun[] = [];
 
@@ -43,20 +40,11 @@ const usePipelineRuns = ({
     expandSection,
     applyDeletedAnalysisLocally
 }: UsePipelineRunsProps) => {
-    const mode = useCanvasAccessMode();
-    const isRbac = mode !== 'public';
     const replaceStages = useCanvasPipelineStore((state) => state.replaceStages);
     const renameMutation = useUpdatePipelineRunMutation();
     const deleteMutation = useDeletePipelineRunMutation();
 
-    const { data } = usePipelineRunsQuery(
-        {
-            trajectoryId: trajectoryId ?? '',
-            page: 1,
-            limit: RUNS_PAGE_LIMIT
-        },
-        { enabled: isRbac && !!trajectoryId }
-    );
+    const { data } = useCanvasPipelineRuns(trajectoryId);
 
     const pipelineRuns = data?.data ?? EMPTY_RUNS;
 

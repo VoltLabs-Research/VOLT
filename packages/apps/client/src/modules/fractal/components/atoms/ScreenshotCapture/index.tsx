@@ -1,6 +1,6 @@
 import { useScreenshotStore } from '@/modules/canvas/store/use-screenshot-store';
 import { resolveScreenshotScale, resolveScreenshotSize } from '@/modules/canvas/utils/screenshot';
-import { applyCameraAnglePreset, getCaptureBounds } from '@/modules/fractal/utils/camera-framing';
+import { applyCameraAnglePreset, getCaptureBounds, measureSimulationCellBounds } from '@/modules/fractal/utils/camera-framing';
 import { encodeCanvasToPngBlob } from '@/modules/fractal/components/atoms/ScreenshotCapture/capture-canvas';
 import { triggerBrowserDownload } from '@/shared/utils/file';
 import { useEffect, useRef, useCallback } from 'react';
@@ -84,6 +84,24 @@ const restorePointCloudMaterials = (snapshot: PointScaleSnapshot) => {
     });
 };
 
+// A composition that frames and crops to the simulation cell takes the cell as it is drawn when
+// the capture starts, edited, with its periodic images and where it was dragged, rather than the
+// frame's stored box, which is only the fallback.
+const resolveDrawnComposition = (
+    scene: Scene,
+    composition: ScreenshotComposition | undefined
+): ScreenshotComposition | undefined => {
+    if (composition?.cropSource !== 'simulation-cell') return composition;
+    const drawnCell = measureSimulationCellBounds(scene);
+    return drawnCell
+        ? {
+            ...composition,
+            framingBoundsWorld: drawnCell,
+            cropBoundsWorld: drawnCell
+        }
+        : composition;
+};
+
 const ScreenshotCapture = ({
     captureRequest,
     onCaptureHandled,
@@ -138,12 +156,12 @@ const ScreenshotCapture = ({
         }
     }, [camera, orbitRef]);
 
-    const applyAnglePreset = useCallback((request: ScreenshotRequest) => {
+    const applyAnglePreset = useCallback((request: ScreenshotRequest, composition: ScreenshotComposition | undefined) => {
         const controls = orbitRef?.current;
         const captureBounds = getCaptureBounds(
             scene,
             modelWorldBounds,
-            screenshotComposition?.framingBoundsWorld
+            composition?.framingBoundsWorld
         );
         const target = captureBounds?.center.clone() ?? controls?.target.clone() ?? new Vector3(0, 0, 0);
         applyCameraAnglePreset({
@@ -154,7 +172,7 @@ const ScreenshotCapture = ({
             captureBounds,
             controls
         });
-    }, [camera, modelWorldBounds, orbitRef, scene, screenshotComposition?.framingBoundsWorld]);
+    }, [camera, modelWorldBounds, orbitRef, scene]);
 
     const finishCapture = useCallback(async (pending: PendingCapture) => {
         try {
@@ -220,7 +238,8 @@ const ScreenshotCapture = ({
             camera.aspect = outputSize.width / outputSize.height;
             camera.updateProjectionMatrix();
         }
-        applyAnglePreset(captureRequest);
+        const composition = resolveDrawnComposition(scene, screenshotComposition);
+        applyAnglePreset(captureRequest, composition);
 
         pendingRef.current = {
             requestId: captureRequest.id,
@@ -235,7 +254,7 @@ const ScreenshotCapture = ({
             requestedSize: outputSize,
             pointCloudScaleSnapshot,
             snapshot,
-            screenshotComposition,
+            screenshotComposition: composition,
             captureInFlight: false
         };
 

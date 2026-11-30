@@ -1,5 +1,5 @@
 import { getGlbExporter } from '@modules/trajectory/services/glb/GlbExporter';
-import { getTrajectoryParser } from '@modules/trajectory/services/parsing/TrajectoryParser';
+import { getTrajectoryParser, readColumnarAtomIds } from '@modules/trajectory/services/parsing/TrajectoryParser';
 import { getPluginPropertyStore } from '@modules/plugin/services/ParquetPluginPropertyStore';
 import { getFilterEvaluator } from '@modules/trajectory/services/FilterEvaluator';
 import { Command, commandGroupFactory } from '@shared/commands/command';
@@ -21,6 +21,7 @@ import type {
 } from '@modules/trajectory/services/FilterEvaluator';
 import type { TrajectoryFrameLookupInput } from '@shared/contracts/types/trajectory-frame-store';
 import { DaemonCommand } from '@volt/contracts/modules/cluster/daemon-commands';
+import { isColumnarAtomsPage } from '@volt/contracts/modules/trajectory/daemon';
 
 interface AtomsCommandInput extends AtomsPageInput {
     analysisId?: string;
@@ -63,7 +64,9 @@ export class TrajectoryNativeCommands {
             );
         }
 
-        const atomIds = new Set<number>(nativeResult.atoms.map((atom) => atom.id));
+        const atomIds = new Set<number>(isColumnarAtomsPage(nativeResult)
+            ? readColumnarAtomIds(nativeResult)
+            : nativeResult.atoms.map((atom) => atom.id));
         const analysisResult = await this.pluginPropertyStore.getAnalysisAllPerAtomData({
             trajectoryId: payload.trajectoryId,
             analysisId: payload.analysisId,

@@ -6,10 +6,9 @@ const AUTO_SCROLL_MARGIN = 40;
 interface UseTimelineScrubberParams {
     rangedTimesteps: number[];
     currentTimestep: number | undefined;
-    currentFrame: number;
 }
 
-const useTimelineScrubber = ({ rangedTimesteps, currentTimestep, currentFrame }: UseTimelineScrubberParams) => {
+const useTimelineScrubber = ({ rangedTimesteps, currentTimestep }: UseTimelineScrubberParams) => {
     const setCurrentTimestep = useEditorStore((state) => state.setCurrentTimestep);
 
     const rulerRef = useRef<HTMLDivElement>(null);
@@ -189,25 +188,22 @@ const useTimelineScrubber = ({ rangedTimesteps, currentTimestep, currentFrame }:
             ruler.scrollLeft += event.deltaY !== 0 ? event.deltaY : event.deltaX;
         },
 
+        // The keys step as the transport buttons do; clicking or dragging picks any tick.
         onKeyDown: (event: React.KeyboardEvent<HTMLDivElement>) => {
-            if (!rangedTimesteps.length) return;
-
-            const frameIndex = Math.max(0, rangedTimesteps.indexOf(currentFrame));
-            const lastIndex = rangedTimesteps.length - 1;
-            const nextIndexByKey: Record<string, number | undefined> = {
-                ArrowLeft: Math.max(0, frameIndex - 1),
-                ArrowDown: Math.max(0, frameIndex - 1),
-                ArrowRight: Math.min(lastIndex, frameIndex + 1),
-                ArrowUp: Math.min(lastIndex, frameIndex + 1),
-                Home: 0,
-                End: lastIndex
+            const { stepTimestep, seekTimestep } = useEditorStore.getState();
+            const actionByKey: Record<string, (() => void) | undefined> = {
+                ArrowLeft: () => stepTimestep(-1),
+                ArrowDown: () => stepTimestep(-1),
+                ArrowRight: () => stepTimestep(1),
+                ArrowUp: () => stepTimestep(1),
+                Home: () => seekTimestep('first'),
+                End: () => seekTimestep('last')
             };
-            const nextIndex = nextIndexByKey[event.key];
-
-            if (nextIndex === undefined || nextIndex === frameIndex) return;
+            const action = actionByKey[event.key];
+            if (!action) return;
 
             event.preventDefault();
-            setCurrentTimestep(rangedTimesteps[nextIndex]);
+            action();
         }
     };
 
