@@ -29,6 +29,10 @@ export class PluginProcessPool {
     private readonly requestTimeoutMs: number;
     private readonly memoryGuard: PluginProcessMemoryGuard;
     private readonly effectiveMaxConcurrent: number;
+    // Processes still starting: they take their slot from the spawn on, or every frame that asks
+    // while an interpreter warms up (a Python plugin's takes tens of seconds) starts another one.
+    // acquire() takes the slot; spawnAndTrack() hands it to the process once it is ready.
+    private spawning = 0;
     private shuttingDown = false;
 
     constructor() {
@@ -74,9 +78,14 @@ export class PluginProcessPool {
                 return idleChannel;
             }
 
-            if (this.countActiveProcesses() < this.effectiveMaxConcurrent
-                && await this.memoryGuard.hasHeadroomForSpawn()) {
-                return this.spawnAndTrack(input, group);
+            if (this.countActiveProcesses() < this.effectiveMaxConcurrent) {
+                // The slot is taken before the memory check awaits, so requests that arrive
+                // together cannot all pass the count.
+                this.spawning++;
+                if (await this.memoryGuard.hasHeadroomForSpawn()) {
+                    return this.spawnAndTrack(input, group);
+                }
+                this.spawning--;
             }
 
             if (Date.now() - waitStartAt > SPAWN_IDLE_POOL_ACQUIRE_TIMEOUT_MS) {
@@ -152,7 +161,7 @@ export class PluginProcessPool {
     }
 
     private countActiveProcesses(): number {
-        let count = 0;
+        let count = this.spawning;
         for (const group of this.groups.values()) {
             count += group.active.size;
         }
@@ -171,10 +180,13 @@ export class PluginProcessPool {
         try {
             await channel.waitUntilReady();
         } catch (error: unknown) {
+            this.spawning--;
             await channel.destroy();
+            this.notifyWaiters(group, true);
             throw error;
         }
 
+        this.spawning--;
         group.active.add(channel);
         return channel;
     }
