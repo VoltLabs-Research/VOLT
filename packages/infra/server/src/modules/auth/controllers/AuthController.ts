@@ -5,7 +5,6 @@ import { AuthenticatedRoute } from '@pollium/readable/auth/guards';
 import { CurrentUser } from '@pollium/readable/auth/params';
 import { Middleware, RateLimit } from '@pollium/readable/http/middleware';
 import authService from '@modules/auth/services/AuthService';
-import { checkNewPassword, checkSignIn, checkSignUp } from '@modules/auth/services/credentials';
 import { OptionalUploadedFile } from '@shared/http/optional-upload';
 import { authRoutes } from '@volt/contracts/modules/auth/routes';
 import type {
@@ -34,7 +33,7 @@ export default class AuthController extends BaseController {
         @Ip() ip: string,
         @UserAgent() userAgent = ''
     ){
-        return authService.signIn(checkSignIn(input), {
+        return authService.signIn(input, {
             ip,
             userAgent
         });
@@ -62,7 +61,7 @@ export default class AuthController extends BaseController {
         @Ip() ip: string,
         @UserAgent() userAgent = ''
     ){
-        return authService.signUp(checkSignUp(input), {
+        return authService.signUp(input, {
             ip,
             userAgent
         });
@@ -101,7 +100,7 @@ export default class AuthController extends BaseController {
         @Ip() ip: string,
         @UserAgent() userAgent = ''
     ) {
-        return authService.updatePassword(userId, checkNewPassword(input), {
+        return authService.updatePassword(userId, input, {
             ip,
             userAgent
         });
