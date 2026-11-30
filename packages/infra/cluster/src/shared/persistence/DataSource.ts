@@ -9,7 +9,9 @@ import { serializeSqliteTransactions } from '@shared/persistence/sqlite-transact
 const SQLITE_IN_MEMORY_PATH = ':memory:';
 // TypeORM 1.0 throws on null or undefined in a where; 0.3 dropped the condition. The queries were
 // written for 0.3, so they keep its behaviour until each one is checked.
-const WHERE_VALUES = { null: 'ignore', undefined: 'ignore' } as const;
+const WHERE_VALUES = {
+ null: 'ignore', undefined: 'ignore' 
+} as const;
 const SQLITE_BUSY_TIMEOUT_MS = 10_000;
 
 let dataSource: DataSource | null = null;
