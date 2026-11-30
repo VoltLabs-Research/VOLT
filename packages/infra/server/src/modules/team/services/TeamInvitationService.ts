@@ -67,7 +67,7 @@ class TeamInvitationService{
                 team: teamId
             })
             : await TeamRole.findOneBy({
-                name: 'Member',
+                name: SystemRoleNames.MEMBER,
                 team: teamId
             });
         if(!role){
@@ -185,18 +185,11 @@ class TeamInvitationService{
         }
         assertInvitedUser(invitation, userId);
 
-        const ownerRole = await TeamRole.findOneBy({
-            name: SystemRoleNames.OWNER,
-            team: invitation.team
-        });
-        if(!ownerRole){
-            throw TeamRoleErrors.NotFound();
-        }
-
+        // The invitee joins with the role they were invited with (Member unless the inviter chose one).
         await TeamMember.create({
             team: invitation.team,
             user: userId,
-            role: ownerRole.id,
+            role: invitation.role,
             joinedAt: new Date()
         }).save();
         await addTeamToUser(userId, invitation.team);

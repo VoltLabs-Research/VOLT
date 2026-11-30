@@ -193,7 +193,8 @@ class TeamService{
             throw TeamErrors.AlreadyMember();
         }
 
-        await teamMembershipService.addMemberToTeam(userId, team.id, SystemRoleNames.OWNER);
+        // An invite code is shared openly, so it lets people in as members, never as owners.
+        await teamMembershipService.addMemberToTeam(userId, team.id, SystemRoleNames.MEMBER);
 
         return {
             teamId: team.id
