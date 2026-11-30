@@ -1,25 +1,39 @@
-import type { ListingRowData } from '@volt/contracts/modules/plugin/listing';
-import type { GetPluginListingResponse } from '@/modules/plugin/api/services/listing-service';
+import type { PageMeta } from '@pollium/readable-contracts/http';
+import type {
+    ListingRowData,
+    PluginListingMeta,
+    SubListingMeta,
+    SubListingRowData
+} from '@volt/contracts/modules/plugin/listing';
+import type { GetPluginListingResponse, GetSubListingResponse } from '@/modules/plugin/api/services/listing-service';
 
-interface RawListingData {
-    data: ListingRowData[];
-    total: number;
-    page: number;
-    totalPages: number;
-    limit: number;
-    _meta?: GetPluginListingResponse['_meta'];
-}
-
+/** A listing page as the api sends it: the rows, and the listing's columns in the page's meta. */
 export interface RawListingResponse {
-    data: RawListingData;
+    data: ListingRowData[];
+    meta: PageMeta<PluginListingMeta>;
 }
 
-export const mapRawListingResponse = (result: RawListingResponse): GetPluginListingResponse => {
-    const inner = result.data;
+export interface RawSubListingResponse {
+    data: SubListingRowData[];
+    meta: PageMeta<SubListingMeta>;
+}
+
+export const mapRawListingResponse = ({ data, meta }: RawListingResponse): GetPluginListingResponse => {
+    const { total, limit, offset, ...listing } = meta;
 
     return {
-        items: inner.data,
-        meta: { total: inner.total, limit: inner.limit, offset: (inner.page - 1) * inner.limit },
-        ...(inner._meta ? { _meta: inner._meta } : {})
+        items: data,
+        meta: { total, limit, offset },
+        _meta: listing
     };
 };
+
+export const mapRawSubListingResponse = ({ data, meta }: RawSubListingResponse): GetSubListingResponse => ({
+    subListingName: meta.subListingName,
+    columns: meta.columns,
+    rows: data,
+    total: meta.total,
+    page: meta.limit > 0 ? Math.floor(meta.offset / meta.limit) + 1 : 1,
+    totalPages: meta.limit > 0 ? Math.max(1, Math.ceil(meta.total / meta.limit)) : 1,
+    limit: meta.limit
+});

@@ -1,11 +1,10 @@
 import { createService, download, serviceRoutes } from '@/app/core/http/utils/create-service';
-import { mapRawListingResponse } from './listing-response';
+import { mapRawListingResponse, mapRawSubListingResponse } from './listing-response';
 import { pluginRoutes } from '@volt/contracts/modules/plugin/routes';
 
 import type { PaginatedResponse } from '@voltstack/voltclient';
-import type { ColumnConfig } from '@/shared/ui/components/DocumentListingTable';
-import type { ListingRowData } from '@volt/contracts/modules/plugin/listing';
-import type { RawListingResponse } from './listing-response';
+import type { ListingRowData, PluginListingMeta } from '@volt/contracts/modules/plugin/listing';
+import type { RawListingResponse, RawSubListingResponse } from './listing-response';
 import type { SubListingColumn } from '@volt/contracts/modules/plugin/listing';
 
 export type ExportType = 'json' | 'csv';
@@ -23,14 +22,6 @@ export interface ExportPluginListingInput {
     analysisId?: string;
     exposureName?: string;
     format?: ExportType;
-}
-
-interface PluginListingMeta extends Record<string, unknown> {
-    pluginId: string;
-    exposureName: string;
-    exposureId: string;
-    columns: ColumnConfig[];
-    subListingNames: string[];
 }
 
 export interface GetPluginListingInput {
@@ -74,9 +65,10 @@ const endpoints = {
         omit: ['pluginId'],
         map: mapRawListingResponse
     }),
-    getSubListing: routes.route<GetSubListingInput, GetSubListingResponse>(
-        pluginRoutes.getSubListing
-    ),
+    getSubListing: routes.route<GetSubListingInput, GetSubListingResponse, RawSubListingResponse>(pluginRoutes.getSubListing, {
+        unwrap: 'raw',
+        map: mapRawSubListingResponse
+    }),
     exportListing: download<ExportPluginListingInput>('GET',
         routes.path(pluginRoutes.exportPluginListingDocuments),
         {
