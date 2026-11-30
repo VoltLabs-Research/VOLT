@@ -111,7 +111,7 @@ class TeamPresenceService {
         let minutesToPersist = 0;
 
         if (presence && presence.connectionIds.size === 0) {
-            minutesToPersist = this.consumeElapsedMinutes(presence, Date.now());
+            minutesToPersist = this.consumeElapsedMinutes(presence, Date.now(), Math.round);
             teamPresence?.delete(session.userId);
             userWentOffline = true;
         }
@@ -149,17 +149,21 @@ class TeamPresenceService {
         return {
             teamId,
             userId: session.userId,
-            minutesToPersist: this.consumeElapsedMinutes(presence, Date.now())
+            minutesToPersist: this.consumeElapsedMinutes(presence, Date.now(), Math.floor)
         };
     }
 
+    // Daily activity counts whole minutes (an integer column, which Postgres holds to it), so a
+    // heartbeat takes the whole minutes elapsed and leaves the rest to the next one; the last
+    // stretch, when the user leaves, is rounded.
     private consumeElapsedMinutes(
         presence: TeamPresenceState,
-        now: number
+        now: number,
+        toWhole: (minutes: number) => number
     ): number {
-        const elapsedMinutes = Math.max(0, now - presence.lastTrackedAt) / 60000;
-        presence.lastTrackedAt = now;
-        return elapsedMinutes;
+        const minutes = toWhole(Math.max(0, now - presence.lastTrackedAt) / 60_000);
+        presence.lastTrackedAt = Math.min(now, presence.lastTrackedAt + minutes * 60_000);
+        return minutes;
     }
 };
 
