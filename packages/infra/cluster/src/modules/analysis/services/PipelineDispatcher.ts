@@ -1,13 +1,10 @@
 import { singleton } from '@shared/utilities/singleton';
 import { getAnalysisDataStore } from '@modules/analysis/services/AnalysisDataStore';
 import { randomUUID } from 'node:crypto';
-import { ProgressStageType } from '@voltstack/daemon-cluster-client';
-import { OrchestrationAction } from '@shared/contracts/types/http-runtime';
 import { PIPELINE_QUEUE_NAME } from '@core/constants/queue-names';
 import { serializeDaemonTraceContext } from '@shared/observability/daemon-instrumentation';
 import { compressSerializedAnalysisExecutionData, serializeAnalysisExecutionData } from '@shared/utilities/analysis-execution-data';
 import { WorkflowEngine, getWorkflowEngine } from '@modules/analysis/services/workflow/WorkflowEngine';
-import { RuntimeEventBroker, getEventBroker } from '@shared/events/RuntimeEventBroker';
 import { QueueService, getQueueService } from '@shared/queues/QueueService';
 import { planAnalysisWorkflow } from '@modules/analysis/services/plan-analysis-workflow';
 import type {
@@ -30,19 +27,11 @@ export class PipelineDispatcher {
     constructor(
         private readonly workflowEngine: WorkflowEngine,
         private readonly analysisDataStore: AnalysisDataStore,
-        private readonly eventBroker: RuntimeEventBroker,
         private readonly queueService: QueueService
     ) {}
 
     async startPipeline(input: PipelineStartRequestWithTrace): Promise<AnalysisStartResponse> {
         const serializedTraceContext = serializeDaemonTraceContext(input.traceContext);
-
-        this.eventBroker.emitProgress({
-            action: OrchestrationAction.PipelineStart,
-            stage: ProgressStageType.Accepted,
-            timestamp: new Date().toISOString(),
-            payload: { traceContext: serializedTraceContext }
-        });
 
         const timesteps = this.resolveTimesteps(input);
         const storageClusterId = this.resolveStorageClusterId(input);
@@ -99,17 +88,6 @@ export class PipelineDispatcher {
         }
 
         await this.queueService.enqueueBulk(PIPELINE_QUEUE_NAME, payloads);
-
-        this.eventBroker.emitProgress({
-            action: OrchestrationAction.PipelineStart,
-            stage: ProgressStageType.Queued,
-            timestamp: new Date().toISOString(),
-            payload: {
-                totalJobs: jobs.length,
-                queuedNow: timesteps.length,
-                traceContext: serializedTraceContext
-            }
-        });
 
         return {
             queued: true,
@@ -192,4 +170,4 @@ export class PipelineDispatcher {
     }
 }
 
-export const getPipelineDispatcher = singleton((): PipelineDispatcher => new PipelineDispatcher(getWorkflowEngine(), getAnalysisDataStore(), getEventBroker(), getQueueService()));
+export const getPipelineDispatcher = singleton((): PipelineDispatcher => new PipelineDispatcher(getWorkflowEngine(), getAnalysisDataStore(), getQueueService()));

@@ -1,15 +1,11 @@
 import { singleton } from '@shared/utilities/singleton';
-import { getEventBroker } from '@shared/events/RuntimeEventBroker';
 import { getConfig } from '@core/config/daemon';
 import { createDockerClient } from '@shared/runtime/docker-client';
 import { ensureDockerImage } from '@shared/runtime/docker-image-pull';
 import { readContainerFile, writeContainerFile } from '@shared/runtime/docker-container-filesystem';
 import { TEAM_CLUSTER_ID_LABEL_KEY, VOLT_MANAGED_CONTAINER_LABEL_KEY, VOLT_MANAGED_CONTAINER_LABEL_VALUE } from '@shared/contracts/types/runtime-container';
-import { OrchestrationAction } from '@shared/contracts/types/http-runtime';
-import { ProgressStageType } from '@voltstack/daemon-cluster-client';
 import type { DaemonConfig } from '@core/config/daemon';
 import type { DockerExecOptions } from '@shared/runtime/docker-exec';
-import type { RuntimeEventBroker } from '@shared/events/RuntimeEventBroker';
 import type { CreateContainerRequest } from '@shared/contracts/types/http-container';
 import Docker from 'dockerode';
 
@@ -23,7 +19,6 @@ export class DockerRuntime {
     private readonly tenantLabel: string;
 
     constructor(
-        private readonly eventBroker: RuntimeEventBroker,
         private readonly config: DaemonConfig
     ) {
         this.tenantLabel = this.config.teamClusterId;
@@ -81,12 +76,9 @@ export class DockerRuntime {
     async createContainer(input: CreateContainerRequest): Promise<Docker.ContainerInspectInfo> {
         const { exposedPorts, portBindings } = this.getPortsFromRequest(input);
 
-        this.emitContainerCreateProgress(input, ProgressStageType.Accepted, 'accepted');
-        this.emitContainerCreateProgress(input, ProgressStageType.Running, 'pulling-image');
 
-        await ensureDockerImage(this.docker, this.eventBroker, input.image);
+        await ensureDockerImage(this.docker, input.image);
 
-        this.emitContainerCreateProgress(input, ProgressStageType.Running, 'creating-container');
 
         const container = await this.docker.createContainer({
             Image: input.image,
@@ -109,12 +101,10 @@ export class DockerRuntime {
             }
         });
 
-        this.emitContainerCreateProgress(input, ProgressStageType.Running, 'starting-container', container.id);
 
         await container.start();
         const inspectedContainer = await container.inspect();
 
-        this.emitContainerCreateProgress(input, ProgressStageType.Completed, 'container-ready', inspectedContainer.Id);
 
         return inspectedContainer;
     }
@@ -181,30 +171,6 @@ export class DockerRuntime {
             await this.docker.getNetwork(networkInfo.Id).remove();
         }
     }
-
-    private emitContainerCreateProgress(
-        input: CreateContainerRequest,
-        stage: ProgressStageType,
-        step: string,
-        containerId?: string
-    ): void {
-        if (!input.operationId) {
-            return;
-        }
-
-        this.eventBroker.emitProgress({
-            action: OrchestrationAction.ContainerCreate,
-            stage,
-            timestamp: new Date().toISOString(),
-            payload: {
-                operationId: input.operationId,
-                image: input.image,
-                containerName: input.name,
-                ...(containerId ? { containerId } : {}),
-                step
-            }
-        });
-    }
 }
 
-export const getDockerRuntime = singleton((): DockerRuntime => new DockerRuntime(getEventBroker(), getConfig()));
+export const getDockerRuntime = singleton((): DockerRuntime => new DockerRuntime(getConfig()));

@@ -3,7 +3,6 @@ import { singleton } from '@shared/utilities/singleton';
 import { getVoltCloudConnection } from '@modules/system/socket/connection/VoltCloudConnection';
 import { logger } from '@shared/logger';
 import type { TeamClusterDaemonServerEventMessage } from '@shared/contracts/channel/server-event';
-import type { RuntimeProgressMessage } from '@shared/contracts/types/reverse-channel-runtime';
 import type { ExposureSnapshotMessage } from '@shared/contracts/types/container-types';
 import type { VoltCloudConnection } from '@modules/system/socket/connection/VoltCloudConnection';
 import type { ControlPlaneProcessClient } from '@modules/system/socket/connection/ControlPlaneProcessClient';
@@ -26,7 +25,6 @@ const BUFFERED_SERVER_EVENT_TYPES = [
 
 type EventTransportMessage =
     | ExposureSnapshotMessage
-    | RuntimeProgressMessage
     | TeamClusterDaemonServerEventMessage;
 
 type BufferedServerEventType = typeof BUFFERED_SERVER_EVENT_TYPES[number];
