@@ -1,4 +1,4 @@
-import FormFieldRHF from '@/shared/ui/components/FormFieldRHF';
+import FormField from '@/shared/ui/components/FormField';
 import ModalFooterActions from '@/shared/ui/components/ModalFooterActions';
 import { Modal } from '@/shared/ui/modal/Modal';
 import { closeModal, openModal } from '@/shared/ui/modal/use-modal-store';
@@ -117,10 +117,10 @@ const ConfirmActionModal = () => {
                         <p className='text-sm text-muted' id={typedConfirmationDescriptionId}>
                             {typedConfirmationDescription}
                         </p>
-                        <FormFieldRHF
+                        <FormField
                             label={typedConfirmationLabel}
                             value={typedText}
-                            onChange={(event) => setTypedText(event.target.value)}
+                            onChange={(value) => setTypedText(value)}
                             inputProps={typedConfirmationInputProps}
                         />
                     </>
