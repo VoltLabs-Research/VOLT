@@ -1,5 +1,7 @@
-import { deploymentConfigQuery } from '@/modules/system/hooks/queries';
+import { systemRoutes } from '@volt/contracts/modules/system/routes';
+import { useQuery } from '@pollium/readable-react/query/useQuery';
 
+// A deployment's mode is fixed for the life of the server.
 export const useSingleTenant = (): boolean => {
-    return deploymentConfigQuery(undefined, { staleTime: Infinity }).data?.mode === 'local';
+    return useQuery(systemRoutes.config, undefined, { staleMs: Infinity }).data?.mode === 'local';
 };
