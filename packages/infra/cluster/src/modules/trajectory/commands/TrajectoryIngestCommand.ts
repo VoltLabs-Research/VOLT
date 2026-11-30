@@ -111,11 +111,11 @@ export class TrajectoryIngestCommand {
         const frames = this.deduplicateFrames(parsedFrames, trajectoryId);
 
         if (frames.length === 0) {
-            throw new Error(
-                `No valid trajectory frames found in upload (trajectoryId=${trajectoryId}, ` +
-                `staged=${stagedObjects.length}, readable=${readyObjects.length}, ` +
-                'none of which contained a recognised trajectory format)'
+            logger.warn(
+                `@trajectory-ingest: no valid trajectory frames in upload (trajectoryId=${trajectoryId}, ` +
+                `staged=${stagedObjects.length}, readable=${readyObjects.length})`
             );
+            throw DaemonTrajectoryErrors.NoValidFrames();
         }
 
         await this.enqueueFrameProcessingJobs(trajectoryId, teamId, this.config.teamClusterId, frames);
@@ -315,9 +315,7 @@ export class TrajectoryIngestCommand {
                     '@trajectory-ingest: staged object could not be read'
                 );
 
-                throw new Error(
-                    `Unreadable staged object "${staged.originalName}" (objectKey=${staged.objectKey}): ${errorMessage(error)}`
-                );
+                throw DaemonTrajectoryErrors.StagedObjectUnreadable(staged.originalName);
             }
 
             logger.warn(

@@ -1,6 +1,5 @@
 import ContextMenuPopover from '@/shared/ui/components/ContextMenuPopover';
 import { cn } from '@heroui/react';
-import { CSS } from '@dnd-kit/utilities';
 import { useDraggable, useDroppable } from '@dnd-kit/core';
 import { GripVertical } from 'lucide-react';
 import { useCallback } from 'react';
@@ -37,7 +36,6 @@ const DraggableGridItemBody = <T extends Identifiable,>({
         attributes,
         listeners,
         setNodeRef: setDraggableNodeRef,
-        transform,
         isDragging
     } = useDraggable({
         id: draggableId ?? `document-listing-grid-disabled-draggable:${item._id}`,
@@ -60,15 +58,12 @@ const DraggableGridItemBody = <T extends Identifiable,>({
         <div
             ref={setItemNodeRef}
             className={cn(
-                'group relative flex h-full min-w-0 transition-[opacity,filter,transform] duration-150 [&>*]:h-full [&>*]:w-full',
+                'group relative flex h-full min-w-0 transition-[opacity,filter] duration-150 [&>*]:h-full [&>*]:w-full',
                 draggableId && 'touch-none',
                 isDragging && 'opacity-24 saturate-70',
                 isOver && '[&_.simulation-folder-card]:border-accent/76'
             )}
-            style={{
-                transform: CSS.Translate.toString(transform),
-                zIndex: isDragging ? 20 : undefined
-            }}
+            style={{ zIndex: isDragging ? 20 : undefined }}
             onClickCapture={(event) => {
                 if(!suppressNextClickRef.current) return;
 

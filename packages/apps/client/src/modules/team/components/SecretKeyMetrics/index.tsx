@@ -104,7 +104,7 @@ export default function SecretKeyMetrics() {
                 <div className='flex flex-col gap-2'>
                     {metricsTitle}
                     <p className='text-sm text-muted tabular-nums'>
-                        {metrics.overview.totalRequests.toLocaleString()} total requests across {metrics.totalKeys} keys
+                        {metrics.overview.totalRequests.toLocaleString()} total {metrics.overview.totalRequests === 1 ? 'request' : 'requests'} across {metrics.totalKeys} {metrics.totalKeys === 1 ? 'key' : 'keys'}
                     </p>
                 </div>
 

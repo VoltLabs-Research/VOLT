@@ -75,7 +75,9 @@ export const DaemonTrajectoryErrors = defineErrors({
         CloneInvalidTimestep: 400,
         // The source has fewer frame dumps than the server listed; the detail is how many are missing.
         CloneMissingFrames: 409,
+        NoValidFrames: 422,
         OwnerClusterRequired: 400,
+        StagedObjectUnreadable: 422,
         UploadIncomplete: 422,
         UploadSizeMismatch: 422
     }

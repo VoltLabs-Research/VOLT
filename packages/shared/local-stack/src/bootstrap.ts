@@ -37,6 +37,18 @@ interface TeamClusterResponse{
     teamCluster: { _id: string };
 }
 
+const SESSION_RENEWAL_MS = 24 * 60 * 60 * 1000;
+
+// What is left of a session token's life, from its `exp`; zero when it can't be read.
+const sessionLifetimeMs = (token: string): number => {
+    try{
+        const payload = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))) as { exp?: unknown };
+        return typeof payload.exp === 'number' ? payload.exp * 1000 - Date.now() : 0;
+    }catch{
+        return 0;
+    }
+};
+
 const CLUSTER_CREDENTIALS_UNREADABLE: ErrorCode<typeof TeamClusterErrors> = 'TeamCluster::CredentialsUnreadable';
 
 export default class Bootstrap{
@@ -49,6 +61,12 @@ export default class Bootstrap{
     async ensure(): Promise<BootstrapState>{
         const existing = await this.props.store.getBootstrap();
         if(existing){
+            // A launch keeps the session it already has while it has a day left: signing in on every
+            // launch left one more session behind each time, and the sessions list grew with every
+            // start of the app.
+            if(sessionLifetimeMs(existing.authToken) > SESSION_RENEWAL_MS && await this.#isSessionValid(existing.authToken)){
+                return existing;
+            }
             try{
                 const session = await this.#acquireSession(existing.email, existing.password);
                 const next: BootstrapState = {
@@ -152,6 +170,15 @@ export default class Bootstrap{
                 teamClusterId: replacementId,
                 daemonPassword: await this.#revealDaemonPassword(token, teamId, replacementId, password)
             };
+        }
+    }
+
+    async #isSessionValid(token: string): Promise<boolean>{
+        try{
+            await this.#api.request(authRoutes.getMyAccount, { token });
+            return true;
+        }catch{
+            return false;
         }
     }
 

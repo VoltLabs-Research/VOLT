@@ -170,19 +170,23 @@ const NotebookCellView = ({
                     <InputPrompt prompt={inputPrompt.prompt} password={inputPrompt.password} onSubmit={onAnswerInput} />
                 )}
             </div>
-            <div className='flex shrink-0 flex-col items-center gap-0.5 opacity-0 transition-opacity group-hover/cell:opacity-100 group-focus-within/cell:opacity-100'>
-                <ToolbarButton label={isCode ? 'Make a text cell' : 'Make a code cell'} onPress={() => onRetype(isCode ? 'markdown' : 'code')}>
-                    {isCode ? <FileText size={14} /> : <Code size={14} />}
-                </ToolbarButton>
-                <ToolbarButton label='Move up' onPress={() => onMove(-1)} isDisabled={index === 0}>
-                    <ArrowUp size={14} />
-                </ToolbarButton>
-                <ToolbarButton label='Move down' onPress={() => onMove(1)} isDisabled={index === count - 1}>
-                    <ArrowDown size={14} />
-                </ToolbarButton>
-                <ToolbarButton label='Delete cell' onPress={onRemove}>
-                    <Trash2 size={14} />
-                </ToolbarButton>
+            {/* The actions column is taller than a one-line text cell; out of the flow it no longer
+                sets the cell's height, which spread a notebook's headings 100 px apart. */}
+            <div className='relative w-8 shrink-0 self-stretch'>
+                <div className='pointer-events-none absolute inset-x-0 top-0 z-10 flex flex-col items-center gap-0.5 opacity-0 transition-opacity group-hover/cell:pointer-events-auto group-hover/cell:opacity-100 group-focus-within/cell:pointer-events-auto group-focus-within/cell:opacity-100'>
+                    <ToolbarButton label={isCode ? 'Make a text cell' : 'Make a code cell'} onPress={() => onRetype(isCode ? 'markdown' : 'code')}>
+                        {isCode ? <FileText size={14} /> : <Code size={14} />}
+                    </ToolbarButton>
+                    <ToolbarButton label='Move up' onPress={() => onMove(-1)} isDisabled={index === 0}>
+                        <ArrowUp size={14} />
+                    </ToolbarButton>
+                    <ToolbarButton label='Move down' onPress={() => onMove(1)} isDisabled={index === count - 1}>
+                        <ArrowDown size={14} />
+                    </ToolbarButton>
+                    <ToolbarButton label='Delete cell' onPress={onRemove}>
+                        <Trash2 size={14} />
+                    </ToolbarButton>
+                </div>
             </div>
         </section>
     );

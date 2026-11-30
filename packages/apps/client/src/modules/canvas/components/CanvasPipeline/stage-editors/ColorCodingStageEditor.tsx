@@ -83,6 +83,17 @@ const ColorCodingStageEditor = ({
     const [maxInput, setMaxInput] = useState(() => (manualRange ? String(manualRange.max) : ''));
     const [isApplying, setIsApplying] = useState(false);
 
+    // The legend reads the range the next bake takes when the user typed one, else the one the
+    // shown model was baked with; before either there are no values to put on it.
+    const typedMin = parseNumericInput(minInput);
+    const typedMax = parseNumericInput(maxInput);
+    const bakedScene = config?.appliedScene?.scene;
+    const legendRange = typedMin !== null && typedMax !== null
+        ? { start: typedMin, end: typedMax }
+        : bakedScene && bakedScene.property === property && bakedScene.gradient === gradient
+            ? { start: Number(bakedScene.startValue), end: Number(bakedScene.endValue) }
+            : undefined;
+
     const canApply = Boolean(
         canMutateCanvas
         && trajectoryId
@@ -230,7 +241,7 @@ const ColorCodingStageEditor = ({
                         variant='canvas'
                     />
 
-                    <GradientPreview gradient={gradient} startValue={0} endValue={1} />
+                    <GradientPreview gradient={gradient} range={legendRange} />
 
                     <span className='text-xs text-muted'>
                         Range (leave blank to auto-compute on the cluster)

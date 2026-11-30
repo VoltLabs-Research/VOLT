@@ -177,9 +177,11 @@ export const RoleEditorModal = ({
                                                     isDisabled={isSystemRole || hasWildcard}
                                                     aria-label={`${action.label} permission for ${resource.label}`}
                                                 >
-                                                    <Checkbox.Control>
-                                                        <Checkbox.Indicator />
-                                                    </Checkbox.Control>
+                                                    <Checkbox.Content>
+                                                        <Checkbox.Control>
+                                                            <Checkbox.Indicator />
+                                                        </Checkbox.Control>
+                                                    </Checkbox.Content>
                                                 </Checkbox>
                                             </div>
                                         ))}
