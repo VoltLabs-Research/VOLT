@@ -4,6 +4,7 @@
 // workspace persists between visits and launches.
 import { BackendHost } from './BackendHost';
 import { BrowserStackStore } from './browser-stack-store';
+import { installPageWebSocket } from './page-websocket';
 import { DEFAULT_DAEMON_PORT, DEFAULT_SERVER_PORT, serverOriginFor } from '@volt/local-stack/defaults';
 import { provisionLocalStack, type PhaseRunner } from '@volt/local-stack/provision';
 import { localDaemonEnv, localServerEnv } from '@volt/local-stack/stack-env';
@@ -40,6 +41,8 @@ export const startBrowserStack = async (options: BrowserStackOptions): Promise<B
     const host = new BackendHost();
     // Provisioning reaches the server at its loopback origin, as it would on a Node machine.
     Object.assign(globalThis, { fetch: host.fetch });
+    // Before anything waits, so no socket of the page tries the network for its in-page backend.
+    installPageWebSocket(serverOrigin);
 
     let daemonFailure: string | null = null;
     host.onExit = (name, code) => {

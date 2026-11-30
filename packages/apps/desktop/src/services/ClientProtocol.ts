@@ -6,8 +6,9 @@ import { Readable } from 'node:stream';
 
 // The origin the window loads the web client from. Its requests never reach the network: the
 // window's session answers them from the client's build, and lets every other https request out.
-// An https origin keeps what the client builds from its own origin working as on a server
-// (socket.io makes its URLs with http or https only); .invalid is reserved never to resolve.
+// An https origin keeps what the client builds from its own origin working as on a server; its
+// websockets to it go over the stack's loopback network, never out. .invalid is reserved never to
+// resolve.
 export const CLIENT_ORIGIN = 'https://volt.invalid';
 
 // The window's session. Its storage, the origin's private file system where the stack keeps the

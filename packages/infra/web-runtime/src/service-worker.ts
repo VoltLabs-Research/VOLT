@@ -1,7 +1,7 @@
 // The service worker of a web client running its local stack: what the page asks of the backend (its
-// API and socket.io polling, and URLs on loopback hosts, which the server hands out for the daemon's
-// object gateway) is relayed to the stack over the loopback network, through the page that asked,
-// which hosts the backends' workers. Responses from the network get the COOP/COEP headers that make
+// API, and URLs on loopback hosts, which the server hands out for the daemon's object gateway) is
+// relayed to the stack over the loopback network, through the page that asked, which hosts the
+// backends' workers. Responses from the network get the COOP/COEP headers that make
 // the page cross-origin isolated, which the backends' SharedArrayBuffers need, wherever it is hosted.
 import { connectLoopbackThrough, isLoopbackHost, type MessageTarget } from './platform/loopback';
 import { bodyLength, loopbackFetch } from './platform/fetch';
@@ -32,8 +32,10 @@ interface ServiceWorkerScope {
 
 const scope = globalThis as unknown as ServiceWorkerScope;
 
-// The paths of the page's origin that the client sends to its backend.
-const SERVER_PATHS = ['/api/', '/socket.io/'];
+// The paths of the page's origin that the client sends to its backend. Its websockets never come
+// here (a service worker sees no websocket): the page opens them over the loopback network
+// (host/page-websocket.ts).
+const SERVER_PATHS = ['/api/'];
 
 const serverOrigin = serverOriginFor(DEFAULT_SERVER_PORT);
 
