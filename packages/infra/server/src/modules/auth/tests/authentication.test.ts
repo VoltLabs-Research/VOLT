@@ -39,6 +39,18 @@ describe('authentication', () => {
         expect(res.data().email).toBe(credentials.email);
     });
 
+    test('keeps the name as its owner wrote it', async () => {
+        const token = await signUp();
+        const renamed = await request(ctx.app, authRoutes.updateMyAccount, {
+            headers: bearer(token),
+            body: { fullName: '  Ada   McLovelace van der Berg ' }
+        });
+        expect(renamed.status).toBe(200);
+
+        const account = (await request(ctx.app, authRoutes.getMyAccount, { headers: bearer(token) })).data();
+        expect([account.firstName, account.lastName]).toEqual(['Ada', 'McLovelace van der Berg']);
+    });
+
     test('refuses a request without a token, and a token it did not sign', async () => {
         expectError(await request(ctx.app, authRoutes.getMyAccount), 401, 'Auth::Unauthorized');
         expectError(await request(ctx.app, authRoutes.getMyAccount, { headers: bearer('not-a-token') }), 401, 'Auth::InvalidToken');

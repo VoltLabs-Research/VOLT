@@ -18,8 +18,9 @@ export const normalizeEmail = (email: string): string => {
     return email.trim().toLowerCase();
 };
 
+// Only the spacing: a name is shown as its owner wrote it ("McAnders", "van der Berg").
 export const normalizeName = (name: string): string => {
-    return name.trim().toLowerCase();
+    return name.trim().replace(/\s+/g, ' ');
 };
 
 export const splitFullName = (fullName: string): SplitFullNameResult => {

@@ -95,7 +95,7 @@ describe('http', () => {
         });
 
         expect(res.status).toBe(200);
-        expect(res.data().firstName).toBe('grace');
+        expect(res.data().firstName).toBe('Grace');
     });
 
     test('answers an unknown body field and a malformed body as Readable does', async () => {
