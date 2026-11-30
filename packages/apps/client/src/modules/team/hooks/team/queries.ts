@@ -1,10 +1,6 @@
 import { teamRoutes } from '@volt/contracts/modules/team/routes';
-import { call } from '@pollium/readable-react/http/call';
 import { getData, setData } from '@pollium/readable-react/query/data';
-import { invalidate } from '@pollium/readable-react/query/useMutation';
 import { fetchQuery, useQuery } from '@pollium/readable-react/query/useQuery';
-import { useMutation as useLegacyMutation } from '@tanstack/react-query';
-import type { CreateTeamInput } from '@volt/contracts/modules/team/http';
 import type { Team } from '@volt/contracts/modules/team/domain';
 
 // The teams and their permissions change rarely and are read on every page, so they stay fresh a while.
@@ -39,13 +35,3 @@ export const useTeamPermissionsQuery = (teamId: string | null | undefined) => {
         select: (answer) => answer.permissions
     });
 };
-
-// PostAuthOnboarding is being edited by the user and still calls this with react-query's
-// mutateAsync; it moves to useMutation(teamRoutes.create) with that edit.
-export const useCreateTeamMutation = () => useLegacyMutation<Team, Error, CreateTeamInput>({
-    mutationFn: (body) => call(teamRoutes.create, { body }),
-    onSuccess: (team) => {
-        upsertLoadedTeam(team);
-        void invalidate(teamRoutes.listUserTeams);
-    }
-});
