@@ -6,6 +6,7 @@ import { ErrorSurface } from '@/shared/contracts/errors';
 import { reportError } from '@/shared/errors/core/report-error';
 import { sileo } from 'sileo';
 import { useCallback, useState } from 'react';
+import { publicLinkReach } from '@/modules/trajectory/utils/public-link-reach';
 
 interface TrajectoryVisibilityToggleProps {
     trajectoryId: string;
@@ -61,7 +62,7 @@ const TrajectoryVisibilityToggle = ({
                     Public visibility
                 </h4>
                 <p className='text-xs text-muted' id={descriptionId}>
-                    Anyone with the link can view this trajectory.
+                    {publicLinkReach()}
                 </p>
             </div>
             <Switch
