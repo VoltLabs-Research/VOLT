@@ -27,13 +27,14 @@ export class SocketGateway{
             await module.onInit();
         }
 
-        this.io = new Server(upgrades, {
+        // attach(), not the constructor: the constructor reads a target with no listen() as its options.
+        this.io = new Server({
             transports: ['websocket'],
             serveClient: false,
             pingTimeout: 20_000,
             pingInterval: 10_000,
             maxHttpBufferSize: 512 * 1024 * 1024
-        });
+        }).attach(upgrades);
         this.io.on('connection', (socket: Socket) => this.handleConnection(socket));
         return this.io;
     }
