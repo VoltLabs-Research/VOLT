@@ -58,6 +58,9 @@ const BACKENDS = [
         vendor: ['volt-dump-transform', 'zstd'],
         // The analysis plugins it runs keep their tables in DuckDB.
         globalPackages: ['@duckdb/duckdb-wasm'],
+        // Like the server's: its object gateway is a Readable app, so Fastify takes pino's Node logger,
+        // and its database opens through Readable's data source, which needs TypeORM's drivers.
+        nodeBuilds: ['pino', 'typeorm'],
         assets: [
             { source: 'dist/infra/cluster/src/modules/plugin/services/python' },
             { source: 'dist/infra/cluster/src/modules/trajectory/services/parsing/ase_export_bridge.py' }
