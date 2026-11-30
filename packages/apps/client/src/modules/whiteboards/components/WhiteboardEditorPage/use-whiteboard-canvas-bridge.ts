@@ -66,6 +66,8 @@ const useWhiteboardCanvasBridge = ({ whiteboardId }: UseWhiteboardCanvasBridgePr
         whiteboard,
         initialState,
         isLoading,
+        loadError,
+        reload,
         handleChange,
         mergeRemoteState,
         generateIdForFile: uploadFileId,
@@ -214,6 +216,8 @@ const useWhiteboardCanvasBridge = ({ whiteboardId }: UseWhiteboardCanvasBridgePr
     return {
         whiteboard,
         isLoading,
+        loadError,
+        reload,
         excalidrawApiRef,
         excalidrawInitialData,
         generateIdForFile,
