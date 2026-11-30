@@ -6,6 +6,8 @@ import type { CloseEvent, Data, MessageEvent } from 'ws';
 import { toBytes, type TeamClusterDaemonSessionAttachPayload } from '@voltstack/daemon-cluster-client';
 import type { BinarySessionInputPayload, ReverseChannelOutboundMessage } from '@shared/contracts/channel/binary-messages';
 import type { SessionCommandResult, SessionTransitionCoordinator } from '@modules/system/services/sessions/session-transitions';
+import type { RuntimeError } from '@pollium/readable-contracts/errors';
+import { DaemonSessionErrors } from '@volt/contracts/modules/cluster/daemon-errors';
 
 type WebSocketSessionAttachPayload = TeamClusterDaemonSessionAttachPayload & {
     protocols?: string[];
@@ -43,12 +45,12 @@ export class WebSocketSessionManager {
 
     async attachSession(payload: WebSocketSessionAttachPayload): Promise<SessionCommandResult> {
         if (!payload.targetUrl) {
-            return failSessionAttach(this.options.coordinator, payload.sessionId, 400, 'targetUrl is required');
+            return failSessionAttach(this.options.coordinator, payload.sessionId, DaemonSessionErrors.TargetUrlRequired(), 'targetUrl is required');
         }
 
         const sessionTransition = this.options.coordinator.beginSessionTransition(payload.sessionId);
         if (!sessionTransition) {
-            return failSessionAttach(this.options.coordinator, payload.sessionId, 409, 'Session attach is already in progress');
+            return failSessionAttach(this.options.coordinator, payload.sessionId, DaemonSessionErrors.AttachInProgress(), 'Session attach is already in progress');
         }
 
         try {
@@ -60,13 +62,13 @@ export class WebSocketSessionManager {
                 let openTimeout: ReturnType<typeof setTimeout> | null = null;
                 let attachSettled = false;
 
-                const resolveAttachFailure = (status: number, message: string): void => {
+                const resolveAttachFailure = (refusal: RuntimeError): void => {
                     if (attachSettled) {
                         return;
                     }
 
                     attachSettled = true;
-                    resolve(createSessionAttachFailureResult(status, message));
+                    resolve(createSessionAttachFailureResult(refusal));
                 };
 
                 const clearOpenTimeout = (): void => {
@@ -80,7 +82,7 @@ export class WebSocketSessionManager {
 
                 openTimeout = setTimeout(() => {
                     this.endSessionWithError(payload.sessionId, 'Reverse channel websocket attach timed out');
-                    resolveAttachFailure(504, 'Reverse channel websocket attach timed out');
+                    resolveAttachFailure(DaemonSessionErrors.AttachTimedOut());
                 }, SESSION_ATTACH_TIMEOUT_MS);
 
                 openTimeout.unref();
@@ -165,7 +167,7 @@ export class WebSocketSessionManager {
                     this.cleanupSession(payload.sessionId);
 
                     if (!isOpen) {
-                        resolveAttachFailure(502, attachFailureMessage);
+                        resolveAttachFailure(DaemonSessionErrors.AttachFailed());
                     }
                 };
 
@@ -216,7 +218,7 @@ export class WebSocketSessionManager {
             });
         } catch (error) {
             this.options.coordinator.endSessionTransition(sessionTransition);
-            return failSessionAttach(this.options.coordinator, payload.sessionId, 500, (error as Error).message);
+            return failSessionAttach(this.options.coordinator, payload.sessionId, DaemonSessionErrors.AttachFailed(), (error as Error).message);
         }
     }
 

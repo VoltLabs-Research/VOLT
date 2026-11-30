@@ -11,7 +11,6 @@ import type { Readable } from 'node:stream';
 import {
     type TeamClusterServiceExposureAccessMode,
     REVERSE_CHANNEL,
-    type TeamClusterDaemonErrorResult,
     type TeamClusterDaemonResponseType,
     type TeamClusterDaemonCommandAnswer
 } from '@voltstack/daemon-cluster-client';
@@ -44,11 +43,6 @@ const TIMEOUT_BY_CLASS: Record<NonNullable<TeamClusterDaemonCommandOptions['time
     default: 30_000,
     interactive: 10_000,
     'long-running-control-plane': 60_000
-};
-
-const readDaemonErrorResult = (data: unknown): TeamClusterDaemonErrorResult | null => {
-    const candidate = data as TeamClusterDaemonErrorResult | null;
-    return candidate?.status === 'error' ? candidate : null;
 };
 
 const readPayloadBytes = (payload?: object): number | undefined => {
@@ -108,35 +102,14 @@ class TeamClusterDaemonClient {
         }
     }
 
-    private throwDaemonError(
-        command: DaemonCommand,
-        status: number,
-        message: string | undefined,
-        errorResult: TeamClusterDaemonErrorResult | null,
-        logLabel: string
-    ): never {
-        const daemonCode = errorResult?.code || undefined;
-        const errorMessage = errorResult?.message
-            ?? message
-            ?? `Daemon command "${command}" failed with status ${status}`;
-
-        logger.warn(`${logLabel} command=${command} status=${status} code=${daemonCode} message=${errorMessage}`);
-
-        throw new UpstreamError(TeamClusterErrors.DaemonRequestFailed(daemonCode), status);
-    }
-
+    // A refusal's code is the detail of the server's own 502; its status still tells a missing thing apart.
     private unwrap<T>(command: DaemonCommand, response: TeamClusterDaemonCommandAnswer, logLabel: string): T {
-        if (!response.ok) {
-            this.throwDaemonError(command, response.status, response.message, readDaemonErrorResult(response.data?.data), logLabel);
+        if (!response.ok || response.status >= 400) {
+            logger.warn(`${logLabel} command=${command} status=${response.status} code=${response.error}`);
+            throw new UpstreamError(TeamClusterErrors.DaemonRequestFailed(response.error), response.status);
         }
 
-        const data = response.data?.data;
-        const errorResult = readDaemonErrorResult(data);
-        if (errorResult || response.status >= 400) {
-            this.throwDaemonError(command, response.status, response.message, errorResult, logLabel);
-        }
-
-        return data as T;
+        return response.data as T;
     }
 
     async command<T>(

@@ -1,5 +1,3 @@
-import ApplicationError from '@shared/errors/ApplicationError';
-import { ErrorCodes } from '@core/constants/error-codes';
 import { toTrajectoryFrameDumpObjectKey } from '@shared/storage/storage-codec';
 import { getObjectStore } from '@shared/storage/ClusterObjectStore';
 import { Command, commandGroupFactory } from '@shared/commands/command';
@@ -8,6 +6,7 @@ import { mapLimited } from '@shared/utilities/map-limited';
 import { readPositiveIntegerEnv } from '@shared/utilities/env';
 import { TEAM_CLUSTER_OBJECT_STORE_BUCKET } from '@voltstack/daemon-cluster-client';
 import { DaemonCommand } from '@volt/contracts/modules/cluster/daemon-commands';
+import { DaemonTrajectoryErrors } from '@volt/contracts/modules/cluster/daemon-errors';
 
 interface TrajectoryCloneFramePayload {
     timestep: number | string;
@@ -33,10 +32,7 @@ const readFrameTimestep = (frame: TrajectoryCloneFramePayload): number => {
     const timestep = typeof frame.timestep === 'string' ? Number(frame.timestep) : frame.timestep;
 
     if (!Number.isInteger(timestep)) {
-        throw ApplicationError.badRequest(
-            ErrorCodes.TRAJECTORY_CLONE_INVALID_TIMESTEP,
-            `Clone frame timestep must be an integer, received "${String(frame.timestep)}"`
-        );
+        throw DaemonTrajectoryErrors.CloneInvalidTimestep(String(frame.timestep));
     }
 
     return timestep;

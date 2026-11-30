@@ -1,4 +1,3 @@
-import { ErrorCodes } from '@core/constants/error-codes';
 import { getObjectStore } from '@shared/storage/ClusterObjectStore';
 import { getPluginListingRepository } from '@modules/plugin/models/PluginListingRepository';
 import { getQueueService } from '@shared/queues/QueueService';
@@ -11,7 +10,7 @@ import type {
     PluginListingFilter,
     PluginSubListingFilter
 } from '@modules/plugin/models/plugin-listing-repository-contract';
-import ApplicationError from '@shared/errors/ApplicationError';
+import { PluginSyncErrors } from '@volt/contracts/modules/cluster/daemon-errors';
 import { logger } from '@shared/logger';
 import type { QueueService } from '@shared/queues/QueueService';
 import { PLUGIN_WARMUP_QUEUE_NAME } from '@core/constants/queue-names';
@@ -74,14 +73,10 @@ export class PluginCommands {
                 };
             }
 
-            throw new ApplicationError(
-                ErrorCodes.PLUGIN_SYNC_UNAVAILABLE,
-                `Failed to verify plugin binary availability for ${payload.objectKey}`,
-                {
-                    statusCode: 503,
-                    cause: error
-                }
-            );
+            logger.warn({
+ err: error, objectKey: payload.objectKey 
+}, 'Could not verify the plugin binary');
+            throw PluginSyncErrors.Unavailable();
         }
     }
 

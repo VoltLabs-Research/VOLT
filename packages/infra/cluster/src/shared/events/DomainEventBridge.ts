@@ -7,7 +7,6 @@ import type {
     ClusterDaemonEventPublisher,
     ImmediateTransportMessage
 } from '@shared/events/cluster-daemon-event-publisher';
-import type { DaemonIdentity } from '@volt/contracts/modules/cluster/daemon-events';
 
 interface BufferedMessageEnvelope {
     readonly kind: 'buffered';
@@ -22,13 +21,9 @@ interface ImmediateMessageEnvelope {
 
 type TransportMessageEnvelope = BufferedMessageEnvelope | ImmediateMessageEnvelope;
 
-interface DomainEventTransportContext {
-    readonly messageContext: DaemonIdentity;
-}
-
+// The link signed the daemon in when it connected, so a message names nothing but what it reports.
 type DomainEventTransportMapper<TPayload extends object> = (
-    payload: TPayload,
-    context: DomainEventTransportContext
+    payload: TPayload
 ) => TransportMessageEnvelope | readonly TransportMessageEnvelope[] | null;
 
 type BoundDomainEventMapper = DomainEventTransportMapper<object>;
@@ -37,7 +32,6 @@ export type EventMapperSet = (bridge: DomainEventBridge) => void;
 
 export class DomainEventBridge {
     private readonly mappers = new Map<string, BoundDomainEventMapper>();
-    private messageContext: DaemonIdentity | null = null;
 
     constructor(private readonly publisher: ClusterDaemonEventPublisher) {}
 
@@ -49,22 +43,20 @@ export class DomainEventBridge {
             throw new Error(`Domain event already registered with DomainEventBridge: ${eventClass.eventName}`);
         }
 
-        this.mappers.set(eventClass.eventName, (payload, context) => mapper(payload as TPayload, context));
+        this.mappers.set(eventClass.eventName, (payload) => mapper(payload as TPayload));
     }
 
     subscribeAll(eventDispatcher: EventDispatcher): void {
-        const context: DomainEventTransportContext = { messageContext: this.getMessageContext() };
         for (const [name, mapper] of this.mappers) {
-            eventDispatcher.subscribe(name, (event) => this.handle(event, mapper, context));
+            eventDispatcher.subscribe(name, (event) => this.handle(event, mapper));
         }
     }
 
     private handle(
         event: IDomainEvent,
-        mapper: BoundDomainEventMapper,
-        context: DomainEventTransportContext
+        mapper: BoundDomainEventMapper
     ): void {
-        const result = mapper(event.payload, context);
+        const result = mapper(event.payload);
         if (result === null) {
             return;
         }
@@ -82,16 +74,5 @@ export class DomainEventBridge {
         }
 
         this.publisher.emitMessage(envelope.message);
-    }
-
-    private getMessageContext(): DaemonIdentity {
-        if (!this.messageContext) {
-            const client = this.publisher.client;
-            this.messageContext = {
-                daemonPassword: client.getDaemonPassword(),
-                teamClusterId: client.getTeamClusterId()
-            };
-        }
-        return this.messageContext;
     }
 }

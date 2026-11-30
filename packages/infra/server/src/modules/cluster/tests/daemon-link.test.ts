@@ -141,9 +141,7 @@ describe('the cluster daemon link', () => {
         const echo: DaemonLinkCommandHandler = async (request) => ({
             answer: {
  ok: true, status: 200, data: {
- status: 'success', data: {
  command: request.command, payload: request.payload 
-} 
 } 
 }
         });
@@ -181,21 +179,86 @@ describe('the cluster daemon link', () => {
 
         vi.spyOn(clusterDaemonLifecycleService, 'updateLifecycle').mockReturnValue(new Promise(() => undefined));
         await expect(link.request(DaemonCommand.RuntimeLifecycle, {
-            teamClusterId: cluster.id,
-            daemonPassword: cluster.password,
             status: TeamClusterStatus.Updating
         }, 100)).rejects.toThrow('Gateway::Timeout');
     });
 
-    test('refuses a lifecycle report for another cluster', async () => {
+    test('applies a lifecycle report to the cluster the link signed in as', async () => {
         const cluster = await createCluster();
+        const other = await createCluster();
         const link = await connect(cluster);
 
-        await expect(link.request(DaemonCommand.RuntimeLifecycle, {
-            teamClusterId: '0123456789abcdef01234567',
-            daemonPassword: cluster.password,
-            status: TeamClusterStatus.Updating
-        })).rejects.toThrow('ClusterDaemon::Unauthorized');
+        await link.request(DaemonCommand.RuntimeLifecycle, { status: TeamClusterStatus.Updating });
+
+        expect(await statusOf(cluster)).toBe(TeamClusterStatus.Updating);
+        expect(await statusOf(other)).not.toBe(TeamClusterStatus.Updating);
+    });
+
+    test('records a heartbeat event for the cluster the link signed in as', async () => {
+        const cluster = await createCluster();
+        const link = await connect(cluster, 'heartbeat');
+
+        link.send({
+ type: 'event', event: {
+ type: 'runtime-heartbeat', installedVersion: '9.9.9' 
+} 
+});
+
+        await vi.waitFor(async () => {
+            const entity = await TeamClusterEntity.findOneByOrFail({ id: cluster.id });
+            expect(entity.lastHeartbeatAt).not.toBeNull();
+            expect(entity.installedVersion).toBe('9.9.9');
+        });
+    });
+
+    test('ignores an exposure snapshot that names another cluster', async () => {
+        const cluster = await createCluster();
+        const link = await connect(cluster, 'events');
+        const replace = vi.spyOn(teamClusterReverseChannelService, 'replaceExposures');
+        const exposure = (teamClusterId: string) => ({
+            id: 'daemon:object-gateway',
+            teamClusterId,
+            teamId: teamClusterId,
+            sourceKind: TEAM_CLUSTER_SERVICE_EXPOSURE.SourceKind.Daemon,
+            exposureName: 'object-gateway',
+            accessModes: [TEAM_CLUSTER_SERVICE_EXPOSURE.AccessMode.Http],
+            targetHost: '127.0.0.1',
+            targetPort: 1,
+            status: TEAM_CLUSTER_SERVICE_EXPOSURE.Status.Active,
+            labels: {}
+        });
+
+        link.send({
+ type: 'event', event: {
+ type: 'exposure-snapshot', exposures: [exposure('0123456789abcdef01234567')] 
+} 
+});
+        link.send({
+ type: 'event', event: {
+ type: 'exposure-snapshot', exposures: [exposure(cluster.id)] 
+} 
+});
+
+        await vi.waitFor(() => expect(replace).toHaveBeenCalledTimes(1));
+        expect(replace).toHaveBeenCalledWith(cluster.id, [exposure(cluster.id)]);
+    });
+
+    test('relays a daemon refusal as a 502 whose detail is the daemon code', async () => {
+        const cluster = await createCluster();
+        const link = await connect(cluster);
+        link.answerCommands(async () => ({
+ answer: {
+ ok: false, status: 422, error: 'Filter::EmptyResult' 
+} 
+}));
+
+        const failure = await teamClusterDaemonClient.command(cluster.id, DaemonCommand.RuntimeQueuesSnapshot).catch((error: unknown) => error);
+
+        expect(failure).toMatchObject({
+            message: 'TeamCluster::DaemonRequestFailed:Filter::EmptyResult',
+            statusCode: 502,
+            upstreamStatus: 422
+        });
     });
 
     test('returns a buffer answer as the frame bytes', async () => {
@@ -332,17 +395,13 @@ describe('the cluster daemon link', () => {
         const older = await connect(cluster);
         older.answerCommands(async () => ({
  answer: {
- ok: true, status: 200, data: {
- status: 'success', data: 'older' 
-} 
+ ok: true, status: 200, data: 'older' 
 } 
 }));
         const newer = await connect(cluster);
         newer.answerCommands(async () => ({
  answer: {
- ok: true, status: 200, data: {
- status: 'success', data: 'newer' 
-} 
+ ok: true, status: 200, data: 'newer' 
 } 
 }));
 
@@ -363,9 +422,7 @@ describe('the cluster daemon link', () => {
         const link = open(cluster);
         link.answerCommands(async () => ({
  answer: {
- ok: true, status: 200, data: {
- status: 'success', data: 'late' 
-} 
+ ok: true, status: 200, data: 'late' 
 } 
 }));
 

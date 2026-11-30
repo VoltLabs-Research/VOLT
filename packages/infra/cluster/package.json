@@ -16,12 +16,15 @@
     "lint": "eslint .",
     "predev": "node scripts/fetch-dump-transform.mjs && node scripts/fetch-zstd.mjs",
     "start": "node scripts/start.js",
+    "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
     "@dagrejs/graphlib": "^4.0.1",
     "@duckdb/node-api": "^1.5.2-r.1",
     "@isaacs/ttlcache": "^2.1.4",
+    "@pollium/readable": "^0.5.0",
+    "@pollium/readable-contracts": "^0.5.0",
     "@voltstack/daemon-cluster-client": "workspace:*",
     "@voltstack/headless-rasterizer": "^1.0.0",
     "@voltstack/lammps-io": "^2.1.0",
@@ -32,8 +35,8 @@
     "chart.js": "^4.5.1",
     "chartjs-node-canvas": "^5.0.0",
     "dockerode": "^4.0.9",
-    "express": "^5.1.0",
     "fast-glob": "^3.3.3",
+    "fastify": "^5.12.5",
     "jose": "^5.10.0",
     "jsonata": "^2.1.0",
     "pg": "^8.16.3",
@@ -50,7 +53,6 @@
   "devDependencies": {
     "@types/archiver": "^7.0.0",
     "@types/dockerode": "^3.3.47",
-    "@types/express": "^5.0.3",
     "@types/node": "^25.0.8",
     "@types/pg": "^8.15.5",
     "@types/unzipper": "^0.10.11",
@@ -60,7 +62,8 @@
     "eslint": "^9.39.5",
     "tsc-alias": "^1.8.16",
     "tsx": "^4.21.0",
-    "typescript": "^5.9.3"
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.10"
   },
   "coreToolkitTools": {
     "repository": "VoltLabs-Research/CoreToolkit",

@@ -9,7 +9,6 @@ import type {
     AnalysisProvenanceEvent,
     AnalysisStageStatusEvent,
     AnalysisStageStatusReport,
-    DaemonIdentity,
     DebugLogChunk,
     DebugLogChunkEvent
 } from '@volt/contracts/modules/cluster/daemon-events';
@@ -17,20 +16,16 @@ import type {
 type AnalysisJobCompletionPayload = AnalysisJobReport & { error?: string };
 
 export const createAnalysisProvenanceMessage = (
-    context: DaemonIdentity,
     payload: AnalysisProvenance
 ): AnalysisProvenanceEvent => ({
     type: 'analysis-provenance',
-    ...context,
     ...payload
 });
 
 export const createAnalysisJobStatusMessage = (
-    context: DaemonIdentity,
     payload: AnalysisJobReport
 ): AnalysisJobStatusEvent => ({
     type: 'analysis-job-status',
-    ...context,
     ...payload,
     status: JobStatus.Running
 });
@@ -42,22 +37,18 @@ export const createAnalysisJobStatusDedupeKey = (
 };
 
 export const createAnalysisJobCompletionMessage = (
-    context: DaemonIdentity,
     payload: AnalysisJobCompletionPayload
 ): AnalysisJobCompletionEvent => ({
     type: 'analysis-job-completion',
-    ...context,
     ...payload,
     ...(payload.error !== undefined ? { error: payload.error } : {}),
     success: payload.error === undefined
 });
 
 export const createAnalysisStageStatusMessage = (
-    context: DaemonIdentity,
     payload: AnalysisStageStatusReport
 ): AnalysisStageStatusEvent => ({
     type: 'analysis-stage-status',
-    ...context,
     ...payload
 });
 
@@ -74,19 +65,15 @@ export const createAnalysisJobCompletionDedupeKey = (
 };
 
 export const createAnalysisLogChunkMessage = (
-    context: DaemonIdentity,
     payload: AnalysisLogChunk
 ): AnalysisLogChunkEvent => ({
     type: 'analysis-log-chunk',
-    ...context,
     ...payload
 });
 
 export const createDebugLogChunkMessage = (
-    context: DaemonIdentity,
     payload: DebugLogChunk
 ): DebugLogChunkEvent => ({
     type: 'debug-log-chunk',
-    ...context,
     ...payload
 });

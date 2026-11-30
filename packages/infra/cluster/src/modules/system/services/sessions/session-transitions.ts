@@ -1,5 +1,6 @@
 import type { ReverseChannelOutboundMessage } from '@shared/contracts/channel/binary-messages';
 import type { CommandResult } from '@voltstack/daemon-cluster-client';
+import type { RuntimeError } from '@pollium/readable-contracts/errors';
 
 export type SessionCommandResult = CommandResult<object | null>;
 
@@ -20,25 +21,23 @@ export interface SessionTransitionCoordinator {
 }
 
 
-export const createSessionAttachFailureResult = (status: number, message: string): SessionCommandResult => ({
-    status,
-    data: {
-        status: 'error',
-        message
-    }
+export const createSessionAttachFailureResult = (refusal: RuntimeError): SessionCommandResult => ({
+    status: refusal.statusCode,
+    error: refusal.message
 });
 
+// The session's own end frame carries the reason as text, the command's answer its code.
 export const failSessionAttach = (
     coordinator: SessionTransitionCoordinator,
     sessionId: string,
-    status: number,
-    message: string
+    refusal: RuntimeError,
+    reason: string
 ): SessionCommandResult => {
     coordinator.emitMessage({
         type: 'session-end',
         sessionId,
-        error: message
+        error: reason
     });
 
-    return createSessionAttachFailureResult(status, message);
+    return createSessionAttachFailureResult(refusal);
 };

@@ -1,5 +1,3 @@
-import { ErrorCodes } from '@core/constants/error-codes';
-import ApplicationError from '@shared/errors/ApplicationError';
 import { WorkflowSession } from '@modules/analysis/services/workflow/WorkflowSession';
 import { buildItemAnalysisJob } from '@modules/analysis/services/analysis-job-factory';
 import type {
@@ -13,6 +11,7 @@ import type {
     PlannedExecutionItem
 } from '@shared/contracts/types/http-analysis';
 import { NodeType, EntrypointType } from '@volt/contracts/modules/plugin/enums';
+import { AnalysisStartErrors } from '@volt/contracts/modules/cluster/daemon-errors';
 
 interface PlanAnalysisWorkflowInput {
     input: AnalysisStartRequestWithTrace;
@@ -33,10 +32,7 @@ export const planAnalysisWorkflow = async (
     const entrypoint = workflow.nodes.find((node) => node.type === NodeType.ENTRYPOINT)?.data.entrypoint;
 
     if (!entrypoint?.binaryObjectPath || !entrypoint.arguments) {
-        throw ApplicationError.badRequest(
-            ErrorCodes.ANALYSIS_START_INVALID_ENTRYPOINT,
-            'Daemon workflow entrypoint is invalid'
-        );
+        throw AnalysisStartErrors.InvalidEntrypoint();
     }
 
     const planRequest: WorkflowExecutionRequest = {
@@ -47,10 +43,7 @@ export const planAnalysisWorkflow = async (
     const plan = await workflowEngine.planExecutionStrategy(planRequest);
 
     if (!plan || plan.items.length === 0) {
-        throw ApplicationError.unprocessableEntity(
-            ErrorCodes.ANALYSIS_START_EMPTY_EXECUTION_PLAN,
-            'No items after daemon workflow planning'
-        );
+        throw AnalysisStartErrors.EmptyExecutionPlan();
     }
 
     const plannedItems = plan.items as PlannedExecutionItem[];
@@ -64,10 +57,7 @@ export const planAnalysisWorkflow = async (
     const jobs: AnalysisQueueJobPayload[] = plannedItems.map((item, index) => {
         const timestep = item.timestep ?? item.frame;
         if (timestep === undefined) {
-            throw ApplicationError.unprocessableEntity(
-                ErrorCodes.ANALYSIS_START_MISSING_TIMESTEP,
-                `Missing timestep for analysis job ${input.analysisId}-${index}`
-            );
+            throw AnalysisStartErrors.MissingTimestep(String(index));
         }
 
         return buildItemAnalysisJob(factoryContext, item, index, timestep);

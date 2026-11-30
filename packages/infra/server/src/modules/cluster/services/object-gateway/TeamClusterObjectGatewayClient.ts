@@ -36,10 +36,10 @@ import type {
     TeamClusterObjectGatewayComposeRequest
 } from '@shared/contracts/types/TeamClusterObjectGateway';
 import {
-    type TeamClusterObjectGatewayJsonError,
     type TeamClusterObjectGatewayJsonListResponse,
     TEAM_CLUSTER_DIRECT_ACCESS_TOKEN_HEADER
 } from '@voltstack/daemon-cluster-client';
+import type { ApiError, ApiResponse } from '@pollium/readable-contracts/http';
 import logger from '@shared/logger';
 import { UpstreamError, isNotFound } from '@shared/errors/upstream-error';
 import { ClusterObjectErrors } from '@volt/contracts/modules/cluster/errors';
@@ -224,7 +224,7 @@ class TeamClusterObjectGatewayClient {
         operation: ObjectGatewayOperationName
     ): Promise<T> {
         const response = await this.fetch(teamClusterId, options, operation);
-        return JSON.parse((await buffer(response.stream)).toString('utf8')) as T;
+        return (JSON.parse((await buffer(response.stream)).toString('utf8')) as ApiResponse<T>).data;
     }
 
     private async fetch(
@@ -323,16 +323,18 @@ class TeamClusterObjectGatewayClient {
     ): Promise<RuntimeError> {
         const payloadBuffer = await buffer(response.stream);
 
-        let payload: TeamClusterObjectGatewayJsonError | undefined;
+        // A HEAD refusal has no body, and a proxy in between may answer with anything.
+        let code: string | undefined;
         try {
-            payload = JSON.parse(payloadBuffer.toString('utf8')) as TeamClusterObjectGatewayJsonError;
+            const { error } = JSON.parse(payloadBuffer.toString('utf8')) as Partial<ApiError>;
+            code = typeof error === 'string' ? error : undefined;
         } catch {
-            payload = undefined;
+            code = undefined;
         }
 
-        logger.warn(`@object-gateway: ${operation} failed status=${response.statusCode} code=${payload?.code} message=${payload?.message}`);
+        logger.warn(`@object-gateway: ${operation} failed status=${response.statusCode} code=${code}`);
 
-        return new UpstreamError(ClusterObjectErrors.GatewayFailed(payload?.code || undefined), response.statusCode);
+        return new UpstreamError(ClusterObjectErrors.GatewayFailed(code), response.statusCode);
     }
 }
 

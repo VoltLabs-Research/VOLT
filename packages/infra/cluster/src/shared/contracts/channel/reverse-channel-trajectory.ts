@@ -1,5 +1,4 @@
 import type {
-    DaemonIdentity,
     DaemonJobStatus,
     GlbJobStatusEvent,
     RasterJobStatusEvent,
@@ -18,22 +17,18 @@ const toStatusReport = (payload: TrajectoryJobStatusPayload, status: DaemonJobSt
 });
 
 export const createRasterJobStatusMessage = (
-    context: DaemonIdentity,
     payload: TrajectoryJobStatusPayload,
     status: DaemonJobStatus
 ): RasterJobStatusEvent => ({
     type: 'trajectory-raster-job-status',
-    ...context,
     ...toStatusReport(payload, status)
 });
 
 export const createGlbJobStatusMessage = (
-    context: DaemonIdentity,
     payload: TrajectoryJobStatusPayload,
     status: DaemonJobStatus
 ): GlbJobStatusEvent => ({
     type: 'trajectory-glb-job-status',
-    ...context,
     ...toStatusReport(payload, status)
 });
 

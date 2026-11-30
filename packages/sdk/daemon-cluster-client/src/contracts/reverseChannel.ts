@@ -1,4 +1,3 @@
-import type { RuntimeProgressEvent } from './events';
 import type { TeamClusterServiceExposure, TeamClusterServiceExposureAccessMode } from './exposure';
 
 type ValueOf<T> = T[keyof T];
@@ -52,24 +51,14 @@ export interface TeamClusterDaemonCommandRequest {
     streamId?: string;
 };
 
-export interface TeamClusterDaemonSuccessEnvelope<T> {
-    status: 'success';
-    data: T;
-};
-
-export interface TeamClusterDaemonErrorResult {
-    status: 'error';
-    code: string;
-    message: string;
-};
-
-// A daemon's answer to a `command` request. A buffer answer carries its body as the frame's bytes.
+// A daemon's answer to a `command` request, shaped like a Readable answer: `data` when it ran, `error`
+// (a `Domain::Cause` code) when it refused or failed. A buffer answer carries its body as the frame's bytes.
 export interface TeamClusterDaemonCommandAnswer<T = unknown> {
     ok: boolean;
     status: number;
-    data?: TeamClusterDaemonSuccessEnvelope<T | TeamClusterDaemonErrorResult>;
+    data?: T;
+    error?: string;
     headers?: TeamClusterDaemonSocketHeaders;
-    message?: string;
 };
 
 export interface TeamClusterDaemonSocketStreamPayload {
@@ -178,16 +167,6 @@ export interface TeamClusterDaemonTunnelClosePayload {
     code?: number;
     message?: string;
 };
-
-export interface TeamClusterDaemonContainerCreateProgress {
-    operationId: string;
-    step?: string;
-    image?: string;
-    containerName?: string;
-    containerId?: string;
-};
-
-export type TeamClusterDaemonRuntimeProgressPayload = RuntimeProgressEvent & { type: 'runtime-progress' };
 
 // Everything a daemon reports that is not an answer (job events, heartbeats, exposure snapshots,
 // log chunks) travels as one `event` frame; the server reads `event.type`.

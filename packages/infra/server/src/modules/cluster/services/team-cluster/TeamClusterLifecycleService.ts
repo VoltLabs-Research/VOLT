@@ -42,7 +42,6 @@ interface TeamClusterLifecycleUpdate {
 
 export interface RecordHeartbeatInput {
     teamClusterId: string;
-    daemonPassword: string;
     installedVersion?: string;
     roleConfig?: TeamClusterRuntimeRoleConfig;
     metrics?: TeamClusterDaemonHeartbeatMetrics;
@@ -85,11 +84,10 @@ class TeamClusterLifecycleService {
 
     async updateLifecycleStatus(
         teamClusterId: string,
-        daemonPassword: string,
         status: TeamClusterStatus,
         installedVersion?: string
     ): Promise<TeamClusterView> {
-        const teamCluster = await daemonCredentialGuard.requireByDaemonPassword(teamClusterId, daemonPassword);
+        const teamCluster = await this.requireTeamClusterById(teamClusterId);
 
         const updatedTeamCluster = await this.persistLifecycleUpdate(teamCluster, {
             status,
@@ -103,7 +101,7 @@ class TeamClusterLifecycleService {
     }
 
     async recordHeartbeat(input: RecordHeartbeatInput): Promise<TeamClusterView> {
-        const teamCluster = await daemonCredentialGuard.requireByDaemonPassword(input.teamClusterId, input.daemonPassword);
+        const teamCluster = await this.requireTeamClusterById(input.teamClusterId);
         const updatedTeamCluster = await this.persistLifecycleUpdate(teamCluster, {
             status: teamCluster.props.status,
             installedVersion: input.installedVersion,
@@ -158,10 +156,6 @@ class TeamClusterLifecycleService {
         return toTeamClusterView(updatedTeamCluster);
     }
 
-    async authenticateDaemonConnection(teamClusterId: string, daemonPassword: string): Promise<void> {
-        await daemonCredentialGuard.requireByDaemonPassword(teamClusterId, daemonPassword);
-    }
-
     async markDeleting(teamClusterId: string): Promise<TeamClusterView> {
         const teamCluster = await this.requireTeamClusterById(teamClusterId);
         const updatedTeamCluster = await this.persistLifecycleUpdate(teamCluster, {
@@ -171,11 +165,6 @@ class TeamClusterLifecycleService {
         });
 
         return toTeamClusterView(updatedTeamCluster);
-    }
-
-    async completeDeletion(teamClusterId: string, daemonPassword: string): Promise<void> {
-        const teamCluster = await daemonCredentialGuard.requireByDaemonPassword(teamClusterId, daemonPassword);
-        await this.deleteTeamCluster(teamCluster);
     }
 
     async finalizeDeletingClustersByEvidence(cutoff: Date): Promise<number> {

@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { PlaneProcessSupervisor } from '@shared/planes/PlaneProcessSupervisor';
 import type { ChildProcess } from 'node:child_process';
 import type { DaemonConfig } from '@core/config/daemon';
+import { DaemonCommandErrors } from '@volt/contracts/modules/cluster/daemon-errors';
 import {
     REVERSE_CHANNEL,
     type CommandResult,
@@ -146,14 +147,6 @@ export class ControlPlaneProcessClient extends PlaneProcessSupervisor {
         return this;
     }
 
-    getTeamClusterId(): string {
-        return this.config.teamClusterId;
-    }
-
-    getDaemonPassword(): string {
-        return this.config.daemonPassword;
-    }
-
     protected override onProcessSpawned(child: ChildProcess): void {
         child.on('message', (message) => {
             void this.handleChildMessage(message as ControlPlaneChildMessage);
@@ -237,8 +230,8 @@ export class ControlPlaneProcessClient extends PlaneProcessSupervisor {
         const handler = this.handlers.get(command);
         if (!handler) {
             this.sendCommandResponse(ipcRequestId, {
- ok: false, status: 404, message: `Unknown daemon command: ${command}` 
-});
+                ok: false, status: 404, error: DaemonCommandErrors.Unknown(command).message
+            });
             return;
         }
 
@@ -249,23 +242,29 @@ export class ControlPlaneProcessClient extends PlaneProcessSupervisor {
             const messageText = errorMessage(error);
             this.notifyError(new Error(`Handler error for command ${command}: ${messageText}`));
             this.sendCommandResponse(ipcRequestId, {
- ok: false, status: 500, message: messageText 
+ ok: false, status: 500, error: 'Server::Internal' 
 });
         }
     }
 
     private respond(message: InboundCommand, result: CommandResult): void {
+        if (result.error) {
+            this.sendCommandResponse(message.ipcRequestId, {
+ ok: false, status: result.status ?? 500, error: result.error 
+});
+            return;
+        }
+
         const status = result.status ?? 200;
         const headers = result.headers;
 
         if (result.stream) {
             if (message.responseType !== REVERSE_CHANNEL.ResponseType.Stream || !message.streamId) {
                 void result.stream.cancel().catch(() => undefined);
+                const refusal = DaemonCommandErrors.StreamNotRequested(message.command);
                 this.sendCommandResponse(message.ipcRequestId, {
-                    ok: false,
-                    status: 406,
-                    message: `Command "${message.command}" answers with a stream, which the request did not ask for`
-                });
+ ok: false, status: refusal.statusCode, error: refusal.message 
+});
                 return;
             }
 
@@ -284,13 +283,7 @@ export class ControlPlaneProcessClient extends PlaneProcessSupervisor {
         }
 
         this.sendCommandResponse(message.ipcRequestId, {
-            ok: true,
-            status,
-            headers,
-            data: {
-                status: 'success',
-                data: result.data
-            }
+            ok: true, status, headers, data: result.data
         });
     }
 

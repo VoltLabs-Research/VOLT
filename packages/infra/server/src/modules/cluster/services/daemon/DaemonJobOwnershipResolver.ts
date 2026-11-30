@@ -25,8 +25,8 @@ export interface ResolvedAnalysisOwnership extends ResolvedTrajectoryOwnership {
 
 type AnalysisOwnershipQuery = Pick<
     AnalysisJobCompletionEvent,
-    'teamClusterId' | 'analysisId' | 'teamId' | 'trajectoryId' | 'timestep'
->;
+    'analysisId' | 'teamId' | 'trajectoryId' | 'timestep'
+> & { teamClusterId: string };
 
 type TrajectoryOwnershipQuery = Pick<RasterJobStatusEvent, 'trajectoryId' | 'teamId' | 'timestep'>;
 

@@ -14,19 +14,19 @@ import {
 import type { DaemonJobStatus } from '@volt/contracts/modules/cluster/daemon-events';
 
 export const registerPluginEventMappers: EventMapperSet = (bridge: DomainEventBridge): void => {
-    registerStatusTriple<Parameters<typeof createArtifactUploadJobStatusMessage>[1], DaemonJobStatus>({
+    registerStatusTriple<Parameters<typeof createArtifactUploadJobStatusMessage>[0], DaemonJobStatus>({
         bridge,
         events: {
             running: ArtifactUploadStartedEvent,
             completed: ArtifactUploadCompletedEvent,
             failed: ArtifactUploadFailedEvent
         },
-        buildMessage: (ctx, payload, status) => createArtifactUploadJobStatusMessage(ctx, payload, status),
-        buildDedupeKey: (payload, status) => createArtifactUploadJobStatusDedupeKey(payload, status)
+        buildMessage: createArtifactUploadJobStatusMessage,
+        buildDedupeKey: createArtifactUploadJobStatusDedupeKey
     });
 
-    bridge.register(SceneArtifactBatchReportedEvent, (payload, { messageContext }) => ({
+    bridge.register(SceneArtifactBatchReportedEvent, (payload) => ({
         kind: 'buffered',
-        message: createSceneArtifactUpsertBatchMessage(messageContext, payload)
+        message: createSceneArtifactUpsertBatchMessage(payload)
     }));
 };

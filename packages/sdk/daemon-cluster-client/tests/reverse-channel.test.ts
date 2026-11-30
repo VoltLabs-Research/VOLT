@@ -49,7 +49,7 @@ describe('ReverseChannelBridge command dispatch', () => {
 
         assert.equal(answer.ok, true);
         assert.equal(answer.status, 202);
-        assert.deepEqual(answer.data, { status: 'success', data: { removed: true } });
+        assert.deepEqual(answer.data, { removed: true });
         assert.equal(body, undefined);
     });
 
@@ -91,6 +91,16 @@ describe('ReverseChannelBridge command dispatch', () => {
 
         assert.equal(answer.ok, false);
         assert.equal(answer.status, 404);
+        assert.equal(answer.error, 'DaemonCommand::Unknown:does.not.exist');
+    });
+
+    it('answers a refusal with its code and status', async () => {
+        const bridge = new ReverseChannelBridge();
+        bridge.registerHandler('trajectory.clone', { handle: () => ({ status: 400, error: 'DaemonTrajectory::CloneInvalidTimestep' }) });
+
+        const { answer } = await bound(bridge).ask({ command: 'trajectory.clone', responseType: 'json' });
+
+        assert.deepEqual(answer, { ok: false, status: 400, error: 'DaemonTrajectory::CloneInvalidTimestep' });
     });
 
     it('answers 500 and notifies on handler error', async () => {
@@ -107,6 +117,7 @@ describe('ReverseChannelBridge command dispatch', () => {
 
         assert.equal(answer.ok, false);
         assert.equal(answer.status, 500);
+        assert.equal(answer.error, 'Server::Internal');
         assert.equal(errors.length, 1);
     });
 

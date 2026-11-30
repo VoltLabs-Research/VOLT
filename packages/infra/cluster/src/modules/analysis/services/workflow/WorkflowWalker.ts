@@ -1,4 +1,3 @@
-import { ErrorCodes } from '@core/constants/error-codes';
 import type {
     WorkflowExecutionContext,
     WorkflowGraph,
@@ -9,7 +8,6 @@ import type {
 import type { WorkflowNodeExecutor } from '@modules/analysis/services/workflow/WorkflowNodeExecutor';
 import type { WorkflowScheduler } from '@modules/analysis/services/workflow/WorkflowScheduler';
 import type { WorkflowSession } from '@modules/analysis/services/workflow/WorkflowSession';
-import ApplicationError from '@shared/errors/ApplicationError';
 import { NodeType } from '@volt/contracts/modules/plugin/enums';
 import type { IWorkflowNode } from '@volt/contracts/modules/plugin/workflow';
 
@@ -34,32 +32,24 @@ export interface WorkflowTraceCounter {
     value: number;
 }
 
-interface WorkflowTraceDetails {
-    trace: InlineWorkflowTraceNode[];
+// A workflow that failed part way, with the trace of what ran. It never leaves the daemon: the runtime
+// reads the trace back and reports the failure with its message.
+class WorkflowTraceError extends Error {
+    constructor(message: string, readonly trace: InlineWorkflowTraceNode[], cause?: unknown) {
+        super(message, { cause });
+        this.name = 'WorkflowTraceError';
+    }
 }
-
-const WORKFLOW_TRACE_ERROR_CODE = ErrorCodes.WORKFLOW_TRACE;
 
 export const createWorkflowTraceFailure = (
     message: string,
     trace: InlineWorkflowTraceNode[],
     cause?: unknown
-): ApplicationError => {
-    return new ApplicationError(WORKFLOW_TRACE_ERROR_CODE, message, {
-        statusCode: 500,
-        details: { trace } satisfies WorkflowTraceDetails,
-        cause
-    });
-};
+): Error => new WorkflowTraceError(message, trace, cause);
 
-export const readWorkflowTrace = (error: unknown): InlineWorkflowTraceNode[] | undefined => {
-    if (!(error instanceof ApplicationError) || error.code !== WORKFLOW_TRACE_ERROR_CODE) {
-        return undefined;
-    }
-
-    const details = error.details as WorkflowTraceDetails | undefined;
-    return details?.trace;
-};
+export const readWorkflowTrace = (error: unknown): InlineWorkflowTraceNode[] | undefined => (
+    error instanceof WorkflowTraceError ? error.trace : undefined
+);
 
 const MAX_TRACE_STRING_LENGTH = 8 * 1024;
 

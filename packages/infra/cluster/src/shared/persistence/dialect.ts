@@ -1,15 +1,7 @@
+import { SQLITE_URL_SCHEME, dialectOf, type DatabaseDialect } from '@pollium/readable/database/dialect';
 import { DAEMON_PATHS } from '@core/config/paths';
 
-export type DatabaseDialect = 'postgres' | 'sqlite';
-
-const SQLITE_URL_SCHEME = 'sqlite:';
-
-export const resolveDatabaseDialect = (databaseUrl: string): DatabaseDialect =>
-    databaseUrl.startsWith(SQLITE_URL_SCHEME) ? 'sqlite' : 'postgres';
-
-export const sqliteDatabasePath = (databaseUrl: string): string =>
-    databaseUrl.slice(SQLITE_URL_SCHEME.length);
-
+// A daemon with no DATABASE_URL keeps its state in a SQLite file under its own data folder.
 export const resolveDatabaseUrl = (): string => process.env.DATABASE_URL || `${SQLITE_URL_SCHEME}${DAEMON_PATHS.database}`;
 
-export const getDatabaseDialect = (): DatabaseDialect => resolveDatabaseDialect(resolveDatabaseUrl());
+export const getDatabaseDialect = (): DatabaseDialect => dialectOf(resolveDatabaseUrl());

@@ -2,14 +2,10 @@ import type { AnalysisStageKind, AnalysisStageStatus } from '../analysis/domain'
 import type { JobStatus } from '../jobs/domain';
 import type { SceneArtifactParams, SceneArtifactSourceType, SceneArtifactStatus } from '../trajectory/domain';
 
-// Messages the daemon reports to the server over its event channel.
+// Messages the daemon reports to the server over its event channel. They name no cluster: the
+// connection they arrive on was signed in as one, and that is the cluster they are about.
 
-export interface DaemonIdentity{
-    teamClusterId: string;
-    daemonPassword: string;
-}
-
-type DaemonEvent<TType extends string, TPayload extends object> = DaemonIdentity & TPayload & { type: TType };
+type DaemonEvent<TType extends string, TPayload extends object> = TPayload & { type: TType };
 
 export interface DaemonJobIdentity{
     jobId: string;

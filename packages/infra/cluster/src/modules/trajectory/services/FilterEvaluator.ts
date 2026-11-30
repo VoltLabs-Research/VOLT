@@ -1,9 +1,7 @@
-import { ErrorCodes } from '@core/constants/error-codes';
 import { singleton } from '@shared/utilities/singleton';
 import { getTrajectoryParser } from '@modules/trajectory/services/parsing/TrajectoryParser';
 import { getPluginPropertyStore } from '@modules/plugin/services/ParquetPluginPropertyStore';
 import spatialAssembler from '@voltstack/spatial-assembler';
-import ApplicationError from '@shared/errors/ApplicationError';
 import { toBytes, type BinaryChunk } from '@voltstack/daemon-cluster-client';
 import {
     buildCategoricalColors,
@@ -22,6 +20,7 @@ import type { ComparisonOperator } from '@modules/trajectory/services/particle-f
 import type { ParsedTrajectory, TrajectoryParser } from '@modules/trajectory/services/parsing/TrajectoryParser';
 import type { PluginPropertyStore } from '@modules/plugin/services/properties/PluginPropertyStore';
 import type { NativeFilterPreview } from '@volt/contracts/modules/trajectory/daemon';
+import { FilterErrors } from '@volt/contracts/modules/cluster/daemon-errors';
 
 export interface PreviewFilterInput {
     trajectoryId: string;
@@ -117,11 +116,7 @@ export class FilterEvaluator {
         const mask = toBytes(input.mask);
 
         if (mask.length !== atomCount) {
-            throw ApplicationError.badRequest(
-                ErrorCodes.FILTER_MASK_LENGTH_MISMATCH,
-                `Mask length (${mask.length}) does not match trajectory atom count (${atomCount}) ` +
-                `at timestep ${input.timestep}.`
-            );
+            throw FilterErrors.MaskLengthMismatch(`${mask.length}/${atomCount}`);
         }
 
         const { buffer, atomsResult } = input.action === 'delete'
@@ -142,11 +137,7 @@ export class FilterEvaluator {
     ): { buffer: Buffer; atomsResult: number } {
         const retained = selectAtomsByMask(parsed.positions, parsed.types, invertMask(mask));
         if (retained.count === 0) {
-            throw ApplicationError.unprocessableEntity(
-                ErrorCodes.FILTER_EMPTY_RESULT,
-                `Particle filter removed all ${mask.length} atom(s); the resulting model would be empty. ` +
-                'Adjust the filter so that at least one atom is retained.'
-            );
+            throw FilterErrors.EmptyResult();
         }
 
         const buffer: Buffer = spatialAssembler.generateGLB(

@@ -76,8 +76,6 @@ export class VoltCloudConnection {
 
         try {
             await this.client.sendCommand(DaemonCommand.RuntimeLifecycle, {
-                teamClusterId: this.client.getTeamClusterId(),
-                daemonPassword: this.client.getDaemonPassword(),
                 status: TeamClusterStatus.DeleteFailed
             } satisfies TeamClusterDaemonLifecycleCommand);
             logger.info(`Reported daemon lifecycle status to VoltCloud: status=${TeamClusterStatus.DeleteFailed}, durationMs=${Date.now() - startedAt}`);

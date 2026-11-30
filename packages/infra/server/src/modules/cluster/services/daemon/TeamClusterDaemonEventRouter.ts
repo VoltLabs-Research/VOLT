@@ -9,8 +9,7 @@ import type { DaemonBinding } from '@modules/cluster/services/team-cluster/TeamC
 import logger from '@shared/logger';
 import type {
     TeamClusterDaemonExposureSnapshotPayload,
-    TeamClusterDaemonHeartbeatCommand,
-    TeamClusterDaemonRuntimeProgressPayload
+    TeamClusterDaemonHeartbeatCommand
 } from '@voltstack/daemon-cluster-client';
 import type { DaemonJobEvent, DaemonReportEvent } from '@volt/contracts/modules/cluster/daemon-events';
 
@@ -19,8 +18,7 @@ export type TeamClusterDaemonEvent =
     | DaemonJobEvent
     | DaemonReportEvent
     | (TeamClusterDaemonHeartbeatCommand & { type: 'runtime-heartbeat' })
-    | TeamClusterDaemonExposureSnapshotPayload
-    | TeamClusterDaemonRuntimeProgressPayload;
+    | TeamClusterDaemonExposureSnapshotPayload;
 
 const describe = (error: unknown): string => {
     const appError = error as RuntimeError;
@@ -30,12 +28,10 @@ const describe = (error: unknown): string => {
 class TeamClusterDaemonEventRouter {
     readonly #provenanceService = new ProvenanceService();
 
-    // A failure is logged here: an event has no answer for the daemon to act on.
+    // An event is about the cluster its connection was signed in as; a failure is logged here, since an
+    // event has no answer for the daemon to act on.
     async route(binding: DaemonBinding, event: TeamClusterDaemonEvent, onHeartbeat: (teamClusterId: string) => void): Promise<void> {
-        if ('teamClusterId' in event && event.teamClusterId !== binding.teamClusterId) {
-            logger.warn(`Ignoring daemon event with mismatched team cluster id registeredTeamClusterId=${binding.teamClusterId} payloadTeamClusterId=${event.teamClusterId} type=${event.type}`);
-            return;
-        }
+        const { teamClusterId } = binding;
 
         switch (event.type) {
             case 'analysis-job-completion':
@@ -44,15 +40,17 @@ class TeamClusterDaemonEventRouter {
             case 'trajectory-raster-job-status':
             case 'trajectory-glb-job-status':
             case 'artifact-upload-job-status':
-                await clusterDaemonLifecycleService.processDaemonJobCompletion(event).catch((error: unknown) => {
+                await clusterDaemonLifecycleService.processDaemonJobCompletion({
+ ...event, teamClusterId 
+}).catch((error: unknown) => {
                     logger.warn(`Failed to process daemon job event type=${event.type} ${describe(error)}`);
                 });
                 return;
 
             case 'runtime-heartbeat':
-                onHeartbeat(event.teamClusterId);
-                await clusterDaemonLifecycleService.recordHeartbeat(event).catch((error: unknown) => {
-                    logger.warn(`Failed to record daemon heartbeat teamClusterId=${event.teamClusterId} ${describe(error)}`);
+                onHeartbeat(teamClusterId);
+                await clusterDaemonLifecycleService.recordHeartbeat(teamClusterId, event).catch((error: unknown) => {
+                    logger.warn(`Failed to record daemon heartbeat teamClusterId=${teamClusterId} ${describe(error)}`);
                 });
                 return;
 
@@ -79,24 +77,23 @@ class TeamClusterDaemonEventRouter {
                 return;
 
             case 'debug-log-chunk':
-                pluginDebugSessionRegistry.emitLogChunk(event.sessionId, event.teamClusterId, event.nodeId, event.segments);
+                pluginDebugSessionRegistry.emitLogChunk(event.sessionId, teamClusterId, event.nodeId, event.segments);
                 return;
 
             case 'trajectory-scene-artifact-upsert-batch':
-                await daemonSceneArtifactIngestService.processBatch(event.items.map((item) => ({
-                    ...item,
-                    teamClusterId: event.teamClusterId,
-                    daemonPassword: event.daemonPassword
-                }))).catch((error: unknown) => {
+                await daemonSceneArtifactIngestService.processBatch(teamClusterId, event.items).catch((error: unknown) => {
                     logger.warn(`Failed to process daemon scene artifact batch batchSize=${event.items.length} ${describe(error)}`);
                 });
                 return;
 
             case 'exposure-snapshot':
-                teamClusterReverseChannelService.replaceExposures(binding.teamClusterId, event.exposures);
-                return;
-
-            case 'runtime-progress':
+                // Exposures are the one report that still names a cluster, each its own: a daemon may
+                // only publish its own.
+                if (event.exposures.some((exposure) => exposure.teamClusterId !== teamClusterId)) {
+                    logger.warn(`Ignoring daemon exposure snapshot that names another cluster teamClusterId=${teamClusterId}`);
+                    return;
+                }
+                teamClusterReverseChannelService.replaceExposures(teamClusterId, event.exposures);
                 return;
         }
     }

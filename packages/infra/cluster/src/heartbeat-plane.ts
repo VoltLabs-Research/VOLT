@@ -73,8 +73,6 @@ const sendHeartbeat = async (): Promise<void> => {
     const metrics = await metricsService.collectSnapshot({ cloudLatencyMs: lastCloudLatencyMs });
 
     emitHeartbeatEvent({
-        teamClusterId: config.teamClusterId,
-        daemonPassword: config.daemonPassword,
         runtime: runtimeConfig,
         metrics,
         hostCapabilities: {

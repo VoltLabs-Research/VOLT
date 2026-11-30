@@ -6,16 +6,14 @@ import type {
     TeamClusterInstallManifestView
 } from '@modules/cluster/services/install-manifest/TeamClusterInstallManifest';
 import type { TeamClusterView } from '@modules/cluster/services/team-cluster/TeamClusterView';
-import type { ProcessDaemonJobCompletionOutput } from '@modules/cluster/contracts/daemon-job-completion';
+import type { ProcessDaemonJobCompletionOutput, ReportedBy } from '@modules/cluster/contracts/daemon-job-completion';
 import { TeamClusterStatus } from '@volt/contracts/modules/cluster/domain';
 import type {
-    TeamClusterDaemonDeleteCompletedCommand,
     TeamClusterDaemonHeartbeatCommand,
     TeamClusterDaemonLifecycleCommand
 } from '@voltstack/daemon-cluster-client';
 import type { DaemonJobEvent } from '@volt/contracts/modules/cluster/daemon-events';
 import { ClusterDaemonErrors } from '@volt/contracts/modules/cluster/errors';
-import { isNotFound } from '@shared/errors/upstream-error';
 
 const TEAM_CLUSTER_STATUSES = new Set<string>(Object.values(TeamClusterStatus));
 
@@ -59,11 +57,10 @@ class ClusterDaemonLifecycleService {
         };
     }
 
-    async recordHeartbeat(input: TeamClusterDaemonHeartbeatCommand): Promise<{ teamCluster: TeamClusterView }> {
+    async recordHeartbeat(teamClusterId: string, input: TeamClusterDaemonHeartbeatCommand): Promise<{ teamCluster: TeamClusterView }> {
         return {
             teamCluster: await teamClusterLifecycleService.recordHeartbeat({
-                teamClusterId: input.teamClusterId,
-                daemonPassword: input.daemonPassword,
+                teamClusterId,
                 installedVersion: input.installedVersion,
                 roleConfig: input.runtime?.roleConfig,
                 metrics: input.metrics,
@@ -72,7 +69,7 @@ class ClusterDaemonLifecycleService {
         };
     }
 
-    async updateLifecycle(input: TeamClusterDaemonLifecycleCommand): Promise<{ teamCluster: TeamClusterView }> {
+    async updateLifecycle(teamClusterId: string, input: TeamClusterDaemonLifecycleCommand): Promise<{ teamCluster: TeamClusterView }> {
         if (!isTeamClusterStatus(input.status)) {
             throw ClusterDaemonErrors.LifecycleStatusInvalid(String(input.status));
         }
@@ -87,29 +84,14 @@ class ClusterDaemonLifecycleService {
 
         return {
             teamCluster: await teamClusterLifecycleService.updateLifecycleStatus(
-                input.teamClusterId,
-                input.daemonPassword,
+                teamClusterId,
                 input.status,
                 input.installedVersion
             )
         };
     }
 
-    async completeDeletion(input: TeamClusterDaemonDeleteCompletedCommand): Promise<{ success: boolean }> {
-        try {
-            await teamClusterLifecycleService.completeDeletion(input.teamClusterId, input.daemonPassword);
-        } catch (error: unknown) {
-            if (!isNotFound(error)) {
-                throw error;
-            }
-        }
-
-        return { success: true };
-    }
-
-    async processDaemonJobCompletion(input: DaemonJobEvent): Promise<ProcessDaemonJobCompletionOutput> {
-        await teamClusterLifecycleService.authenticateDaemonConnection(input.teamClusterId, input.daemonPassword);
-
+    async processDaemonJobCompletion(input: ReportedBy<DaemonJobEvent>): Promise<ProcessDaemonJobCompletionOutput> {
         switch (input.type) {
             case 'analysis-stage-status':
                 await daemonAnalysisCompletionService.handleAnalysisStageStatus(input);
