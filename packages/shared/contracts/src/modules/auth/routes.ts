@@ -11,6 +11,8 @@ import type {
 
 export const authRoutes = {
     signIn: post<SignInInput, AuthSession>('/api/auth/sessions'),
+    // Ends the session the token belongs to, so signing out leaves no token that still signs in.
+    signOut: del('/api/auth/sessions/current'),
     localSignIn: post<void, AuthSession>('/api/auth/sessions/local'),
     signUp: post<SignUpInput, AuthSession>('/api/auth/users'),
     checkEmail: get<CheckEmailResponse>('/api/auth/emails/:email/availability'),

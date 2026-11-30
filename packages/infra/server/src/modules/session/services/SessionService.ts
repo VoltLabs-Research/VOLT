@@ -57,6 +57,11 @@ class SessionService{
         await Object.assign(session, { isActive: false }).save();
     }
 
+    // A secret key has no session row, so ending its "session" changes nothing.
+    async endSession(token: string): Promise<void>{
+        await Session.update({ token, isActive: true }, { isActive: false });
+    }
+
     async revokeAllSessions(userId: string, currentToken: string): Promise<{ revokedCount: number }>{
         const result = await Session.update(
             {

@@ -2,9 +2,10 @@ import typia from 'typia';
 import BaseController, { Route, Status } from '@pollium/readable/http/Controller';
 import { Body, Ip, Param, Query, UserAgent } from '@pollium/readable/http/params';
 import { AuthenticatedRoute } from '@pollium/readable/auth/guards';
-import { CurrentUser } from '@pollium/readable/auth/params';
+import { CurrentUser, Token } from '@pollium/readable/auth/params';
 import { Middleware, RateLimit } from '@pollium/readable/http/middleware';
 import authService from '@modules/auth/services/AuthService';
+import sessionService from '@modules/session/services/SessionService';
 import { OptionalUploadedFile } from '@shared/http/optional-upload';
 import { authRoutes } from '@volt/contracts/modules/auth/routes';
 import type {
@@ -37,6 +38,12 @@ export default class AuthController extends BaseController {
             ip,
             userAgent
         });
+    }
+
+    @Route(authRoutes.signOut)
+    @Middleware(AuthenticatedRoute)
+    async signOut(@Token() token: string): Promise<void> {
+        await sessionService.endSession(token);
     }
 
     @Route(authRoutes.localSignIn)
