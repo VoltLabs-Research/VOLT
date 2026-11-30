@@ -1,4 +1,4 @@
-import FormFieldRHF from '@/shared/ui/components/FormFieldRHF';
+import FormField from '@/shared/ui/components/FormField';
 import useSlicePlane from './use-slice-plane';
 
 interface SlicePlaneProps {
@@ -25,61 +25,61 @@ const SlicePlane = ({ stageId, trajectoryId }: SlicePlaneProps) => {
                 <span className='text-xs text-muted'>Cartesian Coordinates</span>
             </div>
 
-            <FormFieldRHF
-                fieldKey="slice-plane-distance"
+            <FormField
+                name="slice-plane-distance"
                 fieldType="input"
                 label="Distance"
-                fieldValue={distanceInput}
-                onFieldChange={handleDistanceChange}
+                value={distanceInput}
+                onChange={handleDistanceChange}
                 inputProps={{ inputMode: 'decimal' }}
                 variant="canvas"
             />
 
-            <FormFieldRHF
-                fieldKey="slice-plane-normal-x"
+            <FormField
+                name="slice-plane-normal-x"
                 fieldType="input"
                 label="Normal X"
-                fieldValue={normalInputs.x}
-                onFieldChange={handleNormalChange('x')}
+                value={normalInputs.x}
+                onChange={handleNormalChange('x')}
                 inputProps={{ inputMode: 'decimal' }}
                 variant="canvas"
             />
 
-            <FormFieldRHF
-                fieldKey="slice-plane-normal-y"
+            <FormField
+                name="slice-plane-normal-y"
                 fieldType="input"
                 label="Normal Y"
-                fieldValue={normalInputs.y}
-                onFieldChange={handleNormalChange('y')}
+                value={normalInputs.y}
+                onChange={handleNormalChange('y')}
                 inputProps={{ inputMode: 'decimal' }}
                 variant="canvas"
             />
 
-            <FormFieldRHF
-                fieldKey="slice-plane-normal-z"
+            <FormField
+                name="slice-plane-normal-z"
                 fieldType="input"
                 label="Normal Z"
-                fieldValue={normalInputs.z}
-                onFieldChange={handleNormalChange('z')}
+                value={normalInputs.z}
+                onChange={handleNormalChange('z')}
                 inputProps={{ inputMode: 'decimal' }}
                 variant="canvas"
             />
 
-            <FormFieldRHF
-                fieldKey="slice-plane-reverse-orientation"
+            <FormField
+                name="slice-plane-reverse-orientation"
                 fieldType="checkbox"
                 label="Reverse Orientation"
-                fieldValue={reverseOrientation}
-                onFieldChange={handleReverseOrientationChange}
+                value={reverseOrientation}
+                onChange={handleReverseOrientationChange}
                 variant="canvas"
             />
 
-            <FormFieldRHF
-                fieldKey="slice-plane-visualize-plane"
+            <FormField
+                name="slice-plane-visualize-plane"
                 fieldType="checkbox"
                 label="Visualize Plane"
-                fieldValue={visualizePlane}
-                onFieldChange={handleVisualizePlaneChange}
+                value={visualizePlane}
+                onChange={handleVisualizePlaneChange}
                 variant="canvas"
             />
         </div>

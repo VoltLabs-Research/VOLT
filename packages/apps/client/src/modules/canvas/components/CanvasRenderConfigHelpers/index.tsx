@@ -1,5 +1,5 @@
 import CanvasOptionSelect from '@/modules/canvas/components/CanvasOptionSelect';
-import FormFieldRHF from '@/shared/ui/components/FormFieldRHF';
+import FormField from '@/shared/ui/components/FormField';
 
 import type { ReactNode } from 'react';
 import type { SelectOption } from '@/shared/contracts/form-field';
@@ -223,12 +223,12 @@ export const checkbox = (
     onChange: (value: boolean) => void
 ): ReactNode => (
     <div className='canvas-form-section flex flex-col gap-2 [&_.form-field-container]:min-h-7 [&_.form-field-container]:w-full [&_.form-field-container]:flex-row [&_.form-field-container]:items-center [&_.form-field-container]:justify-between [&_.form-field-container]:gap-2 [&_.form-field-container>label]:min-w-0 [&_.form-field-container>label]:flex-auto [&_.form-field-container>label]:text-xs [&_.form-field-container>label]:text-muted [&_.form-field-container>.relative]:flex-none [&_.labeled-input-color]:h-[22px] [&_.labeled-input-color]:w-8 [&_.labeled-input-color]:cursor-pointer [&_.labeled-input-color]:rounded-lg [&_.labeled-input-color]:border [&_.labeled-input-color]:border-border [&_.labeled-input-color]:bg-transparent [&_.labeled-input-color]:p-0' key={key}>
-        <FormFieldRHF
-            fieldKey={key}
+        <FormField
+            name={key}
             fieldType="checkbox"
             label={label}
-            fieldValue={value}
-            onFieldChange={(_, next) => onChange(Boolean(next))}
+            value={value}
+            onChange={(next) => onChange(Boolean(next))}
         />
     </div>
 );
@@ -247,12 +247,12 @@ export const colorField = (
     description?: string
 ): ReactNode => (
     <div className='canvas-form-section flex flex-col gap-2 [&_.form-field-container]:min-h-7 [&_.form-field-container]:w-full [&_.form-field-container]:flex-row [&_.form-field-container]:items-center [&_.form-field-container]:justify-between [&_.form-field-container]:gap-2 [&_.form-field-container>label]:min-w-0 [&_.form-field-container>label]:flex-auto [&_.form-field-container>label]:text-xs [&_.form-field-container>label]:text-muted [&_.form-field-container>.relative]:flex-none [&_.labeled-input-color]:h-[22px] [&_.labeled-input-color]:w-8 [&_.labeled-input-color]:cursor-pointer [&_.labeled-input-color]:rounded-lg [&_.labeled-input-color]:border [&_.labeled-input-color]:border-border [&_.labeled-input-color]:bg-transparent [&_.labeled-input-color]:p-0' key={key}>
-        <FormFieldRHF
-            fieldKey={key}
+        <FormField
+            name={key}
             fieldType="color"
             label={label}
-            fieldValue={value}
-            onFieldChange={(_, next) => onChange(String(next))}
+            value={value}
+            onChange={(next) => onChange(String(next))}
         />
         {description && (
             <div className='flex flex-col gap-2'>

@@ -7,7 +7,7 @@ import useSceneInteraction from '../../hooks/use-scene-interaction';
 
 import { useMemo } from 'react';
 import { useShallow } from 'zustand/react/shallow';
-import FormFieldRHF from '@/shared/ui/components/FormFieldRHF';
+import FormField from '@/shared/ui/components/FormField';
 
 const ExposureSettingsWidget = () => {
     const { settingsKey } = useCanvasUrlState();
@@ -45,12 +45,12 @@ const ExposureSettingsWidget = () => {
     return (
         <div className={cn('glass-surface absolute bottom-4 right-4 z-[22] min-w-[220px] rounded-2xl bg-overlay px-3 py-2.5 shadow-overlay transition-opacity duration-[140ms]', isSceneInteracting && 'opacity-40')}>
             <div className='flex flex-col gap-2'>
-                <FormFieldRHF
-                    fieldKey="sceneOpacity"
+                <FormField
+                    name="sceneOpacity"
                     label="Opacity"
                     fieldType="input"
-                    fieldValue={opacity}
-                    onFieldChange={(_, value) => setSceneOpacity(sceneKey, Number(value))}
+                    value={opacity}
+                    onChange={(value) => setSceneOpacity(sceneKey, Number(value))}
                     inputProps={{
                         type: 'range',
                         min: 0,
