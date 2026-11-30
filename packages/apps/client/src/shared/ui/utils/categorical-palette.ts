@@ -23,10 +23,3 @@ export const getCategoricalColor = (key: string): string => {
 
     return CATEGORICAL_PALETTE[hashKey(key) % CATEGORICAL_PALETTE.length];
 };
-
-export const getCategoricalColorByIndex = (index: number): string => {
-    if(!Number.isFinite(index)) return CATEGORICAL_PALETTE[0];
-
-    const zeroBased = Math.max(0, Math.floor(index) - 1);
-    return CATEGORICAL_PALETTE[zeroBased % CATEGORICAL_PALETTE.length];
-};
