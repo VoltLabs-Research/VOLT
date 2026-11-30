@@ -1,5 +1,5 @@
 // Node's `http` module over the loopback network: `createServer().listen(port)` accepts loopback
-// connections, and `http.request` to a loopback host opens one. Express, engine.io and the object
+// connections, and `http.request` to a loopback host opens one. Fastify, ws and the object
 // gateway client see the same objects they get from Node.
 import { EventEmitter } from 'events';
 import { ownBytes } from './bytes';
@@ -219,12 +219,14 @@ export class ServerResponse extends OutgoingMessage {
     readonly connection: LoopbackSocket;
     private readonly channel: MessagePort;
 
-    constructor(req: IncomingMessage, channel: MessagePort){
+    // A response to an upgrade (@fastify/websocket routes it through the app before upgrading) has no
+    // channel of its own: an answer that refuses the upgrade goes on the websocket's channel instead.
+    constructor(req: IncomingMessage, channel?: MessagePort){
         super();
         this.req = req;
         this.socket = req.socket;
         this.connection = req.socket;
-        this.channel = channel;
+        this.channel = channel ?? (req.socket as LoopbackSocket & { loopbackChannel: MessagePort }).loopbackChannel;
         this.once('finish', () => {
             this.finished = true;
             post(this.channel, { type: 'end' });
@@ -251,6 +253,10 @@ export class ServerResponse extends OutgoingMessage {
         this.sendHead();
         return this;
     }
+
+    assignSocket(): void {}
+
+    detachSocket(): void {}
 
     writeContinue(): void {}
 
@@ -370,7 +376,7 @@ export class Server extends EventEmitter {
         req.setHeaders(normalizeHeaders(connection.head.headers));
 
         if(connection.kind === 'ws'){
-            // engine.io and ws take the upgrade from here; the socket carries the channel to the peer.
+            // ws (under engine.io and @fastify/websocket) takes the upgrade from here; the socket carries the channel to the peer.
             Object.assign(socket, { loopbackChannel: connection.channel });
             req.finish();
             this.emit('upgrade', req, socket, Buffer.alloc(0));

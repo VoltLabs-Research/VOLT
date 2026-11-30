@@ -26,7 +26,7 @@ export class Timeout {
             : nativeSetTimeout(this.callback, this.delay, ...this.args);
     }
 
-    // Restarts the timer with its original delay, as Node's does (engine.io's heartbeat relies on it).
+    // Restarts the timer with its original delay, as Node's does.
     refresh(): this {
         this.close();
         this.id = this.schedule();
