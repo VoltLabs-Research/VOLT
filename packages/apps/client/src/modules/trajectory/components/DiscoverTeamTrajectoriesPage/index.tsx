@@ -2,7 +2,7 @@ import SimulationGrid from '@/modules/trajectory/components/SimulationGrid';
 import RecoveryState, { RecoveryStateTone } from '@/shared/ui/components/RecoveryState';
 import { SearchField } from '@heroui/react';
 import { usePageTitle } from '@/shared/ui/hooks/use-page-title';
-import usePaginationParams from '@/shared/ui/hooks/use-pagination-params';
+import useListingSearch from '@/shared/ui/hooks/use-listing-search';
 import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import type { PublicSimulationGridSummary } from '@/modules/trajectory/components/SimulationGrid';
@@ -14,7 +14,7 @@ const DEFAULT_DISCOVERY_SUMMARY: PublicSimulationGridSummary = {
 
 export default function DiscoverTeamTrajectoriesPage() {
     const { teamId } = useParams<{ teamId: string }>();
-    const { search, setSearch } = usePaginationParams();
+    const { search, setSearch } = useListingSearch();
     const [summary, setSummary] = useState<PublicSimulationGridSummary>(DEFAULT_DISCOVERY_SUMMARY);
     const pageTitle = summary.team?.name
         ? `${summary.team.name} public trajectories`

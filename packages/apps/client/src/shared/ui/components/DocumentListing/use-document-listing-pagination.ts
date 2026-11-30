@@ -1,6 +1,6 @@
 import { pageInfo } from '@voltstack/voltclient';
 import type { PaginatedResponse } from '@voltstack/voltclient';
-import usePaginationParams from '@/shared/ui/hooks/use-pagination-params';
+import useListingSearch from '@/shared/ui/hooks/use-listing-search';
 import { isAccessDeniedError, isApiError, resolveErrorTitle } from '@/shared/errors/core/report-error';
 import queryClient from '@/shared/query/query-client';
 import { useInfiniteQuery } from '@tanstack/react-query';
@@ -37,11 +37,11 @@ function useDocumentListingPagination<T extends { _id: string }, TContext = Reco
         fetchData,
         transformData,
         context,
-        defaultLimit = 20,
+        defaultLimit: limit = 20,
         enabled = true
     } = props;
 
-    const { limit, search } = usePaginationParams({ defaultLimit });
+    const { search } = useListingSearch();
 
     const fetchDataRef = useRef(fetchData);
     useEffect(() => {
