@@ -193,7 +193,6 @@ class ClusterService {
         destinationClusterId: string;
         authenticatedUserId: string;
     }): Promise<{
-        message: string;
         sourceClusterId: string;
         destinationClusterId: string;
         requestedJobs: ClusterTransferJobView[];
@@ -235,9 +234,6 @@ class ClusterService {
         clusterTransferRunner.kick(Math.min(Math.max(requestedJobs.length, 1), 10));
 
         return {
-            message: requestedJobs.length === 1
-                ? 'Queued 1 transfer job for this cluster.'
-                : `Queued ${requestedJobs.length} transfer jobs for this cluster.`,
             sourceClusterId: sourceCluster.id,
             destinationClusterId: destinationCluster.id,
             requestedJobs: requestedJobs.map(toClusterTransferJobViewFromDomain)
@@ -287,10 +283,8 @@ class ClusterService {
         userId: string;
         password: string;
     }): Promise<{
-        success: boolean;
         deleted: boolean;
         manualUninstallRequired: boolean;
-        message: string;
         manualUninstallCommand?: string;
         teamCluster?: TeamClusterView;
     }> {
@@ -303,10 +297,8 @@ class ClusterService {
 
         if (entity.status === TeamClusterStatus.Connected) {
             return {
-                success: true,
                 deleted: false,
                 manualUninstallRequired: false,
-                message: 'Remote uninstall requested. Volt will remove the cluster after the daemon confirms cleanup or the connection times out.',
                 teamCluster: await this.#requestRemoteUninstall(input)
             };
         }
@@ -318,12 +310,8 @@ class ClusterService {
         logger.info(`Team cluster deleted without remote uninstall confirmation teamClusterId=${input.teamClusterId} teamId=${input.teamId} userId=${input.userId} manualUninstallRequired=${manualUninstallRequired}`);
 
         return {
-            success: true,
             deleted: true,
             manualUninstallRequired,
-            message: manualUninstallRequired
-                ? 'Volt removed the cluster from the control plane. Remote uninstall could not be confirmed, so run the manual uninstall command on the host if the stack is still installed.'
-                : 'Team cluster deleted from the control plane.',
             ...(manualUninstallRequired
                 ? { manualUninstallCommand: buildManualTeamClusterUninstallCommand(entity.id, entity.installRoot) }
                 : {})

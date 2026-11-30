@@ -179,7 +179,7 @@ class TeamService{
         await teamMembershipService.removeMemberFromTeam(member.id, teamId);
     }
 
-    async joinByCode(userId: string, code: string): Promise<{ message: string; teamId: string }>{
+    async joinByCode(userId: string, code: string): Promise<{ teamId: string }>{
         const team = await Team.findOneBy({ inviteCode: normalizeInviteCode(code) });
         if(!team){
             throw TeamErrors.InviteCodeNotFound();
@@ -196,13 +196,11 @@ class TeamService{
         await teamMembershipService.addMemberToTeam(userId, team.id, SystemRoleNames.OWNER);
 
         return {
-            message: 'Successfully joined team',
             teamId: team.id
         };
     }
 
     async previewJoinByCode(userId: string, code: string): Promise<{
-        message: string;
         teamId: string;
         teamName: string;
         ownerName: string;
@@ -225,7 +223,6 @@ class TeamService{
         const ownerName = `${ownerFirstName} ${ownerLastName}`.trim() || 'Team owner';
 
         return {
-            message: 'Invite preview loaded',
             teamId: team.id,
             teamName: team.name,
             ownerName,

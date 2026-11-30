@@ -85,9 +85,11 @@ class DaemonScriptingSessionOrchestrator {
 
         return attachScriptingJupyterAccessGrant({
             notebookId: input.notebookId,
+            // The daemon's own path stays here: the browser only ever goes through the proxy URL.
             jupyter: {
-                ...jupyter,
-                url: jupyterUrl
+                url: jupyterUrl,
+                ready: jupyter.ready,
+                containerStage: jupyter.containerStage
             }
         }, accessGrant);
     }

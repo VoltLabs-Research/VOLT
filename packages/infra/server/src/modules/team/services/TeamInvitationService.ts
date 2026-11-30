@@ -172,13 +172,13 @@ class TeamInvitationService{
         userId: string,
         input: TeamInvitationStatusInput,
         teamId?: string
-    ): Promise<{ message: string }>{
+    ): Promise<void>{
         return input.status === 'accepted'
             ? this.accept(invitationId, userId, teamId)
             : this.reject(invitationId, userId, teamId);
     }
 
-    async accept(invitationId: string, userId: string, teamId?: string): Promise<{ message: string }>{
+    async accept(invitationId: string, userId: string, teamId?: string): Promise<void>{
         const invitation = await this.#findPendingInvitation(invitationId, teamId);
         if(invitation.expiresAt < new Date()){
             throw TeamInvitationErrors.Expired();
@@ -204,16 +204,12 @@ class TeamInvitationService{
             status: TeamInvitationStatus.Accepted,
             acceptedAt: new Date()
         }).save();
-
-        return { message: 'Invitation accepted successfully' };
     }
 
-    async reject(invitationId: string, userId: string, teamId?: string): Promise<{ message: string }>{
+    async reject(invitationId: string, userId: string, teamId?: string): Promise<void>{
         const invitation = await this.#findPendingInvitation(invitationId, teamId);
         assertInvitedUser(invitation, userId);
         await Object.assign(invitation, { status: TeamInvitationStatus.Rejected }).save();
-
-        return { message: 'Invitation rejected successfully' };
     }
 
     async #findPendingInvitation(invitationId: string, teamId?: string): Promise<TeamInvitation>{
