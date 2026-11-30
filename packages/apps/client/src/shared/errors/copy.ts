@@ -14,6 +14,8 @@ export const appCopy: AppCopy = {
         'Auth::Unauthorized': SIGNED_OUT,
         'Auth::InvalidToken': SIGNED_OUT,
         'RateLimit::TooManyRequests': TOO_MANY_REQUESTS,
+        // Any team-scoped endpoint refuses a role that lacks the permission it needs.
+        'RBAC::InsufficientPermissions': 'Your role in this team does not allow this',
         // An unknown route; Readable's tables do not name it yet.
         'Request::NotFound': 'That address does not exist on the server',
         'Request::InvalidId': 'That link does not point to anything',
