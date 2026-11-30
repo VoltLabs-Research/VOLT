@@ -1,3 +1,4 @@
+import useLocalGlbHandoff from './use-local-glb-handoff';
 import useTrajectoryUpload from './use-trajectory-upload';
 import { useCallback, useRef } from 'react';
 import type { FileWithPath } from '@/shared/utils/file';
@@ -31,12 +32,18 @@ export default function useTrajectoryFilePicker(
 ): UseTrajectoryFilePickerResult {
     const fileInputRef = useRef<HTMLInputElement>(null);
     const { uploadTrajectory, isUploading } = useTrajectoryUpload(folderId);
+    const openLocalGlb = useLocalGlbHandoff();
 
     const handlePickerChange = useCallback(async (event: React.ChangeEvent<HTMLInputElement>) => {
         const input = event.target;
         const selectedFiles = input.files;
 
         if (!selectedFiles || selectedFiles.length === 0) {
+            return;
+        }
+
+        if (openLocalGlb(Array.from(selectedFiles))) {
+            input.value = '';
             return;
         }
 
@@ -52,7 +59,7 @@ export default function useTrajectoryFilePicker(
         } finally {
             input.value = '';
         }
-    }, [uploadTrajectory, onAfterSelect]);
+    }, [uploadTrajectory, onAfterSelect, openLocalGlb]);
 
     const openFilePicker = useCallback(() => {
         fileInputRef.current?.click();

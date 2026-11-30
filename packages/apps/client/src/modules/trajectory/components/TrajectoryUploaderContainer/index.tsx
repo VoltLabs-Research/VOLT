@@ -1,9 +1,8 @@
 import useTrajectoryUpload from '@/modules/trajectory/hooks/trajectory/use-trajectory-upload';
 import { useCallback } from 'react';
 import FileUploaderContainer, { type FileDropUpload } from '@/shared/ui/components/FileUploaderContainer';
-import { useLocalGlbStore } from '@/modules/canvas/store/use-local-glb-store';
+import useLocalGlbHandoff from '@/modules/trajectory/hooks/trajectory/use-local-glb-handoff';
 import useFolderSearchParam from '@/shared/ui/hooks/use-folder-search-param';
-import { useNavigate } from 'react-router-dom';
 
 interface TrajectoryUploaderContainerProps {
     children?: React.ReactNode;
@@ -12,27 +11,15 @@ interface TrajectoryUploaderContainerProps {
 export default function TrajectoryUploaderContainer({ children }: TrajectoryUploaderContainerProps) {
     const { currentFolderId } = useFolderSearchParam();
     const { uploadTrajectory } = useTrajectoryUpload(currentFolderId);
-    const navigate = useNavigate();
-    const setLocalGlbFile = useLocalGlbStore((s) => s.setLocalGlbFile);
+    const openLocalGlb = useLocalGlbHandoff();
 
     const handleFilesDropped = useCallback((uploads: FileDropUpload[]) => {
-        const droppedGlb = uploads
-            .flatMap(({ files }) => files)
-            .find(({ file }) => {
-                const name = file.name.toLowerCase();
-                return name.endsWith('.glb') || file.type === 'model/gltf-binary';
-            });
-
-        if (droppedGlb) {
-            setLocalGlbFile(droppedGlb.file);
-            navigate('/canvas/glb');
-            return;
-        }
+        if (openLocalGlb(uploads.flatMap(({ files }) => files.map(({ file }) => file)))) return;
 
         void Promise.allSettled(
             uploads.map(({ files, folderName }) => uploadTrajectory(files, folderName))
         );
-    }, [navigate, setLocalGlbFile, uploadTrajectory]);
+    }, [openLocalGlb, uploadTrajectory]);
 
     return (
         <FileUploaderContainer onFilesDropped={handleFilesDropped}>
