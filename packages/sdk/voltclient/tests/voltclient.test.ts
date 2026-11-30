@@ -22,11 +22,20 @@ describe('VoltClient URL building', () => {
         assert.equal(http.requests[0].url, '/trajectories/list');
     });
 
-    it('injects the team id when RBAC is enabled', async () => {
+    it('scopes a team client under /teams/:teamId, as the server routes it', async () => {
         const http = new RecordingHttp();
-        const client = new VoltClient(http, '/container', { useRBAC: true, getTeamId: () => 'team-1' });
+        const client = new VoltClient(http, '/containers', { useRBAC: true, getTeamId: () => 'team-1' });
         await client.get('/ps');
-        assert.equal(http.requests[0].url, '/container/team-1/ps');
+        await client.withBasePath('').withTeam('team-2').get('/trajectories');
+        assert.deepEqual(http.requests.map((req) => req.url), ['/teams/team-1/containers/ps', '/teams/team-2/trajectories']);
+    });
+
+    it('joins a root client\'s paths with one slash', async () => {
+        const http = new RecordingHttp();
+        const client = new VoltClient(http, '');
+        await client.get('/teams/secret-keys/me');
+        await client.get('/');
+        assert.deepEqual(http.requests.map((req) => req.url), ['/teams/secret-keys/me', '/']);
     });
 
     it('throws when RBAC is enabled without a team id', async () => {

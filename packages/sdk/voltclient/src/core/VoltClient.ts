@@ -40,16 +40,18 @@ export default class VoltClient {
         return `/${path || ''}`;
     }
 
+    // The server scopes a team's routes as /teams/:teamId/<module>/..., so a team's client puts its
+    // base path after the team. A root client has no base path: joining '/' and '/teams' sent '//teams'.
     private buildUrl(path: string): string {
-        const base = this.normalizePath(this.basePath);
+        const base = this.normalizePath(this.basePath).replace(/\/+$/, '');
         const sub = path === '/' ? '' : this.normalizePath(path);
 
-        if (!this.opts.useRBAC) return `${base}${sub}`;
+        if (!this.opts.useRBAC) return `${base}${sub}` || '/';
 
         const teamId = this.opts.getTeamId?.();
         if (!teamId) throw new Error('VoltClient: missing teamId for RBAC');
 
-        return `${base}/${teamId}${sub}`;
+        return `/teams/${teamId}${base}${sub}`;
     }
 
     private buildCacheKey(path: string, query?: HttpQuery): string {

@@ -21,9 +21,9 @@ const root = createVoltClient('https://api.example.com/api', {
     credential: secretKey('vsk_xxx'),
 });
 
-// Scope to an RBAC module by team:
-const containers = root.withBasePath('/container', { useRBAC: true, getTeamId: () => teamId });
-const page = await containers.getPaginated('/', pageQuery(1, 50));   // { items, meta: { total, limit, offset } }
+// A team's routes are /teams/:teamId/<module>/...; scope a client to the team, then to a module:
+const trajectories = root.withBasePath('/trajectories').withTeam(teamId);
+const page = await trajectories.getPaginated('/', pageQuery(1, 50));   // { items, meta: { total, limit, offset } }
 const { hasMore } = pageInfo(page.meta);
 ```
 
@@ -86,6 +86,8 @@ A `CredentialProvider` returns a bearer token (sync or async). Presets:
   `Server::Internal`, and a refusal with an unlisted status is `Http::<status>`.
 - `isPermissionDenied()` is any 403 instead of a list of codes; `ApiError.isCodePermissionDenied`
   is gone.
+- A team client (`withTeam`, `useRBAC`, the `teamId` option) asks for `/teams/:teamId/<base path>/...`,
+  the server's layout, instead of `/<base path>/:teamId/...`.
 
 ## Develop
 
