@@ -5,7 +5,7 @@ import DomainEventSpoolEntry from '@shared/persistence/models/DomainEventSpoolEn
 import type { EventName } from '@shared/events/EventGroup';
 import type { IDomainEvent } from '@shared/events/IDomainEvent';
 import type { IEventHandler } from '@shared/events/IEventHandler';
-import { resolveDatabaseDialect } from '@shared/persistence/dialect';
+import { dialectOf } from '@pollium/readable/database/dialect';
 
 const CHANNEL = 'volt_domain_events';
 
@@ -23,7 +23,7 @@ interface EventEnvelope {
 }
 
 const isPostgresUrl = (url: string | undefined): boolean =>
-    Boolean(url) && resolveDatabaseDialect(url) === 'postgres';
+    Boolean(url) && dialectOf(url) === 'postgres';
 
 class PostgresEventBus {
     private readonly handlers = new Map<string, IEventHandler<IDomainEvent>[]>();

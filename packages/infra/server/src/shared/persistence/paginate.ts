@@ -1,32 +1,10 @@
-import type { PaginatedResult } from '@shared/persistence/persistence';
+import { Paginated } from '@pollium/readable/http/responses';
+import type { Page } from '@pollium/readable/http/params';
 
-export interface PageRequest{
-    page: number;
-    limit: number;
-}
+export type { Page };
 
-interface PageRequestOptions{
-    defaultLimit: number;
-    maxLimit?: number;
-}
-
-export const readPageRequest = (page: number | undefined, limit: number | undefined, { defaultLimit, maxLimit = 500 }: PageRequestOptions): PageRequest => {
-    const requestedPage = Number(page);
-    const requestedLimit = Number(limit);
-
-    return {
-        page: Number.isInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1,
-        limit: Number.isInteger(requestedLimit) && requestedLimit > 0 ? Math.min(requestedLimit, maxLimit) : defaultLimit
-    };
-};
-
-export const skipFor = ({ page, limit }: PageRequest): number => (page - 1) * limit;
-
-export const paginate = <T>([data, total]: [T[], number], { page, limit }: PageRequest, meta?: Record<string, unknown>): PaginatedResult<T> => ({
-    data,
-    total,
-    page,
-    limit,
-    totalPages: Math.ceil(total / limit),
-    ...(meta === undefined ? {} : { _meta: meta })
-});
+export const paginate = <T, Extra extends object = Record<never, never>>(
+    [items, total]: [T[], number],
+    page: Page,
+    extra?: Extra
+): Paginated<T, Extra> => new Paginated(items, page, total, extra);

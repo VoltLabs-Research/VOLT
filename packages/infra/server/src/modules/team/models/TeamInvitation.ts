@@ -1,5 +1,6 @@
 import { Column, Entity, Index, JoinColumn, ManyToOne } from 'typeorm';
 import BaseModel from '@shared/persistence/BaseModel';
+import { Hidden } from '@shared/persistence/Hidden';
 import { ReferenceColumn } from '@shared/persistence/ReferenceColumn';
 import User from '@modules/auth/models/User';
 import Team from '@modules/team/models/Team';
@@ -36,6 +37,8 @@ export default class TeamInvitation extends BaseModel{
     @Column('varchar')
     email!: string;
 
+    // Nothing reads it back, and the public invitation page would hand it to anyone with the id.
+    @Hidden()
     @Column({
         type: 'varchar',
         unique: true

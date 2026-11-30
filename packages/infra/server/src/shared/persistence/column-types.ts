@@ -1,9 +1,8 @@
 import type { ColumnType } from 'typeorm';
-import { getDatabaseDialect } from '@shared/persistence/dialect';
+import { dialectOf } from '@pollium/readable/database/dialect';
 
-const dialect = getDatabaseDialect();
-
-export const JSON_COLUMN_TYPE: ColumnType = dialect === 'sqlite' ? 'simple-json' : 'jsonb';
+// Read when a model's file is imported, as Readable reads its JSON columns.
+const dialect = dialectOf(process.env.DATABASE_URL);
 
 export const TIMESTAMP_COLUMN_TYPE: ColumnType = dialect === 'sqlite' ? 'datetime' : 'timestamptz';
 

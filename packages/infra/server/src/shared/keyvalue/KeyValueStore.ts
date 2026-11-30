@@ -1,5 +1,5 @@
 import KeyValueEntry from '@shared/persistence/models/KeyValueEntry';
-import { getDatabaseDialect } from '@shared/persistence/dialect';
+import { onSqlite } from '@pollium/readable/database/dialect';
 import { sqliteNow, toSqliteDateTimeOrNull } from '@shared/persistence/sqlite-time';
 import type { EntityManager } from 'typeorm';
 
@@ -471,7 +471,7 @@ class SqliteKeyValueStore extends KeyValueStore {
 }
 
 const createKeyValueStore = (manager: EntityManager): KeyValueStore =>
-    getDatabaseDialect() === 'sqlite' ? new SqliteKeyValueStore(manager) : new PostgresKeyValueStore(manager);
+    onSqlite(manager) ? new SqliteKeyValueStore(manager) : new PostgresKeyValueStore(manager);
 
 export const getKeyValueStore = (): KeyValueStore =>
     createKeyValueStore(KeyValueEntry.getRepository().manager);

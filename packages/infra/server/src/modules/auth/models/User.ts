@@ -77,6 +77,8 @@ export default class User extends BaseModel{
     })
     oauthProvider!: OAuthProvider | null;
 
+    // The account's id at the provider is VOLT's own business.
+    @Hidden()
     @Column({
         type: 'varchar',
         nullable: true

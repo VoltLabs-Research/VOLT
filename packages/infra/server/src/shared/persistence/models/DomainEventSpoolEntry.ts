@@ -1,5 +1,5 @@
 import { BaseEntity, Column, CreateDateColumn, Entity, Index, PrimaryColumn } from 'typeorm';
-import { JSON_COLUMN_TYPE } from '@shared/persistence/column-types';
+import { JsonColumn } from '@pollium/readable/database/models';
 
 @Entity('domain_event_spool')
 @Index(['createdAt'])
@@ -10,7 +10,7 @@ export default class DomainEventSpoolEntry extends BaseEntity {
     @Column('varchar', { length: 128 })
     name!: string;
 
-    @Column({ type: JSON_COLUMN_TYPE })
+    @JsonColumn()
     payload!: Record<string, unknown>;
 
     @CreateDateColumn()
