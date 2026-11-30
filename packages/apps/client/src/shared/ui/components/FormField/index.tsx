@@ -11,7 +11,8 @@ export type FieldValue = string | number | boolean;
  */
 export interface FormFieldProps<V extends FieldValue = string> extends Omit<SharedFieldProps, 'error'> {
     name?: string;
-    value: V;
+    // Unset draws an empty field: a form's optional field starts that way.
+    value?: V;
     onChange: (value: V) => void;
     onBlur?: () => void;
     isInvalid?: boolean;

@@ -94,6 +94,15 @@ export const useTeamsQuery = (_params?: void, options?: QueryOptions<Team[]>) =>
     });
 };
 
+// Read by the route guards outside React; these go with the rest of this file when team moves to readable-react.
+export const getLoadedTeams = (): Team[] | undefined => {
+    return queryClient.getQueryData<Team[]>(TEAM_QUERY_KEYS.teams());
+};
+
+export const loadTeams = (): Promise<Team[]> => {
+    return useTeamsQueryBase.fetch(undefined, { staleTime: TEAM_BOOT_STALE_TIME });
+};
+
 const useTeamPermissionsQueryBase = createQuery<string, string[]>(
     TEAM_QUERY_KEYS.teamPermissions,
     (teamId: string) => teamService.getMyPermissions({ teamId })

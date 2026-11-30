@@ -1,29 +1,25 @@
 import UserBadge from '../UserBadge';
-import FormFieldRHF from '@/shared/ui/components/FormFieldRHF';
+import FormField from '@/shared/ui/components/FormField';
 import { Button } from '@heroui/react';
 import type { FormEventHandler } from 'react';
-import type { Control } from 'react-hook-form';
-import type { SignInForm } from '../SignIn/validation-schema';
+import type { SignInForm } from '../SignIn/sign-in-form';
 
 interface PasswordStepProps {
-    email: string;
-    control: Control<SignInForm>;
-    isLoading: boolean;
+    form: SignInForm;
     onSubmit: FormEventHandler<HTMLFormElement>;
     onBack: () => void;
 }
 
-const PasswordStep = ({ email, control, isLoading, onSubmit, onBack }: PasswordStepProps) => (
+const PasswordStep = ({ form, onSubmit, onBack }: PasswordStepProps) => (
     <div className='flex flex-col gap-6'>
         <UserBadge
             label='Logging in as'
-            email={email}
+            email={form.values.email}
             onChangeClick={onBack} />
 
         <form className='flex flex-col gap-4' onSubmit={onSubmit}>
-            <FormFieldRHF
-                name='password'
-                control={control}
+            <FormField
+                {...form.field('password')}
                 label='Password'
                 type='password'
                 placeholder='Password'
@@ -40,7 +36,7 @@ const PasswordStep = ({ email, control, isLoading, onSubmit, onBack }: PasswordS
 
             <Button
                 type='submit'
-                isPending={isLoading}
+                isPending={form.submitting}
                 variant='primary'
                 fullWidth
             >

@@ -1,6 +1,6 @@
 import { useSingleTenant } from '@/modules/system/hooks/use-single-tenant';
 import { localStackMode } from '@/modules/local-stack/services/local-stack-mode';
-import type { DashboardNavigationItem } from '@/app/routes/metadata';
+import type { DashboardNavigationItem } from '@/modules/dashboard/utils/navigation';
 
 const useVisibleNavigationItems = () => {
     const singleTenant = useSingleTenant();

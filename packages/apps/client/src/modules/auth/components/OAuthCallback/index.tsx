@@ -1,12 +1,12 @@
 import Loader from '@/shared/ui/components/Loader';
-import { fetchCurrentUser } from '@/modules/auth/hooks/queries';
 import {
     clearPostAuthDestination,
-    getPostAuthRedirectPath,
     resolvePostAuthDestination
 } from '@/modules/auth/services/post-auth-destination-storage';
-import { useAuthStore } from '@/modules/auth/store/use-auth-store';
 import { resolveErrorTitle } from '@/shared/errors/core/report-error';
+import { authRoutes } from '@volt/contracts/modules/auth/routes';
+import { call } from '@pollium/readable-react/http/call';
+import { session } from '@pollium/readable-react/session/session';
 import { Button } from '@heroui/react';
 import { Check } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -14,9 +14,10 @@ import { useNavigate } from 'react-router-dom';
 
 const DEFAULT_OAUTH_ERROR_MESSAGE = 'We could not complete sign in with your provider. Please try again.';
 
+// A public page, not a guest one: a guest page leaves for `next` the moment a session starts, and the
+// provider sends the user back without it, so this page starts the session and goes where they meant to.
 const OAuthCallbackTemplate = () => {
     const navigate = useNavigate();
-    const markAuthenticated = useAuthStore((state) => state.markAuthenticated);
     const [status, setStatus] = useState<'loading' | 'success' | 'error'>('loading');
     const [errorMessage, setErrorMessage] = useState(DEFAULT_OAUTH_ERROR_MESSAGE);
     const redirectTimeoutReference = useRef<number | null>(null);
@@ -45,19 +46,18 @@ const OAuthCallbackTemplate = () => {
                     throw new Error('No token received from OAuth provider');
                 }
 
-                markAuthenticated(token);
-                await fetchCurrentUser();
+                // Checked before the session starts, so a token the server refuses signs nobody in.
+                await call(authRoutes.getMyAccount, { headers: { Authorization: `Bearer ${token}` } });
                 if (isCancelled) {
                     return;
                 }
 
                 setStatus('success');
 
-                const redirectPath = getPostAuthRedirectPath(next);
-
                 redirectTimeoutReference.current = window.setTimeout(() => {
                     clearPostAuthDestination();
-                    navigate(redirectPath);
+                    session.start(token);
+                    navigate(next, { replace: true });
                 }, 1500);
             }catch(error){
                 if (isCancelled) {
@@ -78,7 +78,7 @@ const OAuthCallbackTemplate = () => {
                 window.clearTimeout(redirectTimeoutReference.current);
             }
         };
-    }, [markAuthenticated, navigate, next, params]);
+    }, [navigate, next, params]);
 
     let content = (
         <>
@@ -96,7 +96,7 @@ const OAuthCallbackTemplate = () => {
                 <Check size={28} className='text-muted' aria-hidden='true' />
                 <div className='flex flex-col gap-2'>
                     <h1 className='text-2xl font-semibold tracking-tight text-foreground'>Successfully Authenticated!</h1>
-                    <p className='text-base text-muted'>Redirecting you to setup...</p>
+                    <p className='text-base text-muted'>Taking you to your workspace...</p>
                 </div>
             </>
         );

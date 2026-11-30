@@ -1,142 +1,103 @@
-import FormFieldRHF from '@/shared/ui/components/FormFieldRHF';
+import FormField from '@/shared/ui/components/FormField';
+import { authRoutes } from '@volt/contracts/modules/auth/routes';
+import { useForm } from '@pollium/readable-react/forms/useForm';
 
 import { AlertCircle, CheckCircle2, LoaderCircle } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { useForm } from 'react-hook-form';
-import type { ProfileForm as ProfileFormType } from './validation-schema';
+import { useEffect, useRef, useState } from 'react';
 
 enum ProfileSaveState {
     Idle = 'idle',
-    Saving = 'saving',
     Saved = 'saved',
     Error = 'error'
 }
 
+export interface ProfileValues {
+    fullName: string;
+    email: string;
+}
+
 interface ProfileFormProps {
-    initialValues: ProfileFormType;
-    onUpdate: (data: ProfileFormType) => Promise<void>;
+    initialValues: ProfileValues;
     hideEmail?: boolean;
 }
 
 const AUTO_SAVE_DELAY = 1000;
 
+const sameProfile = (a: ProfileValues, b: ProfileValues | null): boolean => (
+    b !== null && a.fullName === b.fullName && a.email === b.email
+);
+
+// Saves a second after the last edit. The account it saves refreshes the signed-in user, which
+// hands the same values back as initialValues.
 const ProfileForm = ({
     initialValues,
-    onUpdate,
     hideEmail = false
 }: ProfileFormProps) => {
-    const { control, watch, getValues, formState, reset } = useForm<ProfileFormType>({
-        defaultValues: initialValues,
-        mode: 'onBlur'
-    });
-
-    const autoSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-    const performAutoSaveRef = useRef<() => Promise<void>>(async () => {});
-    const isSavingRef = useRef(false);
-    const initialValuesRef = useRef(initialValues);
     const [saveState, setSaveState] = useState(ProfileSaveState.Idle);
+    const savedRef = useRef(initialValues);
+    // What failed to save is tried again only after the next edit.
+    const failedRef = useRef<ProfileValues | null>(null);
 
-    const clearPendingAutoSave = useCallback(() => {
-        if (autoSaveTimerRef.current) {
-            clearTimeout(autoSaveTimerRef.current);
-            autoSaveTimerRef.current = null;
+    const form = useForm(authRoutes.updateMyAccount, {
+        initial: initialValues,
+        onDone: (_account, values) => {
+            savedRef.current = { fullName: values.fullName ?? '', email: values.email ?? '' };
+            failedRef.current = null;
+            setSaveState(ProfileSaveState.Saved);
+        },
+        onFail: (_error, values) => {
+            failedRef.current = { fullName: values.fullName ?? '', email: values.email ?? '' };
+            setSaveState(ProfileSaveState.Error);
         }
-    }, []);
+    });
+    const { reset, handleSubmit, submitting } = form;
+    const current: ProfileValues = { fullName: form.values.fullName ?? '', email: form.values.email ?? '' };
 
-    const hasProfileChanges = useCallback((values: ProfileFormType) => (
-        values.fullName !== initialValuesRef.current.fullName
-        || values.email !== initialValuesRef.current.email
-    ), []);
-
+    // Only a change made elsewhere starts the form over; the refresh after its own save does not.
     useEffect(() => {
-        initialValuesRef.current = initialValues;
-        clearPendingAutoSave();
+        if (sameProfile(initialValues, savedRef.current)) return;
+
+        savedRef.current = initialValues;
+        failedRef.current = null;
         reset(initialValues);
         setSaveState(ProfileSaveState.Idle);
-    }, [clearPendingAutoSave, initialValues, reset]);
+        // reset is the form's own, new on every render.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [initialValues]);
 
+    // An edit made while a save is on its way is saved once that one lands.
     useEffect(() => {
-        performAutoSaveRef.current = async () => {
-            if (isSavingRef.current) return;
-            if (!formState.isValid) return;
+        if (submitting || sameProfile(current, savedRef.current) || sameProfile(current, failedRef.current)) return;
 
-            const currentValues = getValues();
+        setSaveState(ProfileSaveState.Idle);
+        const timer = setTimeout(() => handleSubmit(), AUTO_SAVE_DELAY);
 
-            if (!hasProfileChanges(currentValues)) return;
-
-            try {
-                isSavingRef.current = true;
-                setSaveState(ProfileSaveState.Saving);
-                await onUpdate(currentValues);
-                initialValuesRef.current = currentValues;
-                setSaveState(ProfileSaveState.Saved);
-            } catch {
-                setSaveState(ProfileSaveState.Error);
-            } finally {
-                isSavingRef.current = false;
-
-                if (hasProfileChanges(getValues())) {
-                    clearPendingAutoSave();
-                    autoSaveTimerRef.current = setTimeout(() => {
-                        autoSaveTimerRef.current = null;
-                        performAutoSaveRef.current();
-                    }, AUTO_SAVE_DELAY);
-                }
-            }
-        };
-    }, [clearPendingAutoSave, formState.isValid, getValues, hasProfileChanges, onUpdate]);
-
-    useEffect(() => {
-        const subscription = watch((values) => {
-            setSaveState((currentState) => currentState === ProfileSaveState.Saving ? currentState : ProfileSaveState.Idle);
-            clearPendingAutoSave();
-
-            const currentValues: ProfileFormType = {
-                fullName: values.fullName ?? '',
-                email: values.email ?? ''
-            };
-
-            if (!hasProfileChanges(currentValues)) {
-                return;
-            }
-
-            autoSaveTimerRef.current = setTimeout(() => {
-                autoSaveTimerRef.current = null;
-                performAutoSaveRef.current();
-            }, AUTO_SAVE_DELAY);
-        });
-
-        return () => {
-            subscription.unsubscribe();
-            clearPendingAutoSave();
-        };
-    }, [watch, clearPendingAutoSave, hasProfileChanges]);
+        return () => clearTimeout(timer);
+        // The values start a save; handleSubmit is new on every render.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [current.fullName, current.email, submitting]);
 
     let saveFeedback = null;
 
-    if (saveState === ProfileSaveState.Saving) {
+    if (submitting) {
         saveFeedback = (
             <div className='flex items-center gap-1.5 text-xs text-muted' role='status' aria-live='polite' aria-atomic='true'>
                 <LoaderCircle size={14} className='animate-spin' aria-hidden='true' />
                 <span>Saving changes...</span>
             </div>
         );
-    }
-
-    if (saveState === ProfileSaveState.Saved) {
+    } else if (saveState === ProfileSaveState.Saved) {
         saveFeedback = (
             <div className='flex items-center gap-1.5 text-xs text-muted' role='status' aria-live='polite' aria-atomic='true'>
                 <CheckCircle2 size={14} aria-hidden='true' />
                 <span>Changes saved</span>
             </div>
         );
-    }
-
-    if (saveState === ProfileSaveState.Error) {
+    } else if (saveState === ProfileSaveState.Error) {
         saveFeedback = (
             <div className='flex items-center gap-1.5 text-xs text-danger-soft-foreground' role='alert' aria-live='assertive' aria-atomic='true'>
                 <AlertCircle size={14} aria-hidden='true' />
-                <span>Could not save changes. We will retry after your next edit.</span>
+                <span>{form.submitError ?? 'Could not save changes.'} We will retry after your next edit.</span>
             </div>
         );
     }
@@ -147,9 +108,8 @@ const ProfileForm = ({
             onSubmit={(event) => event.preventDefault()}
             noValidate
         >
-            <FormFieldRHF
-                name='fullName'
-                control={control}
+            <FormField
+                {...form.field('fullName')}
                 label='Full Name'
                 placeholder='Enter your full name'
                 inputProps={{
@@ -160,9 +120,8 @@ const ProfileForm = ({
                 }}
             />
             {!hideEmail && (
-                <FormFieldRHF
-                    name='email'
-                    control={control}
+                <FormField
+                    {...form.field('email')}
                     label='Email'
                     type='email'
                     placeholder='Enter your email'

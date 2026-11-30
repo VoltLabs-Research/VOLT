@@ -65,6 +65,15 @@ const teamClustersQuery = createQuery(TEAM_CLUSTER_QUERY_KEYS.byTeam, (teamId: s
     return teamClusterService.listByTeamId(params);
 });
 
+// Read by the route guards outside React; these go with the rest of this file when cluster moves to readable-react.
+export const getLoadedTeamClusters = (teamId: string): ListTeamClustersResponse | undefined => {
+    return queryClient.getQueryData<ListTeamClustersResponse>(TEAM_CLUSTER_QUERY_KEYS.byTeam(teamId));
+};
+
+export const loadTeamClusters = (teamId: string): Promise<ListTeamClustersResponse> => {
+    return teamClustersQuery.fetch(teamId, { staleTime: TEAM_CLUSTER_STALE_TIME });
+};
+
 export const useTeamClustersQuery = (teamId: string, options?: QueryOptions<ListTeamClustersResponse>) => {
     return teamClustersQuery(teamId, {
         enabled: Boolean(teamId),

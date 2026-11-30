@@ -1,5 +1,5 @@
 import { useTeamsQuery } from '@/modules/team/hooks/team/queries';
-import { useTeamStore } from '@/modules/team/store/team/use-team-store';
+import { selectTeamFrom, useTeamStore } from '@/modules/team/store/team/use-team-store';
 import useAccessDenied from '@/shared/ui/hooks/use-access-denied';
 import { useEffect } from 'react';
 
@@ -9,8 +9,6 @@ interface UseTeamDataOptions {
 
 export default function useTeamData(options?: UseTeamDataOptions) {
     const enabled = options?.enabled ?? true;
-    const confirmSelectedTeamId = useTeamStore((state) => state.confirmSelectedTeamId);
-    const setSelectedTeamId = useTeamStore((state) => state.setSelectedTeamId);
     const pendingSelectedTeamId = useTeamStore((state) => state.pendingSelectedTeamId);
     const selectedTeamId = useTeamStore((state) => state.selectedTeamId);
     const hasHydratedSelection = useTeamStore((state) => state.hasHydratedSelection);
@@ -40,32 +38,8 @@ export default function useTeamData(options?: UseTeamDataOptions) {
     useEffect(() => {
         if (!enabled || !hasHydratedSelection || !teamsQuery.data) return;
 
-        if (teamsQuery.data.length === 0) {
-            setSelectedTeamId(null);
-            return;
-        }
-
-        const fetchedTeams = teamsQuery.data;
-        const pendingSelectedTeam = pendingSelectedTeamId
-            ? fetchedTeams.find((team) => team._id === pendingSelectedTeamId)
-            : null;
-
-        if (pendingSelectedTeam) {
-            confirmSelectedTeamId(pendingSelectedTeam._id);
-            return;
-        }
-
-        if (pendingSelectedTeamId && selectedTeamId === pendingSelectedTeamId) {
-            return;
-        }
-
-        const selectedTeam = fetchedTeams.find((team) => team._id === selectedTeamId);
-        const teamToSelect = selectedTeam ?? fetchedTeams[0] ?? null;
-
-        if (teamToSelect && teamToSelect._id !== selectedTeamId) {
-            setSelectedTeamId(teamToSelect._id);
-        }
-    }, [confirmSelectedTeamId, enabled, hasHydratedSelection, pendingSelectedTeamId, teamsQuery.data, selectedTeamId, setSelectedTeamId]);
+        selectTeamFrom(teamsQuery.data);
+    }, [enabled, hasHydratedSelection, pendingSelectedTeamId, teamsQuery.data, selectedTeamId]);
 
     return {
         teams,

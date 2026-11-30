@@ -1,4 +1,4 @@
-import { prefetchRoute } from '@/shared/utils/route-prefetch';
+import { prefetchPage } from '@pollium/readable-react/pages/prefetch';
 import { cn } from '@heroui/react';
 import { ChevronDown } from 'lucide-react';
 import { Link } from 'react-router-dom';
@@ -75,8 +75,8 @@ const NavItem = ({
                 to={to}
                 className={className}
                 aria-current={isActive ? 'page' : undefined}
-                onPointerEnter={() => prefetchRoute(to)}
-                onFocus={() => prefetchRoute(to)}
+                onPointerEnter={() => void prefetchPage(to)}
+                onFocus={() => void prefetchPage(to)}
             >
                 {content}
             </Link>
