@@ -28,4 +28,18 @@ export interface UploadWhiteboardAssetInput{
     type?: string;
 }
 
-export type SaveWhiteboardStateInput = Record<string, unknown>;
+// An element as Excalidraw writes it: the server merges a scene's elements by id and keeps the rest.
+export interface WhiteboardStateElement{
+    id: string;
+    version?: number;
+    updated?: number;
+    versionNonce?: number;
+    [key: string]: unknown;
+}
+
+// The scene the server stores as the whiteboard's state, which a live session reads back.
+export interface SaveWhiteboardStateInput{
+    revision: number;
+    elements: WhiteboardStateElement[];
+    appState: Record<string, unknown>;
+}

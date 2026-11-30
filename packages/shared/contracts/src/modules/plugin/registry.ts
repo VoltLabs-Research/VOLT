@@ -14,10 +14,3 @@ export interface RegistryPackageSummary{
     downloads?: RegistryPackageDownloads;
     updatedAt?: string;
 }
-
-export interface SearchRegistryResponse{
-    items: RegistryPackageSummary[];
-    page: number;
-    pageSize: number;
-    total: number;
-}

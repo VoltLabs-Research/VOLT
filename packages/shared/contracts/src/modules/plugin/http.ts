@@ -1,3 +1,4 @@
+import type { tags } from 'typia';
 import type { IWorkflow } from './workflow';
 import type { PluginStatus } from './enums';
 
@@ -13,12 +14,10 @@ export interface CreatePluginInput{
 export interface UpdatePluginInput{
     workflow?: IWorkflow;
     status?: PluginStatus;
-    
-    _allowBinaryFieldUpdate?: boolean;
 }
 
 export interface InstallRegistryPluginInput{
-    name: string;
+    name: string & tags.MinLength<1>;
     version?: string;
 }
 
@@ -55,5 +54,5 @@ export interface ExecutePipelineInput{
     teamClusterId?: string;
     selectedTimesteps?: number[];
     timestep?: number;
-    stages: ExecutePipelineStageInput[];
+    stages: ExecutePipelineStageInput[] & tags.MinItems<1>;
 }

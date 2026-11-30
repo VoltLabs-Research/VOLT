@@ -1,4 +1,4 @@
-import { post, del } from '../../shared/routing';
+import { post, del } from '@pollium/readable-contracts/routing';
 import type {
     RemoveTeamRunningJobsResponse,
     RetryTeamJobsResult

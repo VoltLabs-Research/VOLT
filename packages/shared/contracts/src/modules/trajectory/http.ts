@@ -1,4 +1,4 @@
-
+import type { tags } from 'typia';
 
 export interface TrajectoryUploadFileInput{
     name: string;
@@ -55,6 +55,7 @@ export interface ParticleFilterConditionInput{
     property: string;
     operator: string;
     value: number | string;
+    exposureId?: string;
 }
 
 export interface ApplyParticleFilterActionInput{
@@ -62,6 +63,6 @@ export interface ApplyParticleFilterActionInput{
     timestep: string;
     action: 'delete' | 'highlight';
     combinator: ParticleFilterCombinator;
-    conditions: ParticleFilterConditionInput[];
+    conditions: ParticleFilterConditionInput[] & tags.MinItems<1>;
 }
 

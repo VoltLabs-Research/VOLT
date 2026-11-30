@@ -8,14 +8,13 @@ export interface User extends BaseEntity{
     email: string;
     firstName?: string;
     lastName?: string;
-    fullName?: string;
-    avatar?: string;
+    avatar?: string | null;
     role?: UserRoleId;
     teams?: string[];
     analyses?: string[];
     lastSeenAt?: string | null;
     isOnline?: boolean;
-    passwordChangedAt?: string;
+    passwordChangedAt?: string | null;
 }
 
 export type Account = User & { fullName: string };
@@ -42,8 +41,4 @@ export interface CheckEmailResponse{
 
 export interface OAuthProviders{
     providers: OAuthProviderId[];
-}
-
-export interface DeleteAccountResponse{
-    success: boolean;
 }

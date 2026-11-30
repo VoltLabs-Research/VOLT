@@ -1,13 +1,9 @@
-export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'OPTIONS' | 'HEAD';
+import type { Endpoint } from '@pollium/readable-contracts/routing';
 
-export interface Endpoint<Input = never, Output = void>{
-    readonly method: HttpMethod;
-    readonly path: string;
-    readonly __io?: (input: Input) => Output;
-}
-
-export const buildPath = (endpoint: Endpoint<never, unknown> | Endpoint<unknown, unknown>, params: Record<string, string> = {}): string => {
-    const path = endpoint.path.replace(/:([A-Za-z0-9_]+)/g, (_match, name: string) => {
+// readable-react fills a path with `pathOf`, which reads the web app's path defaults; the desktop app
+// and the local stack call the server without readable-react, so they fill it here.
+export const buildPath = (endpoint: Pick<Endpoint, 'path'>, params: Record<string, string> = {}): string => {
+    return endpoint.path.replace(/:([A-Za-z0-9_]+)/g, (_match, name: string) => {
         const value = params[name];
         if (value === undefined || value === '') {
             throw new Error(`buildPath: missing value for ":${name}" in "${endpoint.path}"`);
@@ -15,27 +11,4 @@ export const buildPath = (endpoint: Endpoint<never, unknown> | Endpoint<unknown,
 
         return encodeURIComponent(value);
     });
-
-    return path;
 };
-
-export const get = <Output>(path: string): Endpoint<never, Output> => ({
-    method: 'GET',
-    path
-});
-export const post = <Input = never, Output = void>(path: string): Endpoint<Input, Output> => ({
-    method: 'POST',
-    path
-});
-export const patch = <Input = never, Output = void>(path: string): Endpoint<Input, Output> => ({
-    method: 'PATCH',
-    path
-});
-export const put = <Input = never, Output = void>(path: string): Endpoint<Input, Output> => ({
-    method: 'PUT',
-    path
-});
-export const del = <Output = void>(path: string): Endpoint<never, Output> => ({
-    method: 'DELETE',
-    path
-});

@@ -1,6 +1,6 @@
 import type { BaseEntity } from '../../shared/base';
 import type { TeamClusterRuntimeRoleConfig } from '../cluster/domain';
-import type { IWorkflow, IModifierData } from './workflow';
+import type { IWorkflow, IModifierData, IWorkflowNode } from './workflow';
 import type { PipelineRunStage } from './pipeline-run';
 import type { PluginStatus } from './enums';
 import type {
@@ -10,14 +10,13 @@ import type {
 } from './exposure';
 
 export interface Plugin extends BaseEntity{
-    team?: string;
-    teamCluster?: string | null;
+    team: string;
     workflow: IWorkflow;
     status: PluginStatus;
-    modifier?: IModifierData | null;
-    exposures?: IExposureComputed[];
-    arguments?: IComputedArgumentDefinition[];
-    listingExposures?: IListingsWithExposures | null;
+    modifier: IModifierData | null;
+    exposures: IExposureComputed[];
+    arguments: IComputedArgumentDefinition[];
+    listingExposures: IListingsWithExposures | null;
 }
 
 export interface PluginTeamClusterOption{
@@ -41,7 +40,7 @@ export interface GetNodeTypesSchemaResponse{
 export interface ValidateWorkflowResponse{
     validated: boolean;
     errors?: string[];
-    modifier?: Record<string, unknown>;
+    modifier?: IWorkflowNode;
 }
 
 export interface BinaryUploadResult{

@@ -42,11 +42,6 @@ export interface TeamClusterServices{
     daemon: TeamClusterService;
 }
 
-export interface TeamClusterCredentialService extends TeamClusterService{
-    username: string;
-    password: string;
-}
-
 
 
 export interface TeamClusterEffectiveCapabilities{
@@ -75,6 +70,11 @@ export interface ClusterTransferJobCursor{
     lastObjectKey: string | null;
 }
 
+export interface ClusterTransferJobBucket{
+    bucket: string;
+    prefix: string;
+}
+
 export interface ClusterTransferJobStats{
     copiedObjects: number;
     copiedBytes: number;
@@ -90,6 +90,7 @@ export interface ClusterTransferJob{
     scopeId: string;
     sourceClusterId: string;
     destinationClusterId: string;
+    buckets: ClusterTransferJobBucket[];
     state: ClusterTransferJobState;
     reason: ClusterTransferJobReason;
     cleanupSource: boolean;
@@ -209,21 +210,17 @@ export interface GetTeamClusterResponse{
 }
 
 export interface DeleteTeamClusterResponse{
-    success: boolean;
     deleted: boolean;
     manualUninstallRequired: boolean;
-    message: string;
     manualUninstallCommand?: string;
     teamCluster?: TeamCluster;
 }
 
 export interface UpdateTeamClusterRoleResponse{
-    message: string;
     teamCluster: TeamCluster;
 }
 
 export interface UpdateTeamClusterQueueConcurrencyResponse{
-    message: string;
     teamCluster: TeamCluster;
 }
 
@@ -245,6 +242,7 @@ export interface ClusterResourceLimits{
     maxCpus: number | null;
     maxMemoryMB: number | null;
     status: ClusterResourceStatus | null;
+    lastUpdatedAt: string | null;
 }
 
 export interface ClusterResourceLimitsResponse{
@@ -271,7 +269,6 @@ export interface GetTeamClusterRuntimeSnapshotResponse{
 }
 
 export interface CreateTeamClusterTransferRequestResponse{
-    message: string;
     sourceClusterId: string;
     destinationClusterId: string;
     requestedJobs: ClusterTransferJob[];

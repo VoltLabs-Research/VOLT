@@ -1,4 +1,4 @@
-import { get, del } from '../../shared/routing';
+import { get, del } from '@pollium/readable-contracts/routing';
 import type {
     ActiveSession,
     GetLoginActivityResponse,
