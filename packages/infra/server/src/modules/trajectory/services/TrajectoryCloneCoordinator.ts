@@ -108,9 +108,11 @@ class TrajectoryCloneCoordinator{
         try{
             const copiedJob = await this.copyFrames(preparingJob);
 
+            // The daemon copies the previews along with the frames, so the clone has what the source had.
+            const source = await Trajectory.findOneBy({ id: copiedJob.sourceTrajectoryId });
             await this.updateTrajectory(copiedJob.destinationTrajectoryId, {
                 status: TrajectoryStatus.Completed,
-                hasPreview: false
+                hasPreview: source?.hasPreview ?? false
             });
 
             const completedJob = await this.setJobState(copiedJob.id, TrajectoryCloneJobState.Completed, {
