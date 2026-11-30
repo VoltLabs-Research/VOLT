@@ -2,8 +2,7 @@ import type { AnalysisStageKind, AnalysisStageStatus } from '../analysis/domain'
 import type { JobStatus } from '../jobs/domain';
 import type { SceneArtifactParams, SceneArtifactSourceType, SceneArtifactStatus } from '../trajectory/domain';
 
-// Messages the daemon reports to the server over its event channel, plus the payloads of the
-// streams it opens for large or chatty reports.
+// Messages the daemon reports to the server over its event channel.
 
 export interface DaemonIdentity{
     teamClusterId: string;
@@ -101,8 +100,8 @@ export interface ExecutionLogSegment{
     executionPath?: string[];
 }
 
-// Large or chatty reports travel as reverse-channel streams whose stream id is the event type.
-export const DAEMON_STREAM_ID = Object.freeze({
+// The large or chatty reports: log chunks and scene artifact batches, sent as events like the others.
+export const DAEMON_REPORT_TYPE = Object.freeze({
     AnalysisLogChunk: 'analysis-log-chunk',
     DebugLogChunk: 'debug-log-chunk',
     TrajectorySceneArtifactUpsertBatch: 'trajectory-scene-artifact-upsert-batch'
@@ -154,8 +153,8 @@ export interface QueuedAnalysisJobNotification extends QueuedJobNotification{
     analysisId: string;
 }
 
-export type AnalysisLogChunkEvent = DaemonEvent<typeof DAEMON_STREAM_ID.AnalysisLogChunk, AnalysisLogChunk>;
-export type DebugLogChunkEvent = DaemonEvent<typeof DAEMON_STREAM_ID.DebugLogChunk, DebugLogChunk>;
-export type SceneArtifactUpsertBatchEvent = DaemonEvent<typeof DAEMON_STREAM_ID.TrajectorySceneArtifactUpsertBatch, SceneArtifactUpsertBatch>;
+export type AnalysisLogChunkEvent = DaemonEvent<typeof DAEMON_REPORT_TYPE.AnalysisLogChunk, AnalysisLogChunk>;
+export type DebugLogChunkEvent = DaemonEvent<typeof DAEMON_REPORT_TYPE.DebugLogChunk, DebugLogChunk>;
+export type SceneArtifactUpsertBatchEvent = DaemonEvent<typeof DAEMON_REPORT_TYPE.TrajectorySceneArtifactUpsertBatch, SceneArtifactUpsertBatch>;
 
-export type DaemonStreamEvent = AnalysisLogChunkEvent | DebugLogChunkEvent | SceneArtifactUpsertBatchEvent;
+export type DaemonReportEvent = AnalysisLogChunkEvent | DebugLogChunkEvent | SceneArtifactUpsertBatchEvent;

@@ -12,12 +12,12 @@ import type {
     TeamClusterDaemonHeartbeatCommand,
     TeamClusterDaemonRuntimeProgressPayload
 } from '@voltstack/daemon-cluster-client';
-import type { DaemonJobEvent, DaemonStreamEvent } from '@volt/contracts/modules/cluster/daemon-events';
+import type { DaemonJobEvent, DaemonReportEvent } from '@volt/contracts/modules/cluster/daemon-events';
 
 // What a daemon reports in an `event` frame.
 export type TeamClusterDaemonEvent =
     | DaemonJobEvent
-    | DaemonStreamEvent
+    | DaemonReportEvent
     | (TeamClusterDaemonHeartbeatCommand & { type: 'runtime-heartbeat' })
     | TeamClusterDaemonExposureSnapshotPayload
     | TeamClusterDaemonRuntimeProgressPayload;
