@@ -1,6 +1,5 @@
 import AIComposer from '@/modules/ai/components/AIComposer';
 import AIConversationThread, { PromptStarter } from '@/modules/ai/components/AIConversationThread';
-import { conversationQuery } from '@/modules/ai/hooks/queries';
 import useAIModelSelection from '@/modules/ai/hooks/use-ai-model-selection';
 import { useChatSession } from '@/modules/ai/hooks/use-chat-session';
 import useConversations from '@/modules/ai/hooks/use-conversations';
@@ -11,6 +10,8 @@ import { toAIModelSelectOptions } from '@/modules/ai/utils/model-options';
 import useTeamPermissions from '@/modules/team/hooks/team/use-team-permissions';
 import RecoveryState, { RecoveryStateTone } from '@/shared/ui/components/RecoveryState';
 import { useEffect, useMemo } from 'react';
+import { useQuery } from '@pollium/readable-react/query/useQuery';
+import { aiRoutes } from '@volt/contracts/modules/ai/routes';
 import { useNavigate } from 'react-router-dom';
 import type { AITableArtifact } from '@/modules/ai/contracts/artifacts';
 import type { ActiveConversation } from '@/modules/ai/store/use-chat-surface-store';
@@ -44,10 +45,7 @@ const ConversationSession = ({ conversation, model, canSend, onOpenTableArtifact
     const transcript = useTranscript(teamId, conversationId, session);
     const [draft, setDraft] = useDraft(conversationId);
     const takeTurn = useChatSurfaceStore((state) => state.takeTurn);
-    const detail = conversationQuery({
-        teamId,
-        conversationId
-    });
+    const detail = useQuery(aiRoutes.getConversation, { path: { teamId, conversationId } });
     const { choice, prefer } = model.selection;
     const { canAsk, send } = session;
 
