@@ -321,6 +321,7 @@ export default class PluginDebugGateway extends BrowserGateway{
         result: DebugNodeResult
     ): void {
         if (result.status === 'completed') {
+            pluginDebugSessionRegistry.recordNodeRun(sessionId, result.durationMs);
             conn.send('debug:node:completed', {
                 sessionId,
                 nodeId: result.nodeId,
@@ -353,10 +354,10 @@ export default class PluginDebugGateway extends BrowserGateway{
     }
 
     private emitSessionCompleted(conn: BrowserConnection, sessionId: string): void {
+        const session = pluginDebugSessionRegistry.unregisterSession(sessionId);
         conn.send('debug:session:completed', {
             sessionId,
-            totalDuration: 0
+            totalDuration: session?.runMs ?? 0
         });
-        pluginDebugSessionRegistry.unregisterSession(sessionId);
     }
 }
