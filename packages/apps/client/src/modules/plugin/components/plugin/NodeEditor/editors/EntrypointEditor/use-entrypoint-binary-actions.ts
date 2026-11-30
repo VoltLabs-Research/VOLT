@@ -2,10 +2,15 @@ import { useCallback, useRef, useState } from 'react';
 import type { ChangeEvent } from 'react';
 import type { UseFormReturn } from 'react-hook-form';
 import { sileo } from 'sileo';
-import { useDeleteBinaryMutation, useUploadBinaryMutation } from '@/modules/plugin/hooks/plugin/queries';
+import { pluginCopy } from '@/modules/plugin/i18n/errors';
+import { uploadClusterObjectParts } from '@/shared/api/cluster-object-upload';
+import { pluginRoutes } from '@volt/contracts/modules/plugin/routes';
+import { call } from '@pollium/readable-react/http/call';
+import { useMutation } from '@pollium/readable-react/query/useMutation';
+import type { BinaryUploadResult } from '@volt/contracts/modules/plugin/plugin';
 import { usePluginBuilderStore } from '@/modules/plugin/store/plugin/use-plugin-builder-store';
 import { useSelectedTeamId } from '@/modules/team/hooks/team/use-selected-team';
-import { isAccessDeniedError, reportError } from '@/shared/errors/core/report-error';
+import { isAccessDeniedError, reportError, resolveErrorTitle } from '@/shared/errors/core/report-error';
 import { ErrorSurface } from '@/shared/contracts/errors';
 import { showPromise } from '@/shared/ui/hooks/toast';
 import { useSearchParams } from 'react-router-dom';
@@ -13,6 +18,30 @@ import type { EntrypointEditorFormValues } from './schema';
 
 const UPLOAD_ACCESS_DENIED_MESSAGE = 'You do not have permission to upload binaries';
 const DELETE_ACCESS_DENIED_MESSAGE = 'You do not have permission to delete binaries';
+
+// The api hands out a signed url, the file goes there in one part, and a commit records it on the plugin.
+const uploadBinary = async (pluginId: string, file: File, onProgress: (share: number) => void): Promise<BinaryUploadResult> => {
+    const target = await call(pluginRoutes.uploadBinary, {
+        path: { pluginId },
+        body: { fileName: file.name, size: file.size, ...(file.type ? { type: file.type } : {}) }
+    });
+
+    let uploadedBytes = 0;
+    await uploadClusterObjectParts({
+        file,
+        parts: [{ url: target.uploadUrl, offset: 0, size: file.size }],
+        concurrency: 1,
+        onProgress: (delta) => {
+            uploadedBytes += delta;
+            onProgress(Math.min(1, uploadedBytes / file.size));
+        }
+    });
+
+    return call(pluginRoutes.commitBinaryUpload, {
+        path: { pluginId },
+        body: { objectPath: target.objectPath, fileName: target.fileName, size: target.size }
+    });
+};
 
 const useEntrypointBinaryActions = (
     nodeId: string,
@@ -22,8 +51,7 @@ const useEntrypointBinaryActions = (
     const currentPluginId = searchParams.get('id');
     const selectedTeamId = useSelectedTeamId();
     const updateNodeData = usePluginBuilderStore((state) => state.updateNodeData);
-    const uploadBinaryMutation = useUploadBinaryMutation();
-    const deleteBinaryMutation = useDeleteBinaryMutation();
+    const deleteBinaryMutation = useMutation(pluginRoutes.removeBinary);
 
     const [isUploading, setIsUploading] = useState(false);
     const [uploadProgress, setUploadProgress] = useState(0);
@@ -38,7 +66,8 @@ const useEntrypointBinaryActions = (
     const setAccessDeniedError = useCallback((error: unknown, fallbackMessage: string) => {
         const userError = reportError(error, {
             surface: ErrorSurface.Toast,
-            fallbackTitle: fallbackMessage
+            fallbackTitle: fallbackMessage,
+            copy: pluginCopy
         });
         setUploadError(userError.title || fallbackMessage);
     }, []);
@@ -65,12 +94,7 @@ const useEntrypointBinaryActions = (
         setUploadError(null);
 
         try {
-            const result = await uploadBinaryMutation.mutateAsync({
-                pluginId: currentPluginId,
-                teamId: selectedTeamId,
-                file,
-                onProgress: (progress: number) => setUploadProgress(Math.round(progress * 100))
-            });
+            const result = await uploadBinary(currentPluginId, file, (progress) => setUploadProgress(Math.round(progress * 100)));
 
             const currentValues = form.getValues();
             updateEntrypointData({
@@ -88,11 +112,11 @@ const useEntrypointBinaryActions = (
                 return;
             }
 
-            setUploadError(error instanceof Error ? error.message : 'Failed to upload binary');
+            setUploadError(resolveErrorTitle(error, 'Failed to upload binary', pluginCopy));
         } finally {
             setIsUploading(false);
         }
-    }, [currentPluginId, selectedTeamId, uploadBinaryMutation, form, updateEntrypointData, setAccessDeniedError]);
+    }, [currentPluginId, selectedTeamId, form, updateEntrypointData, setAccessDeniedError]);
 
     const handleRemoveBinary = useCallback(async () => {
         const currentValues = form.getValues();
@@ -102,10 +126,11 @@ const useEntrypointBinaryActions = (
         }
 
         try {
-            await showPromise(deleteBinaryMutation.mutateAsync({ pluginId: currentPluginId }), {
+            await showPromise(deleteBinaryMutation.run({ path: { pluginId: currentPluginId } }), {
                 loading: { title: 'Removing binary...' },
                 success: { title: 'Binary removed' },
-                error: { title: 'Failed to remove binary' }
+                error: { title: 'Failed to remove binary' },
+                copy: pluginCopy
             });
 
             updateEntrypointData({
@@ -121,7 +146,7 @@ const useEntrypointBinaryActions = (
                 return;
             }
 
-            setUploadError(error instanceof Error ? error.message : 'Failed to delete binary');
+            setUploadError(resolveErrorTitle(error, 'Failed to delete binary', pluginCopy));
         }
     }, [currentPluginId, form, deleteBinaryMutation, updateEntrypointData, setAccessDeniedError]);
 

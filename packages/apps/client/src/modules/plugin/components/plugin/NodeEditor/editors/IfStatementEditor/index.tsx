@@ -1,6 +1,6 @@
 import { Button } from '@heroui/react';
 import CollapsibleSection from '@/modules/plugin/components/plugin/CollapsibleSection';
-import FormFieldRHF from '@/shared/ui/components/FormFieldRHF';
+import FormField from '@/shared/ui/components/FormField';
 import { Plus } from 'lucide-react';
 import useNodeCollectionForm from '@/modules/plugin/hooks/plugin/use-node-collection-form';
 import useNodeReferenceAutocomplete from '@/modules/plugin/hooks/plugin/use-node-reference-autocomplete';
@@ -62,7 +62,7 @@ const IfStatementEditor = ({ node }: EditorProps) => {
                     deleteActionLabel={`Delete condition ${index + 1}`}
                 >
                     {index > 0 && (
-                        <FormFieldRHF
+                        <FormField
                             variant='inline'
                             label='Combine with previous'
                             name='type'
@@ -73,7 +73,7 @@ const IfStatementEditor = ({ node }: EditorProps) => {
                         />
                     )}
 
-                    <FormFieldRHF
+                    <FormField
                         variant='inline'
                         label='Left Expression'
                         name='leftExpr'
@@ -84,7 +84,7 @@ const IfStatementEditor = ({ node }: EditorProps) => {
                         autocomplete={{ options: nodeReferenceOptions }}
                     />
 
-                    <FormFieldRHF
+                    <FormField
                         variant='inline'
                         label='Operator'
                         name='handler'
@@ -94,7 +94,7 @@ const IfStatementEditor = ({ node }: EditorProps) => {
                         options={CONDITION_HANDLER_OPTIONS}
                     />
 
-                    <FormFieldRHF
+                    <FormField
                         variant='inline'
                         label='Right Expression'
                         name='rightExpr'

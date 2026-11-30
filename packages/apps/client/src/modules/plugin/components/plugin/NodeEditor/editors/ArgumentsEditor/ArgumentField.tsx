@@ -1,6 +1,5 @@
-import FormFieldRHF from '@/shared/ui/components/FormFieldRHF';
+import FormField from '@/shared/ui/components/FormField';
 import type { InputHTMLAttributes } from 'react';
-import type { FormFieldChangeHandler } from '@/shared/contracts/form-field';
 import type { SelectOption } from '@/modules/plugin/contracts/select-option';
 
 interface ArgumentFieldProps {
@@ -8,7 +7,7 @@ interface ArgumentFieldProps {
     name: string;
     fieldType?: 'input' | 'select' | 'checkbox' | 'textarea';
     value?: string | number | boolean;
-    onChange?: FormFieldChangeHandler;
+    onChange: (value: string | number | boolean) => void;
     options?: SelectOption[];
     placeholder?: string;
     inputProps?: InputHTMLAttributes<HTMLInputElement>;
@@ -16,7 +15,7 @@ interface ArgumentFieldProps {
 }
 
 const ArgumentField = (props: ArgumentFieldProps) => (
-    <FormFieldRHF {...props} variant='inline' />
+    <FormField {...props} variant='inline' />
 );
 
 export default ArgumentField;

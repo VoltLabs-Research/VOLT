@@ -2,7 +2,6 @@ import { useCallback, useMemo } from 'react';
 import type { Node } from '@xyflow/react';
 import { usePluginBuilderStore } from '@/modules/plugin/store/plugin/use-plugin-builder-store';
 import type { INodeData } from '@volt/contracts/modules/plugin/workflow';
-import type { ChangeEvent } from 'react';
 
 const useNodeCollectionForm = <T extends object>(
     node: Node<INodeData>,
@@ -45,8 +44,8 @@ const useNodeCollectionForm = <T extends object>(
     }, [items, updateItems]);
 
     const createFieldHandler = useCallback((index: number, field: keyof T) => {
-        return (e: ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
-            updateItem(index, field, e.target.value);
+        return (value: string) => {
+            updateItem(index, field, value);
         };
     }, [updateItem]);
 

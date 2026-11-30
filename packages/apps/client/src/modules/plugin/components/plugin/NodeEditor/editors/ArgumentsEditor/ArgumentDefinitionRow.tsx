@@ -154,14 +154,14 @@ const ArgumentDefinitionRow = ({
                             label='Key'
                             name={`argument-${fieldPrefix}`}
                             value={argument.argument}
-                            onChange={(event) => editField('argument', event.target.value)}
+                            onChange={(value) => editField('argument', String(value))}
                             placeholder='my_argument'
                         />
                         <ArgumentField
                             label='Label'
                             name={`label-${fieldPrefix}`}
                             value={argument.label}
-                            onChange={(event) => editField('label', event.target.value)}
+                            onChange={(value) => editField('label', String(value))}
                             placeholder='My Argument'
                         />
                         <ArgumentField
@@ -169,7 +169,7 @@ const ArgumentDefinitionRow = ({
                             name={`type-${fieldPrefix}`}
                             fieldType='select'
                             value={argument.type}
-                            onChange={(event) => editField('type', event.target.value)}
+                            onChange={(value) => editField('type', String(value))}
                             options={ARGUMENT_TYPE_SELECT_OPTIONS}
                         />
                     </FormSection>
@@ -180,7 +180,7 @@ const ArgumentDefinitionRow = ({
                                 label='Min'
                                 name={`min-${fieldPrefix}`}
                                 value={argument.min ?? ''}
-                                onChange={(event) => editField('min', event.target.value)}
+                                onChange={(value) => editField('min', String(value))}
                                 placeholder='0'
                                 inputProps={{ type: 'number' }}
                             />
@@ -188,7 +188,7 @@ const ArgumentDefinitionRow = ({
                                 label='Max'
                                 name={`max-${fieldPrefix}`}
                                 value={argument.max ?? ''}
-                                onChange={(event) => editField('max', event.target.value)}
+                                onChange={(value) => editField('max', String(value))}
                                 placeholder='100'
                                 inputProps={{ type: 'number' }}
                             />
@@ -196,7 +196,7 @@ const ArgumentDefinitionRow = ({
                                 label='Step'
                                 name={`step-${fieldPrefix}`}
                                 value={argument.step ?? ''}
-                                onChange={(event) => editField('step', event.target.value)}
+                                onChange={(value) => editField('step', String(value))}
                                 placeholder='1'
                                 inputProps={{ type: 'number' }}
                             />
@@ -210,7 +210,7 @@ const ArgumentDefinitionRow = ({
                                 name={`multiple-selection-${fieldPrefix}`}
                                 fieldType='checkbox'
                                 value={Boolean(argument.multipleSelection)}
-                                onChange={(event) => editField('multipleSelection', event.target.value)}
+                                onChange={(value) => editField('multipleSelection', String(value))}
                             />
                         </FormSection>
                     )}
@@ -224,7 +224,7 @@ const ArgumentDefinitionRow = ({
                                         name={`value-${fieldPrefix}`}
                                         fieldType={scalarFieldType}
                                         value={formatArgumentInputValue(argument.value)}
-                                        onChange={(event) => editField('value', event.target.value)}
+                                        onChange={(value) => editField('value', String(value))}
                                         options={scalarOptions}
                                         placeholder='Preset hidden value'
                                     />
@@ -233,7 +233,7 @@ const ArgumentDefinitionRow = ({
                                         name={`default-${fieldPrefix}`}
                                         fieldType={scalarFieldType}
                                         value={formatArgumentInputValue(argument.default)}
-                                        onChange={(event) => editField('default', event.target.value)}
+                                        onChange={(value) => editField('default', String(value))}
                                         options={scalarOptions}
                                         placeholder='Default value'
                                     />
@@ -244,7 +244,7 @@ const ArgumentDefinitionRow = ({
                                 name={`infer-from-context-${fieldPrefix}`}
                                 fieldType='checkbox'
                                 value={Boolean(argument.inferFromContext)}
-                                onChange={(event) => editField('inferFromContext', event.target.value)}
+                                onChange={(value) => editField('inferFromContext', String(value))}
                             />
                         </FormSection>
                     )}
@@ -255,7 +255,7 @@ const ArgumentDefinitionRow = ({
                             name={`visibility-enabled-${fieldPrefix}`}
                             fieldType='checkbox'
                             value={Boolean(visibilityCondition)}
-                            onChange={(event) => editVisibility(event.target.value === 'true' ? {
+                            onChange={(value) => editVisibility(String(value) === 'true' ? {
                                 argument: referenceOptions[0]?.value ?? '',
                                 operator: ArgumentVisibilityOperator.EQUALS
                             } : undefined)}
@@ -267,9 +267,9 @@ const ArgumentDefinitionRow = ({
                                     name={`visibility-argument-${fieldPrefix}`}
                                     fieldType='select'
                                     value={visibilityCondition.argument}
-                                    onChange={(event) => editVisibility({
+                                    onChange={(value) => editVisibility({
                                         ...visibilityCondition,
-                                        argument: event.target.value
+                                        argument: String(value)
                                     })}
                                     options={referenceOptions}
                                 />
@@ -278,9 +278,9 @@ const ArgumentDefinitionRow = ({
                                     name={`visibility-operator-${fieldPrefix}`}
                                     fieldType='select'
                                     value={visibilityCondition.operator}
-                                    onChange={(event) => editVisibility(applyVisibilityOperatorEdit(
+                                    onChange={(value) => editVisibility(applyVisibilityOperatorEdit(
                                         visibilityCondition,
-                                        event.target.value as ArgumentVisibilityOperator
+                                        String(value) as ArgumentVisibilityOperator
                                     ))}
                                     options={ARGUMENT_VISIBILITY_OPERATOR_OPTIONS}
                                 />
@@ -288,9 +288,9 @@ const ArgumentDefinitionRow = ({
                                     label={isMultiValueVisibilityOperator(visibilityCondition.operator) ? 'Values' : 'Value'}
                                     name={`visibility-value-${fieldPrefix}`}
                                     value={getVisibilityValueInput(visibilityCondition)}
-                                    onChange={(event) => editVisibility(applyVisibilityValueEdit(
+                                    onChange={(value) => editVisibility(applyVisibilityValueEdit(
                                         visibilityCondition,
-                                        event.target.value,
+                                        String(value),
                                         visibilityReferenceType
                                     ))}
                                     placeholder={visibilityReferenceType === ArgumentType.BOOLEAN
@@ -366,14 +366,14 @@ const ArgumentDefinitionRow = ({
                                     name={`plugin-reference-required-${fieldPrefix}`}
                                     fieldType='checkbox'
                                     value={Boolean(argument.required)}
-                                    onChange={(event) => editField('required', event.target.value)}
+                                    onChange={(value) => editField('required', String(value))}
                                 />
                                 <ArgumentField
                                     label='Show config'
                                     name={`plugin-reference-config-${fieldPrefix}`}
                                     fieldType='checkbox'
                                     value={Boolean(argument.showPluginConfiguration)}
-                                    onChange={(event) => editField('showPluginConfiguration', event.target.value)}
+                                    onChange={(value) => editField('showPluginConfiguration', String(value))}
                                 />
                             </FormSection>
                             <h4 className='mt-5 mb-2 ml-1 text-2xs font-semibold uppercase tracking-[0.05em] text-muted'>Argument Mappings</h4>

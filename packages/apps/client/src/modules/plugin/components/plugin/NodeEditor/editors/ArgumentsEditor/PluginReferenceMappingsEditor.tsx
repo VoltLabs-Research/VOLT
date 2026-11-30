@@ -136,7 +136,7 @@ const PluginReferenceMappingsEditor = ({
                             name={`plugin-reference-mapping-source-${fieldPrefix}-${mappingIndex}`}
                             fieldType='select'
                             value={mapping.sourceArgument}
-                            onChange={(event) => updateMapping(mappingIndex, { sourceArgument: event.target.value })}
+                            onChange={(value) => updateMapping(mappingIndex, { sourceArgument: String(value) })}
                             options={sourceArgumentOptions}
                         />
                         <ArgumentField
@@ -144,7 +144,7 @@ const PluginReferenceMappingsEditor = ({
                             name={`plugin-reference-mapping-plugin-${fieldPrefix}-${mappingIndex}`}
                             fieldType='select'
                             value={mapping.targetPluginId ?? ''}
-                            onChange={(event) => updateMapping(mappingIndex, { targetPluginId: event.target.value || undefined })}
+                            onChange={(value) => updateMapping(mappingIndex, { targetPluginId: String(value) || undefined })}
                             options={[ANY_PLUGIN_OPTION, ...pluginOptions]}
                         />
                         <ArgumentField
@@ -152,7 +152,7 @@ const PluginReferenceMappingsEditor = ({
                             name={`plugin-reference-mapping-key-${fieldPrefix}-${mappingIndex}`}
                             fieldType='select'
                             value={mapping.targetPluginKey ?? ''}
-                            onChange={(event) => updateMapping(mappingIndex, { targetPluginKey: event.target.value || undefined })}
+                            onChange={(value) => updateMapping(mappingIndex, { targetPluginKey: String(value) || undefined })}
                             options={[ANY_PLUGIN_KEY_OPTION, ...pluginKeyOptions]}
                         />
                         <ArgumentField
@@ -160,7 +160,7 @@ const PluginReferenceMappingsEditor = ({
                             name={`plugin-reference-mapping-target-${fieldPrefix}-${mappingIndex}`}
                             fieldType={hasTargetOptions ? 'select' : 'input'}
                             value={mapping.targetArgument}
-                            onChange={(event) => updateMapping(mappingIndex, { targetArgument: event.target.value })}
+                            onChange={(value) => updateMapping(mappingIndex, { targetArgument: String(value) })}
                             options={targetOptions}
                             placeholder={hasTargetOptions ? undefined : 'crystalStructure'}
                         />
@@ -169,7 +169,7 @@ const PluginReferenceMappingsEditor = ({
                             name={`plugin-reference-mapping-value-map-${fieldPrefix}-${mappingIndex}`}
                             fieldType='textarea'
                             value={mapping.valueMap ? JSON.stringify(mapping.valueMap) : ''}
-                            onChange={(event) => updateMapping(mappingIndex, { valueMap: parseValueMapInput(event.target.value) })}
+                            onChange={(value) => updateMapping(mappingIndex, { valueMap: parseValueMapInput(String(value)) })}
                             placeholder='{"fcc":"FCC"}'
                             rows={2}
                         />

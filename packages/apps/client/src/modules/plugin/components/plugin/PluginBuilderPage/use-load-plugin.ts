@@ -1,22 +1,15 @@
-import { usePluginByIdQuery } from '@/modules/plugin/hooks/plugin/queries';
 import { usePluginBuilderStore } from '@/modules/plugin/store/plugin/use-plugin-builder-store';
-import useAccessDenied from '@/shared/ui/hooks/use-access-denied';
+import { pluginCopy } from '@/modules/plugin/i18n/errors';
+import { isAccessDeniedError, resolveErrorTitle } from '@/shared/errors/core/report-error';
+import { pluginRoutes } from '@volt/contracts/modules/plugin/routes';
+import { useQuery } from '@pollium/readable-react/query/useQuery';
 import { useEffect } from 'react';
 
+/** Loads a saved plugin's workflow into the builder; a new plugin has no id and loads nothing. */
 const useLoadPlugin = (id: string | undefined) => {
-    const { data: plugin, isLoading, error } = usePluginByIdQuery(
-        { pluginId: id! },
-        { enabled: !!id }
-    );
-
+    const { data: plugin, loading, error } = useQuery(pluginRoutes.get, id ? { path: { pluginId: id } } : null);
     const loadWorkflow = usePluginBuilderStore((state) => state.loadWorkflow);
-    const { accessDenied, accessDeniedMessage, checkAccessDeniedError } = useAccessDenied();
-
-    useEffect(() => {
-        if (error) {
-            checkAccessDeniedError(error);
-        }
-    }, [error, checkAccessDeniedError]);
+    const accessDenied = isAccessDeniedError(error);
 
     useEffect(() => {
         if (plugin) {
@@ -25,9 +18,9 @@ const useLoadPlugin = (id: string | undefined) => {
     }, [plugin, loadWorkflow]);
 
     return {
-        isLoading,
+        isLoading: Boolean(id) && loading && plugin === null,
         accessDenied,
-        accessDeniedMessage
+        accessDeniedMessage: accessDenied ? resolveErrorTitle(error, undefined, pluginCopy) : undefined
     };
 };
 
