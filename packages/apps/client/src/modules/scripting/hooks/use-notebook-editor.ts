@@ -1,7 +1,9 @@
 // A notebook open in the editor: its document, saved as it changes, and its kernel, which runs in
 // this window when it runs its stack (services/notebook-kernels.ts). Outputs go to the cells whose
 // executions printed or displayed them.
-import service from '@/modules/scripting/api/scripting-service';
+import { call } from '@pollium/readable-react/http/call';
+import { NOTEBOOK_MEDIA_TYPE } from '@volt/contracts/modules/scripting/domain';
+import { scriptingRoutes } from '@volt/contracts/modules/scripting/routes';
 import { notebookKernels } from '@/modules/scripting/services/notebook-kernels';
 import { createCell, textOf, toEditableNotebook, toNotebookDocument } from '@/modules/scripting/utils/notebook-document';
 import type { NotebookCellType } from '@/modules/scripting/utils/notebook-document';
@@ -67,7 +69,13 @@ const useNotebookEditor = ({ notebookId, workspace, document, kernelsEnabled }: 
             return;
         }
         setSaveStatus('saving');
-        saving.current = service.saveNotebookContent({ notebookId, content: toNotebookDocument(notebook) }).then(
+        // As a notebook file, which may be larger than the server takes as JSON.
+        saving.current = call(scriptingRoutes.saveNotebookContent, {
+            path: { notebookId },
+            body: JSON.stringify(toNotebookDocument(notebook)),
+            contentType: NOTEBOOK_MEDIA_TYPE,
+            timeoutMs: 0
+        }).then(
             () => {
                 savedVersion.current = version;
                 setSaveStatus(stateRef.current.version === version ? 'saved' : 'unsaved');
