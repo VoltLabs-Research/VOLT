@@ -1,4 +1,4 @@
-import { useTeamClustersQuery } from '@/modules/cluster/hooks/team-cluster/queries';
+import { useTeamClusters } from '@/modules/cluster/hooks/team-cluster/queries';
 import { useSelectedTeamId } from '@/modules/team/hooks/team/use-selected-team';
 import { useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -8,10 +8,8 @@ const useSidebarClusters = (setSidebarOpen: (open: boolean) => void) => {
     const navigate = useNavigate();
     const selectedTeamId = useSelectedTeamId();
 
-    const { data } = useTeamClustersQuery(selectedTeamId ?? '');
+    const { data } = useTeamClusters(selectedTeamId);
     const clusters = data?.items ?? [];
-
-
 
     const navigateToCluster = useCallback((cluster: TeamCluster) => {
         navigate(`/dashboard/clusters/${cluster._id}`);

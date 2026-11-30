@@ -1,5 +1,5 @@
 import { useClusterStore } from '@/modules/cluster/store/use-cluster-store';
-import { useTeamClustersQuery } from '@/modules/cluster/hooks/team-cluster/queries';
+import { useTeamClusters } from '@/modules/cluster/hooks/team-cluster/queries';
 import { useTeamClusterSocket } from './use-team-cluster-socket';
 import { useSelectedTeamId } from '@/modules/team/hooks/team/use-selected-team';
 import { SOCKET_CLUSTER_METRICS_EVENTS } from '@/modules/socket/events/cluster';
@@ -22,9 +22,7 @@ export default function useTeamClusterMetricsSync(): void {
     const selectedTeamId = useSelectedTeamId();
     const setConnected = useClusterStore((state) => state.setConnected);
 
-    const teamClustersQuery = useTeamClustersQuery(selectedTeamId ?? '', {
-        enabled: Boolean(selectedTeamId)
-    });
+    const teamClustersQuery = useTeamClusters(selectedTeamId);
 
     const teamClusterIds = useMemo(() => {
         return (teamClustersQuery.data?.items ?? []).map((cluster) => cluster._id);

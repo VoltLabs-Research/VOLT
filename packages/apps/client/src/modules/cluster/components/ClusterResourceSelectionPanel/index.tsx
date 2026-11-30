@@ -1,5 +1,5 @@
 import { Slider } from '@heroui/react';
-import FormFieldRHF from '@/shared/ui/components/FormFieldRHF';
+import FormField from '@/shared/ui/components/FormField';
 import RecoveryState, { RecoveryStateTone } from '@/shared/ui/components/RecoveryState';
 import SettingsSectionHeader from '@/shared/ui/components/SettingsSectionHeader';
 import { ServerCog } from 'lucide-react';
@@ -125,15 +125,15 @@ const ClusterResourceSelectionPanel = ({
                         description={clusterDescription}
                         className='mb-4'
                     />
-                    <FormFieldRHF
+                    <FormField
                         fieldType='select'
                         label='Cluster'
                         name='teamCluster'
                         value={selectedTeamClusterId || ''}
-                        onChange={(event) => onTeamClusterChange(event.target.value || null)}
+                        onChange={(value) => onTeamClusterChange(value || null)}
                         options={teamClusterOptions}
                         placeholder='Select a cluster'
-                        error={clusterFieldError}
+                        errorMessage={clusterFieldError}
                         disabled={!isTeamSelected || teamClusters.length === 0}
                     />
                 </div>

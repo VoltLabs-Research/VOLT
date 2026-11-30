@@ -1,7 +1,10 @@
 import { CLUSTER_INSTALL_COMMAND_MODAL_ID } from '@/modules/cluster/contracts/modal-ids';
 import ClusterInstallCommandModal from '@/modules/cluster/components/ClusterInstallCommandModal';
 import ClusterStatusDot from '@/modules/cluster/components/shared/ClusterStatusDot';
-import { useRegenerateTeamClusterEnrollmentTokenMutation } from '@/modules/cluster/hooks/team-cluster/queries';
+import { clusterCopy } from '@/modules/cluster/i18n/errors';
+import { reportError } from '@/shared/errors/core/report-error';
+import { teamClusterRoutes } from '@volt/contracts/modules/cluster/routes';
+import { useMutation } from '@pollium/readable-react/query/useMutation';
 import { getTeamClusterStatusLabel, getTeamClusterStatusVariant } from '@/modules/cluster/utils/team-cluster-status';
 import { isTeamClusterWaiting } from '@/modules/cluster/utils/is-team-cluster-waiting';
 import { useSelectedTeamId } from '@/modules/team/hooks/team/use-selected-team';
@@ -19,7 +22,7 @@ interface ClusterListPanelProps {
 
 const ClusterListPanel = ({ clusters, onDelete }: ClusterListPanelProps) => {
     const selectedTeamId = useSelectedTeamId();
-    const regenerateToken = useRegenerateTeamClusterEnrollmentTokenMutation();
+    const regenerateToken = useMutation(teamClusterRoutes.regenerateEnrollmentToken);
     const [installClusterId, setInstallClusterId] = useState<string | null>(null);
     const [installToken, setInstallToken] = useState<string | null>(null);
     const headingId = useId();
@@ -33,10 +36,11 @@ const ClusterListPanel = ({ clusters, onDelete }: ClusterListPanelProps) => {
             return;
         }
 
-        const result = await regenerateToken.mutateAsync({
-            teamId: selectedTeamId,
-            teamClusterId: cluster._id
+        const result = await regenerateToken.run({ path: { teamId: selectedTeamId, teamClusterId: cluster._id } }).catch((error: unknown) => {
+            reportError(error, { fallbackTitle: 'Could not make a new install command', copy: clusterCopy });
+            return null;
         });
+        if (!result) return;
 
         setInstallClusterId(cluster._id);
         setInstallToken(result.enrollmentToken);

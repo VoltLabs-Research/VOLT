@@ -1,249 +1,131 @@
-import { teamClusterService } from '@/modules/cluster/api/service';
 import queryClient from '@/shared/query/query-client';
-import { buildKeys } from '@/shared/query/query-keys';
-import { createMutation, withSuccess } from '@/shared/query/create-mutation';
-import { createQuery } from '@/shared/query/create-query';
-import type { MutationOptions } from '@/shared/query/create-mutation';
-import type { QueryOptions } from '@/shared/query/create-query';
-import type { QueryKey } from '@tanstack/react-query';
-import type {
-    CreateTeamClusterParams,
-    CreateTeamClusterTransferRequestParams,
-    DeleteTeamClusterParams,
-    ListTeamClusterTransferJobsParams,
-    ListTeamClusterTransferJobsResponse,
-    ListTeamClustersParams,
-    ListTeamClustersResponse,
-    RegenerateTeamClusterEnrollmentTokenParams,
-    UpdateTeamClusterQueueConcurrencyParams,
-    UpdateTeamClusterRoleParams
-} from '@/modules/cluster/api/service';
-import type { CreateTeamClusterResponse, CreateTeamClusterTransferRequestResponse, DeleteTeamClusterResponse, RegenerateTeamClusterEnrollmentTokenResponse,  UpdateTeamClusterQueueConcurrencyResponse, UpdateTeamClusterRoleResponse } from '@volt/contracts/modules/cluster/domain';
-import type { ClusterResourceLimits, TeamCluster, TeamClusterLifecycleEvent } from '@volt/contracts/modules/cluster/domain';
+import { teamClusterRoutes } from '@volt/contracts/modules/cluster/routes';
+import { call } from '@pollium/readable-react/http/call';
+import { getData, updateData } from '@pollium/readable-react/query/data';
+import { fetchQuery, useQuery } from '@pollium/readable-react/query/useQuery';
+import { useQuery as useLegacyQuery } from '@tanstack/react-query';
+import type { PageOf } from '@pollium/readable-contracts/http';
+import type { Poll } from '@pollium/readable-react/query/useQuery';
+import type { UseQueryOptions } from '@tanstack/react-query';
+import type { ClusterTransferJob, TeamCluster, TeamClusterLifecycleEvent } from '@volt/contracts/modules/cluster/domain';
 
-interface TeamClusterQueryKeyMap {
-    byTeam: string;
-    listingByTeam: string;
-    resourceLimits: {
-        teamId: string;
-        teamClusterId: string;
-    };
-    transferJobs: ListTeamClusterTransferJobsParams;
-}
+// Every reader of a team's clusters asks for one page this big: a team never has more.
+const TEAM_CLUSTERS_LIMIT = 100;
 
-const TEAM_CLUSTER_STALE_TIME = 5 * 60 * 1000;
+const TEAM_CLUSTERS_STALE_MS = 5 * 60 * 1000;
 
-export const TEAM_CLUSTER_QUERY_KEYS = buildKeys<TeamClusterQueryKeyMap>('team-clusters');
+type TeamClustersPage = PageOf<TeamCluster>;
 
-export const teamClusterListQueryKeys = (teamId: string): QueryKey[] => [
-    TEAM_CLUSTER_QUERY_KEYS.byTeam(teamId),
-    TEAM_CLUSTER_QUERY_KEYS.listingByTeam(teamId)
-];
+// The react-query copies the two user-edited files below still read.
+const LEGACY_TEAM_CLUSTERS_KEY = ['team-clusters'];
 
-const mergeTeamClusterTransferState = (current: TeamCluster | undefined, incoming: TeamCluster): TeamCluster => {
-    if (incoming.activeTransfers !== undefined) {
-        return incoming;
-    }
-
-    if (!current?.activeTransfers) {
-        return incoming;
-    }
-
-    return {
-        ...incoming,
-        activeTransfers: current.activeTransfers
-    };
-};
-
-const teamClustersQuery = createQuery(TEAM_CLUSTER_QUERY_KEYS.byTeam, (teamId: string) => {
-    const params: ListTeamClustersParams = {
-        teamId,
-        page: 1,
-        limit: 100
-    };
-
-    return teamClusterService.listByTeamId(params);
+const teamClustersTarget = (teamId: string) => ({
+    path: { teamId },
+    query: { limit: TEAM_CLUSTERS_LIMIT }
 });
 
-// Read by the route guards outside React; these go with the rest of this file when cluster moves to readable-react.
-export const getLoadedTeamClusters = (teamId: string): ListTeamClustersResponse | undefined => {
-    return queryClient.getQueryData<ListTeamClustersResponse>(TEAM_CLUSTER_QUERY_KEYS.byTeam(teamId));
+interface TeamClustersOptions {
+    pollMs?: Poll<TeamClustersPage>;
+}
+
+/** A team's clusters; waits while there is no team. */
+export const useTeamClusters = (teamId: string | null | undefined, { pollMs }: TeamClustersOptions = {}) => {
+    return useQuery(teamClusterRoutes.list, teamId ? teamClustersTarget(teamId) : null, {
+        staleMs: TEAM_CLUSTERS_STALE_MS,
+        pollMs
+    });
 };
 
-export const loadTeamClusters = (teamId: string): Promise<ListTeamClustersResponse> => {
-    return teamClustersQuery.fetch(teamId, { staleTime: TEAM_CLUSTER_STALE_TIME });
+// Read by the route guards outside React.
+export const getLoadedTeamClusters = (teamId: string): TeamClustersPage | undefined => {
+    return getData(teamClusterRoutes.list, teamClustersTarget(teamId));
 };
 
-export const useTeamClustersQuery = (teamId: string, options?: QueryOptions<ListTeamClustersResponse>) => {
-    return teamClustersQuery(teamId, {
+export const loadTeamClusters = (teamId: string): Promise<TeamClustersPage> => {
+    return fetchQuery(teamClusterRoutes.list, teamClustersTarget(teamId), { staleMs: TEAM_CLUSTERS_STALE_MS });
+};
+
+export const useClusterResourceLimits = (teamId: string | null | undefined, teamClusterId: string | null, enabled = true) => {
+    return useQuery(
+        teamClusterRoutes.getResourceLimits,
+        teamId && teamClusterId ? { path: { teamId, teamClusterId } } : null,
+        { enabled, select: (answer) => answer.resourceLimits }
+    );
+};
+
+// A lifecycle event carries no transfers; the ones already on screen stay.
+const mergeTeamClusterTransferState = (current: TeamCluster | undefined, incoming: TeamCluster): TeamCluster => {
+    if (incoming.activeTransfers !== undefined || !current?.activeTransfers) {
+        return incoming;
+    }
+
+    return { ...incoming, activeTransfers: current.activeTransfers };
+};
+
+const upsertTeamCluster = (page: TeamClustersPage, teamCluster: TeamCluster, offset: number): TeamClustersPage | undefined => {
+    const existing = page.items.find((cluster) => cluster._id === teamCluster._id);
+
+    if (existing) {
+        const merged = mergeTeamClusterTransferState(existing, teamCluster);
+        return { ...page, items: page.items.map((cluster) => cluster._id === teamCluster._id ? merged : cluster) };
+    }
+
+    // A new cluster goes on top of the first page; the later pages only count it.
+    return {
+        items: offset === 0 ? [teamCluster, ...page.items] : page.items,
+        meta: { ...page.meta, total: page.meta.total + 1 }
+    };
+};
+
+const removeTeamCluster = (page: TeamClustersPage, teamClusterId: string): TeamClustersPage | undefined => {
+    const items = page.items.filter((cluster) => cluster._id !== teamClusterId);
+    if (items.length === page.items.length) return undefined;
+
+    return { items, meta: { ...page.meta, total: Math.max(0, page.meta.total - 1) } };
+};
+
+/** A cluster created, changed or removed reaches every loaded page of its team's clusters. */
+export const applyTeamClusterLifecycleEvent = (event: TeamClusterLifecycleEvent) => {
+    updateData(teamClusterRoutes.list, (page, target) => {
+        if (target.path?.teamId !== event.teamId) return undefined;
+        if (event.deleted) return removeTeamCluster(page, event.teamClusterId);
+        return event.teamCluster ? upsertTeamCluster(page, event.teamCluster, page.meta.offset) : undefined;
+    });
+
+    void queryClient.invalidateQueries({ queryKey: LEGACY_TEAM_CLUSTERS_KEY });
+};
+
+// PostAuthOnboarding and ClusterTransferModal are being edited by the user and still read these
+// with react-query's shape; they move to useTeamClusters and useQuery(listTransferJobs) with them.
+export const useTeamClustersQuery = (teamId: string, options?: Partial<UseQueryOptions<TeamClustersPage>>) => {
+    return useLegacyQuery<TeamClustersPage>({
+        queryKey: [...LEGACY_TEAM_CLUSTERS_KEY, 'byTeam', teamId],
+        queryFn: () => call(teamClusterRoutes.list, teamClustersTarget(teamId)),
         enabled: Boolean(teamId),
-        staleTime: TEAM_CLUSTER_STALE_TIME,
+        staleTime: TEAM_CLUSTERS_STALE_MS,
         ...options
     });
 };
 
-export const useClusterResourceLimitsQuery = createQuery<{ teamId: string; teamClusterId: string }, ClusterResourceLimits>(
-    TEAM_CLUSTER_QUERY_KEYS.resourceLimits,
-    async ({ teamId, teamClusterId }) => {
-        const result = await teamClusterService.getResourceLimits({
-            teamId,
-            teamClusterId
-        });
-        return result.resourceLimits;
-    }
-);
-
-const invalidateTeamClustersQuery = (teamId: string) => {
-    return Promise.all(teamClusterListQueryKeys(teamId).map((queryKey) => {
-        return queryClient.invalidateQueries({ queryKey });
-    }));
-};
-
-const upsertTeamClusterQueryData = (teamId: string, teamCluster: TeamCluster) => {
-    queryClient.setQueryData<ListTeamClustersResponse>(TEAM_CLUSTER_QUERY_KEYS.byTeam(teamId), (current) => {
-        if (!current) {
-            return {
-                items: [teamCluster],
-                meta: { total: 1, limit: 100, offset: 0 }
-            };
-        }
-
-        const existingCluster = current.items.find((cluster) => cluster._id === teamCluster._id);
-        const exists = Boolean(existingCluster);
-        const mergedTeamCluster = mergeTeamClusterTransferState(existingCluster, teamCluster);
-
-        const total = exists ? current.meta.total : current.meta.total + 1;
-
-        return {
-            ...current,
-            items: exists
-                ? current.items.map((cluster) => cluster._id === teamCluster._id ? mergedTeamCluster : cluster)
-                : [mergedTeamCluster, ...current.items],
-            meta: { ...current.meta, total }
-        };
-    });
-};
-
-const removeTeamClusterQueryData = (teamId: string, teamClusterId: string) => {
-    queryClient.setQueryData<ListTeamClustersResponse>(TEAM_CLUSTER_QUERY_KEYS.byTeam(teamId), (current) => {
-        if (!current) {
-            return current;
-        }
-
-        const nextItems = current.items.filter((cluster) => cluster._id !== teamClusterId);
-        const wasRemoved = nextItems.length !== current.items.length;
-        const total = wasRemoved ? Math.max(0, current.meta.total - 1) : current.meta.total;
-
-        return {
-            ...current,
-            items: nextItems,
-            meta: { ...current.meta, total }
-        };
-    });
-};
-
-export const applyTeamClusterLifecycleEvent = (event: TeamClusterLifecycleEvent) => {
-    if (event.deleted) {
-        removeTeamClusterQueryData(event.teamId, event.teamClusterId);
-        return;
-    }
-
-    if (event.teamCluster) {
-        upsertTeamClusterQueryData(event.teamId, event.teamCluster);
-    }
-};
-
-export const useCreateTeamClusterMutation = (options?: MutationOptions<CreateTeamClusterResponse, CreateTeamClusterParams>) => {
-    return createMutation<CreateTeamClusterResponse, CreateTeamClusterParams>(teamClusterService.create)({
-        ...options,
-        onSuccess: withSuccess((data, variables) => {
-            upsertTeamClusterQueryData(variables.teamId, data.teamCluster);
-        }, options)
-    });
-};
-
-export const useDeleteTeamClusterMutation = (options?: MutationOptions<DeleteTeamClusterResponse, DeleteTeamClusterParams>) => {
-    return createMutation<DeleteTeamClusterResponse, DeleteTeamClusterParams>(teamClusterService.deleteById)({
-        ...options,
-        onSuccess: withSuccess((data, variables) => {
-            if (data.deleted) {
-                removeTeamClusterQueryData(variables.teamId, variables.teamClusterId);
-                return;
-            }
-
-            if (data.teamCluster) {
-                upsertTeamClusterQueryData(variables.teamId, data.teamCluster);
-            }
-        }, options)
-    });
-};
-
-const transferJobsQuery = createQuery(
-    TEAM_CLUSTER_QUERY_KEYS.transferJobs,
-    teamClusterService.listTransferJobs
-);
-
-const invalidateTeamClusterTransferJobsQuery = () => {
-    return queryClient.invalidateQueries({
-        queryKey: [...TEAM_CLUSTER_QUERY_KEYS.prefix(), 'transferJobs']
-    });
-};
+interface TransferJobsParams {
+    teamId: string;
+    teamClusterId: string;
+    page: number;
+    limit: number;
+}
 
 export const useTeamClusterTransferJobsQuery = (
-    params: ListTeamClusterTransferJobsParams,
-    options?: QueryOptions<ListTeamClusterTransferJobsResponse>
+    { teamId, teamClusterId, page, limit }: TransferJobsParams,
+    options?: Partial<UseQueryOptions<PageOf<ClusterTransferJob>>>
 ) => {
-    return transferJobsQuery(params, {
-        enabled: Boolean(params.teamId) && Boolean(params.teamClusterId),
+    return useLegacyQuery<PageOf<ClusterTransferJob>>({
+        queryKey: [...LEGACY_TEAM_CLUSTERS_KEY, 'transferJobs', teamId, teamClusterId, page, limit],
+        queryFn: () => call(teamClusterRoutes.listTransferJobs, {
+            path: { teamId, teamClusterId },
+            query: { limit, offset: (page - 1) * limit }
+        }),
+        enabled: Boolean(teamId) && Boolean(teamClusterId),
         staleTime: 0,
         ...options
-    });
-};
-
-export const useRegenerateTeamClusterEnrollmentTokenMutation = (
-    options?: MutationOptions<RegenerateTeamClusterEnrollmentTokenResponse, RegenerateTeamClusterEnrollmentTokenParams>
-) => {
-    return createMutation<RegenerateTeamClusterEnrollmentTokenResponse, RegenerateTeamClusterEnrollmentTokenParams>(
-        teamClusterService.regenerateEnrollmentToken
-    )(options);
-};
-
-export const useUpdateTeamClusterQueueConcurrencyMutation = (
-    options?: MutationOptions<UpdateTeamClusterQueueConcurrencyResponse, UpdateTeamClusterQueueConcurrencyParams>
-) => {
-    return createMutation<UpdateTeamClusterQueueConcurrencyResponse, UpdateTeamClusterQueueConcurrencyParams>(
-        teamClusterService.updateQueueConcurrency
-    )({
-        ...options,
-        onSuccess: withSuccess((data, variables) => {
-            upsertTeamClusterQueryData(variables.teamId, data.teamCluster);
-        }, options)
-    });
-};
-
-export const useUpdateTeamClusterRoleMutation = (
-    options?: MutationOptions<UpdateTeamClusterRoleResponse, UpdateTeamClusterRoleParams>
-) => {
-    return createMutation<UpdateTeamClusterRoleResponse, UpdateTeamClusterRoleParams>(
-        teamClusterService.updateRole
-    )({
-        ...options,
-        onSuccess: withSuccess((data, variables) => {
-            upsertTeamClusterQueryData(variables.teamId, data.teamCluster);
-        }, options)
-    });
-};
-
-export const useCreateTeamClusterTransferRequestMutation = (
-    options?: MutationOptions<CreateTeamClusterTransferRequestResponse, CreateTeamClusterTransferRequestParams>
-) => {
-    return createMutation<CreateTeamClusterTransferRequestResponse, CreateTeamClusterTransferRequestParams>(
-        teamClusterService.createTransferRequest
-    )({
-        ...options,
-        onSuccess: withSuccess((_, variables) => {
-            void invalidateTeamClusterTransferJobsQuery();
-            void invalidateTeamClustersQuery(variables.teamId);
-        }, options)
     });
 };
