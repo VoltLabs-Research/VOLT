@@ -1,15 +1,18 @@
 import { useCallback } from 'react';
-import { useRetryFailedFramesMutation } from '@/modules/analysis/hooks/queries';
+import { analysisCopy } from '@/modules/analysis/i18n/errors';
+import { analysisRoutes } from '@volt/contracts/modules/analysis/routes';
+import { useMutation } from '@pollium/readable-react/query/useMutation';
 import { showPromise } from '@/shared/ui/hooks/toast';
 import type { RetryFailedFramesResponse } from '@volt/contracts/modules/analysis/domain';
 
 const useRetryJobAnalysis = () => {
-    const mutation = useRetryFailedFramesMutation();
+    // Its branch refreshes the team's analyses, the canvas's by-trajectory reads included.
+    const { run } = useMutation(analysisRoutes.retryFailedFrames);
 
     return useCallback(async (analysisId: string): Promise<RetryFailedFramesResponse | null> => {
         try {
             return await showPromise(
-                mutation.mutateAsync({ analysisId }),
+                run({ path: { analysisId } }),
                 {
                     loading: { title: 'Retrying failed frames...' },
                     success: (result) => {
@@ -22,13 +25,14 @@ const useRetryJobAnalysis = () => {
 
                         return { title };
                     },
-                    error: { title: 'Failed to retry frames' }
+                    error: { title: 'Failed to retry frames' },
+                    copy: analysisCopy
                 }
             );
         } catch {
             return null;
         }
-    }, [mutation]);
+    }, [run]);
 };
 
 export default useRetryJobAnalysis;
