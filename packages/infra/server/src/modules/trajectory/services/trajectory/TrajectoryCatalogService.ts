@@ -17,7 +17,7 @@ import {
     withFrameSummaries
 } from '@modules/trajectory/services/trajectory/trajectory-record';
 
-import eventBus from '@shared/events/PostgresEventBus';
+import { eventBus } from '@pollium/readable/events/EventBus';
 import { paginate, type Page } from '@shared/persistence/paginate';
 
 import { ILike, In, IsNull } from 'typeorm';
@@ -198,7 +198,7 @@ class TrajectoryCatalogService {
         const analysisRuntimeTargets = await findRuntimeTargetsByTrajectoryId(input.trajectoryId);
         await trajectory.remove();
 
-        await eventBus.emit('trajectory.deleted', {
+        eventBus.emit('trajectory.deleted', {
             trajectoryId: input.trajectoryId,
             teamId: input.teamId,
             storageClusterId: trajectory.storageClusterId,

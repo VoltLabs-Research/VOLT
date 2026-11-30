@@ -1,5 +1,5 @@
 import { RuntimeError } from '@pollium/readable/app/errors';
-import eventBus from '@shared/events/PostgresEventBus';
+import { eventBus } from '@pollium/readable/events/EventBus';
 import teamClusterDaemonClient from '@modules/cluster/services/team-cluster/TeamClusterDaemonClient';
 import { JobStatus } from '@volt/contracts/modules/jobs/domain';
 import { TrajectoryStatus } from '@shared/contracts/types/Trajectory';
@@ -298,7 +298,7 @@ class TrajectoryCloneCoordinator{
                 }
             });
 
-            await eventBus.emit('job.status.changed', {
+            eventBus.emit('job.status.changed', {
                 jobId: job.id,
                 teamId: job.team,
                 status: mapCloneStateToJobStatus(job.state),

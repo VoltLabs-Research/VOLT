@@ -1,4 +1,4 @@
-import eventBus from '@shared/events/PostgresEventBus';
+import { eventBus } from '@pollium/readable/events/EventBus';
 import TeamMember from '@modules/team/models/TeamMember';
 import TeamRole from '@modules/team/models/TeamRole';
 import teamRoomPresenceService from '@modules/team/services/team-member/TeamRoomPresenceService';
@@ -111,7 +111,7 @@ class TeamMemberService{
     async deleteById(teamId: string, teamMemberId: string): Promise<void>{
         await this.getById(teamId, teamMemberId);
         await teamMembershipService.removeMemberFromTeam(teamMemberId, teamId);
-        await eventBus.emit('team-member.deleted', {
+        eventBus.emit('team-member.deleted', {
             teamMemberId,
             teamId
         });

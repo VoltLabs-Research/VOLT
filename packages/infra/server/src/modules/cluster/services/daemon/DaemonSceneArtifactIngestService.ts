@@ -1,4 +1,4 @@
-import eventBus from '@shared/events/PostgresEventBus';
+import { eventBus } from '@pollium/readable/events/EventBus';
 import Analysis from '@modules/analysis/models/Analysis';
 import { AnalysisArtifactStatus } from '@modules/analysis/contracts/analysis';
 import SceneArtifact from '@modules/trajectory/models/SceneArtifact';
@@ -174,10 +174,10 @@ class DaemonSceneArtifactIngestService {
     async #publishBatchUpserted(artifacts: PreparedSceneArtifact[]): Promise<void> {
         const groups = byKey(artifacts, (artifact) => `${artifact.trajectory}::${artifact.analysis ?? ''}`);
 
-        await Promise.all([...groups.values()].map((group) => {
+        for (const group of groups.values()) {
             const [first] = group as [PreparedSceneArtifact, ...PreparedSceneArtifact[]];
 
-            return eventBus.emit('scene-artifact.upserted', {
+            eventBus.emit('scene-artifact.upserted', {
                 teamId: first.teamId,
                 trajectoryId: first.trajectory,
                 analysisId: first.analysis,
@@ -191,14 +191,8 @@ class DaemonSceneArtifactIngestService {
                     displayName: artifact.displayName,
                     status: artifact.status
                 }))
-            }).catch((err: unknown) => {
-                logger.warn({
-                    err,
-                    trajectoryId: first.trajectory,
-                    analysisId: first.analysis
-                }, '[DaemonSceneArtifactIngest] Failed to publish scene-artifact.upserted');
             });
-        }));
+        }
     }
 
     async #markAnalysisArtifactsReady(artifacts: PreparedSceneArtifact[]): Promise<void> {
@@ -219,7 +213,7 @@ class DaemonSceneArtifactIngestService {
                     : (analysis.artifactStatus ?? AnalysisArtifactStatus.Uploading)
             }).save();
 
-            await eventBus.emit('analysis.stage.changed', {
+            eventBus.emit('analysis.stage.changed', {
                 analysisId,
                 teamId: group[0]!.teamId,
                 trajectoryId: updated.trajectory,
@@ -227,11 +221,6 @@ class DaemonSceneArtifactIngestService {
                 expectedArtifacts: updated.expectedArtifacts,
                 stages: updated.stages,
                 childAnalyses: updated.childAnalyses
-            }).catch((err: unknown) => {
-                logger.warn({
-                    err,
-                    analysisId
-                }, '[DaemonSceneArtifactIngest] Failed to publish analysis.stage.changed after artifact upsert');
             });
         }));
     }

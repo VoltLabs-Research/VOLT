@@ -5,7 +5,7 @@ import {
     requireWhiteboardStorageClusterId
 } from '@modules/whiteboards/contracts/whiteboard';
 import { resolvePublicFileUrl } from '@shared/services/FilesystemStorageService';
-import eventBus from '@shared/events/PostgresEventBus';
+import { eventBus } from '@pollium/readable/events/EventBus';
 import clusterObjectSignedUrlService from '@modules/cluster/services/object-store/ClusterObjectSignedUrlService';
 import objectGatewayClient from '@modules/cluster/services/object-gateway/TeamClusterObjectGatewayClient';
 import teamClusterSelectionService from '@modules/cluster/services/team-cluster/TeamClusterSelectionService';
@@ -80,7 +80,7 @@ class WhiteboardService{
         whiteboard.payloadKey = payloadKey;
         await whiteboard.save();
 
-        await eventBus.emit('whiteboard.created', {
+        eventBus.emit('whiteboard.created', {
             whiteboardId: whiteboard.id,
             teamId,
             userId,
@@ -149,7 +149,7 @@ class WhiteboardService{
         }catch{
         }
 
-        await eventBus.emit('whiteboard.deleted', {
+        eventBus.emit('whiteboard.deleted', {
             whiteboardId,
             teamId,
             userId,

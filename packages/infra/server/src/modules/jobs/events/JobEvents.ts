@@ -1,12 +1,12 @@
-import { DefineEventGroup, Event } from '@shared/events/EventGroup';
+import { DefineEventGroup, Event } from '@pollium/readable/events/EventBus';
 import teamJobProjectionService from '@modules/jobs/services/TeamJobProjectionService';
 import type { TeamJobSnapshot } from '@shared/contracts/types/TeamJobSnapshot';
 import { socketIOEmitter } from '@modules/socket/services/SocketIOEmitter';
 import logger from '@shared/logger';
 
-@DefineEventGroup('jobs')
-export default class JobsEvents {
-    @Event('job.status.changed')
+@DefineEventGroup('job')
+export default class JobEvents {
+    @Event('status.changed')
     async projectTeamJobSnapshot(payload: EventMap['job.status.changed']) {
         const { jobId } = payload;
         let snapshot: TeamJobSnapshot | null;
@@ -14,7 +14,7 @@ export default class JobsEvents {
         try {
             snapshot = await teamJobProjectionService.upsertFromStatusChangedEvent(payload);
         } catch (error) {
-            logger.warn(error, `[JobsEvents] Failed to persist projected job snapshot ${jobId}`);
+            logger.warn(error, `[jobs] Failed to persist projected job snapshot ${jobId}`);
             return;
         }
 
@@ -28,7 +28,7 @@ export default class JobsEvents {
                 timestamp: snapshot.timestamp ?? new Date().toISOString()
             });
         } catch (error) {
-            logger.warn(error, `[JobsEvents] Failed to emit projected team job update ${jobId}`);
+            logger.warn(error, `[jobs] Failed to emit projected team job update ${jobId}`);
         }
     }
 }

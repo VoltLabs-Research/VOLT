@@ -1,4 +1,4 @@
-import eventBus from '@shared/events/PostgresEventBus';
+import { eventBus } from '@pollium/readable/events/EventBus';
 import User from '@modules/auth/models/User';
 import type { SubscribeToTeamSocketPayload, TeamScopedSocketPayload } from '@modules/socket/socket/team-subscription/team-subscription';
 import type { ISocketConnection } from '@modules/socket/socket/ISocketModule';
@@ -98,7 +98,7 @@ class TeamPresenceSocketModule extends BaseSocketModule {
 
     private async updateUserActivity(teamId: string, userId: string, minutes: number): Promise<void> {
         try {
-            await eventBus.emit('user-activity.recorded', {
+            eventBus.emit('user-activity.recorded', {
                 teamId,
                 userId,
                 minutes

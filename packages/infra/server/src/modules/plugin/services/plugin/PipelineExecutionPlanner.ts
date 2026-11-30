@@ -17,6 +17,7 @@ import type { PipelineRunStage } from '@volt/contracts/modules/plugin/pipeline-r
 import type { ExecutePipelineResponse } from '@volt/contracts/modules/plugin/plugin';
 import { TrajectoryErrors } from '@volt/contracts/modules/trajectory/errors';
 import { PluginErrors } from '@volt/contracts/modules/plugin/errors';
+import { eventBus } from '@pollium/readable/events/EventBus';
 
 
 export interface ExecutePipelineInput extends WireExecutePipelineInput {
@@ -171,6 +172,19 @@ class PipelineExecutionPlanner {
         } catch (error: unknown) {
             await this.#markAnalysesFailed(createdAnalyses);
             throw error;
+        }
+
+        for (const stage of runStages) {
+            if (stage.kind !== 'plugin' || stage.cacheHit || !stage.pluginId) continue;
+
+            eventBus.emit('plugin.execution.requested', {
+                pluginId: stage.pluginId,
+                trajectoryId: input.trajectoryId,
+                userId: input.userId,
+                pluginName: stage.pluginDisplayName ?? stage.pluginId,
+                teamId: input.teamId,
+                trajectoryName: trajectory.name
+            });
         }
 
         // For an extended run these are only the stages it gained.

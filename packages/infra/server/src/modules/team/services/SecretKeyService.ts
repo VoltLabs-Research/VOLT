@@ -1,4 +1,4 @@
-import eventBus from '@shared/events/PostgresEventBus';
+import { eventBus } from '@pollium/readable/events/EventBus';
 import SecretKey from '@modules/team/models/SecretKey';
 import TeamRole from '@modules/team/models/TeamRole';
 import {
@@ -52,7 +52,7 @@ class SecretKeyService{
             isActive: true
         }).save();
 
-        await eventBus.emit('secret-key.created', {
+        eventBus.emit('secret-key.created', {
             secretKeyId: created.id,
             teamId,
             name: created.name,
@@ -148,7 +148,7 @@ class SecretKeyService{
 
         await key.remove();
 
-        await eventBus.emit('secret-key.deleted', {
+        eventBus.emit('secret-key.deleted', {
             secretKeyId: deletedKeyId,
             teamId,
             userId,

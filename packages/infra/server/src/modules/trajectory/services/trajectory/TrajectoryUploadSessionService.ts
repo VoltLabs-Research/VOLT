@@ -28,7 +28,7 @@ import {
     signUploadFiles
 } from '@modules/trajectory/services/trajectory/trajectory-upload-plan';
 
-import eventBus from '@shared/events/PostgresEventBus';
+import { eventBus } from '@pollium/readable/events/EventBus';
 import logger from '@shared/logger';
 import { TrajectoryStatus } from '@shared/contracts/types/Trajectory';
 
@@ -112,7 +112,7 @@ class TrajectoryUploadSessionService {
             expiresAt
         }).save();
 
-        await eventBus.emit('trajectory.created', {
+        eventBus.emit('trajectory.created', {
             trajectoryId: trajectory.id,
             trajectoryName: name,
             teamId,
@@ -173,7 +173,7 @@ class TrajectoryUploadSessionService {
                 status: TrajectoryUploadSessionStatus.Committed
             }).save();
 
-            await eventBus.emit('trajectory.updated', {
+            eventBus.emit('trajectory.updated', {
                 trajectoryId,
                 teamId: input.teamId,
                 updates: {

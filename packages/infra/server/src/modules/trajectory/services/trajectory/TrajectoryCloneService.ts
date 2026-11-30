@@ -11,7 +11,7 @@ import trajectoryAccessGuard from '@modules/trajectory/services/trajectory/Traje
 import { getTrajectoryFrames } from '@modules/trajectory/services/trajectory/TrajectoryReader';
 import { replaceTrajectoryFrames } from '@modules/trajectory/services/trajectory/TrajectoryFrameStore';
 
-import eventBus from '@shared/events/PostgresEventBus';
+import { eventBus } from '@pollium/readable/events/EventBus';
 import { resolveEffectiveCapabilitiesFromRoleConfig } from '@shared/utilities/cluster-capabilities';
 import { TeamClusterStatus } from '@volt/contracts/modules/cluster/domain';
 import { TrajectoryStatus } from '@shared/contracts/types/Trajectory';
@@ -82,7 +82,7 @@ export const cloneTrajectory = async (input: CloneTrajectoryInput): Promise<Clon
     await trajectoryCloneCoordinator.publishJobProjection(job);
     trajectoryCloneRunner.kick(1);
 
-    await eventBus.emit('trajectory.created', {
+    eventBus.emit('trajectory.created', {
         trajectoryId: destinationTrajectory.id,
         trajectoryName: destinationTrajectory.name,
         teamId: input.teamId,

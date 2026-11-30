@@ -1,10 +1,10 @@
 import { Like } from 'typeorm';
-import { DefineEventGroup, Event } from '@shared/events/EventGroup';
+import { DefineEventGroup, Event } from '@pollium/readable/events/EventBus';
 import User from '@modules/auth/models/User';
 
-@DefineEventGroup('auth')
-export default class AuthEvents{
-    @Event('team.deleted')
+@DefineEventGroup('team')
+export default class TeamEvents{
+    @Event('deleted')
     async detachDeletedTeamFromUsers({ teamId }: EventMap['team.deleted']){
         const candidates = await User.findBy({ teams: Like(`%${teamId}%`) });
 

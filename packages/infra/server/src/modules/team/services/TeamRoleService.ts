@@ -1,4 +1,4 @@
-import eventBus from '@shared/events/PostgresEventBus';
+import { eventBus } from '@pollium/readable/events/EventBus';
 import TeamMember from '@modules/team/models/TeamMember';
 import TeamRole from '@modules/team/models/TeamRole';
 import { paginate, type Page } from '@shared/persistence/paginate';
@@ -43,7 +43,7 @@ class TeamRoleService{
             isSystem: false
         }).save();
 
-        await eventBus.emit('team-role.created', {
+        eventBus.emit('team-role.created', {
             teamRoleId: newRole.id,
             teamId: newRole.team,
             name: newRole.name,
@@ -64,7 +64,7 @@ class TeamRoleService{
             ...(!currentRole.isSystem && input.name !== undefined && { name: input.name })
         }).save();
 
-        await eventBus.emit('team-role.updated', {
+        eventBus.emit('team-role.updated', {
             teamRoleId: teamRole.id,
             teamId: teamRole.team,
             name: teamRole.name,
@@ -96,7 +96,7 @@ class TeamRoleService{
 
         await roleToDelete.remove();
 
-        await eventBus.emit('team-role.deleted', {
+        eventBus.emit('team-role.deleted', {
             teamRoleId: roleId,
             teamId,
             userId,

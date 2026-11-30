@@ -9,7 +9,7 @@ import {
     toPluginLike
 } from '@modules/plugin/services/plugin/PluginQueries';
 import workflowValidatorService, { WorkflowValidationMode } from '@modules/plugin/services/plugin/WorkflowValidatorService';
-import eventBus from '@shared/events/PostgresEventBus';
+import { eventBus } from '@pollium/readable/events/EventBus';
 import logger from '@shared/logger';
 import { paginate, type Page } from '@shared/persistence/paginate';
 import type { Paginated } from '@pollium/readable/http/responses';
@@ -126,7 +126,7 @@ class PluginCrudService {
 
         await pluginEntity.remove();
 
-        await eventBus.emit('plugin.deleted', {
+        eventBus.emit('plugin.deleted', {
             pluginId: plugin.id,
             teamId: plugin.props.team,
             workflow: plugin.props.workflow
@@ -143,7 +143,7 @@ class PluginCrudService {
         }).save();
         const plugin = toPluginLike(pluginEntity);
 
-        await eventBus.emit('plugin.created', {
+        eventBus.emit('plugin.created', {
             pluginId: plugin._id,
             teamId
         });
@@ -201,18 +201,13 @@ class PluginCrudService {
     async #emitPublished(plugin: Plugin): Promise<void> {
         const entrypoint = plugin.props.workflow.entrypoint;
 
-        await eventBus.emit('plugin.published', {
+        eventBus.emit('plugin.published', {
             pluginId: plugin.id,
             teamId: plugin.props.team,
             binaryObjectPath: entrypoint?.binaryObjectPath,
             requirementsFile: entrypoint?.requirementsFile,
             entrypointScript: entrypoint?.entrypointScript,
             binaryHash: entrypoint?.binaryHash
-        }).catch((error: unknown) => {
-            logger.warn({
-                err: error,
-                pluginId: plugin.id
-            }, '@plugin-crud-service: failed to publish plugin.published');
         });
     }
 }

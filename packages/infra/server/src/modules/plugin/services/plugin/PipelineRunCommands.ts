@@ -1,6 +1,6 @@
 import PipelineRunEntity from '@modules/plugin/models/PipelineRun';
 import { toWireRun } from '@modules/plugin/services/plugin/PipelineRunQueries';
-import eventBus from '@shared/events/PostgresEventBus';
+import { eventBus } from '@pollium/readable/events/EventBus';
 import type { PipelineRun } from '@volt/contracts/modules/plugin/pipeline-run';
 import { PluginErrors } from '@volt/contracts/modules/plugin/errors';
 import { ValidationError } from '@pollium/readable/app/errors';
@@ -53,7 +53,7 @@ export const deletePipelineRun = async (input: DeletePipelineRunInput): Promise<
     const trajectoryId = run.trajectory;
     await PipelineRunEntity.delete({ id: input.pipelineRunId });
 
-    await eventBus.emit('pipelineRun.deleted', {
+    eventBus.emit('pipelineRun.deleted', {
         pipelineRunId: input.pipelineRunId,
         trajectoryId,
         teamId: input.teamId,

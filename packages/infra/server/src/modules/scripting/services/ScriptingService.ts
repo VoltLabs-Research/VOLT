@@ -1,4 +1,4 @@
-import eventBus from '@shared/events/PostgresEventBus';
+import { eventBus } from '@pollium/readable/events/EventBus';
 import ScriptingNotebook from '@modules/scripting/models/ScriptingNotebook';
 import notebookCredentialService from '@modules/scripting/services/NotebookCredentialService';
 import { JupyterNotebookService } from '@modules/scripting/services/JupyterNotebookService';
@@ -263,7 +263,7 @@ class ScriptingService{
             team: input.teamId
         });
 
-        await eventBus.emit('notebook.deleted', {
+        eventBus.emit('notebook.deleted', {
             notebookId: input.notebookId,
             teamId: input.teamId
         });

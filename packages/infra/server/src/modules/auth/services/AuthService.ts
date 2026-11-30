@@ -1,4 +1,4 @@
-import eventBus from '@shared/events/PostgresEventBus';
+import { eventBus } from '@pollium/readable/events/EventBus';
 import { LOCAL_ACCOUNT_EMAIL } from '@volt/contracts/modules/auth/local-account';
 import User from '@modules/auth/models/User';
 import {
@@ -108,7 +108,7 @@ class AuthService{
             logger.error(err, '[SignUp] default-team enrollment failed');
         }
 
-        await eventBus.emit('user.created', {
+        eventBus.emit('user.created', {
             id: newUser.id,
             firstName: newUser.firstName
         });
@@ -217,7 +217,7 @@ class AuthService{
 
         const { affected } = await User.delete({ id: userId });
         if((affected ?? 0) > 0){
-            await eventBus.emit('user.deleted', { userId });
+            eventBus.emit('user.deleted', { userId });
         }
 
         return { success: true };
@@ -300,7 +300,7 @@ class AuthService{
                     analyses: []
                 }).save();
 
-                await eventBus.emit('user.created', {
+                eventBus.emit('user.created', {
                     id: user.id,
                     firstName: user.firstName
                 });

@@ -6,7 +6,7 @@ import daemonAnalysisCompletionService from '@modules/cluster/services/daemon/Da
 import teamClusterDaemonClient from '@modules/cluster/services/team-cluster/TeamClusterDaemonClient';
 import { insertSimulationCells } from '@modules/simulation-cell/services/SimulationCellService';
 
-import eventBus from '@shared/events/PostgresEventBus';
+import { eventBus } from '@pollium/readable/events/EventBus';
 import logger from '@shared/logger';
 
 import type { SimulationCellProps } from '@shared/contracts/types/SimulationCell';
@@ -124,7 +124,7 @@ export const discardFailedCommit = async (
         logger.warn(deleteError, `[TrajectoryUploadSessionService] Failed to delete orphaned trajectory ${trajectoryId}`);
     });
 
-    await eventBus.emit('trajectory.deleted', {
+    eventBus.emit('trajectory.deleted', {
         trajectoryId,
         teamId: input.teamId,
         storageClusterId: trajectory?.storageClusterId,
@@ -132,5 +132,5 @@ export const discardFailedCommit = async (
         trajectoryName: trajectory?.name ?? 'Trajectory',
         analysisIds: [],
         analysisComputeClusterIds: []
-    }).catch(() => {});
+    });
 };

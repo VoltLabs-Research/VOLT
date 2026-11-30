@@ -1,4 +1,4 @@
-import eventBus from '@shared/events/PostgresEventBus';
+import { eventBus } from '@pollium/readable/events/EventBus';
 import { SystemRoleNames } from '@core/constants/system-roles';
 import User from '@modules/auth/models/User';
 import Team from '@modules/team/models/Team';
@@ -85,7 +85,7 @@ class TeamInvitationService{
             status: TeamInvitationStatus.Pending
         }).save();
 
-        await eventBus.emit('invitation.sent', {
+        eventBus.emit('invitation.sent', {
             invitationId: invitation.id,
             teamName: team.name,
             invitedUserId: invitation.invitedUser ?? ''

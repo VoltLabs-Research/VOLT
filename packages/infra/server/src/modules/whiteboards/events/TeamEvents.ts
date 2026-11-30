@@ -1,11 +1,11 @@
-import { DefineEventGroup, Event } from '@shared/events/EventGroup';
+import { DefineEventGroup, Event } from '@pollium/readable/events/EventBus';
 import { cascadeDeleteEach } from '@shared/events/cascadeDeleteEach';
 import whiteboardService from '@modules/whiteboards/services/WhiteboardService';
 import Whiteboard from '@modules/whiteboards/models/Whiteboard';
 
-@DefineEventGroup('whiteboards')
-export default class WhiteboardEvents{
-    @Event('team.deleted')
+@DefineEventGroup('team')
+export default class TeamEvents{
+    @Event('deleted')
     async deleteTeamWhiteboards({ teamId, userId }: EventMap['team.deleted']){
         const whiteboards = await Whiteboard.find({
             where: { team: teamId },

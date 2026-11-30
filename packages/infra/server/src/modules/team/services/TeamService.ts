@@ -1,4 +1,4 @@
-import eventBus from '@shared/events/PostgresEventBus';
+import { eventBus } from '@pollium/readable/events/EventBus';
 import { Action } from '@core/constants/permissions';
 import { Resource } from '@core/constants/resources';
 import { SystemRoleNames, SystemRoles } from '@core/constants/system-roles';
@@ -65,7 +65,7 @@ class TeamService{
             return createdTeam;
         });
 
-        await eventBus.emit('team.created', {
+        eventBus.emit('team.created', {
             ownerId: userId,
             teamId: team.id
         });
@@ -113,7 +113,7 @@ class TeamService{
             throw TeamErrors.NotFound();
         }
         await team.remove();
-        await eventBus.emit('team.deleted', {
+        eventBus.emit('team.deleted', {
             teamId,
             userId
         });

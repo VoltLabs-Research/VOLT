@@ -10,7 +10,7 @@ import type Application from '@pollium/readable/app/Application';
 import type { FastifyInstance } from 'fastify';
 import type { DataSource } from 'typeorm';
 
-// What only a running server adds to the app: the socket gateway, the runners, the event bus.
+// What only a running server adds to the app: the socket gateway and the runners.
 export interface AppRuntime {
     plugins?: (app: FastifyInstance) => Promise<void>;
     afterDatabase?: (dataSource: DataSource) => Promise<void>;
@@ -23,8 +23,13 @@ const REQUEST_TIMEOUT = readNumberEnv('SERVER_TIMEOUT', 0);
 const MAX_PARAM_LENGTH = 16_384;
 
 export const createApp = (runtime: AppRuntime = {}): Application => readable({
-    // Only controllers and models: the event groups in events/ still belong to VOLT's own event bus.
-    modules: import.meta.glob(['./modules/*/controllers/*.ts', './modules/*/models/*.ts', './shared/persistence/models/*.ts'], { eager: true }),
+    modules: import.meta.glob([
+        './modules/*/controllers/*.ts',
+        './modules/*/models/*.ts',
+        './modules/*/events/*.ts',
+        '!./modules/*/events/*.d.ts',
+        './shared/persistence/models/*.ts'
+    ], { eager: true }),
     folders: ['modules', 'shared'],
     ids: ENTITY_ID_PATTERN,
     authenticate,

@@ -26,7 +26,7 @@ import teamClusterDaemonClient from '@modules/cluster/services/team-cluster/Team
 import teamClusterSelectionService from '@modules/cluster/services/team-cluster/TeamClusterSelectionService';
 import registryGateway from '@modules/plugin/services/plugin/RegistryGateway';
 import { mapPluginToRecord } from '@modules/plugin/services/plugin/PluginQueries';
-import eventBus from '@shared/events/PostgresEventBus';
+import { eventBus } from '@pollium/readable/events/EventBus';
 import { createDownloadStreamResponse } from '@shared/http/responses/download-response';
 import type { RawResponse } from '@pollium/readable/http/responses';
 import type { Readable } from 'node:stream';
@@ -83,7 +83,7 @@ class PluginArchiveService {
             input.teamId
         );
 
-        await eventBus.emit('plugin.created', {
+        eventBus.emit('plugin.created', {
             pluginId: plugin._id,
             teamId: input.teamId
         });
@@ -153,7 +153,7 @@ class PluginArchiveService {
         logger.info(`@plugin-archive-service: plugin imported ${newPlugin._id}`);
         const plugin = await this.publishIfValid(newPlugin);
 
-        await eventBus.emit('plugin.created', {
+        eventBus.emit('plugin.created', {
             pluginId: plugin._id,
             teamId
         });

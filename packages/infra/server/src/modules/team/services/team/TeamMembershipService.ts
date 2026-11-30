@@ -1,4 +1,4 @@
-import eventBus from '@shared/events/PostgresEventBus';
+import { eventBus } from '@pollium/readable/events/EventBus';
 import { SystemRoleNames } from '@core/constants/system-roles';
 import Team from '@modules/team/models/Team';
 import TeamMember from '@modules/team/models/TeamMember';
@@ -100,7 +100,7 @@ class TeamMembershipService{
         }
 
         if(outcome.teamDeleted){
-            await eventBus.emit('team.deleted', { teamId });
+            eventBus.emit('team.deleted', { teamId });
         }
     }
 }
