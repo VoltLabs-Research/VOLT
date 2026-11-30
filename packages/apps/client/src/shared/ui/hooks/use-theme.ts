@@ -1,6 +1,6 @@
 import { useMedia } from '@/shared/ui/hooks/use-media';
 import { readStoredString, removeStoredValue, writeStoredString } from '@/shared/utils/local-storage';
-import { useEffect, useState } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 
 export enum Theme {
     Light = 'light',
@@ -51,14 +51,24 @@ const applyTheme = (theme: Theme): void => {
     document.documentElement.setAttribute('data-theme', theme);
 };
 
-const resolvePreference = (): Theme => {
-    return getSavedTheme() ?? Theme.System;
+// One preference for the whole app: the header's toggle, the canvas toolbar, the settings page and
+// the AI's set_theme tool all read and write it here, so a change in one shows in the others.
+let preference: Theme = getSavedTheme() ?? Theme.System;
+const preferenceListeners = new Set<() => void>();
+
+const subscribeToPreference = (listener: () => void): (() => void) => {
+    preferenceListeners.add(listener);
+    return () => {
+        preferenceListeners.delete(listener);
+    };
 };
 
-// The preference the app starts from: what the theme toggle stores, and what a document that
-// renders the app at a theme of its own sets before it does.
-export const storeThemePreference = (theme: Theme): void => {
+const getPreference = (): Theme => preference;
+
+export const setThemePreference = (theme: Theme): void => {
+    preference = theme;
     writeStoredString(THEME_STORAGE_KEY, theme);
+    preferenceListeners.forEach((listener) => listener());
 };
 
 const syncThemeColorMeta = (): void => {
@@ -78,39 +88,31 @@ const syncThemeColorMeta = (): void => {
     themeColorMeta.setAttribute('content', backgroundColor);
 };
 
-export const useThemeInitialization = (): void => {
+const useEffectiveTheme = (): { preference: Theme; theme: Theme } => {
+    const current = useSyncExternalStore(subscribeToPreference, getPreference);
     const systemPrefersDark = useMedia(THEME_MEDIA_QUERY);
+    const theme = current === Theme.System
+        ? (systemPrefersDark ? Theme.Dark : Theme.Light)
+        : current;
+    return { preference: current, theme };
+};
+
+// The only writer of the document's theme, mounted once around the whole app.
+export const useThemeInitialization = (): void => {
+    const { theme } = useEffectiveTheme();
 
     useEffect(() => {
-        const preference = resolvePreference();
-
-        applyTheme(preference === Theme.System
-            ? (systemPrefersDark ? Theme.Dark : Theme.Light)
-            : preference);
+        applyTheme(theme);
         syncThemeColorMeta();
-    }, [systemPrefersDark]);
+    }, [theme]);
 };
 
 export const useTheme = (): UseThemeReturn => {
-    const [preference, setPreferenceState] = useState<Theme>(resolvePreference);
-    const systemPrefersDark = useMedia(THEME_MEDIA_QUERY);
-    const effectiveTheme = preference === Theme.System
-        ? (systemPrefersDark ? Theme.Dark : Theme.Light)
-        : preference;
-
-    useEffect(() => {
-        applyTheme(effectiveTheme);
-        syncThemeColorMeta();
-    }, [effectiveTheme]);
-
-    const setTheme = (newTheme: Theme): void => {
-        setPreferenceState(newTheme);
-        storeThemePreference(newTheme);
-    };
+    const { preference: current, theme } = useEffectiveTheme();
 
     return {
-        theme: effectiveTheme,
-        preference,
-        setTheme
+        theme,
+        preference: current,
+        setTheme: setThemePreference
     };
 };
