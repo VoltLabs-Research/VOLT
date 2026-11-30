@@ -18,7 +18,8 @@ const NotificationsPopover = () => {
         markAllAsRead,
         isMarkingAllAsRead,
         hasMore,
-        isLoading
+        isLoading,
+        isLoadingMore
     } = useNotificationData();
 
     const handleOpenChange = (nextIsOpen: boolean) => {
@@ -71,6 +72,7 @@ const NotificationsPopover = () => {
                     <NotificationList
                         notifications={notifications}
                         isLoading={isLoading}
+                        isLoadingMore={isLoadingMore}
                         hasMore={hasMore}
                         onLoadMore={loadMore}
                         onClose={closePopover}
