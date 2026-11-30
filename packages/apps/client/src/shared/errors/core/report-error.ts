@@ -3,6 +3,8 @@ import { ErrorSurface } from '@/shared/contracts/errors';
 import { appCopy, statusCopy } from '@/shared/errors/copy';
 import { sileo } from 'sileo';
 import type { Copy, ErrorCopy } from '@pollium/readable-react/errors/copy';
+import type { ErrorCode } from '@pollium/readable-contracts/errors';
+import type { RbacErrors, TeamErrors } from '@volt/contracts/modules/team/errors';
 import type { ReportErrorOptions, UserFacingError } from '@/shared/contracts/errors';
 
 const DEFAULT_ERROR_TITLE = 'Something went wrong. Please try again.';
@@ -23,9 +25,22 @@ export const isAbortError = (error: unknown): boolean => {
     return error instanceof Error && error.name === 'AbortError';
 };
 
-// The api refuses with 403 whatever the caller may not do, whichever domain's code it names.
+// The refusals that mean the user may not see this at all, which draw an access-denied state.
+// Other 403s (a system role that cannot be deleted, a session that is not yours) are a domain's own
+// refusal of one action, and are described by its copy.
+const PERMISSION_DENIED_CODES: ReadonlySet<string> = new Set<ErrorCode<typeof RbacErrors> | ErrorCode<typeof TeamErrors>>([
+    'RBAC::InsufficientPermissions',
+    'Team::AccessDenied',
+    'Team::MembershipForbidden'
+]);
+
+const namedCode = (error: ApiError): boolean => {
+    const body = error.body as { error?: unknown } | undefined;
+    return typeof body?.error === 'string';
+};
+
 export const isAccessDeniedError = (error: unknown): error is ApiError => {
-    return isApiError(error) && error.status === 403;
+    return isApiError(error) && error.status === 403 && (PERMISSION_DENIED_CODES.has(error.code) || !namedCode(error));
 };
 
 /** What the api named after the code, `t-1` in `Trajectory::NotFound:t-1`. */
@@ -40,11 +55,6 @@ export const markApiErrorHandled = (error: unknown): void => {
 };
 
 const textOf = (copy: Copy): string => typeof copy === 'function' ? copy() : copy;
-
-const namedCode = (error: ApiError): boolean => {
-    const body = error.body as { error?: unknown } | undefined;
-    return typeof body?.error === 'string';
-};
 
 // The copy a domain table or the app gives the error's code, then the network's and the status's
 // for a refusal that named no code. Null when nothing describes it, so the caller's fallback shows.
