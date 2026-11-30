@@ -1,13 +1,10 @@
-import { fetchSceneArtifactsByTeam } from '@/modules/trajectory/hooks/scene-artifacts/queries';
-import { useSelectedTeamId } from '@/modules/team/hooks/team/use-selected-team';
+import { sceneArtifactCopy } from '@/modules/trajectory/i18n/errors';
 import DocumentListing from '@/shared/ui/components/DocumentListing';
+import useListingPages from '@/shared/ui/components/DocumentListing/use-listing-pages';
+import { trajectoryRoutes } from '@volt/contracts/modules/trajectory/routes';
 import { dateColumn, enumColumn, populatedNameColumn, statusColumn } from '@/shared/ui/utils/column-presets';
 import type { SceneArtifact } from '@volt/contracts/modules/trajectory/domain';
-import { createEmptyPaginatedResponse } from '@/shared/pagination/create-empty-paginated-response';
-import type { PaginatedResponse } from '@voltstack/voltclient';
 import type { ColumnConfig } from '@/shared/ui/components/DocumentListingTable';
-import type { PaginationParams } from '@/shared/ui/hooks/use-pagination-params';
-import { useCallback } from 'react';
 
 const COLUMNS: ColumnConfig<SceneArtifact>[] = [
     {
@@ -47,26 +44,17 @@ const COLUMNS: ColumnConfig<SceneArtifact>[] = [
 ];
 
 const TrajectoryArtifactsListing = () => {
-    const teamId = useSelectedTeamId();
-
-    const fetchArtifacts = useCallback(async (params: PaginationParams): Promise<PaginatedResponse<SceneArtifact>> => {
-        if (!teamId) {
-            return createEmptyPaginatedResponse(params);
-        }
-
-        return fetchSceneArtifactsByTeam({
-            page: params.page,
-            limit: params.limit
-        });
-    }, [teamId]);
+    const rows = useListingPages(trajectoryRoutes.listTeamSceneArtifacts, {}, {
+        failedTitle: 'Failed to load trajectory artifacts',
+        copy: sceneArtifactCopy
+    });
 
     return (
         <DocumentListing<SceneArtifact>
+            name='trajectory-artifacts'
+            rows={rows}
             title='Trajectory Artifacts'
-            queryKey={['trajectory', 'team-scene-artifacts', teamId]}
             columns={COLUMNS}
-            fetchData={fetchArtifacts}
-            defaultLimit={20}
             emptyMessage='No trajectory artifacts found for this team.'
         />
     );

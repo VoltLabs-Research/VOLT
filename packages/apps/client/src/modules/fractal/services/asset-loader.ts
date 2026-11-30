@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { http } from '@/app/core/http/utils/create-client';
+import { call } from '@pollium/readable-react/http/call';
 import { getBackendOrigin } from '@/app/core/http/utils/backend-origin';
 import { disposeObject3DResources } from '@/modules/fractal/utils/resource-disposal';
 import { debugFractal, warnFractal } from '@/modules/fractal/utils/debug-log';
@@ -9,6 +9,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { geometryPool } from '@/modules/fractal/services/geometry-pool';
 import { decompress } from 'fzstd';
 import type IFractalAssetLoader from '@/modules/fractal/contracts/asset-loader';
+import type { Endpoint } from '@pollium/readable-contracts/routing';
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
 const summarizeRenderableContent = (root: THREE.Object3D) => {
@@ -89,11 +90,15 @@ export class FractalAssetLoader implements IFractalAssetLoader {
             return FractalAssetLoader.fetchArrayBuffer(url, signal);
         }
 
-        return http.request<ArrayBuffer>({
-            method: 'GET',
-            url,
+        // A model is built from scene state into a url on the api, so it is read as that path with the
+        // session's token; a frame's model may take long to build and download, so it has no time limit.
+        const { pathname, searchParams } = new URL(url, window.location.href);
+        const model: Endpoint<never, void> = { method: 'GET', path: pathname };
+        return call(model, {
+            query: Object.fromEntries(searchParams),
+            as: 'arrayBuffer',
             signal,
-            responseType: 'arraybuffer'
+            timeoutMs: 0
         });
     }
 

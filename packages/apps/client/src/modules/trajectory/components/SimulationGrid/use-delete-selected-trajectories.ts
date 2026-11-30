@@ -1,12 +1,14 @@
-import { trajectoryQuery } from '../../hooks/trajectory/queries';
+import useDeleteTrajectory from '../../hooks/trajectory/use-delete-trajectory';
+import { trajectoryCopy } from '@/modules/trajectory/i18n/errors';
 import { confirm, ConfirmActionTone } from '@/shared/ui/hooks/use-confirm';
-import { runCrudMutation } from '@/shared/ui/hooks/toast';
+import { showPromise } from '@/shared/ui/hooks/toast';
+import { createCrudToastOptions } from '@/shared/ui/utils/toast-options';
 import useSelectionParams from '@/shared/ui/hooks/use-selection-params';
 import { useCallback } from 'react';
 
 export default function useDeleteSelectedTrajectories() {
     const { selectedIds, clearSelection } = useSelectionParams();
-    const deleteTrajectoryMutation = trajectoryQuery.useDeleteMutation();
+    const { deleteTrajectory } = useDeleteTrajectory();
 
     const deleteSelectedTrajectories = useCallback(async () => {
         const isConfirmed = await confirm({
@@ -21,14 +23,17 @@ export default function useDeleteSelectedTrajectories() {
             return;
         }
 
-        await runCrudMutation(
-            Promise.all(selectedIds.map((id) => deleteTrajectoryMutation.mutateAsync(id))).then(clearSelection),
+        await showPromise(
+            Promise.all(selectedIds.map((id) => deleteTrajectory(id))).then(clearSelection),
             {
-                action: 'Deleting',
-                subject: `${selectedIds.length} trajectories`
+                ...createCrudToastOptions({
+                    action: 'Deleting',
+                    subject: `${selectedIds.length} trajectories`
+                }),
+                copy: trajectoryCopy
             }
         );
-    }, [clearSelection, deleteTrajectoryMutation, selectedIds]);
+    }, [clearSelection, deleteTrajectory, selectedIds]);
 
     return deleteSelectedTrajectories;
 }

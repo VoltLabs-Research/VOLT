@@ -1,5 +1,3 @@
-import { ErrorCodes } from '@core/constants/error-codes';
-import ApplicationError from '@shared/errors/ApplicationError';
 import defaultNotebookTemplate from './templates/default-scripting-notebook.ipynb?raw';
 import ovitoNotebookTemplate from './templates/ovito-usage-example.ipynb?raw';
 
@@ -23,11 +21,7 @@ const parseNotebookTemplate = (templateRaw: string): ScriptingNotebookTemplateDo
     const parsedTemplate: unknown = JSON.parse(templateRaw);
 
     if (!isRecord(parsedTemplate) || !Array.isArray(parsedTemplate.cells) || !parsedTemplate.cells.every(isRecord)) {
-        throw new ApplicationError(
-            ErrorCodes.RESOURCE_LOAD_ERROR,
-            'Notebook template content must be a valid notebook document',
-            500
-        );
+        throw new Error('Notebook template content must be a valid notebook document');
     }
 
     return parsedTemplate as ScriptingNotebookTemplateDocument;

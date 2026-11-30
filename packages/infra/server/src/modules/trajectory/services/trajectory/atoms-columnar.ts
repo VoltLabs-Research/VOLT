@@ -1,5 +1,3 @@
-import { ErrorCodes } from '@core/constants/error-codes';
-import ApplicationError from '@shared/errors/ApplicationError';
 import type { AtomColumn, GetAtomsColumnarOutput } from '@modules/trajectory/services/TrajectoryServiceTypes';
 import type { NativeAtomsPage } from '@volt/contracts/modules/trajectory/daemon';
 
@@ -54,16 +52,12 @@ export const concatAtomsColumnarOutputs = (
         for (const column of current.columns) {
             const expected = dtypes.get(column.name);
             if (expected === undefined) {
-                throw ApplicationError.internalServerError(
-                    `${ErrorCodes.TRAJECTORY_ATOMS_PAGE_MISMATCH}: column ${column.name} `
-                    + 'appeared only in part of the atoms range'
-                );
+                throw new Error(`Atoms page mismatch: column ${column.name} `
+                    + 'appeared only in part of the atoms range');
             }
             if (expected !== column.dtype) {
-                throw ApplicationError.internalServerError(
-                    `${ErrorCodes.TRAJECTORY_ATOMS_PAGE_MISMATCH}: column ${column.name} `
-                    + `changed type between atom chunks (${expected} then ${column.dtype})`
-                );
+                throw new Error(`Atoms page mismatch: column ${column.name} `
+                    + `changed type between atom chunks (${expected} then ${column.dtype})`);
             }
             buffers.get(column.name)!.push(column.buffer);
         }

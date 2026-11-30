@@ -5,10 +5,9 @@ import { wireMessageOf } from '@modules/ai/services/chat/message-parts';
 import type { AIConversationMessage } from '@volt/contracts/modules/ai/chat';
 import type { AIModelChoice } from '@volt/contracts/modules/ai/domain';
 import type { CreateAIConversationInput, UpdateAIConversationInput } from '@volt/contracts/modules/ai/http';
-import ApplicationError from '@shared/errors/ApplicationError';
 import { paginate, type Page } from '@shared/persistence/paginate';
 import type { Paginated } from '@pollium/readable/http/responses';
-import { ErrorCodes } from '@core/constants/error-codes';
+import { AIErrors } from '@volt/contracts/modules/ai/errors';
 
 const DEFAULT_TITLE = 'New Conversation';
 
@@ -34,8 +33,6 @@ export interface AIConversationRef extends AIConversationScope {
 interface ListAIConversationsInput extends AIConversationScope {
     includeArchived?: string | boolean;
 }
-
-const notFound = (): ApplicationError => ApplicationError.notFound(ErrorCodes.AI_CONVERSATION_NOT_FOUND, 'AI conversation not found');
 
 class ConversationService {
     async list(input: ListAIConversationsInput, page: Page): Promise<Paginated<AIConversation>> {
@@ -77,7 +74,7 @@ class ConversationService {
             teamId,
             userId
         });
-        if (!conversation) throw notFound();
+        if (!conversation) throw AIErrors.ConversationNotFound();
 
         return conversation;
     }
@@ -88,7 +85,7 @@ class ConversationService {
             id: conversationId,
             userId
         });
-        if (!conversation) throw notFound();
+        if (!conversation) throw AIErrors.ConversationNotFound();
 
         return conversation;
     }

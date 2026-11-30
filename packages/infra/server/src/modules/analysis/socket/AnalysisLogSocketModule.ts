@@ -1,4 +1,3 @@
-import { ErrorCodes } from '@core/constants/error-codes';
 import Analysis from '@modules/analysis/models/Analysis';
 import analysisExecutionLogService from '@modules/analysis/services/AnalysisExecutionLogService';
 import {
@@ -12,6 +11,7 @@ import { socketIOEventRegistry } from '@modules/socket/services/SocketIOEventReg
 import { socketIORoomManager } from '@modules/socket/services/SocketIORoomManager';
 import BaseSocketModule from '@modules/socket/socket/BaseSocketModule';
 import { socketTeamSubscriptionCoordinator } from '@modules/socket/socket/team-subscription/SocketTeamSubscriptionCoordinator';
+import { TeamErrors } from '@volt/contracts/modules/team/errors';
 
 interface SubscribePayload{
     analysisId: string;
@@ -41,7 +41,7 @@ class AnalysisLogSocketModule extends BaseSocketModule{
         this.on<SubscribePayload>(connection.id, ANALYSIS_LOG_SOCKET_EVENTS.SUBSCRIBE, async (conn, payload) => {
             const currentTeamId = this.teamSubscriptionCoordinator.getCurrentTeamId(conn);
             if(!currentTeamId){
-                this.emitErrorToSocket(conn.id, ErrorCodes.TEAM_ID_REQUIRED, 'No team selected');
+                this.emitErrorToSocket(conn.id, TeamErrors.IdRequired().message, 'No team selected');
                 return;
             }
 
@@ -49,7 +49,7 @@ class AnalysisLogSocketModule extends BaseSocketModule{
             if(!analysis || analysis.team !== currentTeamId){
                 this.emitErrorToSocket(
                     conn.id,
-                    ErrorCodes.TEAM_MEMBERSHIP_FORBIDDEN,
+                    TeamErrors.MembershipForbidden().message,
                     'You are not allowed to subscribe to this analysis log'
                 );
                 return;

@@ -1,4 +1,4 @@
-import { createService, serviceRoutes } from '@/app/core/http/utils/create-service';
+import { call } from '@pollium/readable-react/http/call';
 import { trajectoryRoutes } from '@volt/contracts/modules/trajectory/routes';
 
 interface ColorCodingPayload {
@@ -42,39 +42,28 @@ export interface ColorCodingStats {
     max: number;
 }
 
-const routes = serviceRoutes('/teams', { rbac: true });
-
-const endpoints = {
-    getProperties: routes.route<GetColorCodingPropertiesInput, ColorCodingProperties>(
-        trajectoryRoutes.colorCodingProperties,
-        {
-            query: ({ timestep, analysisId }) => ({
-                timestep,
-                analysisId
-            })
-        }
+// The color coding reads the canvas works from, behind its data access, and the model it makes.
+const colorCodingService = {
+    getProperties: ({ trajectoryId, timestep, analysisId }: GetColorCodingPropertiesInput): Promise<ColorCodingProperties> => (
+        call(trajectoryRoutes.colorCodingProperties, {
+            path: { trajectoryId },
+            query: { timestep, ...(analysisId ? { analysisId } : {}) }
+        })
     ),
-    getStats: routes.route<GetColorCodingStatsInput, ColorCodingStats>(
-        trajectoryRoutes.colorCodingStats
+    getStats: ({ trajectoryId, ...query }: GetColorCodingStatsInput): Promise<ColorCodingStats> => (
+        call(trajectoryRoutes.colorCodingStats, { path: { trajectoryId }, query })
     ),
-    apply: routes.route<ApplyColorCodingInput, void>(
-        trajectoryRoutes.colorCodingCreate,
-        {
-            body: ({ timestep, payload, analysisId }) => ({
+    apply: ({ trajectoryId, timestep, payload, analysisId }: ApplyColorCodingInput): Promise<void> => (
+        call(trajectoryRoutes.colorCodingCreate, {
+            path: { trajectoryId },
+            body: {
                 ...payload,
                 timestep: String(timestep),
                 ...(analysisId ? { analysisId } : {})
-            }),
-            unwrap: 'void'
-        }
+            },
+            timeoutMs: 0
+        })
     )
 };
 
-export default createService({
-    clients: {
-        default: {
-            basePath: '/teams',
-            useRBAC: true
-        }
-    }
-}, endpoints);
+export default colorCodingService;

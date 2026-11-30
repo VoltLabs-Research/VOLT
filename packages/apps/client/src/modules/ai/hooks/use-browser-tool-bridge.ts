@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useQueryClient } from '@tanstack/react-query';
 import socketService from '@/modules/socket/services/socket-service';
 import { useCanvasBridgeStore } from '@/modules/canvas/store/use-canvas-bridge-store';
 import { runBrowserTool } from '@/modules/ai/services/browser-tools';
@@ -12,14 +11,12 @@ import type { ClientToolContext } from '@/modules/ai/contracts/tools';
 // app, beside the router, so it keeps answering on every page, the canvas included.
 const useBrowserToolBridge = (): void => {
     const navigate = useNavigate();
-    const queryClient = useQueryClient();
 
     const context = useMemo<Omit<ClientToolContext, 'conversation'>>(() => ({
         navigate,
-        queryClient,
         getCanvasBridge: () => useCanvasBridgeStore.getState().getSnapshot(),
         markViewerActing: () => useCanvasBridgeStore.getState().markActing()
-    }), [navigate, queryClient]);
+    }), [navigate]);
 
     const contextRef = useRef(context);
     useEffect(() => {

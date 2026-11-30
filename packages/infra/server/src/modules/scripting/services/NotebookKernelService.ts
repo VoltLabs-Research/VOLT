@@ -1,10 +1,9 @@
-import { ErrorCodes } from '@core/constants/error-codes';
 import ScriptingNotebook from '@modules/scripting/models/ScriptingNotebook';
 import notebookCredentialService from '@modules/scripting/services/NotebookCredentialService';
 import type { NotebookIdentityInput } from '@modules/scripting/contracts/scripting-notebook';
 import type { NotebookKernelEnvironment } from '@volt/contracts/modules/scripting/domain';
-import ApplicationError from '@shared/errors/ApplicationError';
 import { resolveServerBaseUrl } from '@shared/utilities/server-url';
+import { ScriptingErrors } from '@volt/contracts/modules/scripting/errors';
 
 interface CreateKernelEnvironmentInput extends NotebookIdentityInput{
     userId: string;
@@ -19,7 +18,7 @@ class NotebookKernelService{
             team: input.teamId
         });
         if(!notebook){
-            throw ApplicationError.notFound(ErrorCodes.SCRIPTING_NOTEBOOK_NOT_FOUND, 'Notebook not found');
+            throw ScriptingErrors.NotebookNotFound();
         }
 
         const secretKey = await notebookCredentialService.resolveSecretKey(notebook, input.userId);

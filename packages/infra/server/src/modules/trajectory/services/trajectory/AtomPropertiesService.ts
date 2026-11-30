@@ -1,5 +1,4 @@
 import teamClusterDaemonClient from '@modules/cluster/services/team-cluster/TeamClusterDaemonClient';
-import { ErrorCodes } from '@core/constants/error-codes';
 import {
     buildExposureAtomConfig,
     getExposureNodes,
@@ -8,10 +7,10 @@ import {
     requireExposureNode,
     resolveAnalysisClusterContext
 } from '@modules/trajectory/services/trajectory/exposure-atom-properties';
-import ApplicationError from '@shared/errors/ApplicationError';
 
 import type { ExposureAtomConfig } from '@modules/trajectory/services/trajectory/exposure-atom-properties';
 import { DaemonCommand } from '@volt/contracts/modules/cluster/daemon-commands';
+import { ParticleFilterErrors } from '@volt/contracts/modules/trajectory/errors';
 
 export interface FilterExpression {
     property: string;
@@ -81,10 +80,7 @@ class AtomPropertiesService {
         const exposureConfig = exposureConfigs.find((config) => config.exposureId === exposureId);
 
         if (!exposureConfig || !exposureConfig.perAtomProperties.includes(property)) {
-            throw ApplicationError.badRequest(
-                ErrorCodes.PARTICLE_FILTER_PLUGIN_PROPERTY_UNAVAILABLE,
-                `Plugin per-atom property "${property}" is not available for exposure "${exposureId}" at timestep ${timestep}`
-            );
+            throw ParticleFilterErrors.PluginPropertyUnavailable(property);
         }
     }
 

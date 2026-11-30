@@ -1,4 +1,5 @@
-import { useTeamAIIntegrationModelsQuery, useTeamAIIntegrationsQuery } from '@/modules/team/hooks/ai-integration/queries';
+import { useQuery } from '@pollium/readable-react/query/useQuery';
+import { teamAIIntegrationRoutes } from '@volt/contracts/modules/team/routes';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { AIModelChoice, AIProvider } from '@volt/contracts/modules/ai/domain';
 import type { TeamAIModelListItem } from '@volt/contracts/modules/team/domain';
@@ -10,15 +11,14 @@ const createModelSelectionKey = (provider: AIProvider, modelId: string): string 
 const useAIModelSelection = (teamId: string | null) => {
     const [selectedModel, setSelectedModel] = useState<string | null>(null);
 
-    const teamAIIntegrationsQuery = useTeamAIIntegrationsQuery(teamId ?? '', {
-        enabled: Boolean(teamId)
-    });
+    // Under the given team, which may be a conversation's own rather than the one selected.
+    const target = teamId ? { path: { teamId } } : null;
+    const teamAIIntegrationsQuery = useQuery(teamAIIntegrationRoutes.list, target);
+    const teamAIIntegrationModelsQuery = useQuery(teamAIIntegrationRoutes.listModels, target);
 
-    const teamAIIntegrationModelsQuery = useTeamAIIntegrationModelsQuery(teamId ?? '', {
-        enabled: Boolean(teamId)
-    });
-
-    const isProviderCatalogLoading = teamAIIntegrationsQuery.isLoading || teamAIIntegrationModelsQuery.isLoading;
+    // Until both answer, so the empty catalog is never read as no provider configured.
+    const awaits = (query: { data: unknown; error: Error | undefined }) => query.data === null && query.error === undefined;
+    const isProviderCatalogLoading = Boolean(teamId) && (awaits(teamAIIntegrationsQuery) || awaits(teamAIIntegrationModelsQuery));
     let providerCatalogError: string | null = null;
     if (teamAIIntegrationsQuery.error || teamAIIntegrationModelsQuery.error) {
         providerCatalogError = 'Failed to load provider catalog.';
@@ -122,11 +122,9 @@ const useAIModelSelection = (teamId: string | null) => {
         canSendMessage,
         isProviderCatalogLoading,
         providerCatalogError,
-        loadProviderCatalog: async () => {
-            await Promise.all([
-                teamAIIntegrationsQuery.refetch(),
-                teamAIIntegrationModelsQuery.refetch()
-            ]);
+        loadProviderCatalog: () => {
+            teamAIIntegrationsQuery.reload();
+            teamAIIntegrationModelsQuery.reload();
         },
         choice,
         prefer,

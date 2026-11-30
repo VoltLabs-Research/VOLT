@@ -1,4 +1,3 @@
-import { ErrorCodes } from '@core/constants/error-codes';
 import { STATIC_ROOT } from '@core/config/paths';
 
 import Trajectory from '@modules/trajectory/models/Trajectory';
@@ -12,7 +11,6 @@ import {
 import trajectoryDumpStorageService from '@modules/trajectory/services/trajectory/TrajectoryDumpStorageService';
 import { buildTrajectoryDumpObjectName } from '@modules/trajectory/services/trajectory/TrajectoryStoragePaths';
 
-import ApplicationError from '@shared/errors/ApplicationError';
 import {
     createDownloadStreamResponse,
     sanitizeDownloadName
@@ -35,6 +33,9 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { TEAM_CLUSTER_OBJECT_STORE_BUCKET } from '@voltstack/daemon-cluster-client';
 import type { ArchiveObjectEntry } from '@volt/contracts/modules/cluster/daemon-archive';
+import { TrajectoryErrors } from '@volt/contracts/modules/trajectory/errors';
+import { ValidationError } from '@pollium/readable/app/errors';
+import { isNotFound } from '@shared/errors/upstream-error';
 
 const SAMPLES_PATH = path.join(STATIC_ROOT, 'default/simulations');
 const ANALYSIS_STATUS_COMPLETED = 'completed';
@@ -44,7 +45,7 @@ const ANALYSIS_EXPORT_CONCURRENCY = 8;
 const requireTeamTrajectory = async (trajectoryId: string, teamId: string): Promise<Trajectory> => {
     const trajectory = await Trajectory.findOneBy({ id: trajectoryId });
     if (!trajectory || trajectory.team !== teamId) {
-        throw ApplicationError.notFound(ErrorCodes.TRAJECTORY_NOT_FOUND, 'Trajectory not found');
+        throw TrajectoryErrors.NotFound();
     }
 
     return trajectory;
@@ -62,7 +63,7 @@ const buildAnalysisArchiveEntry = async (
             teamId
         });
     } catch (error: unknown) {
-        if (error instanceof ApplicationError && error.statusCode === 404) {
+        if (isNotFound(error)) {
             return null;
         }
         throw error;
@@ -92,7 +93,7 @@ class TrajectoryDownloadService {
 
         const timesteps = await trajectoryDumpStorageService.listDumps(trajectoryId);
         if (timesteps.length === 0) {
-            throw ApplicationError.notFound(ErrorCodes.TRAJECTORY_DUMP_NOT_FOUND, 'No dump data available for this trajectory');
+            throw TrajectoryErrors.DumpNotFound();
         }
 
         const storageClusterId = trajectory.storageClusterId;
@@ -146,10 +147,7 @@ class TrajectoryDownloadService {
         ));
 
         if (completedAnalyses.length === 0) {
-            throw ApplicationError.conflict(
-                ErrorCodes.TRAJECTORY_ANALYSES_NO_COMPLETED_EXPORTS,
-                'No completed analyses are available to download for this trajectory'
-            );
+            throw TrajectoryErrors.AnalysesNoCompletedExports();
         }
 
         const limit = pLimit(ANALYSIS_EXPORT_CONCURRENCY);
@@ -158,10 +156,7 @@ class TrajectoryDownloadService {
         )))).filter((entry): entry is ArchiveObjectEntry => entry !== null);
 
         if (archiveEntries.length === 0) {
-            throw ApplicationError.conflict(
-                ErrorCodes.TRAJECTORY_ANALYSES_NO_TIMESTEP_ARTIFACTS,
-                'No completed analysis artifacts are available to download for this trajectory'
-            );
+            throw TrajectoryErrors.AnalysesNoTimestepArtifacts();
         }
 
         const filenameBase = sanitizeDownloadName(input.name || trajectory.name || input.trajectoryId, 'trajectory');
@@ -179,7 +174,7 @@ class TrajectoryDownloadService {
         try {
             await fs.access(SAMPLES_PATH);
         } catch {
-            throw new ApplicationError(ErrorCodes.FILE_NOT_FOUND, 'Sample simulations not found', 404);
+            throw TrajectoryErrors.SampleNotFound();
         }
 
         const entries = await fs.readdir(SAMPLES_PATH);
@@ -189,14 +184,14 @@ class TrajectoryDownloadService {
     async downloadSamples(input: { filename?: string }): Promise<DownloadSampleSimulationsOutput> {
         const filename = input.filename ? path.basename(input.filename) : '';
         if (!filename.endsWith('.zip')) {
-            throw new ApplicationError(ErrorCodes.VALIDATION_INVALID_INPUT, 'Invalid filename', 400);
+            throw new ValidationError({ filename: 'Expected a .zip file' });
         }
 
         const filePath = path.join(SAMPLES_PATH, filename);
         try {
             await fs.access(filePath);
         } catch {
-            throw new ApplicationError(ErrorCodes.FILE_NOT_FOUND, 'Sample not found', 404);
+            throw TrajectoryErrors.SampleNotFound();
         }
 
         return {

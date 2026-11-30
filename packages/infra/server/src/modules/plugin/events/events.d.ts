@@ -12,6 +12,6 @@ declare global {
         'plugin.created': PluginCreatedEventPayload;
         'plugin.deleted': PluginDeletedEventPayload;
         'plugin.published': PluginPublishedEventPayload;
-        PluginExecutionRequest: PluginExecutionRequestPayload;
+        'plugin.execution.requested': PluginExecutionRequestPayload;
     }
 }

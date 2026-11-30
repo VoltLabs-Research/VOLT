@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'vitest';
-import { useApp } from '@pollium/readable/testing/harness';
 import { expectError, request } from '@pollium/readable/testing/request';
-import { createApp } from '@/app';
+import { useVoltApp } from '@tests/app';
 import { SystemRoleNames } from '@core/constants/system-roles';
 import User from '@modules/auth/models/User';
 import TeamInvitation from '@modules/team/models/TeamInvitation';
@@ -17,7 +16,7 @@ import { createTeam, createUser } from '@tests/fixtures';
 // What a caller must never get: a role that can never be removed, another team's data through
 // their own team's path, and the secrets an answer would otherwise carry.
 describe('what answers never expose', () => {
-    const ctx = useApp({ createApp: () => createApp() });
+    const ctx = useVoltApp();
 
     test('a created role is never a system role, whatever the body says', async () => {
         const owner = await createUser();

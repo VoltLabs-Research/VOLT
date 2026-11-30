@@ -6,7 +6,7 @@ import {
 } from '../hooks/queries';
 import { removeEntityFromList, snapshotQueries } from '@/shared/query/cache-utils';
 import queryClient from '@/shared/query/query-client';
-import type { PaginatedResponse } from '@voltstack/voltclient';
+import type { PageOf } from '@pollium/readable-contracts/http';
 import type { Analysis } from '@volt/contracts/modules/analysis/domain';
 import type {
     AnalysisCreatedSocketPayload,
@@ -52,9 +52,9 @@ const isAnalysisCacheQueryKey = (queryKey: readonly unknown[]): boolean => {
 };
 
 const patchCanvasAnalysesQueries = (
-    updater: (page: PaginatedResponse<Analysis>) => PaginatedResponse<Analysis>
+    updater: (page: PageOf<Analysis>) => PageOf<Analysis>
 ): void => {
-    queryClient.setQueriesData<PaginatedResponse<Analysis>>(
+    queryClient.setQueriesData<PageOf<Analysis>>(
         {
             predicate: (query) => isCanvasAnalysesQueryKey(query.queryKey)
         },
@@ -73,7 +73,7 @@ export const cancelAnalysisCacheQueries = (): Promise<void> => {
 };
 
 export const removeAnalysisCaches = (analysisId: string): void => {
-    const removeFromPage = (page: PaginatedResponse<Analysis>) => removeEntityFromList(page, analysisId);
+    const removeFromPage = (page: PageOf<Analysis>) => removeEntityFromList(page, analysisId);
 
     queryClient.removeQueries({ queryKey: KEYS.detail(analysisId) });
 
@@ -91,7 +91,7 @@ export const removeAnalysisCaches = (analysisId: string): void => {
 const upsertAnalysisCaches = (analysis: Analysis): void => {
     analysisQuery.cache.upsert(analysis);
 
-    queryClient.getQueriesData<PaginatedResponse<Analysis>>({
+    queryClient.getQueriesData<PageOf<Analysis>>({
         predicate: (query) => isAnalysisByTrajectoryQueryKey(query.queryKey)
     }).forEach(([queryKey, page]) => {
         if (!page) return;
@@ -99,7 +99,7 @@ const upsertAnalysisCaches = (analysis: Analysis): void => {
 
         const exists = page.items.some((a) => a._id === analysis._id);
         if (exists) {
-            queryClient.setQueryData<PaginatedResponse<Analysis>>(queryKey, {
+            queryClient.setQueryData<PageOf<Analysis>>(queryKey, {
                 ...page,
                 items: page.items.map((a) => a._id === analysis._id ? {
                     ...a,
@@ -112,7 +112,7 @@ const upsertAnalysisCaches = (analysis: Analysis): void => {
         const isFirstPage = (page.meta?.offset ?? 0) === 0;
         if (!isFirstPage) return;
 
-        queryClient.setQueryData<PaginatedResponse<Analysis>>(queryKey, {
+        queryClient.setQueryData<PageOf<Analysis>>(queryKey, {
             ...page,
             items: [analysis, ...page.items].slice(0, page.meta.limit),
             meta: {
@@ -168,7 +168,7 @@ export const findCachedAnalysisById = ({ analysisId, trajectoryId, fallbackAnaly
         return detailMatch;
     }
 
-    for (const [queryKey, page] of queryClient.getQueriesData<PaginatedResponse<Analysis>>({
+    for (const [queryKey, page] of queryClient.getQueriesData<PageOf<Analysis>>({
         predicate: (query) => isAnalysisByTrajectoryQueryKey(query.queryKey)
     })) {
         if (trajectoryId && getQueryKeyTrajectoryId(queryKey) !== trajectoryId) {
@@ -181,7 +181,7 @@ export const findCachedAnalysisById = ({ analysisId, trajectoryId, fallbackAnaly
         }
     }
 
-    for (const [, page] of queryClient.getQueriesData<PaginatedResponse<Analysis>>({ queryKey: analysisQuery.QUERY_KEYS.lists() })) {
+    for (const [, page] of queryClient.getQueriesData<PageOf<Analysis>>({ queryKey: analysisQuery.QUERY_KEYS.lists() })) {
         const match = page?.items.find((analysis) => analysis._id === analysisId);
         if (match) {
             return match;
@@ -198,7 +198,7 @@ const patchAnalysisCaches = (
     const applyPatch = (analysis: Analysis): Analysis => {
         return analysis._id === analysisId ? patchEntity(analysis) : analysis;
     };
-    const patchPage = (page: PaginatedResponse<Analysis>): PaginatedResponse<Analysis> => ({
+    const patchPage = (page: PageOf<Analysis>): PageOf<Analysis> => ({
         ...page,
         items: page.items.map(applyPatch)
     });

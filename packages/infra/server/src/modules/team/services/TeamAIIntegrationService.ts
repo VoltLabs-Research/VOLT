@@ -1,4 +1,3 @@
-import { ErrorCodes } from '@core/constants/error-codes';
 import TeamAIIntegrationEntity from '@modules/team/models/TeamAIIntegration';
 import { dedupeEnabledModels, type TeamAIProvider } from '@modules/team/contracts/team-ai-integration';
 import {
@@ -6,7 +5,6 @@ import {
     getProviderMetadata,
     normalizeProvider
 } from '@modules/team/services/ai-integration/TeamAIProviderCatalog';
-import ApplicationError from '@shared/errors/ApplicationError';
 import { encrypt } from '@shared/utilities/crypto';
 import type { TeamAIIntegrationMutationInput } from '@volt/contracts/modules/team/http';
 import type {
@@ -17,6 +15,7 @@ import type {
     TeamAIProviderModels,
     TeamAIModelListItem
 } from '@volt/contracts/modules/team/domain';
+import { TeamAIIntegrationErrors } from '@volt/contracts/modules/team/errors';
 
 interface TeamAIIntegrationLookup{
     provider: TeamAIProvider;
@@ -85,18 +84,18 @@ class TeamAIIntegrationService{
     async createByProvider(teamId: string, userId: string, providerRaw: string, input: TeamAIIntegrationMutationInput): Promise<TeamAIIntegrationMutationResponse>{
         const { provider, existing } = await this.#findByProvider(teamId, providerRaw);
         if(existing){
-            throw ApplicationError.badRequest(ErrorCodes.TEAM_AI_INTEGRATION_ALREADY_EXISTS, 'An integration for this provider already exists in this team');
+            throw TeamAIIntegrationErrors.AlreadyExists();
         }
 
         const requiresApiKey = provider !== 'ollama';
         const providedApiKey = input.apiKey?.trim();
         if(requiresApiKey && !providedApiKey){
-            throw ApplicationError.badRequest(ErrorCodes.TEAM_AI_INTEGRATION_API_KEY_REQUIRED, 'API key is required for new integration');
+            throw TeamAIIntegrationErrors.ApiKeyRequired();
         }
 
         const defaultModel = input.defaultModel?.trim() || null;
         if(!defaultModel){
-            throw ApplicationError.badRequest(ErrorCodes.TEAM_AI_INTEGRATION_MODEL_UNSUPPORTED, 'Default model is required');
+            throw TeamAIIntegrationErrors.ModelUnsupported();
         }
 
         const persisted = await TeamAIIntegrationEntity.create({
@@ -116,7 +115,7 @@ class TeamAIIntegrationService{
     async updateByProvider(teamId: string, providerRaw: string, input: TeamAIIntegrationMutationInput): Promise<TeamAIIntegrationMutationResponse>{
         const { existing } = await this.#findByProvider(teamId, providerRaw);
         if(!existing){
-            throw ApplicationError.notFound(ErrorCodes.TEAM_AI_INTEGRATION_NOT_FOUND, 'AI integration not found for this provider');
+            throw TeamAIIntegrationErrors.NotFound();
         }
 
         const apiKey = input.apiKey?.trim();
@@ -126,7 +125,7 @@ class TeamAIIntegrationService{
 
         const defaultModel = input.defaultModel?.trim() || existing.defaultModel || null;
         if(!defaultModel){
-            throw ApplicationError.badRequest(ErrorCodes.TEAM_AI_INTEGRATION_MODEL_UNSUPPORTED, 'Default model is required');
+            throw TeamAIIntegrationErrors.ModelUnsupported();
         }
 
         const persisted = await Object.assign(existing, {
@@ -145,7 +144,7 @@ class TeamAIIntegrationService{
     async deleteByProvider(teamId: string, providerRaw: string): Promise<void>{
         const { provider, existing } = await this.#findByProvider(teamId, providerRaw);
         if(!existing){
-            throw ApplicationError.notFound(ErrorCodes.TEAM_AI_INTEGRATION_NOT_FOUND, 'Team AI integration not found');
+            throw TeamAIIntegrationErrors.NotFound();
         }
 
         await TeamAIIntegrationEntity.delete({
@@ -157,7 +156,7 @@ class TeamAIIntegrationService{
     async #findByProvider(teamId: string, providerRaw: string): Promise<TeamAIIntegrationLookup>{
         const provider = normalizeProvider(providerRaw);
         if(!provider){
-            throw ApplicationError.badRequest(ErrorCodes.TEAM_AI_INTEGRATION_PROVIDER_UNSUPPORTED, 'Provider is not supported');
+            throw TeamAIIntegrationErrors.ProviderUnsupported();
         }
 
         const existing = await TeamAIIntegrationEntity.findOneBy({

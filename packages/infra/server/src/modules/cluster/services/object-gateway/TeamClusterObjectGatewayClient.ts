@@ -1,4 +1,4 @@
-import { ErrorCodes, toErrorCode } from '@core/constants/error-codes';
+import { RuntimeError } from '@pollium/readable/app/errors';
 
 import bytePlaneResolver from '@modules/cluster/services/object-gateway/BytePlaneResolver';
 import objectGatewayAccessTokenProvider from '@modules/cluster/services/object-gateway/object-gateway-access-token';
@@ -18,7 +18,6 @@ import {
     parseHeadResponse,
     parseListEntry
 } from '@modules/cluster/services/object-gateway/object-gateway-responses';
-import ApplicationError from '@shared/errors/ApplicationError';
 import { buffer } from 'node:stream/consumers';
 import type {
     ObjectGatewayOperationName,
@@ -41,6 +40,9 @@ import {
     type TeamClusterObjectGatewayJsonListResponse,
     TEAM_CLUSTER_DIRECT_ACCESS_TOKEN_HEADER
 } from '@voltstack/daemon-cluster-client';
+import logger from '@shared/logger';
+import { UpstreamError, isNotFound } from '@shared/errors/upstream-error';
+import { ClusterObjectErrors } from '@volt/contracts/modules/cluster/errors';
 
 const DEFAULT_LIST_LIMIT = 100;
 
@@ -124,7 +126,7 @@ class TeamClusterObjectGatewayClient {
             await this.head(teamClusterId, bucket, objectKey);
             return true;
         } catch (error) {
-            if (error instanceof ApplicationError && error.statusCode === 404) {
+            if (isNotFound(error)) {
                 return false;
             }
 
@@ -318,7 +320,7 @@ class TeamClusterObjectGatewayClient {
     private async toGatewayError(
         response: RawHttpResponse,
         operation: ObjectGatewayOperationName
-    ): Promise<ApplicationError> {
+    ): Promise<RuntimeError> {
         const payloadBuffer = await buffer(response.stream);
 
         let payload: TeamClusterObjectGatewayJsonError | undefined;
@@ -328,12 +330,9 @@ class TeamClusterObjectGatewayClient {
             payload = undefined;
         }
 
-        return new ApplicationError(
-            toErrorCode(payload?.code, ErrorCodes.CLUSTER_OBJECT_GATEWAY_FAILED),
-            payload?.message
-                ?? `Object gateway ${operation} failed with status ${response.statusCode}`,
-            response.statusCode >= 400 ? response.statusCode : 500
-        );
+        logger.warn(`@object-gateway: ${operation} failed status=${response.statusCode} code=${payload?.code} message=${payload?.message}`);
+
+        return new UpstreamError(ClusterObjectErrors.GatewayFailed(payload?.code || undefined), response.statusCode);
     }
 }
 

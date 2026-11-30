@@ -1,5 +1,4 @@
-import { ErrorCodes } from '@core/constants/error-codes';
-import eventBus from '@shared/events/PostgresEventBus';
+import { eventBus } from '@pollium/readable/events/EventBus';
 import Analysis from '@modules/analysis/models/Analysis';
 import { AnalysisArtifactStatus } from '@modules/analysis/contracts/analysis';
 import SceneArtifact from '@modules/trajectory/models/SceneArtifact';
@@ -7,11 +6,11 @@ import Trajectory from '@modules/trajectory/models/Trajectory';
 import { toTrajectoryLike } from '@modules/trajectory/contracts/trajectory-like';
 import teamClusterLifecycleService from '@modules/cluster/services/team-cluster/TeamClusterLifecycleService';
 import { areArtifactsSettled } from '@modules/cluster/services/daemon/analysis-artifact-state';
-import ApplicationError from '@shared/errors/ApplicationError';
 import type { SceneArtifactBatchUpsertedArtifact } from '@shared/events/SceneArtifactBatchUpsertedPayload';
 import type { AnalysisExpectedArtifact } from '@shared/contracts/types/AnalysisProps';
 import logger from '@shared/logger';
 import type { SceneArtifactUpsertItem } from '@volt/contracts/modules/cluster/daemon-events';
+import { ClusterDaemonErrors } from '@volt/contracts/modules/cluster/errors';
 
 export type ProcessDaemonSceneArtifactUpsertInput = SceneArtifactUpsertItem & {
     teamClusterId: string;
@@ -67,10 +66,7 @@ class DaemonSceneArtifactIngestService {
 
         for (const input of inputs) {
             if (input.teamClusterId !== firstInput.teamClusterId || input.daemonPassword !== firstInput.daemonPassword) {
-                throw ApplicationError.badRequest(
-                    ErrorCodes.TEAM_CLUSTER_DAEMON_SCENE_ARTIFACT_BATCH_AUTH_MISMATCH,
-                    'All scene artifact upserts in a batch must share the same daemon credentials'
-                );
+                throw ClusterDaemonErrors.SceneArtifactBatchAuthMismatch();
             }
         }
 
@@ -91,16 +87,16 @@ class DaemonSceneArtifactIngestService {
         return inputs.map((input) => {
             const trajectory = trajectoryById.get(input.trajectory);
             if (!trajectory) {
-                throw ApplicationError.notFound(ErrorCodes.TEAM_CLUSTER_DAEMON_TRAJECTORY_NOT_FOUND, 'Trajectory not found');
+                throw ClusterDaemonErrors.TrajectoryNotFound();
             }
 
             const trajectoryStorageClusterId = trajectory.props.storageClusterId;
             if (!trajectoryStorageClusterId) {
-                throw ApplicationError.conflict(ErrorCodes.TEAM_CLUSTER_DAEMON_TRAJECTORY_STORAGE_CLUSTER_REQUIRED, 'Trajectory storage cluster is required before accepting scene artifacts');
+                throw ClusterDaemonErrors.TrajectoryStorageClusterRequired();
             }
 
             if (input.storageClusterId !== trajectoryStorageClusterId) {
-                throw ApplicationError.forbidden(ErrorCodes.TEAM_CLUSTER_DAEMON_TRAJECTORY_CLUSTER_MISMATCH, 'Reported storage cluster does not match the trajectory storage cluster');
+                throw ClusterDaemonErrors.TrajectoryClusterMismatch();
             }
 
             const owned = {
@@ -112,7 +108,7 @@ class DaemonSceneArtifactIngestService {
 
             if (!input.analysis) {
                 if (input.teamClusterId !== trajectoryStorageClusterId) {
-                    throw ApplicationError.forbidden(ErrorCodes.TEAM_CLUSTER_DAEMON_TRAJECTORY_CLUSTER_MISMATCH, 'Trajectory storage does not belong to the authenticated team cluster');
+                    throw ClusterDaemonErrors.TrajectoryClusterMismatch();
                 }
 
                 return owned;
@@ -120,40 +116,35 @@ class DaemonSceneArtifactIngestService {
 
             const analysis = analysisById.get(input.analysis);
             if (!analysis) {
-                throw ApplicationError.notFound(ErrorCodes.TEAM_CLUSTER_DAEMON_ANALYSIS_NOT_FOUND, 'Analysis not found');
+                throw ClusterDaemonErrors.AnalysisNotFound();
             }
 
             if (analysis.trajectory !== trajectory._id) {
-                throw ApplicationError.badRequest(ErrorCodes.TEAM_CLUSTER_DAEMON_ANALYSIS_TRAJECTORY_MISMATCH, 'Analysis does not belong to the provided trajectory');
+                throw ClusterDaemonErrors.AnalysisTrajectoryMismatch();
             }
 
             if (analysis.team !== trajectory.props.team) {
-                throw ApplicationError.conflict(ErrorCodes.TEAM_CLUSTER_DAEMON_ANALYSIS_TEAM_MISMATCH, 'Analysis ownership does not match its trajectory');
+                throw ClusterDaemonErrors.AnalysisTrajectoryTeamMismatch();
             }
 
             const analysisStorageClusterId = analysis.storageClusterId;
             if (!analysisStorageClusterId) {
-                throw ApplicationError.conflict(ErrorCodes.TEAM_CLUSTER_DAEMON_ANALYSIS_STORAGE_CLUSTER_REQUIRED, 'Analysis storage cluster is required before accepting scene artifacts');
+                throw ClusterDaemonErrors.AnalysisStorageClusterRequired();
             }
 
             if (input.storageClusterId !== analysisStorageClusterId) {
-                throw ApplicationError.forbidden(ErrorCodes.TEAM_CLUSTER_DAEMON_ANALYSIS_CLUSTER_MISMATCH, 'Reported storage cluster does not match the analysis storage cluster');
+                throw ClusterDaemonErrors.AnalysisClusterMismatch();
             }
 
             const isPluginExposure = input.sourceType === 'plugin-exposure';
             const isReporterAuthorized = input.teamClusterId === analysisStorageClusterId
                 || (isPluginExposure && analysis.computeClusterId === input.teamClusterId);
             if (!isReporterAuthorized) {
-                throw ApplicationError.forbidden(
-                    ErrorCodes.TEAM_CLUSTER_DAEMON_ANALYSIS_CLUSTER_MISMATCH,
-                    isPluginExposure
-                        ? 'Plugin exposure artifacts must be reported by the analysis compute or storage cluster'
-                        : 'Analysis storage does not belong to the authenticated team cluster'
-                );
+                throw ClusterDaemonErrors.AnalysisClusterMismatch();
             }
 
             if (input.plugin && input.plugin !== analysis.plugin) {
-                throw ApplicationError.badRequest(ErrorCodes.TEAM_CLUSTER_DAEMON_ANALYSIS_PLUGIN_MISMATCH, 'Payload plugin does not match persisted analysis ownership');
+                throw ClusterDaemonErrors.AnalysisPluginMismatch();
             }
 
             return {
@@ -183,10 +174,10 @@ class DaemonSceneArtifactIngestService {
     async #publishBatchUpserted(artifacts: PreparedSceneArtifact[]): Promise<void> {
         const groups = byKey(artifacts, (artifact) => `${artifact.trajectory}::${artifact.analysis ?? ''}`);
 
-        await Promise.all([...groups.values()].map((group) => {
+        for (const group of groups.values()) {
             const [first] = group as [PreparedSceneArtifact, ...PreparedSceneArtifact[]];
 
-            return eventBus.emit('scene-artifact.upserted', {
+            eventBus.emit('scene-artifact.upserted', {
                 teamId: first.teamId,
                 trajectoryId: first.trajectory,
                 analysisId: first.analysis,
@@ -200,14 +191,8 @@ class DaemonSceneArtifactIngestService {
                     displayName: artifact.displayName,
                     status: artifact.status
                 }))
-            }).catch((err: unknown) => {
-                logger.warn({
-                    err,
-                    trajectoryId: first.trajectory,
-                    analysisId: first.analysis
-                }, '[DaemonSceneArtifactIngest] Failed to publish scene-artifact.upserted');
             });
-        }));
+        }
     }
 
     async #markAnalysisArtifactsReady(artifacts: PreparedSceneArtifact[]): Promise<void> {
@@ -228,7 +213,7 @@ class DaemonSceneArtifactIngestService {
                     : (analysis.artifactStatus ?? AnalysisArtifactStatus.Uploading)
             }).save();
 
-            await eventBus.emit('analysis.stage.changed', {
+            eventBus.emit('analysis.stage.changed', {
                 analysisId,
                 teamId: group[0]!.teamId,
                 trajectoryId: updated.trajectory,
@@ -236,11 +221,6 @@ class DaemonSceneArtifactIngestService {
                 expectedArtifacts: updated.expectedArtifacts,
                 stages: updated.stages,
                 childAnalyses: updated.childAnalyses
-            }).catch((err: unknown) => {
-                logger.warn({
-                    err,
-                    analysisId
-                }, '[DaemonSceneArtifactIngest] Failed to publish analysis.stage.changed after artifact upsert');
             });
         }));
     }

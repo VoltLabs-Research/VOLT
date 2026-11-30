@@ -3,7 +3,8 @@
 // the app does, so a notebook keeps its variables when it is left and opened again.
 import { NotebookKernel } from '@volt/web-runtime/host/notebook-kernels';
 import { runtimeUrl } from 'virtual:volt-web-runtime';
-import service from '@/modules/scripting/api/scripting-service';
+import { call } from '@pollium/readable-react/http/call';
+import { scriptingRoutes } from '@volt/contracts/modules/scripting/routes';
 
 // What every notebook can import: the SDK the notebook template connects with.
 const REQUIREMENTS = ['voltsdk'];
@@ -11,7 +12,7 @@ const REQUIREMENTS = ['voltsdk'];
 const kernels = new Map<string, Promise<NotebookKernel>>();
 
 const start = (notebookId: string, workspace: string): Promise<NotebookKernel> => {
-    const starting = service.createNotebookKernel({ notebookId }).then(({ env }) => (
+    const starting = call(scriptingRoutes.createNotebookKernel, { path: { notebookId } }).then(({ env }) => (
         new NotebookKernel({ runtimeUrl, workspace, env, requirements: REQUIREMENTS })
     ));
     kernels.set(notebookId, starting);

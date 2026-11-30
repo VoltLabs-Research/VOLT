@@ -1,35 +1,29 @@
-import { trajectoryQuery, TRAJECTORY_QUERY_KEYS } from '@/modules/trajectory/hooks/trajectory/queries';
+import { trajectoryCopy } from '@/modules/trajectory/i18n/errors';
 import { ErrorSurface } from '@/shared/contracts/errors';
 import { reportError } from '@/shared/errors/core/report-error';
-import queryClient from '@/shared/query/query-client';
+import { useMutation } from '@pollium/readable-react/query/useMutation';
+import { trajectoryRoutes } from '@volt/contracts/modules/trajectory/routes';
 import { sileo } from 'sileo';
 import { useCallback } from 'react';
 import type { UpdateTrajectoryInput } from '@volt/contracts/modules/trajectory/http';
 
+// A PATCH refreshes the trajectory and the team's list above it.
 export default function useUpdateTrajectory() {
-    const mutation = trajectoryQuery.useUpdateMutation({
-        onSuccess: (trajectory) => {
-            queryClient.removeQueries({
-                queryKey: TRAJECTORY_QUERY_KEYS.trajectory(trajectory._id)
-            });
-        }
-    });
+    const { run } = useMutation(trajectoryRoutes.update);
 
-    const updateTrajectory = useCallback(async (_id: string, data: UpdateTrajectoryInput) => {
+    const updateTrajectory = useCallback(async (trajectoryId: string, data: UpdateTrajectoryInput) => {
         try {
-            await mutation.mutateAsync({
-                id: _id,
-                params: data
-            });
+            await run({ path: { trajectoryId }, body: data });
             sileo.success({ title: 'Trajectory updated' });
         } catch (error: unknown) {
             reportError(error, {
                 surface: ErrorSurface.Toast,
-                fallbackTitle: 'Failed to update trajectory'
+                fallbackTitle: 'Failed to update trajectory',
+                copy: trajectoryCopy
             });
             throw error;
         }
-    }, [mutation]);
+    }, [run]);
 
     return updateTrajectory;
 }

@@ -1,7 +1,6 @@
 import { describe, expect, test, vi } from 'vitest';
-import { useApp } from '@pollium/readable/testing/harness';
 import { expectError, request } from '@pollium/readable/testing/request';
-import { createApp } from '@/app';
+import { useVoltApp } from '@tests/app';
 import User from '@modules/auth/models/User';
 import SecretKey from '@modules/team/models/SecretKey';
 import SecretKeyUsageLog from '@modules/team/models/SecretKeyUsageLog';
@@ -16,7 +15,7 @@ const credentials = {
 };
 
 describe('authentication', () => {
-    const ctx = useApp({ createApp: () => createApp() });
+    const ctx = useVoltApp();
 
     const signUp = async (): Promise<string> => {
         const res = await request(ctx.app, authRoutes.signUp, {
@@ -82,7 +81,7 @@ describe('authentication', () => {
         });
 
         expect(res.status).toBe(401);
-        expect(res.json()).toEqual({ error: 'Auth::Credentials::Invalid' });
+        expect(res.json()).toEqual({ error: 'Auth::CredentialsInvalid' });
     });
 
     test('signs a secret key in as its team, with its role, and logs what it did', async () => {
@@ -119,7 +118,7 @@ describe('authentication', () => {
         expectError(await request(ctx.app, teamRoutes.getById, {
             headers: bearer(viewerKey),
             params: { teamId: team.id }
-        }), 403, 'RBAC::InsufficientPermissions');
+        }), 403, 'RBAC::InsufficientPermissions:team:read');
     });
 
     test('refuses a revoked secret key', async () => {

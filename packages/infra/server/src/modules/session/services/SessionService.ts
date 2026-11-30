@@ -1,8 +1,7 @@
 import { Not } from 'typeorm';
-import { ErrorCodes } from '@core/constants/error-codes';
 import Session from '@modules/session/models/Session';
-import ApplicationError from '@shared/errors/ApplicationError';
 import { parseUserAgent } from '@volt/contracts/modules/session/user-agent';
+import { SessionErrors } from '@volt/contracts/modules/session/errors';
 
 const toSessionView = (entity: Session, currentToken?: string) => {
     const ua = parseUserAgent(entity.userAgent ?? '');
@@ -48,14 +47,11 @@ class SessionService{
     async revokeSession(sessionId: string, userId: string): Promise<void>{
         const session = await Session.findOneBy({ id: sessionId });
         if(!session){
-            throw ApplicationError.notFound(ErrorCodes.SESSION_NOT_FOUND, 'Session not found');
+            throw SessionErrors.NotFound();
         }
 
         if(session.user !== userId){
-            throw ApplicationError.forbidden(
-                ErrorCodes.SESSION_REVOKE_FAILED,
-                'You do not have permission to revoke this session'
-            );
+            throw SessionErrors.RevokeForbidden();
         }
 
         await Object.assign(session, { isActive: false }).save();

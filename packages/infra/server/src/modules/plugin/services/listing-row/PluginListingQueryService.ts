@@ -81,9 +81,9 @@ class PluginListingQueryService {
         const resolved = await resolvePluginListingSource(input);
         if (!resolved) {
             return paginate([[], 0], answeredPage(daemonPage, page.limit), {
-                pluginId: '',
-                exposureName: '',
-                exposureId: '',
+                pluginId: input.pluginId,
+                exposureName: input.exposureName || '',
+                exposureId: input.exposureId || '',
                 columns: [],
                 subListingNames: []
             });

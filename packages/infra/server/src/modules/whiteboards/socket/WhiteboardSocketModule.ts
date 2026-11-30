@@ -1,4 +1,3 @@
-import { ErrorCodes } from '@core/constants/error-codes';
 import BaseSocketModule from '@modules/socket/socket/BaseSocketModule';
 import { ackError, ackOk } from '@modules/socket/socket/socket-ack';
 import realtimeStateService from '@modules/whiteboards/services/WhiteboardRealtimeStateService';
@@ -10,6 +9,9 @@ import type { ISocketConnection, PresenceUser } from '@modules/socket/socket/ISo
 import { socketIOEmitter } from '@modules/socket/services/SocketIOEmitter';
 import { socketIOEventRegistry } from '@modules/socket/services/SocketIOEventRegistry';
 import { socketIORoomManager } from '@modules/socket/services/SocketIORoomManager';
+import { TeamErrors } from '@volt/contracts/modules/team/errors';
+import { WhiteboardErrors } from '@volt/contracts/modules/whiteboards/errors';
+import { RuntimeError } from '@pollium/readable/app/errors';
 
 interface SubscribePayload {
     whiteboardId: string;
@@ -47,11 +49,11 @@ class WhiteboardSocketModule extends BaseSocketModule {
             const snapshot = await realtimeStateService.getSnapshot(payload.whiteboardId);
             const teamId = await realtimeStateService.getTeamId(payload.whiteboardId);
             if (!snapshot || !teamId) {
-                return this.reject(conn.id, ErrorCodes.RESOURCE_NOT_FOUND, 'Whiteboard not found');
+                return this.reject(conn.id, WhiteboardErrors.NotFound(), 'Whiteboard not found');
             }
 
             if (!conn.user?.teams?.includes(teamId)) {
-                return this.reject(conn.id, ErrorCodes.TEAM_MEMBERSHIP_FORBIDDEN, 'You are not a member of this team');
+                return this.reject(conn.id, TeamErrors.MembershipForbidden(), 'You are not a member of this team');
             }
 
             const previousWhiteboardId = conn.data['whiteboardId'] as string | undefined;
@@ -96,16 +98,16 @@ class WhiteboardSocketModule extends BaseSocketModule {
 
             const room = this.buildRoomId(payload.whiteboardId);
             if (!this.roomManager.isInRoom(conn.id, room)) {
-                return this.reject(conn.id, ErrorCodes.VALIDATION_INVALID_INPUT, 'Socket is not subscribed to this whiteboard');
+                return this.reject(conn.id, WhiteboardErrors.NotJoined(), 'Socket is not subscribed to this whiteboard');
             }
 
             const teamId = await realtimeStateService.getTeamId(payload.whiteboardId);
             if (!teamId) {
-                return this.reject(conn.id, ErrorCodes.RESOURCE_NOT_FOUND, 'Whiteboard not found');
+                return this.reject(conn.id, WhiteboardErrors.NotFound(), 'Whiteboard not found');
             }
 
             if (!conn.user.teams?.includes(teamId)) {
-                return this.reject(conn.id, ErrorCodes.TEAM_MEMBERSHIP_FORBIDDEN, 'You are not a member of this team');
+                return this.reject(conn.id, TeamErrors.MembershipForbidden(), 'You are not a member of this team');
             }
 
             const previousSnapshot = await realtimeStateService.getSnapshot(payload.whiteboardId);
@@ -181,9 +183,9 @@ class WhiteboardSocketModule extends BaseSocketModule {
         }
     }
 
-    private reject(socketId: string, code: string, message: string): SocketAck<never> {
-        this.emitErrorToSocket(socketId, code, message);
-        return ackError(message);
+    private reject(socketId: string, error: RuntimeError, message: string): SocketAck<never> {
+        this.emitErrorToSocket(socketId, error.message, message);
+        return ackError(error.message);
     }
 
     private buildRoomId(whiteboardId: string): string {

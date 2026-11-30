@@ -1,7 +1,7 @@
-import { createService, paginated, serviceRoutes } from '@/app/core/http/utils/create-service';
+import { call } from '@pollium/readable-react/http/call';
 import { trajectoryRoutes } from '@volt/contracts/modules/trajectory/routes';
 
-import type { PaginatedResponse } from '@voltstack/voltclient';
+import type { PageOf } from '@pollium/readable-contracts/http';
 import type { SceneArtifact } from '@volt/contracts/modules/trajectory/domain';
 import type { SceneArtifactSourceType } from '@volt/contracts/modules/trajectory/domain';
 
@@ -31,14 +31,6 @@ export interface ListSceneArtifactsInput {
     limit?: number;
 }
 
-interface ListTeamSceneArtifactsInput {
-    page?: number;
-    limit?: number;
-    sourceType?: SceneArtifactSourceType;
-    analysisId?: string;
-    timestep?: number;
-}
-
 export const buildSceneArtifactQuery = (
     params: Pick<ListSceneArtifactsInput, 'analysisId' | 'projection' | 'timestep' | 'page' | 'limit' | 'sourceType'>
 ) => {
@@ -52,26 +44,12 @@ export const buildSceneArtifactQuery = (
     };
 };
 
-const routes = serviceRoutes('/teams', { rbac: true });
-
-const endpoints = {
-    listByTrajectory: routes.route<ListSceneArtifactsInput, PaginatedResponse<SceneArtifact | RenderableExposurePayload>>(
-        trajectoryRoutes.getSceneArtifacts, {
-            unwrap: 'raw',
-            query: buildSceneArtifactQuery
-        }
-    ),
-    listByTeam: paginated<ListTeamSceneArtifactsInput, PaginatedResponse<SceneArtifact>>(routes.path(trajectoryRoutes.listTeamSceneArtifacts), {
-        unwrap: 'raw',
-        query: buildSceneArtifactQuery
-    })
+// The scene artifacts the canvas works from, behind its data access.
+const sceneArtifactsService = {
+    listByTrajectory: ({ trajectoryId, ...params }: ListSceneArtifactsInput) => call(trajectoryRoutes.getSceneArtifacts, {
+        path: { trajectoryId },
+        query: buildSceneArtifactQuery(params)
+    }) as Promise<PageOf<SceneArtifact | RenderableExposurePayload>>
 };
 
-export default createService({
-    clients: {
-        default: {
-            basePath: '/teams',
-            useRBAC: true
-        }
-    }
-}, endpoints);
+export default sceneArtifactsService;

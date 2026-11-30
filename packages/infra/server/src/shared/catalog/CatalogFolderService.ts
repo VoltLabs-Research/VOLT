@@ -1,10 +1,9 @@
-import { ErrorCodes } from '@core/constants/error-codes';
 import CatalogFolder from '@shared/persistence/models/CatalogFolder';
 import { type CatalogFolderKind } from '@shared/catalog/CatalogFolder';
-import ApplicationError from '@shared/errors/ApplicationError';
 import { paginate, type Page } from '@shared/persistence/paginate';
 import type { Paginated } from '@pollium/readable/http/responses';
 import { IsNull } from 'typeorm';
+import { TrajectoryErrors } from '@volt/contracts/modules/trajectory/errors';
 
 interface CatalogFolderView{
     _id: string;
@@ -60,7 +59,7 @@ export default class CatalogFolderService{
             team: teamId,
             kind: this.#kind
         });
-        if(!folder) throw ApplicationError.notFound(ErrorCodes.RESOURCE_NOT_FOUND, message);
+        if(!folder) throw TrajectoryErrors.FolderNotFound();
         return folder;
     }
 

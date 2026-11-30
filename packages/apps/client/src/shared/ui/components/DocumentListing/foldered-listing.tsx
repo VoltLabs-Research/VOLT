@@ -5,18 +5,15 @@ import MoveToFolderModal from '@/shared/ui/components/MoveToFolderModal';
 import type { DocumentListingDragAndDropConfig } from '@/shared/ui/components/DocumentListing/drag-and-drop';
 import { dateColumn, userColumn } from '@/shared/ui/utils/column-presets';
 import { useMemo } from 'react';
-import type { SocketInvalidationConfig } from '@/shared/ui/components/DocumentListing';
 import type { ColumnConfig } from '@/shared/ui/components/DocumentListingTable';
 import type { MenuOption } from '@/shared/contracts/menu';
-import type { PaginatedResponse } from '@voltstack/voltclient';
 import type {
     FolderBreadcrumbEntity,
     FolderBreadcrumbItem
 } from '@/shared/ui/hooks/use-folder-breadcrumbs';
 import type { FolderedListingResource } from '@/shared/ui/hooks/foldered-resource-listing-helpers';
-import type { PaginationParams } from '@/shared/ui/hooks/use-pagination-params';
+import type { ListingRows } from '@/shared/ui/components/DocumentListing/use-listing-pages';
 import type { MouseEvent, ReactNode } from 'react';
-import type { QueryKey } from '@tanstack/react-query';
 
 interface FolderedListingRow {
     _id: string;
@@ -35,24 +32,22 @@ interface FolderedListingTitleOptions<TRow> {
     showTitleAttribute?: boolean;
 };
 
-interface FolderedListingState<TRow extends { _id: string }, TContext> {
-    queryKey: QueryKey;
-    context: TContext;
-    fetchData: (params: PaginationParams & TContext) => Promise<PaginatedResponse<TRow>>;
+interface FolderedListingState<TRow extends { _id: string }> {
+    rows: ListingRows<TRow>;
     getMenuOptions: (item: TRow, selectedItems: TRow[]) => MenuOption[];
     handleItemClick: (item: TRow, event: MouseEvent) => boolean;
     dragAndDrop?: DocumentListingDragAndDropConfig<TRow>;
     handleCreate: () => void;
-    socketInvalidation?: SocketInvalidationConfig[];
 };
 
-interface FolderedDocumentListingProps<TRow extends { _id: string }, TContext> {
+interface FolderedDocumentListingProps<TRow extends { _id: string }> {
+    // Keeps the listing's view preferences apart from other listings'.
+    name: string;
     title: ReactNode;
     description?: ReactNode;
     columns: ColumnConfig<TRow>[];
-    listing: FolderedListingState<TRow, TContext>;
+    listing: FolderedListingState<TRow>;
     createButtonTitle?: string;
-    defaultLimit?: number;
     headerActions: ReactNode;
     headerMenuOptions: MenuOption[];
     emptyMessage?: string;
@@ -144,13 +139,13 @@ export const useFolderedListingDashboardBreadcrumb = (
     });
 };
 
-export const FolderedDocumentListing = <TRow extends { _id: string }, TContext>({
+export const FolderedDocumentListing = <TRow extends { _id: string }>({
+    name,
     title,
     description,
     columns,
     listing,
     createButtonTitle,
-    defaultLimit,
     headerActions,
     headerMenuOptions,
     emptyMessage,
@@ -159,15 +154,13 @@ export const FolderedDocumentListing = <TRow extends { _id: string }, TContext>(
     emptyButtonText,
     emptyButtonIsLoading,
     onEmptyButtonClick
-}: FolderedDocumentListingProps<TRow, TContext>) => (
-    <DocumentListing<TRow, TContext>
+}: FolderedDocumentListingProps<TRow>) => (
+    <DocumentListing<TRow>
+        name={name}
+        rows={listing.rows}
         title={title}
         description={description}
-        queryKey={listing.queryKey}
         columns={columns}
-        context={listing.context}
-        fetchData={listing.fetchData}
-        defaultLimit={defaultLimit}
         getMenuOptions={listing.getMenuOptions}
         onItemClick={listing.handleItemClick}
         dragAndDrop={listing.dragAndDrop}
@@ -183,7 +176,6 @@ export const FolderedDocumentListing = <TRow extends { _id: string }, TContext>(
         emptyButtonText={emptyButtonText}
         emptyButtonIsLoading={emptyButtonIsLoading}
         onEmptyButtonClick={onEmptyButtonClick}
-        socketInvalidation={listing.socketInvalidation}
     />
 );
 

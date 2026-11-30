@@ -1,10 +1,8 @@
-import { ErrorCodes } from '@core/constants/error-codes';
 import bytePlaneResolver from '@modules/cluster/services/object-gateway/BytePlaneResolver';
 import { socketIOEmitter } from '@modules/socket/services/SocketIOEmitter';
 import type { TeamClusterReverseTunnelStream } from '@modules/cluster/services/reverse-channel/TeamClusterReverseTunnelStream';
 import type { TeamClusterReverseWebSocketStream } from '@modules/cluster/services/reverse-channel/TeamClusterReverseWebSocket';
 import type { TeamClusterDaemonMessage } from '@modules/cluster/socket/TeamClusterSocketProtocol';
-import ApplicationError from '@shared/errors/ApplicationError';
 import teamClusterDaemonConnectionRegistry, {
     type ReleasedDaemonConnection
 } from '@modules/cluster/services/team-cluster/TeamClusterDaemonConnectionRegistry';
@@ -38,6 +36,8 @@ import {
     type TeamClusterDaemonSocketStreamPayload,
     type TeamClusterDaemonSocketStreamStatePayload
 } from '@voltstack/daemon-cluster-client';
+import { TeamClusterErrors } from '@volt/contracts/modules/cluster/errors';
+import { UpstreamError } from '@shared/errors/upstream-error';
 
 const REQUEST_TIMEOUT_MS = 30_000;
 const DAEMON_CONNECTION_WAIT_TIMEOUT_MS = 30_000;
@@ -272,14 +272,7 @@ class TeamClusterReverseChannelService {
 
         if (!payload.ok) {
             this.#pending.delete(payload.requestId);
-            entry.reject(new ApplicationError(
-                ErrorCodes.TEAM_CLUSTER_DAEMON_STREAM_REQUEST_FAILED,
-                payload.message || 'Daemon stream request failed',
-                {
-                    statusCode: payload.status,
-                    headers: payload.headers || {}
-                }
-            ));
+            entry.reject(new UpstreamError(TeamClusterErrors.DaemonStreamRequestFailed(), payload.status));
             return;
         }
 

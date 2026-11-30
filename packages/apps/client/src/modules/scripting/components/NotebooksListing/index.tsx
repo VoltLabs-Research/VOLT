@@ -8,6 +8,12 @@ import DockerNeededState from '@/shared/ui/components/DockerNeededState';
 import { useContainerRuntimeAvailability } from '@/modules/cluster/hooks/use-container-runtime-availability';
 import RenameEntityModal from '@/shared/ui/components/RenameEntityModal';
 import DocumentListing from '@/shared/ui/components/DocumentListing';
+import useListingPages from '@/shared/ui/components/DocumentListing/use-listing-pages';
+import { scriptingCopy } from '@/modules/scripting/i18n/errors';
+import { SOCKET_NOTEBOOK_EVENTS } from '@/modules/socket/events/scripting';
+import useSocketEvent from '@/modules/socket/hooks/use-socket-event';
+import { invalidate } from '@pollium/readable-react/query/useMutation';
+import { scriptingRoutes } from '@volt/contracts/modules/scripting/routes';
 import type { ColumnConfig } from '@/shared/ui/components/DocumentListingTable';
 import type { InputHTMLAttributes } from 'react';
 import type { ScriptingNotebook } from '@volt/contracts/modules/scripting/domain';
@@ -36,6 +42,12 @@ const LAST_OPENED_AT_COLUMN = dateColumn<ScriptingNotebook>('lastOpenedAt', 'Las
     fallback: '-'
 });
 
+const NOTEBOOKS_TARGET = { query: NOTEBOOKS_CONTEXT };
+
+const refreshNotebooks = () => {
+    void invalidate(scriptingRoutes.listNotebooks);
+};
+
 const NOTEBOOK_COLUMNS: ColumnConfig<ScriptingNotebook>[] = [TITLE_COLUMN, CLUSTER_COLUMN, CREATED_BY_COLUMN, LAST_OPENED_AT_COLUMN];
 
 const getNotebookTitle = (notebook: ScriptingNotebook): string => notebook.title;
@@ -59,7 +71,6 @@ const NotebooksListing = () => {
     const containerRuntime = useContainerRuntimeAvailability();
     const {
         opensInBrowser,
-        fetchData,
         getMenuOptions,
         handleItemClick,
         handleCreate,
@@ -67,22 +78,26 @@ const NotebooksListing = () => {
         handleRenameClose,
         handleRenameSubmit,
         deploymentModalRequest,
-        renamingNotebook,
-        queryKey,
-        socketInvalidation
+        renamingNotebook
     } = useNotebooksListing();
+    const rows = useListingPages(scriptingRoutes.listNotebooks, NOTEBOOKS_TARGET, {
+        failedTitle: 'Failed to fetch notebooks',
+        copy: scriptingCopy
+    });
+
+    // Another member deleting a notebook takes it off this list too.
+    useSocketEvent(SOCKET_NOTEBOOK_EVENTS.DELETED, refreshNotebooks);
 
     // Kernels in this window need no containers.
     if(containerRuntime === 'unavailable' && !opensInBrowser) return <DockerNeededState feature='Notebooks' />;
 
     return (
         <>
-            <DocumentListing<ScriptingNotebook, NotebooksListingContext>
+            <DocumentListing<ScriptingNotebook>
+                name='notebooks'
+                rows={rows}
                 title='Notebooks'
-                queryKey={queryKey}
                 columns={NOTEBOOK_COLUMNS}
-                context={NOTEBOOKS_CONTEXT}
-                fetchData={fetchData}
                 getMenuOptions={getMenuOptions}
                 onItemClick={handleItemClick}
                 createNew={{
@@ -93,7 +108,6 @@ const NotebooksListing = () => {
                 emptyMessage='Create a general notebook to start drafting scripts and experiments.'
                 emptyButtonText='Create notebook'
                 onEmptyButtonClick={handleCreate}
-                socketInvalidation={socketInvalidation}
             />
             <RenameEntityModal
                 entity={renamingNotebook}

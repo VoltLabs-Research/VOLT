@@ -1,5 +1,4 @@
-import eventBus from '@shared/events/PostgresEventBus';
-import { ErrorCodes } from '@core/constants/error-codes';
+import { eventBus } from '@pollium/readable/events/EventBus';
 import type { Analysis, AnalysisProps } from '@shared/contracts/types/AnalysisProps';
 import AnalysisEntity from '@modules/analysis/models/Analysis';
 import {
@@ -13,7 +12,6 @@ import type { AnalysisRelationName } from '@modules/analysis/contracts/analysis'
 import analysisExecutionLogService from '@modules/analysis/services/AnalysisExecutionLogService';
 import teamJobMaintenanceService from '@modules/jobs/services/TeamJobMaintenanceService';
 import teamJobsService from '@modules/team/socket/team/TeamJobsService';
-import ApplicationError from '@shared/errors/ApplicationError';
 import Trajectory from '@modules/trajectory/models/Trajectory';
 import { ILike } from 'typeorm';
 import type { FindOptionsOrder, FindOptionsWhere } from 'typeorm';
@@ -24,6 +22,9 @@ import type {
     GetAnalysisFrameLogInput,
     GetAnalysisFrameLogOutput
 } from '@shared/contracts/operations/GetAnalysisFrameLog';
+import { AnalysisErrors } from '@volt/contracts/modules/analysis/errors';
+import { TeamErrors } from '@volt/contracts/modules/team/errors';
+import { cascadeDeleteEach } from '@shared/events/cascadeDeleteEach';
 
 export const ANALYSIS_PAGE = {
     defaultLimit: 100,
@@ -175,11 +176,11 @@ class AnalysisService{
         const analysis = await AnalysisEntity.findOneBy({ id: input.analysisId });
 
         if(!analysis){
-            throw ApplicationError.notFound(ErrorCodes.ANALYSIS_NOT_FOUND, 'Analysis not found');
+            throw AnalysisErrors.NotFound();
         }
 
         if(analysis.team !== input.teamId){
-            throw ApplicationError.forbidden(ErrorCodes.TEAM_ACCESS_DENIED, 'Analysis does not belong to this team');
+            throw TeamErrors.AccessDenied();
         }
 
         return analysisExecutionLogService.getFrameLog({
@@ -221,10 +222,10 @@ class AnalysisService{
         if(totalFrames === 0){
             const analysis = await AnalysisEntity.findOneBy({ id: analysisId });
             if(!analysis){
-                throw ApplicationError.notFound(ErrorCodes.ANALYSIS_NOT_FOUND, 'Analysis not found');
+                throw AnalysisErrors.NotFound();
             }
             if(analysis.team !== teamId){
-                throw ApplicationError.forbidden(ErrorCodes.TEAM_ACCESS_DENIED, 'Analysis does not belong to this team');
+                throw TeamErrors.AccessDenied();
             }
         }
 
@@ -253,11 +254,11 @@ class AnalysisService{
         const analysis = await AnalysisEntity.findOneBy({ id: analysisId });
 
         if(!analysis){
-            throw ApplicationError.notFound(ErrorCodes.ANALYSIS_NOT_FOUND, 'Analysis not found');
+            throw AnalysisErrors.NotFound();
         }
 
         if(teamId && analysis.team !== teamId){
-            throw ApplicationError.forbidden(ErrorCodes.TEAM_ACCESS_DENIED, 'Analysis does not belong to this team');
+            throw TeamErrors.AccessDenied();
         }
 
         return analysis;
@@ -279,10 +280,10 @@ class AnalysisService{
         const deleted = await AnalysisEntity.delete({ id: input.analysisId });
 
         if(deleted.affected === 0){
-            throw ApplicationError.notFound(ErrorCodes.ANALYSIS_NOT_FOUND, 'Analysis not found');
+            throw AnalysisErrors.NotFound();
         }
 
-        await eventBus.emit('analysis.deleted', {
+        eventBus.emit('analysis.deleted', {
             analysisId: input.analysisId,
             trajectoryId: analysis.trajectory ?? '',
             pluginId: analysis.plugin ?? '',
@@ -295,6 +296,24 @@ class AnalysisService{
         });
 
         return { success: true };
+    }
+
+    // One by one, so each deletion announces itself and its own cleanup runs.
+    async deleteAnalysesWhere(where: FindOptionsWhere<AnalysisEntity>, teamId: string, userId?: string): Promise<void>{
+        const analyses = await AnalysisEntity.find({
+            where,
+            select: { id: true }
+        });
+
+        await cascadeDeleteEach({
+            label: 'AnalysisService',
+            ids: analyses.map((analysis) => analysis.id),
+            deleteOne: async (analysisId) => {
+                await this.deleteAnalysisById({
+ analysisId, teamId, userId 
+});
+            }
+        });
     }
 }
 

@@ -1,4 +1,3 @@
-import { ErrorCodes } from '@core/constants/error-codes';
 import { socketIOEmitter } from '@modules/socket/services/SocketIOEmitter';
 import { socketIOEventRegistry } from '@modules/socket/services/SocketIOEventRegistry';
 import { socketIORoomManager } from '@modules/socket/services/SocketIORoomManager';
@@ -12,6 +11,8 @@ import { socketTeamSubscriptionCoordinator } from '@modules/socket/socket/team-s
 import type { SubscribeToTeamSocketPayload } from '@modules/socket/socket/team-subscription/team-subscription';
 import { isTeamMember } from '@modules/team/services/team/team-membership-guard';
 import { addTeamToUser } from '@modules/team/services/team/user-team-links';
+import { AuthErrors } from '@volt/contracts/modules/auth/errors';
+import { TeamErrors } from '@volt/contracts/modules/team/errors';
 
 class TeamSubscriptionSocketModule extends BaseSocketModule {
     public readonly name = 'TeamSubscriptionSocketModule';
@@ -24,23 +25,17 @@ class TeamSubscriptionSocketModule extends BaseSocketModule {
         this.on<SubscribeToTeamSocketPayload>(connection.id, 'subscribe_to_team', async (conn, payload) => {
             const currentUserId = conn.user?._id ?? conn.userId;
             if (!currentUserId) {
-                this.emitErrorToSocket(
-                    conn.id,
-                    ErrorCodes.AUTHENTICATION_UNAUTHORIZED,
-                    ErrorCodes.AUTHENTICATION_UNAUTHORIZED
-                );
-                return ackError(ErrorCodes.AUTHENTICATION_UNAUTHORIZED);
+                const code = AuthErrors.Unauthorized().message;
+                this.emitErrorToSocket(conn.id, code, code);
+                return ackError(code);
             }
 
             const isMember = await isTeamMember(payload.teamId, currentUserId);
 
             if (!isMember) {
-                this.emitErrorToSocket(
-                    conn.id,
-                    ErrorCodes.TEAM_MEMBERSHIP_FORBIDDEN,
-                    'You are not a member of this team'
-                );
-                return ackError('You are not a member of this team');
+                const code = TeamErrors.MembershipForbidden().message;
+                this.emitErrorToSocket(conn.id, code, 'You are not a member of this team');
+                return ackError(code);
             }
 
             await this.repairMembershipSnapshot(conn, currentUserId, payload.teamId);

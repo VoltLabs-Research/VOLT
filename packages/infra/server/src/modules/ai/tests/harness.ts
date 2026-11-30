@@ -95,7 +95,9 @@ export interface Harness {
 
 export const startHarness = async (): Promise<Harness> => {
     // One app for the whole file: the tests share the user, the team and the conversations they make.
-    const app = await createTestApp({ createApp: () => createApp() });
+    const app = await createTestApp({
+ createApp: () => createApp(), schema: process.env.DATABASE_SCHEMA 
+});
 
     const user = await User.create({
         email: `${generateEntityId()}@example.test`,

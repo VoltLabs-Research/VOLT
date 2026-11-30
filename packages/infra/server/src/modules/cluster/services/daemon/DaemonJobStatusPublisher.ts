@@ -1,4 +1,4 @@
-import eventBus from '@shared/events/PostgresEventBus';
+import { eventBus } from '@pollium/readable/events/EventBus';
 import type { AnalysisStatusChangedEventPayload } from '@shared/events/AnalysisStatusChangedPayload';
 import type { Analysis } from '@shared/contracts/types/AnalysisProps';
 import type { JobStatus } from '@volt/contracts/modules/jobs/domain';
@@ -53,7 +53,7 @@ export type AnalysisStatusPublication = Omit<AnalysisStatusChangedEventPayload, 
 class DaemonJobStatusPublisher {
     async publishJobStatusChanged(input: ProjectedJobStatusInput): Promise<void> {
         const { trajectoryContext, ...job } = input;
-        await eventBus.emit('job.status.changed', {
+        eventBus.emit('job.status.changed', {
             ...job,
             ...trajectoryContext,
             source: PROJECTED_JOB_SOURCE,
@@ -69,17 +69,14 @@ class DaemonJobStatusPublisher {
     }
 
     async publishAnalysisStatus(input: AnalysisStatusPublication): Promise<void> {
-        await eventBus.emit('analysis.status.changed', {
+        eventBus.emit('analysis.status.changed', {
             ...input,
             trajectoryId: input.trajectoryId ?? ''
-        }).catch(swallow('Failed to publish analysis.status.changed', {
-            analysisId: input.analysisId,
-            status: input.status
-        }));
+        });
     }
 
     async publishAnalysisStageChanged(analysis: Analysis, teamId: string, trajectoryId: string): Promise<void> {
-        await eventBus.emit('analysis.stage.changed', {
+        eventBus.emit('analysis.stage.changed', {
             analysisId: analysis._id,
             trajectoryId,
             teamId,

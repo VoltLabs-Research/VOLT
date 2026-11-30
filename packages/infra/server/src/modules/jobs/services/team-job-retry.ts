@@ -1,4 +1,4 @@
-import eventBus from '@shared/events/PostgresEventBus';
+import { eventBus } from '@pollium/readable/events/EventBus';
 import { getKeyValueStore } from '@shared/keyvalue/KeyValueStore';
 import teamClusterDaemonClient from '@modules/cluster/services/team-cluster/TeamClusterDaemonClient';
 import { JobStatus } from '@volt/contracts/modules/jobs/domain';
@@ -43,7 +43,7 @@ const clearRetryReceipts = async (job: TeamJobSummary): Promise<void> => {
 const markJobsRetrying = async (jobs: TeamJobSummary[]): Promise<void> => {
     await Promise.all(jobs.map(async (job) => {
         await clearRetryReceipts(job);
-        await eventBus.emit('job.status.changed', {
+        eventBus.emit('job.status.changed', {
             ...job,
             status: JobStatus.Retrying,
             source: 'projected',

@@ -45,6 +45,7 @@
     "@fastify/multipart": "^10.1.7",
     "@fastify/static": "^10.1.9",
     "@pollium/readable": "^0.5.0",
+    "@pollium/readable-contracts": "^0.5.0",
     "@voltstack/daemon-cluster-client": "workspace:*",
     "ai": "^7.0.129",
     "archiver": "^7.0.1",
