@@ -1,6 +1,7 @@
 import { LOCAL_DEFAULTS } from './defaults';
 import ServerApi, { HttpError } from './server-api';
 import type { BootstrapState, BootstrapStore, ProvisioningLog } from './state';
+import type { PageOf } from '@pollium/readable-contracts/http';
 import { authRoutes } from '@volt/contracts/modules/auth/routes';
 import { teamClusterRoutes } from '@volt/contracts/modules/cluster/routes';
 import { teamRoutes } from '@volt/contracts/modules/team/routes';
@@ -181,11 +182,12 @@ export default class Bootstrap{
     }
 
     async #findOrCreateCluster(token: string, teamId: string, name: string): Promise<TeamClusterResponse>{
-        const clusters = await this.#api.request<Array<{ _id: string }>>(teamClusterRoutes.list, {
+        const clusters = await this.#api.request<PageOf<{ _id: string }>>(teamClusterRoutes.list, {
             params: { teamId },
+            query: { limit: '1' },
             token
         });
-        const existing = clusters[0];
+        const existing = clusters.items[0];
         if(existing){
             this.props.log('stdout', `[bootstrap] reusing cluster ${existing._id}`);
             return { teamCluster: existing };

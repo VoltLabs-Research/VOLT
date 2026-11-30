@@ -1,6 +1,8 @@
 import { buildPath } from '@volt/contracts/shared/routing';
-import type { Endpoint, HttpMethod } from '@volt/contracts/shared/routing';
+import type { ApiError, ApiResponse } from '@pollium/readable-contracts/http';
+import type { Endpoint } from '@pollium/readable-contracts/routing';
 
+// A refused request: its status and the server's `Domain::Cause` code (empty when the answer had none).
 export class HttpError extends Error{
     constructor(
         public readonly status: number,
@@ -11,8 +13,14 @@ export class HttpError extends Error{
     }
 }
 
+// The codes of a session the server no longer accepts (Readable's): no token, or one it refuses.
+const SESSION_REFUSED = new Set(['Auth::Unauthorized', 'Auth::InvalidToken']);
+
+export const isSessionRefused = (error: unknown): boolean => error instanceof HttpError && error.status === 401 && SESSION_REFUSED.has(error.code);
+
 export interface RequestOptions{
     params?: Record<string, string>;
+    query?: Record<string, string>;
     body?: object;
     token?: string;
     attempts?: number;
@@ -23,35 +31,31 @@ const REQUEST_TIMEOUT_MS = 10_000;
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
-const readMessage = (payload: unknown): string | undefined => {
-    if(typeof payload !== 'object' || payload === null) return undefined;
-    const message = (payload as { message?: unknown }).message;
-    return typeof message === 'string' ? message : undefined;
-};
+const isObject = (payload: unknown): payload is Record<string, unknown> => typeof payload === 'object' && payload !== null;
 
 const readCode = (payload: unknown): string => {
-    if(typeof payload !== 'object' || payload === null) return '';
-    const record = payload as { code?: unknown; status?: unknown };
-    if(typeof record.code === 'string') return record.code;
-    if(typeof record.status === 'string') return record.status;
-    return '';
+    if(!isObject(payload)) return '';
+    const { error } = payload as Partial<ApiError>;
+    return typeof error === 'string' ? error : '';
 };
 
-const readData = (payload: unknown): unknown => {
-    if(typeof payload !== 'object' || payload === null) return payload;
-    return 'data' in payload ? (payload as { data: unknown }).data : payload;
+// `{ data }`, or `{ data, meta }` for a page, which reads as readable-react hands it: `{ items, meta }`.
+const readAnswer = (payload: unknown): unknown => {
+    if(!isObject(payload)) return undefined;
+    const { data, meta } = payload as Partial<ApiResponse<unknown>>;
+    return meta === undefined ? data : { items: data, meta };
 };
 
+// The server's API as the local stack calls it, outside the web app and readable-react: one request,
+// retried while the server is still coming up.
 export default class ServerApi{
     constructor(public readonly origin: string){}
 
-    async request<T>(
-        endpoint: Endpoint<never, unknown> | Endpoint<unknown, unknown>,
-        options: RequestOptions = {}
-    ): Promise<T>{
+    async request<T>(endpoint: Endpoint<never, unknown> | Endpoint<unknown, unknown>, options: RequestOptions = {}): Promise<T>{
         const path = buildPath(endpoint, options.params);
-        const url = `${this.origin}${path}`;
-        const method: HttpMethod = endpoint.method;
+        const search = options.query ? `?${new URLSearchParams(options.query)}` : '';
+        const url = `${this.origin}${path}${search}`;
+        const { method } = endpoint;
 
         const headers: Record<string, string> = {};
         if(options.body) headers['Content-Type'] = 'application/json';
@@ -88,16 +92,13 @@ export default class ServerApi{
             }
 
             if(!response.ok){
-                const message = readMessage(payload) ?? text ?? `HTTP ${response.status}`;
                 const code = readCode(payload);
-                throw new HttpError(
-                    response.status,
-                    code,
-                    `${path} → ${response.status} ${code} ${message}`.replace(/\s+/g, ' ').trim()
-                );
+                // What answered was not the API (a proxy, the service worker) when there is no code.
+                const reason = code || text.slice(0, 200);
+                throw new HttpError(response.status, code, `${method} ${path} → ${response.status} ${reason}`.replace(/\s+/g, ' ').trim());
             }
 
-            return readData(payload) as T;
+            return readAnswer(payload) as T;
         }
 
         throw lastErr instanceof Error ? lastErr : new Error(String(lastErr));

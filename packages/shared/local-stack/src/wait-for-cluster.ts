@@ -1,5 +1,6 @@
 import { teamClusterRoutes } from '@volt/contracts/modules/cluster/routes';
 import { TeamClusterStatus } from '@volt/contracts/modules/cluster/domain';
+import { isSessionRefused } from './server-api';
 import type ServerApi from './server-api';
 import type { BootstrapState } from './state';
 
@@ -43,6 +44,8 @@ export const waitForCluster = async (
             lastStatus = view.teamCluster?.status ?? view.status ?? lastStatus;
             if(lastStatus === TeamClusterStatus.Connected && view.teamCluster?.hostCapabilities?.platform) return;
         }catch(err){
+            // Waiting does not bring a refused session back.
+            if(isSessionRefused(err)) throw err;
             lastStatus = `unreachable (${errorMessage(err)})`;
         }
 

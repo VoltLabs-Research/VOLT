@@ -770,6 +770,9 @@ importers:
 
   packages/shared/local-stack:
     dependencies:
+      '@pollium/readable-contracts':
+        specifier: ^0.5.0
+        version: 0.5.0
       '@volt/contracts':
         specifier: workspace:*
         version: link:../contracts
