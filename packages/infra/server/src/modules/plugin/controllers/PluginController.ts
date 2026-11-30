@@ -4,6 +4,7 @@ import { Middleware } from '@pollium/readable/http/middleware';
 import { AuthenticatedController } from '@pollium/readable/auth/guards';
 import { CurrentUser } from '@pollium/readable/auth/params';
 import { teamScoped } from '@modules/team/guards/team-scoped';
+import { trajectoryOfTeam } from '@modules/trajectory/guards/trajectory-of-team';
 import { Resource } from '@core/constants/resources';
 import pluginCrudService, { PLUGIN_PAGE } from '@modules/plugin/services/plugin/PluginCrudService';
 import pluginArchiveService from '@modules/plugin/services/plugin/PluginArchiveService';
@@ -50,7 +51,7 @@ const NODE_OUTPUT_PROPERTIES: Record<NodeType, string[]> = {
 // A plugin archive carries its workflow and every binary it ships.
 const IMPORT_MAX_FILE_SIZE = 100 * 1024 * 1024;
 
-@Middleware(teamScoped(Resource.PLUGIN))
+@Middleware(teamScoped(Resource.PLUGIN), trajectoryOfTeam)
 export default class PluginController extends AuthenticatedController {
     @Route(pluginRoutes.getListingRowsByAnalysisId)
     getListingRowsByAnalysisId(
