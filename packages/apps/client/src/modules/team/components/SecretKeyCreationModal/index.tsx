@@ -103,10 +103,10 @@ export const SecretKeyCreationModal = () => {
                             successMessage='Secret key copied to clipboard'
                         />
                         <Checkbox isSelected={hasConfirmedCopy} onChange={setHasConfirmedCopy}>
-                            <Checkbox.Control>
-                                <Checkbox.Indicator />
-                            </Checkbox.Control>
                             <Checkbox.Content>
+                                <Checkbox.Control>
+                                    <Checkbox.Indicator />
+                                </Checkbox.Control>
                                 <Label className='text-sm text-muted'>I copied or stored this secret key somewhere safe.</Label>
                             </Checkbox.Content>
                         </Checkbox>
