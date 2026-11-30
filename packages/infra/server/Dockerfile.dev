@@ -31,4 +31,4 @@ COPY packages/shared/contracts packages/shared/contracts
 COPY packages/infra/server packages/infra/server
 
 WORKDIR /app/packages/infra/server
-CMD ["pnpm", "run", "start"]
+CMD ["pnpm", "run", "dev"]
