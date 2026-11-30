@@ -73,7 +73,9 @@ export const DaemonTrajectoryErrors = defineErrors({
     domain: 'DaemonTrajectory',
     causes: {
         CloneInvalidTimestep: 400,
+        NoValidFrames: 422,
         OwnerClusterRequired: 400,
+        StagedObjectUnreadable: 422,
         UploadIncomplete: 422,
         UploadSizeMismatch: 422
     }
