@@ -1,8 +1,11 @@
 import { buildPath } from '@volt/contracts/shared/routing';
+import { baseCodeOf } from '@pollium/readable-contracts/errors';
+import type { AuthErrors, ErrorCode } from '@pollium/readable-contracts/errors';
 import type { ApiError, ApiResponse } from '@pollium/readable-contracts/http';
 import type { Endpoint } from '@pollium/readable-contracts/routing';
 
-// A refused request: its status and the server's `Domain::Cause` code (empty when the answer had none).
+// A refused request: its status and the server's `Domain::Cause` code, without the detail a
+// `Domain::Cause:detail` adds (empty when the answer had none; the message keeps the whole code).
 export class HttpError extends Error{
     constructor(
         public readonly status: number,
@@ -14,7 +17,7 @@ export class HttpError extends Error{
 }
 
 // The codes of a session the server no longer accepts (Readable's): no token, or one it refuses.
-const SESSION_REFUSED = new Set(['Auth::Unauthorized', 'Auth::InvalidToken']);
+const SESSION_REFUSED = new Set<string>(['Auth::Unauthorized', 'Auth::InvalidToken'] satisfies ErrorCode<typeof AuthErrors>[]);
 
 export const isSessionRefused = (error: unknown): boolean => error instanceof HttpError && error.status === 401 && SESSION_REFUSED.has(error.code);
 
@@ -95,7 +98,7 @@ export default class ServerApi{
                 const code = readCode(payload);
                 // What answered was not the API (a proxy, the service worker) when there is no code.
                 const reason = code || text.slice(0, 200);
-                throw new HttpError(response.status, code, `${method} ${path} → ${response.status} ${reason}`.replace(/\s+/g, ' ').trim());
+                throw new HttpError(response.status, code && baseCodeOf(code), `${method} ${path} → ${response.status} ${reason}`.replace(/\s+/g, ' ').trim());
             }
 
             return readAnswer(payload) as T;

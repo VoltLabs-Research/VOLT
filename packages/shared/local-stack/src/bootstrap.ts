@@ -1,7 +1,9 @@
 import { LOCAL_DEFAULTS } from './defaults';
 import ServerApi, { HttpError } from './server-api';
 import type { BootstrapState, BootstrapStore, ProvisioningLog } from './state';
+import type { ErrorCode } from '@pollium/readable-contracts/errors';
 import type { PageOf } from '@pollium/readable-contracts/http';
+import type { TeamClusterErrors } from '@volt/contracts/modules/cluster/errors';
 import { authRoutes } from '@volt/contracts/modules/auth/routes';
 import { teamClusterRoutes } from '@volt/contracts/modules/cluster/routes';
 import { teamRoutes } from '@volt/contracts/modules/team/routes';
@@ -35,7 +37,7 @@ interface TeamClusterResponse{
     teamCluster: { _id: string };
 }
 
-const CLUSTER_CREDENTIALS_UNREADABLE = 'TeamCluster::CredentialsUnreadable';
+const CLUSTER_CREDENTIALS_UNREADABLE: ErrorCode<typeof TeamClusterErrors> = 'TeamCluster::CredentialsUnreadable';
 
 export default class Bootstrap{
     readonly #api: ServerApi;
