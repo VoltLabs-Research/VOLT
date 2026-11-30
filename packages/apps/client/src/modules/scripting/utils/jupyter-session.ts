@@ -61,10 +61,6 @@ export const startAndWaitForReadyScriptingSession = async (
             break;
         }
 
-        if (isCancelled?.()) {
-            break;
-        }
-
         await sleep(Math.min(JUPYTER_SESSION_POLL_INTERVAL_MS, getRemainingTimeMs(deadlineMs)));
 
         if (isCancelled?.()) {
