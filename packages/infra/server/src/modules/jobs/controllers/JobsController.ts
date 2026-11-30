@@ -5,12 +5,18 @@ import { AuthenticatedController } from '@pollium/readable/auth/guards';
 import { teamScoped } from '@modules/team/guards/team-scoped';
 import { Resource } from '@core/constants/resources';
 import jobsService from '@modules/jobs/services/JobsService';
+import teamJobsService from '@modules/team/services/team-jobs/TeamJobsService';
 import { jobsRoutes } from '@volt/contracts/modules/jobs/routes';
 import type { RetryTeamFailedJobsInput } from '@volt/contracts/modules/jobs/http';
 
 // The trajectory narrows the jobs of the path's team; jobs of any other team are never collected.
 @Middleware(teamScoped(Resource.TRAJECTORY))
 export default class JobsController extends AuthenticatedController {
+    @Route(jobsRoutes.list)
+    list(@Param('teamId') teamId: string) {
+        return teamJobsService.getInitialTeamJobs(teamId);
+    }
+
     @Route(jobsRoutes.removeRunningJobs)
     removeRunningJobs(
         @Param('teamId') teamId: string,
