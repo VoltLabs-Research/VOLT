@@ -1,21 +1,16 @@
-import { useJoinByCodeMutation } from '@/modules/team/hooks/team/queries';
-import { ErrorSurface } from '@/shared/contracts/errors';
-import { reportError } from '@/shared/errors/core/report-error';
-import { runAction } from '@/shared/ui/actions/run-action';
-import { useState } from 'react';
-import FormFieldRHF from '@/shared/ui/components/FormFieldRHF';
+import { teamCopy } from '@/modules/team/i18n/errors';
+import FormField from '@/shared/ui/components/FormField';
 import ModalFooterActions from '@/shared/ui/components/ModalFooterActions';
 import { Modal } from '@/shared/ui/modal/Modal';
 import { resetModal } from '@/shared/ui/modal/use-modal-store';
-import { useForm } from 'react-hook-form';
+import { teamRoutes } from '@volt/contracts/modules/team/routes';
+import { useForm } from '@pollium/readable-react/forms/useForm';
+import { useMutation } from '@pollium/readable-react/query/useMutation';
 import type { JoinTeamResponse } from '@volt/contracts/modules/team/domain';
-
-interface JoinTeamForm {
-    code: string;
-}
 
 const MODAL_ID = 'join-team-modal';
 const JOIN_TEAM_FORM_ID = 'join-team-form';
+const INVITE_CODE_LENGTH = 5;
 
 interface JoinTeamModalProps {
     onSuccess?: (result: JoinTeamResponse) => void | Promise<void>;
@@ -24,41 +19,21 @@ interface JoinTeamModalProps {
 export const JoinTeamModal = ({
     onSuccess
 }: JoinTeamModalProps) => {
-    const [apiError, setApiError] = useState<string | null>(null);
+    // The code is in the path, so the form hands its value to the mutation; joining refreshes /api/teams.
+    const joinByCode = useMutation(teamRoutes.joinByCode);
 
-    const joinByCodeMutation = useJoinByCodeMutation();
-
-    const form = useForm<JoinTeamForm>({
-        defaultValues: {
-            code: ''
+    const form = useForm({
+        initial: { code: '' },
+        copy: teamCopy,
+        submit: ({ code }) => joinByCode.run({ path: { code: code.trim() } }),
+        onDone: (result) => {
+            closeJoinTeamModal();
+            void onSuccess?.(result);
         }
     });
 
-    const codeValue = form.watch('code');
-
     const closeJoinTeamModal = () => {
-        resetModal(MODAL_ID, () => {
-            form.reset();
-            setApiError(null);
-        });
-    };
-
-    const onSubmit = async (data: JoinTeamForm) => {
-        setApiError(null);
-        try {
-            await runAction({
-                action: () => joinByCodeMutation.mutateAsync({ code: data.code }),
-                afterSuccess: async (result) => {
-                    closeJoinTeamModal();
-                    await onSuccess?.(result);
-                }
-            });
-        } catch (error: unknown) {
-            setApiError(reportError(error, {
-                surface: ErrorSurface.Silent,
-                fallbackTitle: 'Invalid invite code. Please check and try again.'
-            }).title);
-        }
+        resetModal(MODAL_ID, () => form.reset());
     };
 
     return (
@@ -72,35 +47,35 @@ export const JoinTeamModal = ({
                     secondary={{
                         label: 'Cancel',
                         onPress: closeJoinTeamModal,
-                        isDisabled: form.formState.isSubmitting
+                        isDisabled: form.submitting
                     }}
                     primary={{
                         label: 'Join Team',
                         type: 'submit',
                         form: JOIN_TEAM_FORM_ID,
-                        isPending: form.formState.isSubmitting,
-                        isDisabled: codeValue.length !== 5 || form.formState.isSubmitting
+                        isPending: form.submitting,
+                        isDisabled: form.values.code.trim().length !== INVITE_CODE_LENGTH || form.submitting
                     }}
                 />
             )}
         >
             <form
                 id={JOIN_TEAM_FORM_ID}
-                onSubmit={form.handleSubmit(onSubmit)}
+                onSubmit={form.handleSubmit}
+                noValidate
                 className='flex flex-col gap-5'
             >
-                <FormFieldRHF
-                    name='code'
-                    control={form.control}
+                <FormField
+                    {...form.field('code')}
                     label='Invite Code'
                     placeholder='Ex. AB1C2'
-                    disabled={form.formState.isSubmitting}
+                    disabled={form.submitting}
                     autoFocus
                 />
 
-                {apiError && (
+                {form.submitError && (
                     <p className='rounded-xl bg-danger-soft px-4 py-3 text-sm text-danger-soft-foreground' role='alert'>
-                        {apiError}
+                        {form.submitError}
                     </p>
                 )}
             </form>

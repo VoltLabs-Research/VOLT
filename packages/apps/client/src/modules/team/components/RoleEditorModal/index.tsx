@@ -1,4 +1,4 @@
-import FormFieldRHF from '@/shared/ui/components/FormFieldRHF';
+import FormField from '@/shared/ui/components/FormField';
 import ModalFooterActions from '@/shared/ui/components/ModalFooterActions';
 import { Alert, Checkbox } from '@heroui/react';
 import { Modal } from '@/shared/ui/modal/Modal';
@@ -134,10 +134,10 @@ export const RoleEditorModal = ({
                     </Alert>
                 )}
 
-                <FormFieldRHF
+                <FormField
                     label='Role Name'
                     value={name}
-                    onChange={(e) => setName(e.target.value)}
+                    onChange={(value) => setName(value)}
                     placeholder='Enter role name...'
                     disabled={isSystemRole}
                     autoFocus={!isEditing}

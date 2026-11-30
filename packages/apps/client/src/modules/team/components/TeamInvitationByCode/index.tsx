@@ -13,33 +13,36 @@ import {
     resolvePostAuthDestination
 } from '@/modules/auth/services/post-auth-destination-storage';
 import { refreshSocketSession } from '@/modules/socket/services/socket-auth-session';
-import { useJoinByCodeMutation, usePreviewJoinByCodeQuery } from '@/modules/team/hooks/team/queries';
+import { teamCopy } from '@/modules/team/i18n/errors';
 import { switchSelectedTeam } from '@/modules/team/store/team/use-team-store';
 import { ErrorSurface } from '@/shared/contracts/errors';
-import { reportError } from '@/shared/errors/core/report-error';
+import { isApiError, reportError } from '@/shared/errors/core/report-error';
+import { teamRoutes } from '@volt/contracts/modules/team/routes';
+import { useMutation } from '@pollium/readable-react/query/useMutation';
+import { useQuery } from '@pollium/readable-react/query/useQuery';
+import type { ErrorCode } from '@pollium/readable-contracts/errors';
+import type { TeamErrors } from '@volt/contracts/modules/team/errors';
 import { useCallback, useMemo, useState } from 'react';
 import { useLocation, useParams, useNavigate } from 'react-router-dom';
 
-const isAlreadyMemberError = (message: string): boolean => {
-    return message.toLowerCase().includes('already a member');
-};
+const ALREADY_MEMBER: ErrorCode<typeof TeamErrors> = 'Team::AlreadyMember';
+const INVITE_CODE_LENGTH = 5;
+const INVALID_INVITE = 'This invite link is invalid or has expired.';
 
 const TeamInvitationByCodeTemplate = () => {
     const { code } = useParams<{ code: string }>();
     const navigate = useNavigate();
     const location = useLocation();
-    const joinByCodeMutation = useJoinByCodeMutation();
+    const joinByCodeMutation = useMutation(teamRoutes.joinByCode);
     const [joinErrorMessage, setJoinErrorMessage] = useState<string | null>(null);
+    const [joinedAlready, setJoinedAlready] = useState(false);
     const normalizedCode = code?.trim().toUpperCase() ?? '';
     const nextDestination = resolvePostAuthDestination({
         queryNext: new URLSearchParams(location.search).get('next')
     });
-    const previewQuery = usePreviewJoinByCodeQuery(
-        { code: normalizedCode },
-        {
-            enabled: normalizedCode.length === 5,
-            retry: false
-        }
+    const previewQuery = useQuery(
+        teamRoutes.previewJoinByCode,
+        normalizedCode.length === INVITE_CODE_LENGTH ? { path: { code: normalizedCode } } : null
     );
     const preview = previewQuery.data;
 
@@ -54,9 +57,10 @@ const TeamInvitationByCodeTemplate = () => {
         }
 
         setJoinErrorMessage(null);
+        setJoinedAlready(false);
 
         try {
-            const result = await joinByCodeMutation.mutateAsync({ code: normalizedCode });
+            const result = await joinByCodeMutation.run({ path: { code: normalizedCode } });
 
             switchSelectedTeam(result.teamId);
             await refreshSocketSession();
@@ -64,17 +68,19 @@ const TeamInvitationByCodeTemplate = () => {
 
             navigate(getOnboardingRedirectPath(nextDestination), { replace: true });
         } catch (error: unknown) {
-            const friendlyMessage = reportError(error, {
-                surface: ErrorSurface.Silent,
-                fallbackTitle: 'This invite link is invalid or has expired.'
-            }).title;
-
-            if (isAlreadyMemberError(friendlyMessage)) {
+            if (isApiError(error) && error.code === ALREADY_MEMBER) {
+                setJoinedAlready(true);
                 setJoinErrorMessage('You are already a member of this team. You can continue to your dashboard.');
                 return;
             }
 
-            setJoinErrorMessage(friendlyMessage || 'This invite link is invalid or has expired.');
+            const friendlyMessage = reportError(error, {
+                surface: ErrorSurface.Silent,
+                fallbackTitle: INVALID_INVITE,
+                copy: teamCopy
+            }).title;
+
+            setJoinErrorMessage(friendlyMessage || INVALID_INVITE);
         }
     }, [joinByCodeMutation, navigate, nextDestination, normalizedCode]);
 
@@ -89,16 +95,18 @@ const TeamInvitationByCodeTemplate = () => {
 
         return reportError(previewQuery.error, {
             surface: ErrorSurface.Silent,
-            fallbackTitle: 'This invite link is invalid or has expired.'
+            fallbackTitle: INVALID_INVITE,
+            copy: teamCopy
         }).title;
     }, [normalizedCode, previewQuery.error]);
 
-    const isAlreadyMember = Boolean(preview?.isAlreadyMember) || isAlreadyMemberError(joinErrorMessage ?? '');
+    const isAlreadyMember = Boolean(preview?.isAlreadyMember) || joinedAlready;
     const hasError = !isAlreadyMember && Boolean(!normalizedCode || previewErrorMessage || joinErrorMessage);
-    const isPreparing = previewQuery.isLoading || (!isAlreadyMember && !hasError && joinByCodeMutation.isPending);
+    const isPreviewing = normalizedCode.length === INVITE_CODE_LENGTH && previewQuery.data === null && !previewQuery.error;
+    const isPreparing = isPreviewing || (!isAlreadyMember && !hasError && joinByCodeMutation.loading);
 
     if (isPreparing) {
-        const isJoining = joinByCodeMutation.isPending;
+        const isJoining = joinByCodeMutation.loading;
 
         return (
             <TeamInvitationStateCard

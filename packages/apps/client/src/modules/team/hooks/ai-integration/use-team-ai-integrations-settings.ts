@@ -1,11 +1,6 @@
 import { TEAM_AI_INTEGRATION_MODAL_ID } from '@/modules/team/contracts/modal-ids';
-import {
-    invalidateTeamAIIntegrationsQuery,
-    useCreateTeamAIIntegrationMutation,
-    useDeleteTeamAIIntegrationMutation,
-    useTeamAIIntegrationsQuery,
-    useUpdateTeamAIIntegrationMutation
-} from '@/modules/team/hooks/ai-integration/queries';
+import { AI_INTEGRATION_RESOURCES, refreshTeamAIIntegrations } from '@/modules/team/hooks/ai-integration/queries';
+import { teamAIIntegrationCopy } from '@/modules/team/i18n/errors';
 import useTeamAIIntegrationsSocketSync from '@/modules/team/hooks/ai-integration/use-team-ai-integrations-socket-sync';
 import { useSelectedTeamId } from '@/modules/team/hooks/team/use-selected-team';
 import { ErrorSurface } from '@/shared/contracts/errors';
@@ -16,6 +11,9 @@ import { createPromiseToastOptions } from '@/shared/ui/utils/toast-options';
 import { AIProvider } from '@volt/contracts/modules/ai/domain';
 import type { TeamAIIntegration, TeamAIModelMetadata } from '@volt/contracts/modules/team/domain';
 import type { TeamAIIntegrationMutationInput } from '@volt/contracts/modules/team/http';
+import { teamAIIntegrationRoutes } from '@volt/contracts/modules/team/routes';
+import { useMutation } from '@pollium/readable-react/query/useMutation';
+import { useQuery } from '@pollium/readable-react/query/useQuery';
 import { useEffect, useState } from 'react';
 import { sileo } from 'sileo';
 
@@ -69,15 +67,15 @@ const getRemoveToastOptions = (providerName: string) => createPromiseToastOption
 export default function useTeamAIIntegrationsSettings() {
     const teamId = useSelectedTeamId() ?? '';
 
-    const {
-        data: integrationsData,
-        isLoading,
-        error: integrationsError
-    } = useTeamAIIntegrationsQuery(teamId, { enabled: !!teamId });
+    const integrationsQuery = useQuery(teamAIIntegrationRoutes.list, teamId ? { path: { teamId } } : null);
+    const integrationsData = integrationsQuery.data;
+    const isLoading = integrationsQuery.loading && integrationsData === null;
+    const integrationsError = integrationsQuery.error;
 
-    const createMutation = useCreateTeamAIIntegrationMutation();
-    const updateMutation = useUpdateTeamAIIntegrationMutation();
-    const deleteMutation = useDeleteTeamAIIntegrationMutation();
+    // Their branch refreshes the integrations; the models are named, being a sibling path.
+    const createMutation = useMutation(teamAIIntegrationRoutes.createByProvider, { invalidates: AI_INTEGRATION_RESOURCES });
+    const updateMutation = useMutation(teamAIIntegrationRoutes.updateByProvider, { invalidates: AI_INTEGRATION_RESOURCES });
+    const deleteMutation = useMutation(teamAIIntegrationRoutes.deleteByProvider, { invalidates: AI_INTEGRATION_RESOURCES });
 
     const [isSaving, setIsSaving] = useState(false);
     const [busyProvider, setBusyProvider] = useState<AIProvider | null>(null);
@@ -89,7 +87,8 @@ export default function useTeamAIIntegrationsSettings() {
         if (!integrationsError) return;
         reportError(integrationsError, {
             surface: ErrorSurface.Toast,
-            fallbackTitle: 'Failed to load integrations'
+            fallbackTitle: 'Failed to load integrations',
+            copy: teamAIIntegrationCopy
         });
     }, [integrationsError]);
 
@@ -184,18 +183,15 @@ export default function useTeamAIIntegrationsSettings() {
         setIsSaving(true);
         try {
             await runAction({
-                action: () => (integration ? updateMutation : createMutation).mutateAsync({
-                    teamId,
-                    provider,
-                    ...payload
+                action: () => (integration ? updateMutation : createMutation).run({
+                    path: { teamId, provider },
+                    body: payload
                 }),
-                toast: getSaveToastOptions(!!integration),
+                toast: { ...getSaveToastOptions(!!integration), copy: teamAIIntegrationCopy },
                 modalId: TEAM_AI_INTEGRATION_MODAL_ID,
                 afterSuccess: async () => {
                     setDraft(EMPTY_DRAFT);
-                    if (teamId) {
-                        await invalidateTeamAIIntegrationsQuery(teamId);
-                    }
+                    await refreshTeamAIIntegrations();
                 }
             });
         } finally {
@@ -224,16 +220,9 @@ export default function useTeamAIIntegrationsSettings() {
         setBusyProvider(provider);
         try {
             await runAction({
-                action: () => deleteMutation.mutateAsync({
-                    teamId,
-                    provider
-                }),
-                toast: getRemoveToastOptions(integration.providerName),
-                afterSuccess: async () => {
-                    if (teamId) {
-                        await invalidateTeamAIIntegrationsQuery(teamId);
-                    }
-                }
+                action: () => deleteMutation.run({ path: { teamId, provider } }),
+                toast: { ...getRemoveToastOptions(integration.providerName), copy: teamAIIntegrationCopy },
+                afterSuccess: refreshTeamAIIntegrations
             });
         } finally {
             setBusyProvider(null);
@@ -244,6 +233,7 @@ export default function useTeamAIIntegrationsSettings() {
         teamId,
         isLoading,
         integrationsError,
+        reloadIntegrations: integrationsQuery.reload,
         configuredIntegrations,
         availableProviders,
         integrationsByProvider,

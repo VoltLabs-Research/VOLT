@@ -1,75 +1,38 @@
-import aiIntegrationService from '../../api/services/ai-integration-service';
 import queryClient from '@/shared/query/query-client';
-import { buildKeys } from '@/shared/query/query-keys';
-import { createMutation } from '@/shared/query/create-mutation';
-import { createQuery } from '@/shared/query/create-query';
-import type {
-    DeleteTeamAIIntegrationInput,
-    TeamAIIntegrationProviderInput
-} from '../../api/services/ai-integration-service';
-import type {
-    GetTeamAIIntegrationModelsResponse,
-    GetTeamAIIntegrationsResponse,
-    TeamAIIntegrationMutationResponse
-} from '@volt/contracts/modules/team/domain';
+import { teamAIIntegrationRoutes } from '@volt/contracts/modules/team/routes';
+import { call } from '@pollium/readable-react/http/call';
+import { invalidate } from '@pollium/readable-react/query/useMutation';
+import { useQuery as useLegacyQuery } from '@tanstack/react-query';
+import type { UseQueryOptions } from '@tanstack/react-query';
+import type { GetTeamAIIntegrationModelsResponse, GetTeamAIIntegrationsResponse } from '@volt/contracts/modules/team/domain';
 
-const aiIntegrationKeys = buildKeys<{
-    teamAIIntegrations: string;
-}>('team-ai-integrations');
+// The models are a sibling of the integrations' path, so a change to an integration names them.
+export const AI_INTEGRATION_RESOURCES = [teamAIIntegrationRoutes.list, teamAIIntegrationRoutes.listModels];
 
-const aiIntegrationModelKeys = buildKeys<{
-    teamAIIntegrationModels: string;
-}>('team-ai-integration-models');
+// The ai module (client-b's lane) still reads these two with react-query's shape; they go once it
+// reads teamAIIntegrationRoutes.list and listModels with useQuery.
+const LEGACY_KEY = ['team-ai-integrations'];
 
-export const AI_INTEGRATION_QUERY_KEYS = {
-    teamAIIntegrations: aiIntegrationKeys.teamAIIntegrations,
-    teamAIIntegrationModels: aiIntegrationModelKeys.teamAIIntegrationModels
+export const useTeamAIIntegrationsQuery = (teamId: string, options?: Partial<UseQueryOptions<GetTeamAIIntegrationsResponse>>) => {
+    return useLegacyQuery<GetTeamAIIntegrationsResponse>({
+        queryKey: [...LEGACY_KEY, 'list', teamId],
+        queryFn: () => call(teamAIIntegrationRoutes.list, { path: { teamId } }),
+        ...options
+    });
 };
 
-export const invalidateTeamAIIntegrationsQuery = (teamId: string) => {
-    return Promise.all([
-        queryClient.invalidateQueries({ queryKey: AI_INTEGRATION_QUERY_KEYS.teamAIIntegrations(teamId) }),
-        queryClient.invalidateQueries({ queryKey: AI_INTEGRATION_QUERY_KEYS.teamAIIntegrationModels(teamId) })
+export const useTeamAIIntegrationModelsQuery = (teamId: string, options?: Partial<UseQueryOptions<GetTeamAIIntegrationModelsResponse>>) => {
+    return useLegacyQuery<GetTeamAIIntegrationModelsResponse>({
+        queryKey: [...LEGACY_KEY, 'models', teamId],
+        queryFn: () => call(teamAIIntegrationRoutes.listModels, { path: { teamId } }),
+        ...options
+    });
+};
+
+/** Asks again for a team's integrations and their models, wherever they are read. */
+export const refreshTeamAIIntegrations = async (): Promise<void> => {
+    await Promise.all([
+        invalidate(...AI_INTEGRATION_RESOURCES),
+        queryClient.invalidateQueries({ queryKey: LEGACY_KEY })
     ]);
 };
-
-export const useTeamAIIntegrationsQuery = createQuery<string, GetTeamAIIntegrationsResponse>(
-    AI_INTEGRATION_QUERY_KEYS.teamAIIntegrations,
-    (teamId: string) => {
-        return aiIntegrationService.listByTeamId({ teamId });
-    }
-);
-
-export const useTeamAIIntegrationModelsQuery = createQuery<string, GetTeamAIIntegrationModelsResponse>(
-    AI_INTEGRATION_QUERY_KEYS.teamAIIntegrationModels,
-    (teamId: string) => {
-        return aiIntegrationService.listModels({ teamId });
-    }
-);
-
-export const useCreateTeamAIIntegrationMutation = createMutation<
-    TeamAIIntegrationMutationResponse,
-    TeamAIIntegrationProviderInput
->(
-    aiIntegrationService.createByProvider,
-    async (_data, variables) => {
-        await invalidateTeamAIIntegrationsQuery(variables.teamId);
-    }
-);
-
-export const useUpdateTeamAIIntegrationMutation = createMutation<
-    TeamAIIntegrationMutationResponse,
-    TeamAIIntegrationProviderInput
->(
-    aiIntegrationService.updateByProvider,
-    async (_data, variables) => {
-        await invalidateTeamAIIntegrationsQuery(variables.teamId);
-    }
-);
-
-export const useDeleteTeamAIIntegrationMutation = createMutation<void, DeleteTeamAIIntegrationInput>(
-    aiIntegrationService.deleteByProvider,
-    async (_data, variables) => {
-        await invalidateTeamAIIntegrationsQuery(variables.teamId);
-    }
-);

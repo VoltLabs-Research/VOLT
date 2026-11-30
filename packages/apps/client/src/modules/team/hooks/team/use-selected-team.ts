@@ -1,10 +1,10 @@
-import { useTeamsQuery } from '@/modules/team/hooks/team/queries';
+import { useTeams } from '@/modules/team/hooks/team/queries';
 import { useTeamStore } from '@/modules/team/store/team/use-team-store';
 import { useMemo } from 'react';
 
 export const useSelectedTeam = () => {
     const selectedTeamId = useTeamStore((state) => state.selectedTeamId);
-    const teamsQuery = useTeamsQuery(undefined);
+    const teamsQuery = useTeams();
 
     return useMemo(() => {
         if (!selectedTeamId) {

@@ -1,9 +1,11 @@
-import { useCreateTeamRoleMutation, useDeleteTeamRoleMutation, useUpdateTeamRoleMutation } from '@/modules/team/hooks/role/queries';
+import { teamRoleCopy } from '@/modules/team/i18n/errors';
 import { runAction } from '@/shared/ui/actions/run-action';
 import { confirm, ConfirmActionTone } from '@/shared/ui/hooks/use-confirm';
 import useListingActions from '@/shared/ui/hooks/use-listing-actions';
 import { createPromiseToastOptions } from '@/shared/ui/utils/toast-options';
 import { Eye, Pencil, Trash2 } from 'lucide-react';
+import { teamRoleRoutes } from '@volt/contracts/modules/team/routes';
+import { useMutation } from '@pollium/readable-react/query/useMutation';
 import { useCallback } from 'react';
 import type { TeamRole } from '@volt/contracts/modules/team/domain';
 import type { RoleEditorPayload } from '@/modules/team/contracts/role-editor';
@@ -39,23 +41,17 @@ export default function useTeamRoleListingActions({
     onEditRole,
     onSaved
 }: UseTeamRoleListingActionsOptions) {
-    const createRoleMutation = useCreateTeamRoleMutation();
-    const updateRoleMutation = useUpdateTeamRoleMutation();
-    const deleteRoleMutation = useDeleteTeamRoleMutation();
+    // Each is on the roles' branch, so its answer refreshes the team's roles.
+    const createRoleMutation = useMutation(teamRoleRoutes.create);
+    const updateRoleMutation = useMutation(teamRoleRoutes.update);
+    const deleteRoleMutation = useMutation(teamRoleRoutes.remove);
 
     const handleSaveRole = useCallback(async (data: RoleEditorPayload) => {
         await runAction({
             action: () => editingRole
-                ? updateRoleMutation.mutateAsync({
-                    teamId,
-                    roleId: editingRole._id,
-                    ...data
-                })
-                : createRoleMutation.mutateAsync({
-                    teamId,
-                    ...data
-                }),
-            toast: editingRole ? updateRoleToastOptions : createRoleToastOptions,
+                ? updateRoleMutation.run({ path: { teamId, roleId: editingRole._id }, body: data })
+                : createRoleMutation.run({ path: { teamId }, body: data }),
+            toast: { ...(editingRole ? updateRoleToastOptions : createRoleToastOptions), copy: teamRoleCopy },
             afterSuccess: onSaved
         });
     }, [teamId, editingRole, createRoleMutation, updateRoleMutation, onSaved]);
@@ -77,11 +73,8 @@ export default function useTeamRoleListingActions({
 
         for (const role of eligibleRoles) {
             await runAction({
-                action: () => deleteRoleMutation.mutateAsync({
-                    teamId,
-                    roleId: role._id
-                }),
-                toast: getDeleteRoleToastOptions(role.name)
+                action: () => deleteRoleMutation.run({ path: { teamId, roleId: role._id } }),
+                toast: { ...getDeleteRoleToastOptions(role.name), copy: teamRoleCopy }
             });
         }
     }, [teamId, deleteRoleMutation]);
@@ -115,7 +108,7 @@ export default function useTeamRoleListingActions({
 
     return {
         handleSaveRole,
-        isSaving: createRoleMutation.isPending || updateRoleMutation.isPending,
+        isSaving: createRoleMutation.loading || updateRoleMutation.loading,
         getMenuOptions,
         getSelectionActionOptions
     };

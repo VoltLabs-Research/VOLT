@@ -2,48 +2,46 @@ import { SECRET_KEY_CREATION_MODAL_ID } from '@/modules/team/contracts/modal-ids
 import { Alert, Checkbox, Label } from '@heroui/react';
 import { Modal } from '@/shared/ui/modal/Modal';
 import { resetModal } from '@/shared/ui/modal/use-modal-store';
-import { runAction } from '@/shared/ui/actions/run-action';
 import CopyableField from '@/shared/ui/components/CopyableField';
-import FormFieldRHF from '@/shared/ui/components/FormFieldRHF';
+import FormField from '@/shared/ui/components/FormField';
 import ModalFooterActions from '@/shared/ui/components/ModalFooterActions';
-import { useCreateSecretKeyMutation } from '@/modules/team/hooks/secret-key/queries';
+import { secretKeyCopy } from '@/modules/team/i18n/errors';
+import { fieldChecks } from '@/shared/forms/field-checks';
+import { secretKeyRoutes } from '@volt/contracts/modules/team/routes';
+import { useForm } from '@pollium/readable-react/forms/useForm';
+import { sileo } from 'sileo';
 import { useSelectedTeam } from '@/modules/team/hooks/team/use-selected-team';
 import useTeamRoleData from '@/modules/team/hooks/role/use-team-role-data';
-import { createPromiseToastOptions } from '@/shared/ui/utils/toast-options';
 import { useState } from 'react';
-import type { FormEvent } from 'react';
 
 const SECRET_KEY_CREATION_FORM_ID = 'secret-key-creation-form';
-
-interface SecretKeyFormErrors {
-    name?: string;
-    roleId?: string;
-}
-
-const SECRET_KEY_CREATION_TOAST_OPTIONS = createPromiseToastOptions({
-    loading: 'Creating secret key...',
-    success: 'Secret key created successfully',
-    error: 'Failed to create secret key'
-});
 
 export const SecretKeyCreationModal = () => {
     const selectedTeam = useSelectedTeam();
     const { roles } = useTeamRoleData({ teamId: selectedTeam?._id });
-    const createSecretKeyMutation = useCreateSecretKeyMutation();
 
     const [generatedKey, setGeneratedKey] = useState<string | null>(null);
     const [hasConfirmedCopy, setHasConfirmedCopy] = useState(false);
 
-    const [name, setName] = useState('');
-    const [roleId, setRoleId] = useState('');
-    const [errors, setErrors] = useState<SecretKeyFormErrors>({});
+    // On the keys' branch, so a created key refreshes the list behind the modal.
+    const form = useForm(secretKeyRoutes.create, {
+        initial: { name: '', roleId: '' },
+        path: { teamId: selectedTeam?._id },
+        copy: secretKeyCopy,
+        validate: ({ name, roleId }) => fieldChecks({
+            name: !name.trim() && 'Name is required',
+            roleId: !roleId && 'Role is required'
+        }),
+        onDone: (result) => {
+            sileo.success({ title: 'Secret key created successfully' });
+            setGeneratedKey(result.secretKey);
+        }
+    });
 
     const resetState = () => {
         setGeneratedKey(null);
         setHasConfirmedCopy(false);
-        setName('');
-        setRoleId('');
-        setErrors({});
+        form.reset();
     };
 
     const handleClose = () => {
@@ -52,39 +50,6 @@ export const SecretKeyCreationModal = () => {
         }
 
         resetModal(SECRET_KEY_CREATION_MODAL_ID, resetState);
-    };
-
-    const handleSubmit = async () => {
-        const newErrors: SecretKeyFormErrors = {};
-        if (!name.trim()) newErrors.name = 'Name is required';
-        if (!roleId) newErrors.roleId = 'Role is required';
-
-        if (Object.keys(newErrors).length > 0) {
-            setErrors(newErrors);
-            return;
-        }
-
-        const teamId = selectedTeam?._id;
-        if (!teamId) {
-            return;
-        }
-
-        await runAction({
-            action: () => createSecretKeyMutation.mutateAsync({
-                teamId,
-                name,
-                roleId
-            }),
-            toast: SECRET_KEY_CREATION_TOAST_OPTIONS,
-            afterSuccess: (result) => {
-                setGeneratedKey(result.secretKey);
-            }
-        });
-    };
-
-    const handleFormSubmit = async (event: FormEvent<HTMLFormElement>) => {
-        event.preventDefault();
-        await handleSubmit();
     };
 
     const roleOptions = roles.map((role) => ({
@@ -107,7 +72,7 @@ export const SecretKeyCreationModal = () => {
                     secondary={generatedKey ? undefined : {
                         label: 'Cancel',
                         onPress: handleClose,
-                        isDisabled: createSecretKeyMutation.isPending
+                        isDisabled: form.submitting
                     }}
                     primary={generatedKey ? {
                         label: 'Done',
@@ -117,12 +82,12 @@ export const SecretKeyCreationModal = () => {
                         label: 'Create Key',
                         type: 'submit',
                         form: SECRET_KEY_CREATION_FORM_ID,
-                        isPending: createSecretKeyMutation.isPending
+                        isPending: form.submitting
                     }}
                 />
             }
         >
-            <form id={SECRET_KEY_CREATION_FORM_ID} onSubmit={handleFormSubmit} className='flex flex-col gap-5'>
+            <form id={SECRET_KEY_CREATION_FORM_ID} onSubmit={form.handleSubmit} noValidate className='flex flex-col gap-5'>
                 {generatedKey ? (
                     <>
                         <Alert status='warning' role='alert' aria-live='polite'>
@@ -148,35 +113,24 @@ export const SecretKeyCreationModal = () => {
                     </>
                 ) : (
                     <>
-                        <FormFieldRHF
+                        <FormField
+                            {...form.field('name')}
                             label='Key Name'
                             placeholder='e.g., Production API Key'
-                            error={errors.name}
-                            value={name}
-                            onChange={(e) => {
-                                setName(e.target.value);
-                                if (errors.name) setErrors({
-                                    ...errors,
-                                    name: undefined
-                                });
-                            }}
                         />
-                        <FormFieldRHF
+                        <FormField
+                            {...form.field('roleId')}
                             fieldType='select'
                             variant='inline'
                             label='Role'
                             options={roleOptions}
                             placeholder={roleOptions.length ? 'Select a role...' : 'No roles for selected team'}
-                            error={errors.roleId}
-                            value={roleId}
-                            onChange={(e) => {
-                                setRoleId(e.target.value);
-                                if (errors.roleId) setErrors({
-                                    ...errors,
-                                    roleId: undefined
-                                });
-                            }}
                         />
+                        {form.submitError && (
+                            <p className='rounded-xl bg-danger-soft px-4 py-3 text-sm text-danger-soft-foreground' role='alert'>
+                                {form.submitError}
+                            </p>
+                        )}
                     </>
                 )}
             </form>

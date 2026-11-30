@@ -1,31 +1,8 @@
-import { useAllTeamRolesQuery } from '@/modules/team/hooks/role/queries';
-import useTeamQueryState from '@/shared/ui/hooks/use-query-state';
-import { useMemo } from 'react';
+import useAllPages from '@/shared/ui/hooks/use-all-pages';
+import { teamRoleRoutes } from '@volt/contracts/modules/team/routes';
 
-interface UseTeamRoleDataOptions {
-    teamId?: string | null;
-    limit?: number;
-}
-
-export default function useTeamRoleData({ teamId, limit = 100 }: UseTeamRoleDataOptions = {}) {
-    const queryParams = useMemo(() => {
-        if (!teamId) {
-            return null;
-        }
-
-        return {
-            teamId,
-            limit
-        };
-    }, [teamId, limit]);
-
-    const rolesQuery = useAllTeamRolesQuery(queryParams ?? {
-        teamId: '',
-        limit
-    }, {
-        enabled: !!queryParams
-    });
-    const queryState = useTeamQueryState(rolesQuery, 'Failed to load team roles');
-
-    return { roles: queryState.data ?? [] };
+/** Every role of a team; waits while there is no team. */
+export default function useTeamRoleData({ teamId }: { teamId?: string | null } = {}) {
+    const roles = useAllPages(teamRoleRoutes.list, teamId ? { path: { teamId } } : null);
+    return { roles: roles.items };
 }

@@ -3,7 +3,7 @@ import Loader from '@/shared/ui/components/Loader';
 import { Button, Label, ListBox, Select, Switch } from '@heroui/react';
 import { Modal } from '@/shared/ui/modal/Modal';
 import { closeModal } from '@/shared/ui/modal/use-modal-store';
-import FormFieldRHF from '@/shared/ui/components/FormFieldRHF';
+import FormField from '@/shared/ui/components/FormField';
 import IntegrationModelList from './IntegrationModelList';
 import { OLLAMA_DEFAULT_BASE_URL } from '@/modules/team/hooks/ai-integration/use-team-ai-integrations-settings';
 import type { IntegrationDraft } from '@/modules/team/hooks/ai-integration/use-team-ai-integrations-settings';
@@ -162,27 +162,27 @@ const IntegrationFormModal = ({
                     )}
 
                     {provider !== 'ollama' && (
-                        <FormFieldRHF
+                        <FormField
                             label='API key'
                             type='password'
                             inputProps={{ autoComplete: 'off' }}
                             value={draft.apiKey}
-                            onChange={(event) => setDraft((current) => ({
+                            onChange={(value) => setDraft((current) => ({
                                 ...current,
-                                apiKey: event.target.value
+                                apiKey: value
                             }))}
                             placeholder={editingProvider ? 'Leave empty to keep current key' : 'sk-...'}
                         />
                     )}
 
-                    <FormFieldRHF
+                    <FormField
                         label={provider === 'ollama' ? 'Endpoint' : 'Custom endpoint (optional)'}
                         type='text'
                         inputProps={{ autoComplete: 'off' }}
                         value={draft.endpoint}
-                        onChange={(event) => setDraft((current) => ({
+                        onChange={(value) => setDraft((current) => ({
                             ...current,
-                            endpoint: event.target.value
+                            endpoint: value
                         }))}
                         placeholder={provider === 'ollama'
                             ? OLLAMA_DEFAULT_BASE_URL

@@ -6,9 +6,7 @@ import type { PermissionMode } from '@/modules/team/utils/team/permission-evalua
 export default function useTeamPermissions() {
     const selectedTeamId = useSelectedTeamId();
 
-    const permissionsQuery = useTeamPermissionsQuery(selectedTeamId ?? '', {
-        enabled: !!selectedTeamId
-    });
+    const permissionsQuery = useTeamPermissionsQuery(selectedTeamId);
 
     const permissions = permissionsQuery.data ?? [];
     const permissionsTeamId = permissionsQuery.data ? selectedTeamId : null;
@@ -21,7 +19,7 @@ export default function useTeamPermissions() {
 
     return {
         scopedPermissions,
-        isLoading: permissionsQuery.isLoading || permissionsQuery.isFetching,
+        isLoading: permissionsQuery.loading,
         isScopeReady,
         canAccess
     };
