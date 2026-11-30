@@ -15,7 +15,10 @@ describe.skipIf(!url)('timestamps on Postgres, off UTC', () => {
         const before = Date.now();
         const owner = await createUser();
         const team = await createTeam(owner.id);
-        const role = await TeamRole.findOneByOrFail({ team: team.id, name: 'Member' });
+        const role = await TeamRole.findOneByOrFail({
+            team: team.id,
+            name: 'Member'
+        });
 
         await TeamRole.update({ id: role.id }, { updatedAt: new Date(before) });
         const read = await TeamRole.findOneByOrFail({ id: role.id });

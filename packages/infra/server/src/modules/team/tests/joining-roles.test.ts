@@ -7,7 +7,10 @@ import { teamInvitationRoutes, teamRoutes } from '@volt/contracts/modules/team/r
 import { createTeam, createUser } from '@tests/fixtures';
 
 const roleOf = async (teamId: string, userId: string): Promise<string | undefined> => {
-    const member = await TeamMember.findOneByOrFail({ team: teamId, user: userId });
+    const member = await TeamMember.findOneByOrFail({
+        team: teamId,
+        user: userId
+    });
     return (await TeamRole.findOneByOrFail({ id: member.role })).name;
 };
 
@@ -20,13 +23,19 @@ describe('joining a team', () => {
         const viewer = await createUser('Grace');
         const member = await createUser('Hedy');
         const team = await createTeam(owner.id);
-        const viewerRole = await TeamRole.findOneByOrFail({ team: team.id, name: 'Viewer' });
+        const viewerRole = await TeamRole.findOneByOrFail({
+            team: team.id,
+            name: 'Viewer'
+        });
 
         for (const [user, roleId] of [[viewer, viewerRole.id], [member, undefined]] as const) {
             const sent = await request(ctx.app, teamInvitationRoutes.send, {
                 as: owner.id,
                 params: { teamId: team.id },
-                body: { email: user.email, ...(roleId ? { roleId } : {}) }
+                body: {
+                    email: user.email,
+                    ...(roleId ? { roleId } : {})
+                }
             });
             expect(sent.status).toBe(201);
 
@@ -46,9 +55,15 @@ describe('joining a team', () => {
         const owner = await createUser();
         const joiner = await createUser('Grace');
         const team = await createTeam(owner.id);
-        const code = (await request(ctx.app, teamRoutes.generateInviteCode, { as: owner.id, params: { teamId: team.id } })).data().inviteCode;
+        const code = (await request(ctx.app, teamRoutes.generateInviteCode, {
+            as: owner.id,
+            params: { teamId: team.id }
+        })).data().inviteCode;
 
-        const joined = await request(ctx.app, teamRoutes.joinByCode, { as: joiner.id, params: { code: code! } });
+        const joined = await request(ctx.app, teamRoutes.joinByCode, {
+            as: joiner.id,
+            params: { code: code! }
+        });
         expect(joined.status).toBe(200);
 
         expect(await roleOf(team.id, joiner.id)).toBe('Member');

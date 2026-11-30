@@ -39,7 +39,10 @@ describe('trajectory listing', () => {
                 status: TrajectoryStatus.Completed,
                 isPublic: false,
                 hasPreview: false,
-                stats: { totalFiles: 0, totalSize: 0 } as Trajectory['stats']
+                stats: {
+                    totalFiles: 0,
+                    totalSize: 0
+                } as Trajectory['stats']
             }).save();
         }
 
@@ -49,7 +52,10 @@ describe('trajectory listing', () => {
             const res = await request(ctx.app, trajectoryRoutes.list, {
                 as: owner.id,
                 params: { teamId: team.id },
-                query: { limit, offset }
+                query: {
+                    limit,
+                    offset
+                }
             });
             expect(res.status).toBe(200);
             expect(res.json<{ meta: { total: number } }>().meta.total).toBe(3);

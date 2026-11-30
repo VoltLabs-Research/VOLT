@@ -93,8 +93,16 @@ export class TrajectoryCloneCommand {
         const objects: CloneObject[] = [];
         let cursor: string | undefined;
         do {
-            const page = await this.objectStore.list(ownerClusterId, { bucket, prefix, cursor, limit: LIST_PAGE });
-            objects.push(...page.keys.map((objectKey) => ({ bucket, objectKey })));
+            const page = await this.objectStore.list(ownerClusterId, {
+                bucket,
+                prefix,
+                cursor,
+                limit: LIST_PAGE
+            });
+            objects.push(...page.keys.map((objectKey) => ({
+                bucket,
+                objectKey
+            })));
             cursor = page.nextCursor;
         } while (cursor);
         return objects;

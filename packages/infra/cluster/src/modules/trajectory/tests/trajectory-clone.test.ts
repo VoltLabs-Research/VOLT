@@ -14,7 +14,11 @@ const memoryStore = (seed: Record<string, string>) => {
         getStream: async (_owner, bucket, objectKey) => {
             const body = objects.get(`${bucket}/${objectKey}`);
             if (!body) throw Object.assign(new Error('missing'), { code: 'NotFound' });
-            return { stream: Readable.from([body]), contentLength: body.length, metadata: {} };
+            return {
+                stream: Readable.from([body]),
+                contentLength: body.length,
+                metadata: {}
+            };
         },
         putObjectStream: async ({ bucket, objectKey, stream }) => {
             objects.set(`${bucket}/${objectKey}`, await buffer(stream));
@@ -23,10 +27,17 @@ const memoryStore = (seed: Record<string, string>) => {
             const keys = [...objects.keys()].filter((key) => key.startsWith(`${bucket}/${prefix}`)).map((key) => key.slice(bucket.length + 1)).sort();
             const start = cursor ? Number(cursor) : 0;
             const page = keys.slice(start, start + 2);
-            return { keys: page, objects: [], nextCursor: start + 2 < keys.length ? String(start + 2) : undefined };
+            return {
+                keys: page,
+                objects: [],
+                nextCursor: start + 2 < keys.length ? String(start + 2) : undefined
+            };
         }
     };
-    return { store, objects };
+    return {
+        store,
+        objects
+    };
 };
 
 describe('trajectory clone', () => {

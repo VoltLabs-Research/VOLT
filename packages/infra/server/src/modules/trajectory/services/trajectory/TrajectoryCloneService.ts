@@ -70,7 +70,10 @@ const withClonedSimulationCells = async (
 
     return frames.map((frame) => {
         const cellId = cellIdOf(frame.simulationCell);
-        return { ...frame, simulationCell: cellId ? copyOf.get(cellId) : undefined };
+        return {
+            ...frame,
+            simulationCell: cellId ? copyOf.get(cellId) : undefined
+        };
     });
 };
 

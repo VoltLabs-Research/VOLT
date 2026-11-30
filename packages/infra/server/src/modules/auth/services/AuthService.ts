@@ -190,7 +190,10 @@ class AuthService{
         });
         // The new password already refuses the tokens issued before it; their sessions end with them,
         // so the sessions page lists only the one this change signs in.
-        await Session.update({ user: userId, isActive: true }, { isActive: false });
+        await Session.update({
+            user: userId,
+            isActive: true
+        }, { isActive: false });
 
         await this.#updateLastLogin(userId);
 

@@ -21,6 +21,10 @@ export const findPage = async <Entity extends ObjectLiteral>(
     options: FindManyOptions<Entity> & { where: FindOptionsWhere<Entity> },
     page: Page
 ): Promise<[Entity[], number]> => Promise.all([
-    repository.find({ ...options, skip: page.offset, take: page.limit }),
+    repository.find({
+        ...options,
+        skip: page.offset,
+        take: page.limit
+    }),
     repository.count({ where: options.where })
 ]);

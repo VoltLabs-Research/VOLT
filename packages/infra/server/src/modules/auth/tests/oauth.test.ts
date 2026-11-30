@@ -10,7 +10,10 @@ describe('oauth', () => {
     const ctx = useVoltApp();
 
     test('a provider that is not set up sends the browser back with ProviderUnavailable', async () => {
-        const res = await ctx.app.inject({ method: 'GET', url: '/api/auth/microsoft' });
+        const res = await ctx.app.inject({
+            method: 'GET',
+            url: '/api/auth/microsoft'
+        });
 
         expect(res.statusCode).toBe(302);
         expect(failureOf(res.headers.location)).toBe('OAuth::ProviderUnavailable');
