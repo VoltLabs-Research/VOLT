@@ -1,13 +1,9 @@
-import queryClient from '@/shared/query/query-client';
 import { teamClusterRoutes } from '@volt/contracts/modules/cluster/routes';
-import { call } from '@pollium/readable-react/http/call';
 import { getData, updateData } from '@pollium/readable-react/query/data';
 import { fetchQuery, useQuery } from '@pollium/readable-react/query/useQuery';
-import { useQuery as useLegacyQuery } from '@tanstack/react-query';
 import type { PageOf } from '@pollium/readable-contracts/http';
 import type { Poll } from '@pollium/readable-react/query/useQuery';
-import type { UseQueryOptions } from '@tanstack/react-query';
-import type { ClusterTransferJob, TeamCluster, TeamClusterLifecycleEvent } from '@volt/contracts/modules/cluster/domain';
+import type { TeamCluster, TeamClusterLifecycleEvent } from '@volt/contracts/modules/cluster/domain';
 
 // Every reader of a team's clusters asks for one page this big: a team never has more.
 const TEAM_CLUSTERS_LIMIT = 100;
@@ -15,9 +11,6 @@ const TEAM_CLUSTERS_LIMIT = 100;
 const TEAM_CLUSTERS_STALE_MS = 5 * 60 * 1000;
 
 type TeamClustersPage = PageOf<TeamCluster>;
-
-// The react-query copies the two user-edited files below still read.
-const LEGACY_TEAM_CLUSTERS_KEY = ['team-clusters'];
 
 const teamClustersTarget = (teamId: string) => ({
     path: { teamId },
@@ -90,42 +83,5 @@ export const applyTeamClusterLifecycleEvent = (event: TeamClusterLifecycleEvent)
         if (target.path?.teamId !== event.teamId) return undefined;
         if (event.deleted) return removeTeamCluster(page, event.teamClusterId);
         return event.teamCluster ? upsertTeamCluster(page, event.teamCluster, page.meta.offset) : undefined;
-    });
-
-    void queryClient.invalidateQueries({ queryKey: LEGACY_TEAM_CLUSTERS_KEY });
-};
-
-// PostAuthOnboarding and ClusterTransferModal are being edited by the user and still read these
-// with react-query's shape; they move to useTeamClusters and useQuery(listTransferJobs) with them.
-export const useTeamClustersQuery = (teamId: string, options?: Partial<UseQueryOptions<TeamClustersPage>>) => {
-    return useLegacyQuery<TeamClustersPage>({
-        queryKey: [...LEGACY_TEAM_CLUSTERS_KEY, 'byTeam', teamId],
-        queryFn: () => call(teamClusterRoutes.list, teamClustersTarget(teamId)),
-        enabled: Boolean(teamId),
-        staleTime: TEAM_CLUSTERS_STALE_MS,
-        ...options
-    });
-};
-
-interface TransferJobsParams {
-    teamId: string;
-    teamClusterId: string;
-    page: number;
-    limit: number;
-}
-
-export const useTeamClusterTransferJobsQuery = (
-    { teamId, teamClusterId, page, limit }: TransferJobsParams,
-    options?: Partial<UseQueryOptions<PageOf<ClusterTransferJob>>>
-) => {
-    return useLegacyQuery<PageOf<ClusterTransferJob>>({
-        queryKey: [...LEGACY_TEAM_CLUSTERS_KEY, 'transferJobs', teamId, teamClusterId, page, limit],
-        queryFn: () => call(teamClusterRoutes.listTransferJobs, {
-            path: { teamId, teamClusterId },
-            query: { limit, offset: (page - 1) * limit }
-        }),
-        enabled: Boolean(teamId) && Boolean(teamClusterId),
-        staleTime: 0,
-        ...options
     });
 };

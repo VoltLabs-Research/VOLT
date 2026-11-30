@@ -1,17 +1,11 @@
 import { RENAME_SCRIPTING_NOTEBOOK_MODAL_ID, SCRIPTING_NOTEBOOK_DEPLOYMENT_MODAL_ID } from '@/modules/scripting/contracts/modal-ids';
-import service from '@/modules/scripting/api/scripting-service';
-import {
-    scriptingNotebooksQueryKey,
-    useCreateScriptingNotebookMutation,
-    useCreateScriptingSessionMutation,
-    useDeleteScriptingNotebookMutation,
-    useUpdateScriptingNotebookMutation
-} from '@/modules/scripting/hooks/queries';
+import { scriptingCopy } from '@/modules/scripting/i18n/errors';
+import { call } from '@pollium/readable-react/http/call';
+import { useMutation } from '@pollium/readable-react/query/useMutation';
+import { scriptingRoutes } from '@volt/contracts/modules/scripting/routes';
 import { isAccessDeniedError } from '@/shared/errors/core/report-error';
-import { SOCKET_NOTEBOOK_EVENTS } from '@/modules/socket/events/scripting';
-import { ScriptingNotebookScope } from '@volt/contracts/modules/scripting/domain';
 import { useSelectedTeamId } from '@/modules/team/hooks/team/use-selected-team';
-import { useTeamClustersQuery } from '@/modules/cluster/hooks/team-cluster/queries';
+import { useTeamClusters } from '@/modules/cluster/hooks/team-cluster/queries';
 import { closeModal, openModal } from '@/shared/ui/modal/use-modal-store';
 import { showPromise } from '@/shared/ui/hooks/toast';
 import { createCrudToastOptions } from '@/shared/ui/utils/toast-options';
@@ -32,51 +26,37 @@ import {
 import { FolderOpen, Pencil } from 'lucide-react';
 import { useCallback, useState } from 'react';
 import { sileo } from 'sileo';
-import type { SocketInvalidationConfig } from '@/shared/ui/components/DocumentListing';
 import type {
     ScriptingNotebook
 } from '@volt/contracts/modules/scripting/domain';
-import { createEmptyPaginatedResponse } from '@/shared/pagination/create-empty-paginated-response';
-import type { PaginatedResponse } from '@voltstack/voltclient';
-import type { PaginationParams } from '@/shared/ui/hooks/use-pagination-params';
 import type { ScriptingNotebookDeploymentModalRequest } from '@/modules/scripting/contracts/notebook-deployment';
 import { localStackMode } from '@/modules/local-stack/services/local-stack-mode';
 import { useNavigate } from 'react-router-dom';
-export interface NotebooksListingContext {
-    scope: ScriptingNotebookScope;
-};
-
 
 const NEW_TAB_BLOCKED_ERROR = 'Unable to open a new tab. Please allow pop-ups for this site.';
 
-const SOCKET_INVALIDATION: SocketInvalidationConfig[] = [
-    {
-        event: SOCKET_NOTEBOOK_EVENTS.DELETED,
-        queryKeys: [scriptingNotebooksQueryKey()]
-    }
-];
-
-const DELETE_NOTEBOOK_TOAST = createCrudToastOptions({
-    action: 'Deleting',
-    subject: 'Notebook'
-});
+const DELETE_NOTEBOOK_TOAST = {
+    ...createCrudToastOptions({ action: 'Deleting', subject: 'Notebook' }),
+    copy: scriptingCopy
+};
 
 const CREATE_NOTEBOOK_TOAST = {
     loading: { title: 'Creating notebook...' },
     success: { title: 'Notebook created successfully' },
-    error: { title: 'Failed to create notebook' }
+    error: { title: 'Failed to create notebook' },
+    copy: scriptingCopy
 };
 
-const RENAME_NOTEBOOK_TOAST = createCrudToastOptions({
-    action: 'Renaming',
-    subject: 'Notebook'
-});
+const RENAME_NOTEBOOK_TOAST = {
+    ...createCrudToastOptions({ action: 'Renaming', subject: 'Notebook' }),
+    copy: scriptingCopy
+};
 
-const SAVE_NOTEBOOK_DEPLOYMENT_TOAST = createCrudToastOptions({
+const SAVE_NOTEBOOK_DEPLOYMENT_TOAST = { ...createCrudToastOptions({
     action: 'Saving',
     subject: 'notebook deployment',
     success: 'Notebook deployment saved successfully'
-});
+}), copy: scriptingCopy };
 
 // Where the client runs its stack, notebooks open in its own editor, with their kernels in this
 // window; on a server, in Jupyter on one of the team's clusters.
@@ -87,38 +67,16 @@ export const notebookEditorPath = (notebookId: string): string => `/dashboard/no
 const useNotebooksListing = () => {
     const navigate = useNavigate();
     const teamId = useSelectedTeamId();
-    const { mutateAsync: createNotebook } = useCreateScriptingNotebookMutation();
-    const { mutateAsync: createScriptingSession } = useCreateScriptingSessionMutation();
-    const { mutateAsync: deleteNotebook } = useDeleteScriptingNotebookMutation();
-    const { mutateAsync: updateNotebook } = useUpdateScriptingNotebookMutation();
+    // Each refreshes the team's notebooks, the branch above its path, so the listing shows the change.
+    const { run: createNotebook } = useMutation(scriptingRoutes.createNotebook);
+    const { run: createScriptingSession } = useMutation(scriptingRoutes.createJupyterSession);
+    const { run: deleteNotebook } = useMutation(scriptingRoutes.removeNotebook);
+    const { run: updateNotebook } = useMutation(scriptingRoutes.updateNotebook);
     const [deploymentModalRequest, setDeploymentModalRequest] = useState<ScriptingNotebookDeploymentModalRequest | null>(null);
-    const { data: teamClustersResponse } = useTeamClustersQuery(opensInBrowser ? '' : (teamId ?? ''));
+    const { data: teamClustersPage } = useTeamClusters(opensInBrowser ? null : teamId);
     // A team with a single cluster has nothing to choose, so its notebooks go there without asking.
-    const teamClusters = teamClustersResponse?.data;
+    const teamClusters = teamClustersPage?.items;
     const onlyTeamClusterId = teamClusters?.length === 1 ? teamClusters[0]._id : null;
-
-    const fetchData = useCallback(async (
-        params: PaginationParams & NotebooksListingContext
-    ): Promise<PaginatedResponse<ScriptingNotebook>> => {
-        if (!teamId) {
-            return createEmptyPaginatedResponse(params);
-        }
-
-        try {
-            return await service.listNotebooks({
-                page: params.page,
-                limit: params.limit,
-                scope: params.scope
-            });
-        } catch (error) {
-            if (isAccessDeniedError(error)) {
-                throw error;
-            }
-
-            sileo.error({ title: 'Failed to fetch notebooks' });
-            return createEmptyPaginatedResponse(params);
-        }
-    }, [teamId]);
 
     const handleDeploymentModalClose = useCallback(() => {
         closeModal(SCRIPTING_NOTEBOOK_DEPLOYMENT_MODAL_ID);
@@ -154,16 +112,16 @@ const useNotebooksListing = () => {
         try {
             if (teamClusterId) {
                 await updateNotebook({
-                    notebookId: notebook._id,
-                    teamClusterId
+                    path: { notebookId: notebook._id },
+                    body: { teamClusterId }
                 });
             }
 
             const result = await startAndWaitForReadyScriptingSession({
                 createSession: () => createScriptingSession({
-                    notebookId: notebook._id
+                    body: { notebookId: notebook._id }
                 }),
-                readSession: () => service.readNotebookSessionStatus({ notebookId: notebook._id })
+                readSession: () => call(scriptingRoutes.getSessionStatus, { path: { notebookId: notebook._id } })
             }, {
                 isCancelled: () => notebookTab.closed
             });
@@ -206,7 +164,7 @@ const useNotebooksListing = () => {
 
         // Its kernel runs here: there is no cluster to choose.
         if (opensInBrowser) {
-            const notebook = await showPromise(createNotebook({ teamId }), CREATE_NOTEBOOK_TOAST);
+            const notebook = await showPromise(createNotebook({ path: { teamId }, body: {} }), CREATE_NOTEBOOK_TOAST);
             navigate(notebookEditorPath(notebook._id));
             return;
         }
@@ -214,8 +172,8 @@ const useNotebooksListing = () => {
         if (onlyTeamClusterId) {
             await showPromise(
                 createNotebook({
-                    teamId,
-                    teamClusterId: onlyTeamClusterId
+                    path: { teamId },
+                    body: { teamClusterId: onlyTeamClusterId }
                 }),
                 CREATE_NOTEBOOK_TOAST
             );
@@ -230,8 +188,8 @@ const useNotebooksListing = () => {
             onSubmit: async ({ teamClusterId }) => {
                 await showPromise(
                     createNotebook({
-                        teamId,
-                        teamClusterId
+                        path: { teamId },
+                        body: { teamClusterId }
                     }),
                     CREATE_NOTEBOOK_TOAST
                 );
@@ -248,8 +206,8 @@ const useNotebooksListing = () => {
         modalId: RENAME_SCRIPTING_NOTEBOOK_MODAL_ID,
         updateEntity: updateNotebook,
         getUpdateParams: (notebook: ScriptingNotebook, title) => ({
-            notebookId: notebook._id,
-            title
+            path: { notebookId: notebook._id },
+            body: { title }
         }),
         renameToast: RENAME_NOTEBOOK_TOAST
     });
@@ -286,8 +244,8 @@ const useNotebooksListing = () => {
                 onSubmit: async ({ teamClusterId }) => {
                     const updatedNotebook = await showPromise(
                         updateNotebook({
-                            notebookId: notebook._id,
-                            teamClusterId
+                            path: { notebookId: notebook._id },
+                            body: { teamClusterId }
                         }),
                         SAVE_NOTEBOOK_DEPLOYMENT_TOAST
                     );
@@ -322,7 +280,7 @@ const useNotebooksListing = () => {
                 variant: 'danger',
                 handler: async ({ item: notebook }) => {
                     await showPromise(
-                        deleteNotebook({ notebookId: notebook._id }),
+                        deleteNotebook({ path: { notebookId: notebook._id } }),
                         DELETE_NOTEBOOK_TOAST
                     );
                 },
@@ -340,7 +298,6 @@ const useNotebooksListing = () => {
 
     return {
         opensInBrowser,
-        fetchData,
         getMenuOptions,
         handleItemClick,
         handleCreate,
@@ -348,9 +305,7 @@ const useNotebooksListing = () => {
         handleRenameClose,
         handleRenameSubmit,
         deploymentModalRequest,
-        renamingNotebook,
-        queryKey: scriptingNotebooksQueryKey(),
-        socketInvalidation: SOCKET_INVALIDATION
+        renamingNotebook
     };
 };
 

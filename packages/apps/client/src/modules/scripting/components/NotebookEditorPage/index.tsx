@@ -3,7 +3,10 @@ import NotebookEditorSkeleton from './NotebookEditorSkeleton';
 import type { CellRunMode } from './CellEditor';
 import useNotebookEditor from '@/modules/scripting/hooks/use-notebook-editor';
 import type { KernelStatus, SaveStatus } from '@/modules/scripting/hooks/use-notebook-editor';
-import { scriptingNotebookQuery } from '@/modules/scripting/hooks/queries';
+import { scriptingCopy } from '@/modules/scripting/i18n/errors';
+import { resolveErrorTitle } from '@/shared/errors/core/report-error';
+import { useQuery } from '@pollium/readable-react/query/useQuery';
+import { scriptingRoutes } from '@volt/contracts/modules/scripting/routes';
 import { localStackMode } from '@/modules/local-stack/services/local-stack-mode';
 import { useSelectedTeamId } from '@/modules/team/hooks/team/use-selected-team';
 import useDashboardWorkspaceChrome from '@/modules/dashboard/hooks/use-dashboard-workspace-chrome';
@@ -69,12 +72,11 @@ const NotebookEditorPage = () => {
     const teamId = useSelectedTeamId();
     const kernelsEnabled = localStackMode.isEnabled();
     // The editor writes the document: it is read once per opening, and dropped when the editor closes.
-    const { data: notebook, isError, refetch } = scriptingNotebookQuery({ notebookId }, {
-        enabled: Boolean(notebookId),
-        staleTime: Infinity,
-        gcTime: 0,
-        refetchOnWindowFocus: false
-    });
+    const { data: notebook, error, reload } = useQuery(
+        scriptingRoutes.getNotebook,
+        notebookId ? { path: { notebookId } } : null,
+        { staleMs: Infinity, keepMs: 0 }
+    );
     const editor = useNotebookEditor({ notebookId, workspace: teamId ?? null, document: notebook?.content, kernelsEnabled });
 
     usePageTitle(notebook?.title ?? 'Notebook');
@@ -137,13 +139,13 @@ const NotebookEditorPage = () => {
         }
     }, [addCell, cells, focusCell, runCell]);
 
-    if(isError){
+    if(error && notebook === null){
         return (
             <RecoveryState
                 title='The notebook could not be opened'
-                description='It may have been deleted, or the server did not answer.'
+                description={resolveErrorTitle(error, 'It may have been deleted, or the server did not answer.', scriptingCopy)}
                 retryLabel='Try again'
-                onRetry={() => void refetch()}
+                onRetry={reload}
                 showBack
             />
         );

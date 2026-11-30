@@ -1,7 +1,6 @@
 import { RENAME_SCRIPTING_NOTEBOOK_MODAL_ID } from '@/modules/scripting/contracts/modal-ids';
 import ScriptingNotebookDeploymentModal from '@/modules/scripting/components/ScriptingNotebookDeploymentModal';
 import useNotebooksListing from './use-notebooks-listing';
-import type { NotebooksListingContext } from './use-notebooks-listing';
 import { ScriptingNotebookScope } from '@volt/contracts/modules/scripting/domain';
 import { clusterColumn, dateColumn, userColumn } from '@/shared/ui/utils/column-presets';
 import DockerNeededState from '@/shared/ui/components/DockerNeededState';
@@ -19,7 +18,6 @@ import type { InputHTMLAttributes } from 'react';
 import type { ScriptingNotebook } from '@volt/contracts/modules/scripting/domain';
 
 // Trajectory notebooks live in their trajectory's workspace; this page lists the general ones.
-const NOTEBOOKS_CONTEXT: NotebooksListingContext = { scope: ScriptingNotebookScope.General };
 
 const TITLE_COLUMN: ColumnConfig<ScriptingNotebook> = {
     key: 'title',
@@ -42,7 +40,7 @@ const LAST_OPENED_AT_COLUMN = dateColumn<ScriptingNotebook>('lastOpenedAt', 'Las
     fallback: '-'
 });
 
-const NOTEBOOKS_TARGET = { query: NOTEBOOKS_CONTEXT };
+const NOTEBOOKS_TARGET = { query: { scope: ScriptingNotebookScope.General } };
 
 const refreshNotebooks = () => {
     void invalidate(scriptingRoutes.listNotebooks);
