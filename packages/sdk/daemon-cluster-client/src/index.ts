@@ -11,20 +11,42 @@ export { HeartbeatManager } from './heartbeat/HeartbeatManager';
 export type { HeartbeatOptions } from './heartbeat/types';
 
 export { ReverseChannelBridge } from './reverse-channel/ReverseChannelBridge';
+export type { ReverseChannelBridgeLink } from './reverse-channel/ReverseChannelBridge';
+
+export { DaemonLink } from './link/DaemonLink';
+export type {
+    DaemonLinkCommandHandler,
+    DaemonLinkCommandReply,
+    DaemonLinkOptions,
+    DaemonLinkStreamOptions
+} from './link/DaemonLink';
+export {
+    TEAM_CLUSTER_DAEMON_CHANNEL_PATH,
+    TEAM_CLUSTER_DAEMON_LINK,
+    TEAM_CLUSTER_DAEMON_LINK_PROTOCOL,
+    daemonLinkProtocols,
+    daemonLinkUrl,
+    readDaemonLinkProtocols
+} from './link/protocol';
+export type { TeamClusterDaemonLinkCredentials, TeamClusterDaemonRegisteredFrame } from './link/protocol';
 export type { ReverseChannelHandler } from './reverse-channel/ReverseChannelHandler';
 export type { CommandResult, HandlerContext } from './reverse-channel/types';
 
 export { DaemonClientError } from './errors/DaemonClientError';
 export { DaemonClientErrorCode } from './errors/error-codes';
 
-export { DaemonSocketEvent, ProgressStageType } from './contracts/events';
+export { ProgressStageType } from './contracts/events';
 export type {
     RuntimeLifecycleEventType,
     RuntimeLifecycleEvent,
     RuntimeProgressEvent
 } from './contracts/events';
 
-export { REVERSE_CHANNEL, TEAM_CLUSTER_DAEMON_SOCKET_CHANNEL } from './contracts/reverseChannel';
+export {
+    REVERSE_CHANNEL,
+    TEAM_CLUSTER_DAEMON_INBOUND_MESSAGE_TYPES,
+    TEAM_CLUSTER_DAEMON_SOCKET_CHANNEL
+} from './contracts/reverseChannel';
 export {
     TEAM_CLUSTER_OBJECT_STORE_PROXY_BASE_PATH,
     TEAM_CLUSTER_OBJECT_STORE_DAEMON_ID_HEADER,
@@ -52,8 +74,8 @@ export type {
     TeamClusterServiceExposureSourceKind
 } from './contracts/exposure';
 
-export { encodeStreamChunk, decodeStreamChunk, toBytes } from './contracts/binaryEnvelope';
-export type { BinaryChunk } from './contracts/binaryEnvelope';
+export { toBytes } from './contracts/bytes';
+export type { BinaryChunk } from './contracts/bytes';
 export type {
     TeamClusterDaemonResponseType,
     TeamClusterDaemonSessionKind,
@@ -61,23 +83,19 @@ export type {
     TeamClusterTunnelSessionStatus,
     TeamClusterDaemonSocketChannel,
     TeamClusterDaemonSocketHeaders,
-    TeamClusterDaemonRegisterPayload,
-    TeamClusterDaemonCommandMessage,
+    TeamClusterDaemonCommandRequest,
     TeamClusterDaemonSuccessEnvelope,
     TeamClusterDaemonErrorResult,
-    TeamClusterDaemonSocketResponsePayload,
+    TeamClusterDaemonCommandAnswer,
     TeamClusterDaemonSocketStreamPayload,
     TeamClusterDaemonSocketStreamStatePayload,
     TeamClusterDaemonSessionAttachPayload,
     TeamClusterDaemonSessionAttachResult,
     TeamClusterDaemonSessionInputPayload,
-    TeamClusterDaemonSessionResizePayload,
     TeamClusterDaemonSessionDetachPayload,
     TeamClusterDaemonSessionDataPayload,
     TeamClusterDaemonSessionEndPayload,
     TeamClusterDaemonExposureSnapshotPayload,
-    TeamClusterDaemonExposureUpsertPayload,
-    TeamClusterDaemonExposureRemovePayload,
     TeamClusterDaemonExposureTunnelOpenPayload,
     TeamClusterDaemonDirectTunnelOpenPayload,
     TeamClusterDaemonTunnelOpenPayload,
@@ -85,10 +103,11 @@ export type {
     TeamClusterDaemonTunnelDataPayload,
     TeamClusterDaemonTunnelDrainPayload,
     TeamClusterDaemonTunnelClosePayload,
-    TeamClusterDaemonTunnelHeartbeatPayload,
     TeamClusterDaemonContainerCreateProgress,
     TeamClusterDaemonRuntimeProgressPayload,
-    TeamClusterDaemonMessage
+    TeamClusterDaemonEventPayload,
+    TeamClusterDaemonInboundMessage,
+    TeamClusterDaemonOutboundMessage
 } from './contracts/reverseChannel';
 
 export type {
