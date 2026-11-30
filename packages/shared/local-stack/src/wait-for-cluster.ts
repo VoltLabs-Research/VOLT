@@ -7,6 +7,7 @@ import type { BootstrapState } from './state';
 interface ClusterView{
     teamCluster?: {
         status?: string;
+        lastHeartbeatAt?: string | null;
         hostCapabilities?: { platform?: string | null } | null;
     };
     status?: string;
@@ -21,12 +22,17 @@ const errorMessage = (error: unknown): string => (error instanceof Error ? error
 
 // Resolves once the provisioned cluster's daemon is connected and has reported its host platform,
 // which the plugin seed installs binaries for. `daemonFailure` reports a daemon that already ended.
+// The cluster's status and platform persist from the stack's last run, so only a heartbeat sent
+// since this wait began says that the daemon of this run is the one connected: the app opened on the
+// previous run's "connected" before the new daemon had linked, and its first requests to the daemon
+// (the trajectories' previews, an open whiteboard) failed.
 export const waitForCluster = async (
     api: ServerApi,
     state: BootstrapState,
     options: { daemonFailure: () => string | null; logHint: string }
 ): Promise<void> => {
-    const deadline = Date.now() + DAEMON_CONNECT_TIMEOUT_MS;
+    const startedAt = Date.now();
+    const deadline = startedAt + DAEMON_CONNECT_TIMEOUT_MS;
     let lastStatus = 'unknown';
 
     while(Date.now() < deadline){
@@ -42,7 +48,8 @@ export const waitForCluster = async (
                 token: state.authToken
             });
             lastStatus = view.teamCluster?.status ?? view.status ?? lastStatus;
-            if(lastStatus === TeamClusterStatus.Connected && view.teamCluster?.hostCapabilities?.platform) return;
+            const heartbeatAt = Date.parse(view.teamCluster?.lastHeartbeatAt ?? '');
+            if(lastStatus === TeamClusterStatus.Connected && heartbeatAt >= startedAt && view.teamCluster?.hostCapabilities?.platform) return;
         }catch(err){
             // Waiting does not bring a refused session back.
             if(isSessionRefused(err)) throw err;
