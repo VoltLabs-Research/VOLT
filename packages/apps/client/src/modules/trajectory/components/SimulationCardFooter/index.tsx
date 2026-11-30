@@ -1,6 +1,7 @@
 import EditableTrajectoryName from '../EditableTrajectoryName';
 import { cn } from '@heroui/react';
-import { formatDistanceToNowStrict } from 'date-fns';
+import { useNow } from '@/shared/ui/hooks/use-now';
+import { formatDistanceStrict } from 'date-fns';
 
 interface SimulationCardFooterProps {
     trajectoryId: string;
@@ -13,8 +14,8 @@ interface SimulationCardFooterProps {
     readOnly?: boolean;
 }
 
-const buildCaption = (updatedAt: string, atoms: number | undefined, framesCount: number): string => {
-    const parts = [`Edited ${formatDistanceToNowStrict(new Date(updatedAt), { addSuffix: true })}`];
+const buildCaption = (updatedAt: string, atoms: number | undefined, framesCount: number, now: number): string => {
+    const parts = [`Edited ${formatDistanceStrict(new Date(updatedAt), now, { addSuffix: true })}`];
 
     if (atoms) {
         parts.push(`${atoms.toLocaleString()} atoms`);
@@ -38,7 +39,8 @@ export default function SimulationCardFooter({
     processingMessage,
     readOnly = false
 }: SimulationCardFooterProps) {
-    const caption = isProcessing ? processingMessage : buildCaption(updatedAt, atoms, framesCount);
+    const now = useNow();
+    const caption = isProcessing ? processingMessage : buildCaption(updatedAt, atoms, framesCount, now);
 
     return (
         <div className='absolute inset-x-0 bottom-0 flex min-w-0 flex-col gap-1 px-4 py-3.5'>
