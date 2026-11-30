@@ -11,7 +11,7 @@ import pathModule from 'path';
 import { BrowserWorker } from './browser-worker';
 import { createFsChannel } from './fs/client';
 import { closeSync, existsSync, openSync, readSync, statSync } from './fs';
-import { errnoOf } from './os';
+import { errnoOf, totalmem } from './os';
 import { createPipe, PipeWriter } from './pipe';
 import { forgetChildRoutes, handleChildLoopbackMessage } from './loopback';
 import type { LoopbackConnectMessage, LoopbackListenMessage } from './loopback';
@@ -310,7 +310,8 @@ const nodeProgram = (workerUrl: string | URL, script: string, argv: string[]): S
             argv,
             cwd: options.cwd ?? process.cwd(),
             fs,
-            child: { serialization, stdin }
+            child: { serialization, stdin },
+            machineMemory: totalmem()
         } satisfies BackendBootMessage, [fs.service]);
     }
 });

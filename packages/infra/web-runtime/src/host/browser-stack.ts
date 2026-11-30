@@ -85,7 +85,15 @@ export const startBrowserStack = async (options: BrowserStackOptions): Promise<B
                     scriptUrl: new URL('daemon.worker.js', options.runtimeUrl),
                     port: PORTS.daemon,
                     boot: {
-                        env: localDaemonEnv({ ports: PORTS, dataDir: '/data/daemon', bootstrap }),
+                        env: {
+                            ...localDaemonEnv({ ports: PORTS, dataDir: '/data/daemon', bootstrap }),
+                            // What a plugin process costs here. A Python plugin is an interpreter
+                            // compiled to WebAssembly, and with numpy, pandas or scikit-learn loaded it
+                            // takes 1.5-2 GB of the page's shared memory (host/machine-memory.ts), so
+                            // the daemon starts one at a time rather than the five its Node default
+                            // would allow, two of which already end the page.
+                            PLUGIN_PROCESS_EST_MEMORY_MB: '2048'
+                        },
                         argv: [],
                         cwd: '/app/daemon',
                         fs: { directory: `${prefix}-daemon` },

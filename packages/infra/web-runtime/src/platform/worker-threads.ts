@@ -7,6 +7,7 @@ import { createFsChannel } from './fs/client';
 import { forgetChildRoutes, handleChildLoopbackMessage } from './loopback';
 import type { LoopbackConnectMessage, LoopbackListenMessage } from './loopback';
 import { nodeWorkerFor } from './child-process';
+import { totalmem } from './os';
 import type { BackendBootMessage, BackendWorkerMessage, ParentToChildMessage } from '../workers/protocol';
 
 interface ThreadContext {
@@ -117,7 +118,8 @@ export class Worker extends EventEmitter {
             argv: options.argv ?? [],
             cwd: process.cwd(),
             fs,
-            thread: { threadId: this.threadId, workerData: options.workerData }
+            thread: { threadId: this.threadId, workerData: options.workerData },
+            machineMemory: totalmem()
         } satisfies BackendBootMessage, [fs.service]);
         queueMicrotask(() => this.emit('online'));
     }

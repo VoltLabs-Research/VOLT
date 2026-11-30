@@ -55,8 +55,13 @@ const priority = {
 export const constants = { errno, signals, priority, UV_UDP_REUSEADDR: 4 };
 
 const GIB = 1024 ** 3;
-// navigator.deviceMemory is a rounded lower bound in GiB, and absent outside Chromium.
-const totalBytes = ((navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? 4) * GIB;
+// What the page that runs this program reported at boot (host/machine-memory.ts); until then the
+// device's memory, which navigator.deviceMemory gives as a rounded lower bound in GiB.
+let totalBytes = ((navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? 4) * GIB;
+
+export const setMachineMemory = (bytes: number): void => {
+    totalBytes = bytes;
+};
 
 export const EOL = '\n';
 export const devNull = '/dev/null';
@@ -74,11 +79,11 @@ export const uptime = (): number => performance.now() / 1000;
 export const loadavg = (): number[] => [0, 0, 0];
 export const availableParallelism = (): number => navigator.hardwareConcurrency || 1;
 export const totalmem = (): number => totalBytes;
-// The browser does not expose free memory; the JS heap limit is the closest bound when it is known.
-export const freemem = (): number => {
-    const memory = (performance as Performance & { memory?: { jsHeapSizeLimit: number; usedJSHeapSize: number } }).memory;
-    return memory ? Math.max(0, memory.jsHeapSizeLimit - memory.usedJSHeapSize) : totalBytes / 2;
-};
+// The browser does not say how much of the shared limit the page's other workers use, and a worker
+// cannot even read its own heap, so the machine's memory is all that can be reported: what a program
+// may start is bounded by the counts it sizes from totalmem(). (Half of it, as this was, kept a
+// program that asks for 2 GB of a 4 GB machine from ever starting.)
+export const freemem = (): number => totalBytes;
 export const cpus = (): Array<{ model: string; speed: number; times: Record<'user' | 'nice' | 'sys' | 'idle' | 'irq', number> }> => (
     Array.from({ length: availableParallelism() }, () => ({
         model: 'wasm32',

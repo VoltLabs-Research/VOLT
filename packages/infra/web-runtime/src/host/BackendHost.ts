@@ -2,6 +2,7 @@
 // network with this page as its root, and opens connections of its own (the service worker's
 // requests, and tests).
 import { connectLoopback, forgetChildRoutes, handleChildLoopbackMessage } from '../platform/loopback';
+import { pageMachineMemory } from './machine-memory';
 import { fetch as loopbackAwareFetch } from '../platform/fetch';
 import type { LoopbackConnectMessage, LoopbackConnectionKind, LoopbackListenMessage, LoopbackRequestHead } from '../platform/loopback';
 import type { BackendBootMessage, BackendWorkerMessage } from '../workers/protocol';
@@ -9,7 +10,7 @@ import type { BackendBootMessage, BackendWorkerMessage } from '../workers/protoc
 export interface BackendDefinition {
     name: string;
     scriptUrl: string | URL;
-    boot: Omit<BackendBootMessage, 'kind'>;
+    boot: Omit<BackendBootMessage, 'kind' | 'machineMemory'>;
     // The port it serves on; start() resolves once the backend listens there.
     port: number;
 }
@@ -43,7 +44,7 @@ export class BackendHost {
                     this.onFailure(definition.name, message.message);
                 }
             });
-            worker.postMessage({ kind: 'boot', ...definition.boot } satisfies BackendBootMessage);
+            worker.postMessage({ kind: 'boot', ...definition.boot, machineMemory: pageMachineMemory() } satisfies BackendBootMessage);
         });
     }
 
