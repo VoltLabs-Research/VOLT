@@ -16,7 +16,9 @@ import { useQuery } from '@pollium/readable-react/query/useQuery';
 import { useEffect, useState } from 'react';
 import { sileo } from 'sileo';
 
-export const OLLAMA_DEFAULT_BASE_URL = 'http://localhost:11434/v1';
+// Ollama's own API, which the server's Ollama provider calls (`${baseUrl}/chat`). /v1 is its
+// OpenAI-compatible API, where /v1/chat does not exist.
+export const OLLAMA_DEFAULT_BASE_URL = 'http://localhost:11434/api';
 
 const AI_PROVIDER_VALUES = Object.values(AIProvider);
 
