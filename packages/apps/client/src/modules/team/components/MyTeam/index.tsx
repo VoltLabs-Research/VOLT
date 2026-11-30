@@ -70,7 +70,7 @@ export default function MyTeamTemplate() {
     const { activityData: recentActivityData } = useDailyActivityData({
         range: TEAM_ACTIVITY_LOOKBACK_DAYS,
         scope: 'team',
-        refetchIntervalMs: TEAM_ACTIVITY_REFRESH_INTERVAL_MS
+        refreshMs: TEAM_ACTIVITY_REFRESH_INTERVAL_MS
     });
     const timeSpentByUser = useMemo(() => buildTimeSpentByUser(recentActivityData), [recentActivityData]);
 
