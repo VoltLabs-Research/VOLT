@@ -1,7 +1,7 @@
 import { Button, Skeleton } from '@heroui/react';
 import FormSection from '@/shared/ui/components/FormSection';
-import FormFieldRHF from '@/shared/ui/components/FormFieldRHF';
-import useNodeEditorForm from '@/modules/plugin/components/plugin/NodeEditor/hooks/use-node-editor-form';
+import FormField from '@/shared/ui/components/FormField';
+import useNodeForm from '@/modules/plugin/components/plugin/NodeEditor/hooks/use-node-form';
 import useNodeReferenceAutocomplete from '@/modules/plugin/hooks/plugin/use-node-reference-autocomplete';
 import { EntrypointType } from '@volt/contracts/modules/plugin/enums';
 import { applyMonacoTheme, getMonacoThemeName } from '@/shared/ui/utils/ensure-monaco';
@@ -55,7 +55,7 @@ const RequirementsEditorSkeleton = () => (
 );
 
 const EntrypointEditor = ({ node }: EditorProps) => {
-    const form = useNodeEditorForm<EntrypointEditorFormValues>(node, 'entrypoint', ENTRYPOINT_EDITOR_DEFAULT_VALUES);
+    const form = useNodeForm<EntrypointEditorFormValues>(node, 'entrypoint', ENTRYPOINT_EDITOR_DEFAULT_VALUES);
     const nodeReferenceOptions = useNodeReferenceAutocomplete(node.id);
     const [monacoTheme, setMonacoTheme] = useState(() => getMonacoThemeName(getActiveAppTheme()));
     const {
@@ -88,8 +88,8 @@ const EntrypointEditor = ({ node }: EditorProps) => {
             : 'Upload Binary';
 
     useEffect(() => {
-        if (!form.getValues('type')) {
-            form.setValue('type', EntrypointType.EXECUTABLE, { shouldDirty: false });
+        if (!form.values.type) {
+            form.setValues({ type: EntrypointType.EXECUTABLE });
         }
     }, [form]);
 
@@ -162,30 +162,27 @@ const EntrypointEditor = ({ node }: EditorProps) => {
                 </div>
             </FormSection>
             <FormSection title='Execution'>
-                <FormFieldRHF<EntrypointEditorFormValues>
+                <FormField
                     variant='inline'
                     label='Type'
                     fieldType='select'
-                    name='type'
-                    control={form.control}
+                    {...form.field('type')}
                     options={ENTRYPOINT_TYPE_OPTIONS}
                 />
                 {(isPythonScript || isPackagedExecutable) && (
-                    <FormFieldRHF<EntrypointEditorFormValues>
+                    <FormField
                         variant='inline'
                         label='Entry Script'
                         fieldType='input'
-                        name='entrypointScript'
-                        control={form.control}
+                        {...form.field('entrypointScript')}
                         placeholder={isPackagedExecutable ? 'opendxa' : 'main.py'}
                     />
                 )}
-                <FormFieldRHF<EntrypointEditorFormValues>
+                <FormField
                     variant='inline'
                     label='Arguments'
                     fieldType='textarea'
-                    name='arguments'
-                    control={form.control}
+                    {...form.field('arguments')}
                     placeholder='{{ forEach.currentValue }} --output {{ forEach.outputPath }}'
                     rows={3}
                     autocomplete={{ options: nodeReferenceOptions }}
@@ -207,7 +204,7 @@ const EntrypointEditor = ({ node }: EditorProps) => {
                                 loading={<RequirementsEditorSkeleton />}
                                 options={MONACO_OPTIONS}
                                 onChange={(value) => {
-                                    form.setValue('requirementsFile', value ?? '', { shouldDirty: true });
+                                    form.setValues({ requirementsFile: value ?? '' });
                                 }}
                             />
                         </div>

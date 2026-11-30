@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
 import type { ChangeEvent } from 'react';
-import type { UseFormReturn } from 'react-hook-form';
+import type { Form } from '@pollium/readable-react/forms/useForm';
 import { sileo } from 'sileo';
 import { pluginCopy } from '@/modules/plugin/i18n/errors';
 import { uploadClusterObjectParts } from '@/shared/api/cluster-object-upload';
@@ -45,7 +45,7 @@ const uploadBinary = async (pluginId: string, file: File, onProgress: (share: nu
 
 const useEntrypointBinaryActions = (
     nodeId: string,
-    form: UseFormReturn<EntrypointEditorFormValues>
+    form: Form<EntrypointEditorFormValues, void>
 ) => {
     const [searchParams] = useSearchParams();
     const currentPluginId = searchParams.get('id');
@@ -96,7 +96,7 @@ const useEntrypointBinaryActions = (
         try {
             const result = await uploadBinary(currentPluginId, file, (progress) => setUploadProgress(Math.round(progress * 100)));
 
-            const currentValues = form.getValues();
+            const currentValues = form.values;
             updateEntrypointData({
                 ...currentValues,
                 binary: file.name,
@@ -119,7 +119,7 @@ const useEntrypointBinaryActions = (
     }, [currentPluginId, selectedTeamId, form, updateEntrypointData, setAccessDeniedError]);
 
     const handleRemoveBinary = useCallback(async () => {
-        const currentValues = form.getValues();
+        const currentValues = form.values;
 
         if (!currentPluginId || !currentValues.binaryObjectPath) {
             return;
