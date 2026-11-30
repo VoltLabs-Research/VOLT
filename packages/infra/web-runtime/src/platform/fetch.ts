@@ -41,7 +41,9 @@ export const bodyLength = (body: BodyInit | null | undefined): number | undefine
 
 export const loopbackFetch = (request: Request, connect: LoopbackConnector = connectLoopback, length?: number): Promise<Response> => {
     const url = new URL(request.url);
-    const headers: Record<string, string> = { host: url.host };
+    // The browser's network stack adds User-Agent to what it sends, and a Request never carries it,
+    // so the server would see every page and worker as an unknown client (its sessions list does).
+    const headers: Record<string, string> = { host: url.host, 'user-agent': navigator.userAgent };
     request.headers.forEach((value, name) => {
         headers[name] = value;
     });
