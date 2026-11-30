@@ -8,7 +8,7 @@ const report = (step: string, value: unknown): void => console.log(`SMOKE ${step
 // The web client's live channel, opened from this page as readable-react opens it: the page's own
 // origin, the session's token as the subprotocol. Answers the reply to the request, with the types
 // of the frames pushed before it, or the close.
-const askChannel = (token: string, frame: { id: number }): Promise<unknown> => new Promise((resolve) => {
+const askChannel = (token: string, frame: { type: string; id: number; [field: string]: unknown }): Promise<unknown> => new Promise((resolve) => {
     const socket = new WebSocket(`${location.origin.replace(/^http/, 'ws')}/api/socket`, token);
     const pushed: string[] = [];
     socket.onopen = () => socket.send(JSON.stringify(frame));
