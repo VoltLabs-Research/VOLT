@@ -109,9 +109,11 @@ class OAuthService {
 
     async complete(provider: OAuthProvider, query: OAuthCallbackQuery, req: FastifyRequest): Promise<OAuthOutcome> {
         const expected = parseCookie(req.headers.cookie ?? '')[STATE_COOKIE];
-        if (!query.code || !query.state || !expected || query.state !== expected) {
-            return { errorCode: OAuthErrors.StrategyFailed().message };
+        if (!query.state || !expected || query.state !== expected) {
+            return { errorCode: OAuthErrors.StateInvalid().message };
         }
+        if (query.error === 'access_denied') return { errorCode: OAuthErrors.Denied().message };
+        if (!query.code) return { errorCode: OAuthErrors.StrategyFailed().message };
 
         const config = OAUTH_PROVIDERS[provider];
         try {

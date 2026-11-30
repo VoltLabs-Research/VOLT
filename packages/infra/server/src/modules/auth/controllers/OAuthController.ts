@@ -24,10 +24,7 @@ const appendQueryParameter = (url: string, key: string, value: string): string =
 const failureRedirect = (code: string): RedirectResponse => {
     const frontendUrl = process.env.OAUTH_FAILURE_REDIRECT || 'http://localhost:3000/auth/sign-in';
 
-    return new RedirectResponse(['error', 'code', 'message'].reduce(
-        (url, key) => appendQueryParameter(url, key, code),
-        frontendUrl
-    ));
+    return new RedirectResponse(appendQueryParameter(frontendUrl, 'error', code));
 };
 
 const successRedirect = (token: string): RedirectResponse => {
@@ -51,7 +48,7 @@ const callbackRoute = (provider: OAuthProvider) => ({
 // handlers write the cookie on the reply.
 export default class OAuthController extends BaseController {
     #start(provider: OAuthProvider, req: FastifyRequest, reply: FastifyReply): RedirectResponse {
-        if (!oauthService.isConfigured(provider)) return failureRedirect(OAuthErrors.StrategyFailed().message);
+        if (!oauthService.isConfigured(provider)) return failureRedirect(OAuthErrors.ProviderUnavailable().message);
 
         const { url, setCookie } = oauthService.start(provider, req);
         reply.header('set-cookie', setCookie);

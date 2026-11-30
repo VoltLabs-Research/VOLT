@@ -14,7 +14,10 @@ const accountCopy = copyFor(AuthErrors, {
 });
 
 const oauthCopy = copyFor(OAuthErrors, {
-    StrategyFailed: 'The sign-in provider did not answer; try again'
+    StrategyFailed: 'The sign-in provider did not answer; try again',
+    ProviderUnavailable: 'Signing in with that provider is not set up on this server',
+    StateInvalid: 'That sign-in expired or was started in another browser; try again',
+    Denied: 'The provider did not let VOLT sign you in'
 });
 
 const userCopy = copyFor(UserErrors, {

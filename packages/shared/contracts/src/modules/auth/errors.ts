@@ -17,7 +17,13 @@ export const AuthErrors = defineErrors({
 export const OAuthErrors = defineErrors({
     domain: 'OAuth',
     causes: {
-        StrategyFailed: 502
+        StrategyFailed: 502,
+        // The provider is not set up on this server (no client id and secret).
+        ProviderUnavailable: 503,
+        // The callback's state is not the one this browser was sent off with: expired, or started elsewhere.
+        StateInvalid: 400,
+        // The user declined at the provider.
+        Denied: 403
     }
 });
 

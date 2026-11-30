@@ -20,6 +20,8 @@ import { call } from '@pollium/readable-react/http/call';
 import { useQuery } from '@pollium/readable-react/query/useQuery';
 import { session } from '@pollium/readable-react/session/session';
 import { sileo } from 'sileo';
+import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import type { FormEvent } from 'react';
 import type { AuthSession, OAuthProviderId } from '@volt/contracts/modules/auth/domain';
 import type { SignInValues } from './sign-in-form';
@@ -80,8 +82,34 @@ const startSession = ({ token }: AuthSession): void => {
     session.start(token);
 };
 
+const OAUTH_FAILED = 'We could not complete sign in with your provider. Please try again.';
+
+// A provider sign-in that failed comes back here with `?error=<code>`; what it says stays until the
+// next attempt, and the code leaves the address so a reload does not repeat it.
+const useOAuthFailure = (): string | null => {
+    const [params, setParams] = useSearchParams();
+    const code = params.get('error');
+    const [message] = useState(() => {
+        if (!code) return null;
+        const copy = authCopy.codes[code];
+        if (copy === undefined) return OAUTH_FAILED;
+        return typeof copy === 'function' ? copy() : copy;
+    });
+
+    useEffect(() => {
+        if (!code) return;
+        setParams((current) => {
+            current.delete('error');
+            return current;
+        }, { replace: true });
+    }, [code, setParams]);
+
+    return message;
+};
+
 const SignInTemplate = () => {
     const { step, goTo } = useStepper<SignInStep>(SignInStep.Email);
+    const oauthFailure = useOAuthFailure();
     const availableProviders = useQuery(authRoutes.oauthProviders, undefined, { staleMs: Infinity }).data?.providers ?? [];
 
     const form = useForm<SignInValues>({
@@ -208,6 +236,9 @@ const SignInTemplate = () => {
                         <h1 className='text-3xl font-semibold tracking-[-0.03em] text-foreground' id='sign-in-form-title'>{title}</h1>
                         <p className='text-base text-muted'>{subtitle}</p>
                     </header>
+                    {oauthFailure && step === SignInStep.Email && (
+                        <p className='rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger' role='alert'>{oauthFailure}</p>
+                    )}
                     {stepContent}
                 </div>
 
