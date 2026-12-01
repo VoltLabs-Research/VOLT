@@ -11,6 +11,7 @@ import { createObjectGatewayHttp } from '@shared/http/object-gateway-http';
 import { logger } from '@shared/logger';
 import { ObjectGatewayErrors } from '@volt/contracts/modules/cluster/daemon-errors';
 import {
+    TEAM_CLUSTER_OBJECT_GATEWAY_BASE_PATH,
     TEAM_CLUSTER_OBJECT_GATEWAY_EXPOSURE_ID,
     TEAM_CLUSTER_OBJECT_GATEWAY_EXPOSURE_NAME,
     TEAM_CLUSTER_SERVICE_EXPOSURE,
@@ -74,11 +75,15 @@ export class ObjectGatewayServer {
                     void (reply as FastifyReply).status(answer.statusCode ?? 400).send({ error: answer.message });
                 }
             },
+            // Readable answers a route nobody serves; under the gateway's path the caller is signed in
+            // first, so a stranger learns nothing of its API, and told in the gateway's own code.
             plugins: async (app) => {
-                app.setNotFoundHandler(async (req, reply) => {
-                    await authorize(req, reply);
-                    throw ObjectGatewayErrors.RouteNotFound();
-                });
+                await app.register(async (gateway) => {
+                    gateway.setNotFoundHandler(async (req, reply) => {
+                        await authorize(req, reply);
+                        throw ObjectGatewayErrors.RouteNotFound();
+                    });
+                }, { prefix: TEAM_CLUSTER_OBJECT_GATEWAY_BASE_PATH });
             },
             discover: async () => ({
                 controllers: [{
