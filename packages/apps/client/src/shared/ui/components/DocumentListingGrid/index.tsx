@@ -13,6 +13,7 @@ import type { DocumentListingDragAndDropConfig } from '@/shared/ui/components/Do
 import type { Identifiable } from '@/shared/contracts/entity';
 import type { MenuOption } from '@/shared/contracts/menu';
 import type { ReactNode } from 'react';
+import { DRAG_ACCESSIBILITY } from '@/shared/ui/utils/drag-accessibility';
 
 const DRAG_ACTIVATION_DISTANCE = 8;
 
@@ -211,6 +212,7 @@ const DocumentListingGrid = <T extends Identifiable,>({
             onDragStart={handleDragStart}
             onDragCancel={handleDragCancel}
             onDragEnd={handleDragEnd}
+            accessibility={DRAG_ACCESSIBILITY}
         >
             {gridContent}
             <DragOverlay>

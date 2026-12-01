@@ -2,6 +2,7 @@
 import '@/shared/ui/assets/stylesheets/fonts.css';
 
 import '@/shared/ui/assets/stylesheets/index.css';
+import '@/shared/ui/assets/stylesheets/scroll-shadow.css';
 import { requestIdleCallbackHandle } from '@/shared/ui/utils/idle-callback';
 import { localStackMode } from '@/modules/local-stack/services/local-stack-mode';
 import App from './App';
