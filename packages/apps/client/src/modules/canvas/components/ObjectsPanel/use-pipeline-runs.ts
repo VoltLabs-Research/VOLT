@@ -11,7 +11,6 @@ import { pluginRoutes } from '@volt/contracts/modules/plugin/routes';
 import { useCanvasPipelineStore } from '@/modules/canvas/store/canvas-pipeline';
 import { buildPipelineRunSections } from '../../utils/pipeline-run-sections';
 import useCanvasPipelineRuns from '../../hooks/use-canvas-pipeline-runs';
-import useLatestCallback from '../../hooks/use-latest-callback';
 import { toDraftStages } from '../../utils/pipeline-run-restore';
 
 import type { AnalysisSectionData } from '../../utils/sidebar-scene-sections';
@@ -44,9 +43,9 @@ const usePipelineRuns = ({
     const deleteMutation = useMutation(pluginRoutes.deletePipelineRun, {
         invalidates: [analysisRoutes.listByTeamId]
     });
-    // The handlers take runs that keep their identity, so the panel's rows are left alone between renders.
-    const renamePipelineRun = useLatestCallback(renameMutation.run);
-    const deletePipelineRun = useLatestCallback(deleteMutation.run);
+    // A mutation's run keeps its identity, so the panel's rows are left alone between renders.
+    const renamePipelineRun = renameMutation.run;
+    const deletePipelineRun = deleteMutation.run;
 
     const { runs: pipelineRuns } = useCanvasPipelineRuns(trajectoryId);
 

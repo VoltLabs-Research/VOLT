@@ -5,7 +5,6 @@ import { invalidate } from '@pollium/readable-react/query/useMutation';
 import { useQueries } from '@pollium/readable-react/query/useQueries';
 import { useQuery } from '@pollium/readable-react/query/useQuery';
 import { trajectoryRoutes } from '@volt/contracts/modules/trajectory/routes';
-import { useRef } from 'react';
 import { buildSceneArtifactQuery } from '../../api/services/scene-artifacts-service';
 
 import type { PageOf } from '@pollium/readable-contracts/http';
@@ -29,24 +28,12 @@ export const useSceneArtifacts = (params: ListSceneArtifactsInput | Pending) => 
     return useQuery(endpoint, params ? targetOf(params) : null, { staleMs: SCENE_ARTIFACTS_STALE_MS });
 };
 
-type SceneArtifactsQuery = ReturnType<typeof useSceneArtifacts>;
-
-const sameQuery = (a: SceneArtifactsQuery, b: SceneArtifactsQuery) => (
-    a.data === b.data && a.error === b.error && a.loading === b.loading && a.fetching === b.fetching
-);
-
 /** One list per entry, for a set of analyses that changes length. */
 export const useSceneArtifactsQueries = (paramsList: ListSceneArtifactsInput[]) => {
     const endpoint = useCanvasRoute(trajectoryRoutes.getSceneArtifacts, trajectoryRoutes.canvasSceneArtifacts);
-    const results = useQueries(endpoint, paramsList.map(targetOf), { staleMs: SCENE_ARTIFACTS_STALE_MS });
-    // useQueries answers a new array on every render; the last one stays while every list in it shows the
-    // same, so what the canvas derives from it is not rebuilt on every render (playback renders each frame).
-    const lastRef = useRef(results);
-    const last = lastRef.current;
-    if (last.length !== results.length || results.some((result, index) => !sameQuery(result, last[index]))) {
-        lastRef.current = results;
-    }
-    return lastRef.current;
+    // The same array while no list in it changed, so what the canvas derives from it is not rebuilt on
+    // every render: playback renders each frame.
+    return useQueries(endpoint, paramsList.map(targetOf), { staleMs: SCENE_ARTIFACTS_STALE_MS });
 };
 
 /** Asks again for every scene artifact list the canvas has read. */

@@ -11,7 +11,7 @@
     "typecheck": "tsc --noEmit -p ."
   },
   "dependencies": {
-    "@pollium/readable-contracts": "^0.5.2",
+    "@pollium/readable-contracts": "^0.5.3",
     "@voltstack/daemon-cluster-client": "workspace:*"
   },
   "devDependencies": {

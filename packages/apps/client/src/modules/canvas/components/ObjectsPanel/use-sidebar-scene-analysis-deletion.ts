@@ -9,7 +9,6 @@ import { useMutation } from '@pollium/readable-react/query/useMutation';
 import { analysisRoutes } from '@volt/contracts/modules/analysis/routes';
 import { useCallback, useRef } from 'react';
 import { useEditorStore } from '@/modules/canvas/store/editor';
-import useLatestCallback from '../../hooks/use-latest-callback';
 
 import type { RefObject } from 'react';
 import type { SidebarSceneSectionState } from '../../hooks/use-sidebar-scene-section-state';
@@ -69,8 +68,8 @@ const useSidebarSceneAnalysisDeletion = ({
         }
     });
 
-    // Keeps its identity, so the rows that take deleteAnalysis are left alone between renders.
-    const runRemoveAnalysis = useLatestCallback(removeAnalysis.run);
+    // run keeps its identity, so the rows that take deleteAnalysis are left alone between renders.
+    const runRemoveAnalysis = removeAnalysis.run;
     const deleteAnalysis = useCallback(async (analysisId: string) => {
         await showPromise(
             runRemoveAnalysis({ path: { analysisId } }),
