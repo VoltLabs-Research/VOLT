@@ -1,5 +1,5 @@
 import { Route } from '@pollium/readable/http/Controller';
-import { Param, Query } from '@pollium/readable/http/params';
+import { IdParam, Query } from '@pollium/readable/http/params';
 import { AuthenticatedController } from '@pollium/readable/auth/guards';
 import { CurrentUser, Token } from '@pollium/readable/auth/params';
 import sessionService from '@modules/session/services/SessionService';
@@ -24,7 +24,7 @@ export default class SessionController extends AuthenticatedController {
 
     @Route(sessionRoutes.revokeSession)
     async revokeSession(
-        @Param('sessionId') sessionId: string,
+        @IdParam('sessionId') sessionId: string,
         @CurrentUser() userId: string
     ){
         await sessionService.revokeSession(sessionId, userId);

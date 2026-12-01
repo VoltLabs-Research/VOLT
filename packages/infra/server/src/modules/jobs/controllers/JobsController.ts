@@ -1,5 +1,5 @@
 import { Route } from '@pollium/readable/http/Controller';
-import { Body, Param, Query } from '@pollium/readable/http/params';
+import { Body, IdParam, Query } from '@pollium/readable/http/params';
 import { Middleware } from '@pollium/readable/http/middleware';
 import { AuthenticatedController } from '@pollium/readable/auth/guards';
 import { teamScoped } from '@modules/team/guards/team-scoped';
@@ -13,13 +13,13 @@ import type { RetryTeamFailedJobsInput } from '@volt/contracts/modules/jobs/http
 @Middleware(teamScoped(Resource.TRAJECTORY))
 export default class JobsController extends AuthenticatedController {
     @Route(jobsRoutes.list)
-    list(@Param('teamId') teamId: string) {
+    list(@IdParam('teamId') teamId: string) {
         return teamJobsService.getInitialTeamJobs(teamId);
     }
 
     @Route(jobsRoutes.removeRunningJobs)
     removeRunningJobs(
-        @Param('teamId') teamId: string,
+        @IdParam('teamId') teamId: string,
         @Query('trajectoryId') trajectoryId: string
     ) {
         return jobsService.removeRunningJobs({
@@ -30,7 +30,7 @@ export default class JobsController extends AuthenticatedController {
 
     @Route(jobsRoutes.retryFailedJobs)
     retryFailedJobs(
-        @Param('teamId') teamId: string,
+        @IdParam('teamId') teamId: string,
         @Body() input: RetryTeamFailedJobsInput
     ){
         return jobsService.retryFailedJobs({

@@ -1,5 +1,5 @@
 import { Route, Status } from '@pollium/readable/http/Controller';
-import { Body, Header, Pagination, Param, Query, Reply, type Page } from '@pollium/readable/http/params';
+import { Body, Header, Pagination, IdParam, Param, Query, Reply, type Page } from '@pollium/readable/http/params';
 import { Middleware } from '@pollium/readable/http/middleware';
 import { download } from '@pollium/readable/http/download';
 import { AuthenticatedController } from '@pollium/readable/auth/guards';
@@ -100,7 +100,7 @@ export default class TrajectoryController extends AuthenticatedController {
 
     @Route(trajectoryRoutes.listTeamSceneArtifacts)
     listTeamSceneArtifacts(
-        @Param('teamId') teamId: string,
+        @IdParam('teamId') teamId: string,
         @Pagination(SCENE_ARTIFACT_PAGE) page: Page,
         @Query('sourceType') sourceType?: SceneArtifactSourceType,
         @Query('analysisId') analysisId?: string,
@@ -117,7 +117,7 @@ export default class TrajectoryController extends AuthenticatedController {
     @Route(trajectoryRoutes.createUploadSession)
     @Status(201)
     createUploadSession(
-        @Param('teamId') teamId: string,
+        @IdParam('teamId') teamId: string,
         @CurrentUser() userId: string,
         @Body() input: CreateTrajectoryUploadSessionInput
     ){
@@ -130,8 +130,8 @@ export default class TrajectoryController extends AuthenticatedController {
 
     @Route(trajectoryRoutes.commitUploadSession)
     commitUploadSession(
-        @Param('teamId') teamId: string,
-        @Param('uploadSessionId') uploadSessionId: string,
+        @IdParam('teamId') teamId: string,
+        @IdParam('uploadSessionId') uploadSessionId: string,
         @CurrentUser() userId: string
     ){
         return trajectoryUploadSessionService.commit({
@@ -143,8 +143,8 @@ export default class TrajectoryController extends AuthenticatedController {
 
     @Route(trajectoryRoutes.cancelUploadSession)
     async cancelUploadSession(
-        @Param('teamId') teamId: string,
-        @Param('uploadSessionId') uploadSessionId: string,
+        @IdParam('teamId') teamId: string,
+        @IdParam('uploadSessionId') uploadSessionId: string,
         @CurrentUser() userId: string
     ): Promise<void>{
         await trajectoryUploadSessionService.cancel({
@@ -156,7 +156,7 @@ export default class TrajectoryController extends AuthenticatedController {
 
     @Route(trajectoryRoutes.list)
     getByTeamId(
-        @Param('teamId') teamId: string,
+        @IdParam('teamId') teamId: string,
         @Pagination(TRAJECTORY_PAGE) page: Page,
         @Query('folderId') folderId?: string,
         @Query('search') search?: string
@@ -171,7 +171,7 @@ export default class TrajectoryController extends AuthenticatedController {
     @Route(trajectoryRoutes.clone)
     @Status(202)
     cloneTrajectory(
-        @Param('teamId') teamId: string,
+        @IdParam('teamId') teamId: string,
         @CurrentUser() userId: string,
         @Body() input: CloneTrajectoryInput
     ){
@@ -185,7 +185,7 @@ export default class TrajectoryController extends AuthenticatedController {
 
     @Route(trajectoryRoutes.listFolders)
     listFolders(
-        @Param('teamId') teamId: string,
+        @IdParam('teamId') teamId: string,
         @Pagination(TRAJECTORY_FOLDER_PAGE) page: Page,
         @Query('parentId') parentId?: string
     ){
@@ -194,8 +194,8 @@ export default class TrajectoryController extends AuthenticatedController {
 
     @Route(trajectoryRoutes.getFolder)
     getFolder(
-        @Param('teamId') teamId: string,
-        @Param('folderId') folderId: string
+        @IdParam('teamId') teamId: string,
+        @IdParam('folderId') folderId: string
     ){
         return trajectoryCatalogService.getFolder(teamId, folderId);
     }
@@ -203,7 +203,7 @@ export default class TrajectoryController extends AuthenticatedController {
     @Route(trajectoryRoutes.createFolder)
     @Status(201)
     createFolder(
-        @Param('teamId') teamId: string,
+        @IdParam('teamId') teamId: string,
         @CurrentUser() userId: string,
         @Body() input: CreateTrajectoryFolderInput
     ){
@@ -212,8 +212,8 @@ export default class TrajectoryController extends AuthenticatedController {
 
     @Route(trajectoryRoutes.updateFolder)
     updateFolder(
-        @Param('teamId') teamId: string,
-        @Param('folderId') folderId: string,
+        @IdParam('teamId') teamId: string,
+        @IdParam('folderId') folderId: string,
         @Body() input: UpdateTrajectoryFolderInput
     ){
         return trajectoryCatalogService.updateFolder(teamId, folderId, input.title);
@@ -221,15 +221,15 @@ export default class TrajectoryController extends AuthenticatedController {
 
     @Route(trajectoryRoutes.removeFolder)
     async removeFolder(
-        @Param('teamId') teamId: string,
-        @Param('folderId') folderId: string
+        @IdParam('teamId') teamId: string,
+        @IdParam('folderId') folderId: string
     ): Promise<void>{
         await trajectoryCatalogService.deleteFolder(teamId, folderId);
     }
 
     @Route(trajectoryRoutes.getMetrics)
     getMetrics(
-        @Param('teamId') teamId: string,
+        @IdParam('teamId') teamId: string,
         @Query('days') days?: string,
         @Query('bucket') bucket?: string
     ){
@@ -242,7 +242,7 @@ export default class TrajectoryController extends AuthenticatedController {
 
     @Route(trajectoryRoutes.getPreview)
     async getPreview(
-        @Param('trajectoryId') trajectoryId: string,
+        @IdParam('trajectoryId') trajectoryId: string,
         @Header('if-none-match') ifNoneMatch: string | undefined,
         @Reply() reply: FastifyReply
     ){
@@ -251,8 +251,8 @@ export default class TrajectoryController extends AuthenticatedController {
 
     @Route(trajectoryRoutes.downloadAnalyses)
     downloadTrajectoryAnalyses(
-        @Param('teamId') teamId: string,
-        @Param('trajectoryId') trajectoryId: string,
+        @IdParam('teamId') teamId: string,
+        @IdParam('trajectoryId') trajectoryId: string,
         @Query('name') name?: string
     ){
         return trajectoryDownloadService.downloadTrajectoryAnalyses({
@@ -264,8 +264,8 @@ export default class TrajectoryController extends AuthenticatedController {
 
     @Route(trajectoryRoutes.download)
     downloadTrajectory(
-        @Param('teamId') teamId: string,
-        @Param('trajectoryId') trajectoryId: string,
+        @IdParam('teamId') teamId: string,
+        @IdParam('trajectoryId') trajectoryId: string,
         @CurrentUser() userId: string,
         @Query('name') name?: string,
         @Query('archive') archive?: string,
@@ -283,7 +283,7 @@ export default class TrajectoryController extends AuthenticatedController {
 
     @Route(trajectoryRoutes.getAtoms)
     async getAtomsBinary(
-        @Param('trajectoryId') trajectoryId: string,
+        @IdParam('trajectoryId') trajectoryId: string,
         @Param('timestep') timestep: string,
         @Query() query: AtomsQuery
     ){
@@ -295,7 +295,7 @@ export default class TrajectoryController extends AuthenticatedController {
 
     @Route(trajectoryRoutes.getSceneArtifacts)
     getSceneArtifacts(
-        @Param('trajectoryId') trajectoryId: string,
+        @IdParam('trajectoryId') trajectoryId: string,
         @Pagination(SCENE_ARTIFACT_PAGE) page: Page,
         @Query('sourceType') sourceType?: SceneArtifactSourceType,
         @Query('analysisId') analysisId?: string,
@@ -313,8 +313,8 @@ export default class TrajectoryController extends AuthenticatedController {
 
     @Route(trajectoryRoutes.move)
     async move(
-        @Param('teamId') teamId: string,
-        @Param('trajectoryId') trajectoryId: string,
+        @IdParam('teamId') teamId: string,
+        @IdParam('trajectoryId') trajectoryId: string,
         @Body() input: MoveTrajectoryInput
     ): Promise<void>{
         await trajectoryCatalogService.move({
@@ -326,16 +326,16 @@ export default class TrajectoryController extends AuthenticatedController {
 
     @Route(trajectoryRoutes.get)
     getById(
-        @Param('teamId') teamId: string,
-        @Param('trajectoryId') trajectoryId: string
+        @IdParam('teamId') teamId: string,
+        @IdParam('trajectoryId') trajectoryId: string
     ){
         return trajectoryCatalogService.getById(trajectoryId, teamId);
     }
 
     @Route(trajectoryRoutes.update)
     updateById(
-        @Param('teamId') teamId: string,
-        @Param('trajectoryId') trajectoryId: string,
+        @IdParam('teamId') teamId: string,
+        @IdParam('trajectoryId') trajectoryId: string,
         @Body() input: UpdateTrajectoryInput
     ){
         return trajectoryCatalogService.updateById({
@@ -348,8 +348,8 @@ export default class TrajectoryController extends AuthenticatedController {
 
     @Route(trajectoryRoutes.remove)
     async deleteById(
-        @Param('teamId') teamId: string,
-        @Param('trajectoryId') trajectoryId: string,
+        @IdParam('teamId') teamId: string,
+        @IdParam('trajectoryId') trajectoryId: string,
         @CurrentUser() userId: string
     ): Promise<void>{
         await trajectoryCatalogService.deleteById({
@@ -361,7 +361,7 @@ export default class TrajectoryController extends AuthenticatedController {
 
     @Route(trajectoryRoutes.colorCodingProperties)
     colorCodingGetProperties(
-        @Param('trajectoryId') trajectoryId: string,
+        @IdParam('trajectoryId') trajectoryId: string,
         @Query() query: ExposureQuery
     ){
         return colorCodingService.getProperties(exposureScope(trajectoryId, query));
@@ -369,7 +369,7 @@ export default class TrajectoryController extends AuthenticatedController {
 
     @Route(trajectoryRoutes.colorCodingStats)
     colorCodingGetStats(
-        @Param('trajectoryId') trajectoryId: string,
+        @IdParam('trajectoryId') trajectoryId: string,
         @Query() query: ExposureQuery & { property: string; type: string }
     ){
         return colorCodingService.getStats({
@@ -381,7 +381,7 @@ export default class TrajectoryController extends AuthenticatedController {
 
     @Route(trajectoryRoutes.colorCodingModel)
     async colorCodingGet(
-        @Param('trajectoryId') trajectoryId: string,
+        @IdParam('trajectoryId') trajectoryId: string,
         @Query() query: ExposureQuery & { property: string; startValue: string; endValue: string; gradient: string }
     ){
         const output = await colorCodingService.getModelStreamResponse({
@@ -397,7 +397,7 @@ export default class TrajectoryController extends AuthenticatedController {
 
     @Route(trajectoryRoutes.colorCodingCreate)
     async colorCodingCreate(
-        @Param('trajectoryId') trajectoryId: string,
+        @IdParam('trajectoryId') trajectoryId: string,
         @Body() input: CreateColoredModelInput
     ): Promise<void>{
         await colorCodingService.createColoredModel({
@@ -408,7 +408,7 @@ export default class TrajectoryController extends AuthenticatedController {
 
     @Route(trajectoryRoutes.particleFilterProperties)
     particleFilterGetProperties(
-        @Param('trajectoryId') trajectoryId: string,
+        @IdParam('trajectoryId') trajectoryId: string,
         @Query() query: ExposureQuery
     ){
         return particleFilterService.getProperties(exposureScope(trajectoryId, query));
@@ -416,7 +416,7 @@ export default class TrajectoryController extends AuthenticatedController {
 
     @Route(trajectoryRoutes.particleFilterPreview)
     particleFilterPreview(
-        @Param('trajectoryId') trajectoryId: string,
+        @IdParam('trajectoryId') trajectoryId: string,
         @Query() query: ParticleFilterQuery
     ){
         return particleFilterService.preview(particleFilterInput(trajectoryId, query));
@@ -424,7 +424,7 @@ export default class TrajectoryController extends AuthenticatedController {
 
     @Route(trajectoryRoutes.particleFilterUniqueValues)
     particleFilterGetUniqueValues(
-        @Param('trajectoryId') trajectoryId: string,
+        @IdParam('trajectoryId') trajectoryId: string,
         @Query() query: ExposureQuery & { property: string; maxValues?: string }
     ){
         return particleFilterService.getUniqueValues({
@@ -436,7 +436,7 @@ export default class TrajectoryController extends AuthenticatedController {
 
     @Route(trajectoryRoutes.particleFilterModel)
     async particleFilterGet(
-        @Param('trajectoryId') trajectoryId: string,
+        @IdParam('trajectoryId') trajectoryId: string,
         @Query() query: ParticleFilterQuery
     ){
         const output = await particleFilterService.getModelStreamResponse(particleFilterInput(trajectoryId, query));
@@ -446,7 +446,7 @@ export default class TrajectoryController extends AuthenticatedController {
 
     @Route(trajectoryRoutes.particleFilterApply)
     particleFilterApplyAction(
-        @Param('trajectoryId') trajectoryId: string,
+        @IdParam('trajectoryId') trajectoryId: string,
         @Body() input: ApplyParticleFilterActionInput
     ){
         return particleFilterService.applyAction({
@@ -457,8 +457,8 @@ export default class TrajectoryController extends AuthenticatedController {
 
     @Route(trajectoryRoutes.lodOctreeMetadata)
     async lodGetOctreeMetadata(
-        @Param('trajectoryId') trajectoryId: string,
-        @Param('analysisId') analysisId: string,
+        @IdParam('trajectoryId') trajectoryId: string,
+        @IdParam('analysisId') analysisId: string,
         @Param('exposureId') exposureId: string,
         @Query('timestep') timestep: string
     ){

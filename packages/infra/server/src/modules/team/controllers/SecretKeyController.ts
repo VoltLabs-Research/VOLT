@@ -1,5 +1,5 @@
 import { Route, Status } from '@pollium/readable/http/Controller';
-import { Body, Pagination, Param, Query, type Page } from '@pollium/readable/http/params';
+import { Body, Pagination, IdParam, Query, type Page } from '@pollium/readable/http/params';
 import { Middleware } from '@pollium/readable/http/middleware';
 import { AuthenticatedController } from '@pollium/readable/auth/guards';
 import { CurrentPrincipal, CurrentUser } from '@pollium/readable/auth/params';
@@ -21,7 +21,7 @@ export default class SecretKeyController extends AuthenticatedController {
     @Route(secretKeyRoutes.teamMetrics)
     @Middleware(teamScoped(Resource.TEAM_SECRET_KEY))
     teamMetrics(
-        @Param('teamId') teamId: string,
+        @IdParam('teamId') teamId: string,
         @Query('days') days?: string
     ){
         return secretKeyService.teamMetrics(teamId, readDays(days));
@@ -30,8 +30,8 @@ export default class SecretKeyController extends AuthenticatedController {
     @Route(secretKeyRoutes.keyUsage)
     @Middleware(teamScoped(Resource.TEAM_SECRET_KEY))
     keyUsage(
-        @Param('teamId') teamId: string,
-        @Param('secretKeyId') secretKeyId: string,
+        @IdParam('teamId') teamId: string,
+        @IdParam('secretKeyId') secretKeyId: string,
         @Query('days') days?: string
     ){
         return secretKeyService.keyUsage(teamId, secretKeyId, readDays(days));
@@ -40,7 +40,7 @@ export default class SecretKeyController extends AuthenticatedController {
     @Route(secretKeyRoutes.list)
     @Middleware(teamScoped(Resource.TEAM_SECRET_KEY))
     listByTeamId(
-        @Param('teamId') teamId: string,
+        @IdParam('teamId') teamId: string,
         @Pagination(SECRET_KEY_PAGE) page: Page
     ){
         return secretKeyService.listByTeamId(teamId, page);
@@ -50,7 +50,7 @@ export default class SecretKeyController extends AuthenticatedController {
     @Status(201)
     @Middleware(teamScoped(Resource.TEAM_SECRET_KEY))
     create(
-        @Param('teamId') teamId: string,
+        @IdParam('teamId') teamId: string,
         @CurrentUser() userId: string,
         @Body() input: CreateSecretKeyInput
     ){
@@ -60,8 +60,8 @@ export default class SecretKeyController extends AuthenticatedController {
     @Route(secretKeyRoutes.revokeById)
     @Middleware(teamScoped(Resource.TEAM_SECRET_KEY))
     revokeById(
-        @Param('teamId') teamId: string,
-        @Param('secretKeyId') secretKeyId: string
+        @IdParam('teamId') teamId: string,
+        @IdParam('secretKeyId') secretKeyId: string
     ){
         return secretKeyService.revokeById(teamId, secretKeyId);
     }
@@ -69,8 +69,8 @@ export default class SecretKeyController extends AuthenticatedController {
     @Route(secretKeyRoutes.deleteById)
     @Middleware(teamScoped(Resource.TEAM_SECRET_KEY))
     async deleteById(
-        @Param('teamId') teamId: string,
-        @Param('secretKeyId') secretKeyId: string,
+        @IdParam('teamId') teamId: string,
+        @IdParam('secretKeyId') secretKeyId: string,
         @CurrentUser() userId: string
     ){
         await secretKeyService.deleteById(teamId, secretKeyId, userId);

@@ -1,5 +1,5 @@
 import { Route, Status } from '@pollium/readable/http/Controller';
-import { Body, Pagination, Param, type Page } from '@pollium/readable/http/params';
+import { Body, Pagination, IdParam, type Page } from '@pollium/readable/http/params';
 import { Middleware } from '@pollium/readable/http/middleware';
 import { AuthenticatedController } from '@pollium/readable/auth/guards';
 import { CurrentUser } from '@pollium/readable/auth/params';
@@ -14,7 +14,7 @@ export default class TeamInvitationController extends AuthenticatedController {
     @Status(201)
     @Middleware(teamScoped(Resource.TEAM_INVITATION))
     send(
-        @Param('teamId') teamId: string,
+        @IdParam('teamId') teamId: string,
         @CurrentUser() userId: string,
         @Body() input: SendTeamInvitationInput
     ){
@@ -24,7 +24,7 @@ export default class TeamInvitationController extends AuthenticatedController {
     @Route(teamInvitationRoutes.list)
     @Middleware(teamScoped(Resource.TEAM_INVITATION))
     listByTeamId(
-        @Param('teamId') teamId: string,
+        @IdParam('teamId') teamId: string,
         @Pagination(TEAM_INVITATION_PAGE) page: Page
     ){
         return teamInvitationService.listByTeamId(teamId, page);
@@ -33,8 +33,8 @@ export default class TeamInvitationController extends AuthenticatedController {
     @Route(teamInvitationRoutes.remove)
     @Middleware(teamScoped(Resource.TEAM_INVITATION))
     async deleteById(
-        @Param('teamId') teamId: string,
-        @Param('invitationId') invitationId: string
+        @IdParam('teamId') teamId: string,
+        @IdParam('invitationId') invitationId: string
     ){
         await teamInvitationService.deleteById(teamId, invitationId);
     }
@@ -42,8 +42,8 @@ export default class TeamInvitationController extends AuthenticatedController {
     @Route(teamInvitationRoutes.update)
     @Middleware(teamScoped(Resource.TEAM_INVITATION))
     updateById(
-        @Param('teamId') teamId: string,
-        @Param('invitationId') invitationId: string,
+        @IdParam('teamId') teamId: string,
+        @IdParam('invitationId') invitationId: string,
         @Body() input: UpdateTeamInvitationInput
     ){
         return teamInvitationService.updateById(teamId, invitationId, input);
@@ -52,8 +52,8 @@ export default class TeamInvitationController extends AuthenticatedController {
     @Route(teamInvitationRoutes.updateStatus)
     @Middleware(teamScoped(Resource.TEAM_INVITATION))
     async updateStatus(
-        @Param('teamId') teamId: string,
-        @Param('invitationId') invitationId: string,
+        @IdParam('teamId') teamId: string,
+        @IdParam('invitationId') invitationId: string,
         @CurrentUser() userId: string,
         @Body() input: TeamInvitationStatusInput
     ) {
@@ -61,13 +61,13 @@ export default class TeamInvitationController extends AuthenticatedController {
     }
 
     @Route(teamInvitationRoutes.getByIdPublic)
-    getByIdPublic(@Param('invitationId') invitationId: string) {
+    getByIdPublic(@IdParam('invitationId') invitationId: string) {
         return teamInvitationService.getByIdPublic(invitationId);
     }
 
     @Route(teamInvitationRoutes.updateStatusPublic)
     async updateStatusPublic(
-        @Param('invitationId') invitationId: string,
+        @IdParam('invitationId') invitationId: string,
         @CurrentUser() userId: string,
         @Body() input: TeamInvitationStatusInput
     ){

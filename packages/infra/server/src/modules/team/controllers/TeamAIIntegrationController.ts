@@ -1,5 +1,5 @@
 import { Route, Status } from '@pollium/readable/http/Controller';
-import { Body, Param } from '@pollium/readable/http/params';
+import { Body, IdParam, Param } from '@pollium/readable/http/params';
 import { Middleware } from '@pollium/readable/http/middleware';
 import { AuthenticatedController } from '@pollium/readable/auth/guards';
 import { CurrentUser } from '@pollium/readable/auth/params';
@@ -12,19 +12,19 @@ import type { TeamAIIntegrationMutationInput } from '@volt/contracts/modules/tea
 @Middleware(teamScoped(Resource.TEAM))
 export default class TeamAIIntegrationController extends AuthenticatedController {
     @Route(teamAIIntegrationRoutes.listModels)
-    listModels(@Param('teamId') teamId: string) {
+    listModels(@IdParam('teamId') teamId: string) {
         return teamAIIntegrationService.listModels(teamId);
     }
 
     @Route(teamAIIntegrationRoutes.list)
-    listByTeamId(@Param('teamId') teamId: string) {
+    listByTeamId(@IdParam('teamId') teamId: string) {
         return teamAIIntegrationService.listByTeamId(teamId);
     }
 
     @Route(teamAIIntegrationRoutes.createByProvider)
     @Status(201)
     createByProvider(
-        @Param('teamId') teamId: string,
+        @IdParam('teamId') teamId: string,
         @Param('provider') provider: string,
         @CurrentUser() userId: string,
         @Body() input: TeamAIIntegrationMutationInput
@@ -34,7 +34,7 @@ export default class TeamAIIntegrationController extends AuthenticatedController
 
     @Route(teamAIIntegrationRoutes.updateByProvider)
     updateByProvider(
-        @Param('teamId') teamId: string,
+        @IdParam('teamId') teamId: string,
         @Param('provider') provider: string,
         @Body() input: TeamAIIntegrationMutationInput
     ){
@@ -43,7 +43,7 @@ export default class TeamAIIntegrationController extends AuthenticatedController
 
     @Route(teamAIIntegrationRoutes.deleteByProvider)
     async deleteByProvider(
-        @Param('teamId') teamId: string,
+        @IdParam('teamId') teamId: string,
         @Param('provider') provider: string
     ){
         await teamAIIntegrationService.deleteByProvider(teamId, provider);

@@ -1,5 +1,5 @@
 import { Route } from '@pollium/readable/http/Controller';
-import { Param, Query } from '@pollium/readable/http/params';
+import { IdParam, Query } from '@pollium/readable/http/params';
 import { Middleware } from '@pollium/readable/http/middleware';
 import { AuthenticatedController } from '@pollium/readable/auth/guards';
 import { CurrentUser } from '@pollium/readable/auth/params';
@@ -11,7 +11,7 @@ import { dashboardRoutes } from '@volt/contracts/modules/dashboard/routes';
 export default class DashboardController extends AuthenticatedController {
     @Route(dashboardRoutes.getGlobalSearch)
     getGlobalSearch(
-        @Param('teamId') teamId: string,
+        @IdParam('teamId') teamId: string,
         @CurrentUser() userId: string,
         @Query('query') query?: string,
         @Query('limit') limit?: string

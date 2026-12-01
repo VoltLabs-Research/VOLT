@@ -1,5 +1,5 @@
 import { Route, Status } from '@pollium/readable/http/Controller';
-import { Body, Param } from '@pollium/readable/http/params';
+import { Body, IdParam, Param } from '@pollium/readable/http/params';
 import { Middleware } from '@pollium/readable/http/middleware';
 import { AuthenticatedController } from '@pollium/readable/auth/guards';
 import { CurrentUser } from '@pollium/readable/auth/params';
@@ -46,14 +46,14 @@ export default class TeamController extends AuthenticatedController {
 
     @Route(teamRoutes.getById)
     @Middleware(teamScoped(Resource.TEAM))
-    getById(@Param('teamId') teamId: string) {
+    getById(@IdParam('teamId') teamId: string) {
         return teamService.getById(teamId);
     }
 
     @Route(teamRoutes.updateById)
     @Middleware(teamScoped(Resource.TEAM))
     updateById(
-        @Param('teamId') teamId: string,
+        @IdParam('teamId') teamId: string,
         @Body() input: UpdateTeamInput
     ){
         return teamService.updateById(teamId, input);
@@ -62,7 +62,7 @@ export default class TeamController extends AuthenticatedController {
     @Route(teamRoutes.remove)
     @Middleware(teamScoped(Resource.TEAM))
     async deleteById(
-        @Param('teamId') teamId: string,
+        @IdParam('teamId') teamId: string,
         @CurrentUser() userId: string
     ){
         await teamService.deleteById(teamId, userId);
@@ -71,7 +71,7 @@ export default class TeamController extends AuthenticatedController {
     @Route(teamRoutes.setDefaultForNewUsers)
     @Middleware(teamScoped(Resource.TEAM))
     setDefaultForNewUsers(
-        @Param('teamId') teamId: string,
+        @IdParam('teamId') teamId: string,
         @Body() input: SetDefaultTeamInput
     ){
         return teamService.setDefaultForNewUsers(teamId, input.enabled);
@@ -80,7 +80,7 @@ export default class TeamController extends AuthenticatedController {
     @Route(teamRoutes.checkInvitePermission)
     @Middleware(teamScoped(Resource.TEAM))
     checkInvitePermission(
-        @Param('teamId') teamId: string,
+        @IdParam('teamId') teamId: string,
         @CurrentUser() userId: string
     ){
         return teamService.checkInvitePermission(teamId, userId);
@@ -89,7 +89,7 @@ export default class TeamController extends AuthenticatedController {
     @Route(teamRoutes.generateInviteCode)
     @Middleware(teamScoped(Resource.TEAM))
     generateInviteCode(
-        @Param('teamId') teamId: string,
+        @IdParam('teamId') teamId: string,
         @CurrentUser() userId: string
     ){
         return teamService.generateInviteCode(teamId, userId);
@@ -98,7 +98,7 @@ export default class TeamController extends AuthenticatedController {
     @Route(teamRoutes.deleteInviteCode)
     @Middleware(teamScoped(Resource.TEAM))
     async deleteInviteCode(
-        @Param('teamId') teamId: string,
+        @IdParam('teamId') teamId: string,
         @CurrentUser() userId: string
     ){
         await teamService.deleteInviteCode(teamId, userId);
@@ -107,7 +107,7 @@ export default class TeamController extends AuthenticatedController {
     @Route(teamRoutes.getMyPermissions)
     @Middleware(teamMember)
     getMyPermissions(
-        @Param('teamId') teamId: string,
+        @IdParam('teamId') teamId: string,
         @CurrentUser() userId: string
     ){
         return teamService.getMyPermissions(teamId, userId);
@@ -116,7 +116,7 @@ export default class TeamController extends AuthenticatedController {
     @Route(teamRoutes.leave)
     @Middleware(teamMember)
     async leave(
-        @Param('teamId') teamId: string,
+        @IdParam('teamId') teamId: string,
         @CurrentUser() userId: string
     ){
         await teamService.leave(teamId, userId);

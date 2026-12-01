@@ -1,5 +1,5 @@
 import { Route } from '@pollium/readable/http/Controller';
-import { Body, Pagination, Param, type Page } from '@pollium/readable/http/params';
+import { Body, Pagination, IdParam, type Page } from '@pollium/readable/http/params';
 import { Middleware } from '@pollium/readable/http/middleware';
 import { AuthenticatedController } from '@pollium/readable/auth/guards';
 import { teamScoped } from '@modules/team/guards/team-scoped';
@@ -12,7 +12,7 @@ import type { UpdateTeamMemberInput } from '@volt/contracts/modules/team/http';
 export default class TeamMemberController extends AuthenticatedController {
     @Route(teamMemberRoutes.list)
     listByTeamId(
-        @Param('teamId') teamId: string,
+        @IdParam('teamId') teamId: string,
         @Pagination(TEAM_MEMBER_PAGE) page: Page
     ){
         return teamMemberService.listByTeamId(teamId, page);
@@ -20,16 +20,16 @@ export default class TeamMemberController extends AuthenticatedController {
 
     @Route(teamMemberRoutes.get)
     getById(
-        @Param('teamId') teamId: string,
-        @Param('teamMemberId') teamMemberId: string
+        @IdParam('teamId') teamId: string,
+        @IdParam('teamMemberId') teamMemberId: string
     ) {
         return teamMemberService.getById(teamId, teamMemberId);
     }
 
     @Route(teamMemberRoutes.update)
     updateById(
-        @Param('teamId') teamId: string,
-        @Param('teamMemberId') teamMemberId: string,
+        @IdParam('teamId') teamId: string,
+        @IdParam('teamMemberId') teamMemberId: string,
         @Body() input: UpdateTeamMemberInput
     ){
         return teamMemberService.updateById(teamId, teamMemberId, input);
@@ -37,8 +37,8 @@ export default class TeamMemberController extends AuthenticatedController {
 
     @Route(teamMemberRoutes.remove)
     async deleteById(
-        @Param('teamId') teamId: string,
-        @Param('memberId') memberId: string
+        @IdParam('teamId') teamId: string,
+        @IdParam('memberId') memberId: string
     ){
         await teamMemberService.deleteById(teamId, memberId);
     }

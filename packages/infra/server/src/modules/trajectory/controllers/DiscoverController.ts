@@ -1,5 +1,5 @@
 import BaseController, { Route } from '@pollium/readable/http/Controller';
-import { Pagination, Param, Query, type Page } from '@pollium/readable/http/params';
+import { Pagination, IdParam, Query, type Page } from '@pollium/readable/http/params';
 import trajectoryCatalogService, { TRAJECTORY_PAGE } from '@modules/trajectory/services/trajectory/TrajectoryCatalogService';
 import { trajectoryRoutes } from '@volt/contracts/modules/trajectory/routes';
 
@@ -7,7 +7,7 @@ import { trajectoryRoutes } from '@volt/contracts/modules/trajectory/routes';
 export default class DiscoverController extends BaseController {
     @Route(trajectoryRoutes.discoverListPublicTrajectories)
     discoverListPublicTeamTrajectories(
-        @Param('teamId') teamId: string,
+        @IdParam('teamId') teamId: string,
         @Pagination(TRAJECTORY_PAGE) page: Page,
         @Query('search') search?: string
     ){

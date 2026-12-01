@@ -1,5 +1,5 @@
 import BaseController, { Route, Status } from '@pollium/readable/http/Controller';
-import { Body, Header, Param, Query, Req } from '@pollium/readable/http/params';
+import { Body, Header, IdParam, Param, Query, Req } from '@pollium/readable/http/params';
 import { RawResponse } from '@pollium/readable/http/responses';
 import { ClusterDaemonErrors } from '@volt/contracts/modules/cluster/errors';
 import teamClusterObjectStoreProxyService from '@modules/cluster/services/object-gateway/TeamClusterObjectStoreProxyService';
@@ -66,7 +66,7 @@ export default class ClusterObjectStoreProxyController extends BaseController {
 
     @Route(route('GET', BUCKET_PATH))
     async list(
-        @Param('ownerClusterId') ownerClusterId: string,
+        @IdParam('ownerClusterId') ownerClusterId: string,
         @Param('bucket') bucket: string,
         @Header(TEAM_CLUSTER_OBJECT_STORE_DAEMON_ID_HEADER) daemonId: string | undefined,
         @Header(TEAM_CLUSTER_OBJECT_STORE_DAEMON_PASSWORD_HEADER) daemonPassword: string | undefined,
@@ -84,7 +84,7 @@ export default class ClusterObjectStoreProxyController extends BaseController {
 
     @Route(route('DELETE', BUCKET_PATH))
     async deletePrefix(
-        @Param('ownerClusterId') ownerClusterId: string,
+        @IdParam('ownerClusterId') ownerClusterId: string,
         @Param('bucket') bucket: string,
         @Header(TEAM_CLUSTER_OBJECT_STORE_DAEMON_ID_HEADER) daemonId: string | undefined,
         @Header(TEAM_CLUSTER_OBJECT_STORE_DAEMON_PASSWORD_HEADER) daemonPassword: string | undefined,
@@ -111,7 +111,7 @@ export default class ClusterObjectStoreProxyController extends BaseController {
 
     @Route(route('HEAD', OBJECT_PATH))
     async head(
-        @Param('ownerClusterId') ownerClusterId: string,
+        @IdParam('ownerClusterId') ownerClusterId: string,
         @Param('bucket') bucket: string,
         @Param('*') objectKey: string,
         @Header(TEAM_CLUSTER_OBJECT_STORE_DAEMON_ID_HEADER) daemonId: string | undefined,
@@ -131,7 +131,7 @@ export default class ClusterObjectStoreProxyController extends BaseController {
 
     @Route(route('GET', OBJECT_PATH))
     async read(
-        @Param('ownerClusterId') ownerClusterId: string,
+        @IdParam('ownerClusterId') ownerClusterId: string,
         @Param('bucket') bucket: string,
         @Param('*') objectKey: string,
         @Header(TEAM_CLUSTER_OBJECT_STORE_DAEMON_ID_HEADER) daemonId: string | undefined,
@@ -161,7 +161,7 @@ export default class ClusterObjectStoreProxyController extends BaseController {
     @Route(route('PUT', OBJECT_PATH), { body: 'stream' })
     @Status(201)
     async write(
-        @Param('ownerClusterId') ownerClusterId: string,
+        @IdParam('ownerClusterId') ownerClusterId: string,
         @Param('bucket') bucket: string,
         @Param('*') objectKey: string,
         @Header(TEAM_CLUSTER_OBJECT_STORE_DAEMON_ID_HEADER) daemonId: string | undefined,
@@ -185,7 +185,7 @@ export default class ClusterObjectStoreProxyController extends BaseController {
 
     @Route(route('DELETE', OBJECT_PATH))
     async delete(
-        @Param('ownerClusterId') ownerClusterId: string,
+        @IdParam('ownerClusterId') ownerClusterId: string,
         @Param('bucket') bucket: string,
         @Param('*') objectKey: string,
         @Header(TEAM_CLUSTER_OBJECT_STORE_DAEMON_ID_HEADER) daemonId: string | undefined,

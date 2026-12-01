@@ -1,5 +1,5 @@
 import { Route, Status } from '@pollium/readable/http/Controller';
-import { Body, Pagination, Param, Query, type Page } from '@pollium/readable/http/params';
+import { Body, Pagination, IdParam, Param, Query, type Page } from '@pollium/readable/http/params';
 import { Middleware } from '@pollium/readable/http/middleware';
 import { RawResponse } from '@pollium/readable/http/responses';
 import { AuthenticatedController } from '@pollium/readable/auth/guards';
@@ -27,7 +27,7 @@ export default class WhiteboardController extends AuthenticatedController {
     @Route(whiteboardRoutes.create)
     @Status(201)
     createWhiteboard(
-        @Param('teamId') teamId: string,
+        @IdParam('teamId') teamId: string,
         @CurrentUser() userId: string,
         @Body() input: CreateWhiteboardInput
     ){
@@ -36,7 +36,7 @@ export default class WhiteboardController extends AuthenticatedController {
 
     @Route(whiteboardRoutes.list)
     listWhiteboards(
-        @Param('teamId') teamId: string,
+        @IdParam('teamId') teamId: string,
         @Pagination(WHITEBOARD_PAGE) page: Page,
         @Query('folderId') folderId?: string
     ){
@@ -45,7 +45,7 @@ export default class WhiteboardController extends AuthenticatedController {
 
     @Route(whiteboardRoutes.listFolders)
     listFolders(
-        @Param('teamId') teamId: string,
+        @IdParam('teamId') teamId: string,
         @Pagination(WHITEBOARD_FOLDER_PAGE) page: Page,
         @Query('parentId') parentId?: string
     ){
@@ -54,8 +54,8 @@ export default class WhiteboardController extends AuthenticatedController {
 
     @Route(whiteboardRoutes.getFolder)
     getFolder(
-        @Param('teamId') teamId: string,
-        @Param('folderId') folderId: string
+        @IdParam('teamId') teamId: string,
+        @IdParam('folderId') folderId: string
     ){
         return whiteboardFolderService.getFolder(teamId, folderId);
     }
@@ -63,7 +63,7 @@ export default class WhiteboardController extends AuthenticatedController {
     @Route(whiteboardRoutes.createFolder)
     @Status(201)
     createFolder(
-        @Param('teamId') teamId: string,
+        @IdParam('teamId') teamId: string,
         @CurrentUser() userId: string,
         @Body() input: CreateWhiteboardFolderInput
     ){
@@ -72,8 +72,8 @@ export default class WhiteboardController extends AuthenticatedController {
 
     @Route(whiteboardRoutes.updateFolder)
     updateFolder(
-        @Param('teamId') teamId: string,
-        @Param('folderId') folderId: string,
+        @IdParam('teamId') teamId: string,
+        @IdParam('folderId') folderId: string,
         @Body() input: UpdateWhiteboardFolderInput
     ){
         return whiteboardFolderService.updateFolder(teamId, folderId, input);
@@ -81,8 +81,8 @@ export default class WhiteboardController extends AuthenticatedController {
 
     @Route(whiteboardRoutes.removeFolder)
     removeFolder(
-        @Param('teamId') teamId: string,
-        @Param('folderId') folderId: string,
+        @IdParam('teamId') teamId: string,
+        @IdParam('folderId') folderId: string,
         @CurrentUser() userId: string
     ){
         return whiteboardFolderService.deleteFolder(teamId, folderId, userId);
@@ -90,16 +90,16 @@ export default class WhiteboardController extends AuthenticatedController {
 
     @Route(whiteboardRoutes.get)
     getWhiteboard(
-        @Param('teamId') teamId: string,
-        @Param('whiteboardId') whiteboardId: string
+        @IdParam('teamId') teamId: string,
+        @IdParam('whiteboardId') whiteboardId: string
     ){
         return whiteboardService.getWhiteboard(teamId, whiteboardId);
     }
 
     @Route(whiteboardRoutes.update)
     updateWhiteboard(
-        @Param('teamId') teamId: string,
-        @Param('whiteboardId') whiteboardId: string,
+        @IdParam('teamId') teamId: string,
+        @IdParam('whiteboardId') whiteboardId: string,
         @CurrentUser() userId: string,
         @Body() input: UpdateWhiteboardInput
     ) {
@@ -108,8 +108,8 @@ export default class WhiteboardController extends AuthenticatedController {
 
     @Route(whiteboardRoutes.remove)
     deleteWhiteboard(
-        @Param('teamId') teamId: string,
-        @Param('whiteboardId') whiteboardId: string,
+        @IdParam('teamId') teamId: string,
+        @IdParam('whiteboardId') whiteboardId: string,
         @CurrentUser() userId: string
     ){
         return whiteboardService.deleteWhiteboard(teamId, whiteboardId, userId);
@@ -117,8 +117,8 @@ export default class WhiteboardController extends AuthenticatedController {
 
     @Route(whiteboardRoutes.move)
     moveWhiteboard(
-        @Param('teamId') teamId: string,
-        @Param('whiteboardId') whiteboardId: string,
+        @IdParam('teamId') teamId: string,
+        @IdParam('whiteboardId') whiteboardId: string,
         @Body() input: MoveWhiteboardInput
     ){
         return whiteboardService.moveWhiteboard(teamId, whiteboardId, input.folderId);
@@ -126,8 +126,8 @@ export default class WhiteboardController extends AuthenticatedController {
 
     @Route(whiteboardRoutes.getState)
     async getWhiteboardState(
-        @Param('teamId') teamId: string,
-        @Param('whiteboardId') whiteboardId: string
+        @IdParam('teamId') teamId: string,
+        @IdParam('whiteboardId') whiteboardId: string
     ): Promise<RawResponse>{
         return new RawResponse(await whiteboardService.getWhiteboardState(teamId, whiteboardId), 'application/json', 200, {
             'cache-control': 'no-cache'
@@ -136,8 +136,8 @@ export default class WhiteboardController extends AuthenticatedController {
 
     @Route(whiteboardRoutes.saveState, { bodyLimit: STATE_BODY_LIMIT })
     saveWhiteboardState(
-        @Param('teamId') teamId: string,
-        @Param('whiteboardId') whiteboardId: string,
+        @IdParam('teamId') teamId: string,
+        @IdParam('whiteboardId') whiteboardId: string,
         @CurrentUser() userId: string,
         @Body() state: SaveWhiteboardStateInput
     ) {
@@ -147,8 +147,8 @@ export default class WhiteboardController extends AuthenticatedController {
     @Route(whiteboardRoutes.uploadAsset)
     @Status(201)
     uploadWhiteboardAsset(
-        @Param('teamId') teamId: string,
-        @Param('whiteboardId') whiteboardId: string,
+        @IdParam('teamId') teamId: string,
+        @IdParam('whiteboardId') whiteboardId: string,
         @CurrentUser() userId: string,
         @Body() input: UploadWhiteboardAssetInput
     ) {
@@ -157,8 +157,8 @@ export default class WhiteboardController extends AuthenticatedController {
 
     @Route(whiteboardRoutes.getAsset)
     async getWhiteboardAsset(
-        @Param('teamId') teamId: string,
-        @Param('whiteboardId') whiteboardId: string,
+        @IdParam('teamId') teamId: string,
+        @IdParam('whiteboardId') whiteboardId: string,
         @Param('assetId') assetId: string
     ): Promise<RawResponse> {
         const asset = await whiteboardService.getWhiteboardAsset(teamId, whiteboardId, assetId);

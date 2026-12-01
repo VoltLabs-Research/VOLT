@@ -1,5 +1,5 @@
 import { Route, Status } from '@pollium/readable/http/Controller';
-import { Body, Pagination, Param, Query, type Page } from '@pollium/readable/http/params';
+import { Body, Pagination, IdParam, Query, type Page } from '@pollium/readable/http/params';
 import { Middleware } from '@pollium/readable/http/middleware';
 import { AuthenticatedController } from '@pollium/readable/auth/guards';
 import { CurrentUser } from '@pollium/readable/auth/params';
@@ -17,7 +17,7 @@ import { AIErrors } from '@volt/contracts/modules/ai/errors';
 export default class AiController extends AuthenticatedController {
     @Route(aiRoutes.listConversations)
     listConversations(
-        @Param('teamId') teamId: string,
+        @IdParam('teamId') teamId: string,
         @CurrentUser() userId: string,
         @Pagination(CONVERSATION_PAGE) page: Page,
         @Query('includeArchived') includeArchived?: string
@@ -32,7 +32,7 @@ export default class AiController extends AuthenticatedController {
     @Route(aiRoutes.createConversation)
     @Status(201)
     createConversation(
-        @Param('teamId') teamId: string,
+        @IdParam('teamId') teamId: string,
         @CurrentUser() userId: string,
         @Body() input: CreateAIConversationInput
     ) {
@@ -44,8 +44,8 @@ export default class AiController extends AuthenticatedController {
 
     @Route(aiRoutes.getConversation)
     getConversation(
-        @Param('teamId') teamId: string,
-        @Param('conversationId') conversationId: string,
+        @IdParam('teamId') teamId: string,
+        @IdParam('conversationId') conversationId: string,
         @CurrentUser() userId: string
     ) {
         return conversationService.owned({
@@ -57,8 +57,8 @@ export default class AiController extends AuthenticatedController {
 
     @Route(aiRoutes.updateConversation)
     updateConversation(
-        @Param('teamId') teamId: string,
-        @Param('conversationId') conversationId: string,
+        @IdParam('teamId') teamId: string,
+        @IdParam('conversationId') conversationId: string,
         @CurrentUser() userId: string,
         @Body() input: UpdateAIConversationInput
     ) {
@@ -71,8 +71,8 @@ export default class AiController extends AuthenticatedController {
 
     @Route(aiRoutes.deleteConversation)
     async deleteConversation(
-        @Param('teamId') teamId: string,
-        @Param('conversationId') conversationId: string,
+        @IdParam('teamId') teamId: string,
+        @IdParam('conversationId') conversationId: string,
         @CurrentUser() userId: string
     ) {
         const conversation = await conversationService.owned({
@@ -90,8 +90,8 @@ export default class AiController extends AuthenticatedController {
 
     @Route(aiRoutes.listMessages)
     listMessages(
-        @Param('teamId') teamId: string,
-        @Param('conversationId') conversationId: string,
+        @IdParam('teamId') teamId: string,
+        @IdParam('conversationId') conversationId: string,
         @CurrentUser() userId: string,
         @Pagination(MESSAGE_PAGE) page: Page
     ) {
@@ -104,8 +104,8 @@ export default class AiController extends AuthenticatedController {
 
     @Route(aiRoutes.compactConversation)
     async compactConversation(
-        @Param('teamId') teamId: string,
-        @Param('conversationId') conversationId: string,
+        @IdParam('teamId') teamId: string,
+        @IdParam('conversationId') conversationId: string,
         @CurrentUser() userId: string
     ) {
         const conversation = await conversationService.owned({

@@ -1,5 +1,6 @@
 import Trajectory from '@modules/trajectory/models/Trajectory';
 import type { MiddlewareFn } from '@pollium/readable/http/middleware';
+import { parseId } from '@pollium/readable/http/params';
 import { TrajectoryErrors } from '@volt/contracts/modules/trajectory/errors';
 
 // The team guard checks the caller against the path's team; this one makes the path's trajectory
@@ -11,7 +12,7 @@ export const trajectoryOfTeam: MiddlewareFn = async (req) => {
     if (!teamId) throw TrajectoryErrors.NotFound();
 
     const owned = await Trajectory.existsBy({
-        id: trajectoryId,
+        id: parseId(trajectoryId),
         team: teamId
     });
     if (!owned) throw TrajectoryErrors.NotFound();

@@ -1,5 +1,5 @@
 import BaseController, { Route, Status } from '@pollium/readable/http/Controller';
-import { Body, Header, Param } from '@pollium/readable/http/params';
+import { Body, Header, IdParam, Param } from '@pollium/readable/http/params';
 import { RawResponse } from '@pollium/readable/http/responses';
 import clusterObjectTransferService from '@modules/cluster/services/object-store/ClusterObjectTransferService';
 import {
@@ -19,7 +19,7 @@ export default class ClusterObjectController extends BaseController {
     @Route(clusterObjectRoutes.write, { body: 'stream' })
     @Status(201)
     async write(
-        @Param('teamId') teamId: string,
+        @IdParam('teamId') teamId: string,
         @Param('token') token: string,
         @Body() body: Readable,
         @Header('content-length') contentLength?: string,
@@ -40,7 +40,7 @@ export default class ClusterObjectController extends BaseController {
 
     @Route(clusterObjectRoutes.readHead)
     async readHead(
-        @Param('teamId') teamId: string,
+        @IdParam('teamId') teamId: string,
         @Param('token') token: string
     ): Promise<RawResponse>{
         try {
@@ -54,7 +54,7 @@ export default class ClusterObjectController extends BaseController {
 
     @Route(clusterObjectRoutes.read)
     async read(
-        @Param('teamId') teamId: string,
+        @IdParam('teamId') teamId: string,
         @Param('token') token: string,
         @Header('range') range?: string
     ): Promise<RawResponse>{

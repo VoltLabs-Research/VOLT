@@ -1,5 +1,5 @@
 import { Route, Status } from '@pollium/readable/http/Controller';
-import { Body, Pagination, Param, Query, Reply, Req, type Page } from '@pollium/readable/http/params';
+import { Body, Pagination, IdParam, Query, Reply, Req, type Page } from '@pollium/readable/http/params';
 import { Middleware } from '@pollium/readable/http/middleware';
 import { AuthenticatedController } from '@pollium/readable/auth/guards';
 import { CurrentUser } from '@pollium/readable/auth/params';
@@ -32,7 +32,7 @@ const notebookDocument = (input: unknown): IValidation<unknown> => ({
 export default class ScriptingController extends AuthenticatedController {
     @Route(scriptingRoutes.listNotebooks)
     listNotebooks(
-        @Param('teamId') teamId: string,
+        @IdParam('teamId') teamId: string,
         @Pagination(SCRIPTING_NOTEBOOK_PAGE) page: Page,
         @Query('trajectoryId') trajectoryId?: string,
         @Query('scope') scope?: ScriptingNotebookScope
@@ -47,7 +47,7 @@ export default class ScriptingController extends AuthenticatedController {
     @Route(scriptingRoutes.createNotebook)
     @Status(201)
     createNotebook(
-        @Param('teamId') teamId: string,
+        @IdParam('teamId') teamId: string,
         @CurrentUser() userId: string,
         @Body() input: CreateScriptingNotebookInput
     ) {
@@ -61,8 +61,8 @@ export default class ScriptingController extends AuthenticatedController {
 
     @Route(scriptingRoutes.updateNotebook)
     updateNotebook(
-        @Param('teamId') teamId: string,
-        @Param('notebookId') notebookId: string,
+        @IdParam('teamId') teamId: string,
+        @IdParam('notebookId') notebookId: string,
         @Body() input: UpdateScriptingNotebookInput
     ) {
         return scriptingService.updateNotebook({
@@ -76,8 +76,8 @@ export default class ScriptingController extends AuthenticatedController {
 
     @Route(scriptingRoutes.getNotebook)
     getNotebook(
-        @Param('teamId') teamId: string,
-        @Param('notebookId') notebookId: string
+        @IdParam('teamId') teamId: string,
+        @IdParam('notebookId') notebookId: string
     ) {
         return scriptingService.getNotebook({
             teamId,
@@ -87,8 +87,8 @@ export default class ScriptingController extends AuthenticatedController {
 
     @Route(scriptingRoutes.saveNotebookContent, { bodyLimit: NOTEBOOK_DOCUMENT_LIMIT })
     saveNotebookContent(
-        @Param('teamId') teamId: string,
-        @Param('notebookId') notebookId: string,
+        @IdParam('teamId') teamId: string,
+        @IdParam('notebookId') notebookId: string,
         @Body(notebookDocument) content: unknown
     ) {
         return scriptingService.saveNotebookContent({
@@ -100,8 +100,8 @@ export default class ScriptingController extends AuthenticatedController {
 
     @Route(scriptingRoutes.createNotebookKernel)
     createNotebookKernel(
-        @Param('teamId') teamId: string,
-        @Param('notebookId') notebookId: string,
+        @IdParam('teamId') teamId: string,
+        @IdParam('notebookId') notebookId: string,
         @CurrentUser() userId: string
     ) {
         return notebookKernelService.createEnvironment({
@@ -113,8 +113,8 @@ export default class ScriptingController extends AuthenticatedController {
 
     @Route(scriptingRoutes.removeNotebook)
     async removeNotebook(
-        @Param('teamId') teamId: string,
-        @Param('notebookId') notebookId: string
+        @IdParam('teamId') teamId: string,
+        @IdParam('notebookId') notebookId: string
     ){
         await scriptingService.deleteNotebook({
             teamId,
@@ -125,8 +125,8 @@ export default class ScriptingController extends AuthenticatedController {
     // The session answers carry the cookie the Jupyter proxy reads on the websocket upgrade.
     @Route(scriptingRoutes.getSessionStatus)
     async getSessionStatus(
-        @Param('teamId') teamId: string,
-        @Param('notebookId') notebookId: string,
+        @IdParam('teamId') teamId: string,
+        @IdParam('notebookId') notebookId: string,
         @CurrentUser() userId: string,
         @Req() req: FastifyRequest,
         @Reply() reply: FastifyReply
@@ -146,8 +146,8 @@ export default class ScriptingController extends AuthenticatedController {
 
     @Route(scriptingRoutes.deleteSession)
     async deleteSession(
-        @Param('teamId') teamId: string,
-        @Param('notebookId') notebookId: string,
+        @IdParam('teamId') teamId: string,
+        @IdParam('notebookId') notebookId: string,
         @Req() req: FastifyRequest,
         @Reply() reply: FastifyReply
     ) {
@@ -166,7 +166,7 @@ export default class ScriptingController extends AuthenticatedController {
     @Route(scriptingRoutes.createJupyterSession)
     @Status(201)
     async createJupyterSession(
-        @Param('teamId') teamId: string,
+        @IdParam('teamId') teamId: string,
         @CurrentUser() userId: string,
         @Body() input: CreateScriptingJupyterSessionInput,
         @Req() req: FastifyRequest,

@@ -5,6 +5,7 @@ import type TeamRole from '@modules/team/models/TeamRole';
 import { AuthenticationType } from '@shared/contracts/types/Principal';
 import logger from '@shared/logger';
 import type { MiddlewareFn } from '@pollium/readable/http/middleware';
+import { parseId } from '@pollium/readable/http/params';
 import type { FastifyRequest } from 'fastify';
 import { RbacErrors, TeamErrors } from '@volt/contracts/modules/team/errors';
 import { AuthErrors } from '@volt/contracts/modules/auth/errors';
@@ -28,10 +29,14 @@ const rolePermissions = (role?: TeamRole | null): string[] => {
         ?? [];
 };
 
-// Only the path names the team: a handler reads its team from @Param('teamId') and nowhere else, so
-// the team checked here is the team the handler acts on, whatever a body or query says.
-const requestTeamId = (req: FastifyRequest): string | undefined =>
-    (req.params as Record<string, string | undefined>).teamId || undefined;
+// Only the path names the team: a handler reads its team from @IdParam('teamId') and nowhere else, so
+// the team checked here is the team the handler acts on, whatever a body or query says. A team id
+// that is not one is the request's fault, as the handler's @IdParam would say, not a membership to
+// refuse.
+const requestTeamId = (req: FastifyRequest): string | undefined => {
+    const teamId = (req.params as Record<string, string | undefined>).teamId;
+    return teamId ? parseId(teamId) : undefined;
+};
 
 // Lets in a member of the route's team and gives the principal that member's permissions there. A
 // secret key only ever reaches the team it belongs to.

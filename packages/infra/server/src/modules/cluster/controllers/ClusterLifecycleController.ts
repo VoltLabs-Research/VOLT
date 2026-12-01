@@ -1,5 +1,5 @@
 import BaseController, { Route } from '@pollium/readable/http/Controller';
-import { Body, Param } from '@pollium/readable/http/params';
+import { Body, IdParam } from '@pollium/readable/http/params';
 import clusterDaemonLifecycleService from '@modules/cluster/services/daemon/ClusterDaemonLifecycleService';
 import { clusterLifecycleRoutes } from '@volt/contracts/modules/cluster/routes';
 import type {
@@ -12,7 +12,7 @@ import type {
 export default class ClusterLifecycleController extends BaseController {
     @Route(clusterLifecycleRoutes.processHealthcheck)
     processHealthcheck(
-        @Param('teamClusterId') teamClusterId: string,
+        @IdParam('teamClusterId') teamClusterId: string,
         @Body() input: ProcessTeamClusterHealthcheckInput
     ){
         return clusterDaemonLifecycleService.processHealthcheck({
@@ -24,7 +24,7 @@ export default class ClusterLifecycleController extends BaseController {
 
     @Route(clusterLifecycleRoutes.generateInstallManifest)
     generateInstallManifest(
-        @Param('teamClusterId') teamClusterId: string,
+        @IdParam('teamClusterId') teamClusterId: string,
         @Body() input: GenerateTeamClusterInstallManifestInput
     ){
         return clusterDaemonLifecycleService.generateInstallManifest({

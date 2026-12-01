@@ -1,5 +1,5 @@
 import { Route, Status } from '@pollium/readable/http/Controller';
-import { Body, Pagination, Param, Query, type Page } from '@pollium/readable/http/params';
+import { Body, Pagination, IdParam, Query, type Page } from '@pollium/readable/http/params';
 import { Middleware, RateLimit } from '@pollium/readable/http/middleware';
 import { AuthenticatedController } from '@pollium/readable/auth/guards';
 import { CurrentUser } from '@pollium/readable/auth/params';
@@ -30,7 +30,7 @@ const PASSWORD_CONFIRMED_LIMIT = {
 export default class ClusterController extends AuthenticatedController {
     @Route(teamClusterRoutes.list)
     listByTeamId(
-        @Param('teamId') teamId: string,
+        @IdParam('teamId') teamId: string,
         @Pagination(TEAM_CLUSTER_PAGE) page: Page,
         @Query('search') search?: string
     ){
@@ -40,7 +40,7 @@ export default class ClusterController extends AuthenticatedController {
     @Route(teamClusterRoutes.create)
     @Status(201)
     create(
-        @Param('teamId') teamId: string,
+        @IdParam('teamId') teamId: string,
         @CurrentUser() userId: string,
         @Body() input: CreateTeamClusterInput
     ){
@@ -53,8 +53,8 @@ export default class ClusterController extends AuthenticatedController {
 
     @Route(teamClusterRoutes.getById)
     getById(
-        @Param('teamId') teamId: string,
-        @Param('teamClusterId') teamClusterId: string
+        @IdParam('teamId') teamId: string,
+        @IdParam('teamClusterId') teamClusterId: string
     ){
         return clusterService.getById({
             teamId,
@@ -64,8 +64,8 @@ export default class ClusterController extends AuthenticatedController {
 
     @Route(teamClusterRoutes.getRuntimeSnapshot)
     getRuntimeSnapshot(
-        @Param('teamId') teamId: string,
-        @Param('teamClusterId') teamClusterId: string
+        @IdParam('teamId') teamId: string,
+        @IdParam('teamClusterId') teamClusterId: string
     ){
         return clusterRuntimeSettingsService.getRuntimeSnapshot({
             teamId,
@@ -75,8 +75,8 @@ export default class ClusterController extends AuthenticatedController {
 
     @Route(teamClusterRoutes.updateQueueConcurrency)
     updateQueueConcurrency(
-        @Param('teamId') teamId: string,
-        @Param('teamClusterId') teamClusterId: string,
+        @IdParam('teamId') teamId: string,
+        @IdParam('teamClusterId') teamClusterId: string,
         @Body() input: UpdateTeamClusterQueueConcurrencyInput
     ){
         return clusterRuntimeSettingsService.updateQueueConcurrency({
@@ -89,8 +89,8 @@ export default class ClusterController extends AuthenticatedController {
 
     @Route(teamClusterRoutes.updateRole)
     updateRole(
-        @Param('teamId') teamId: string,
-        @Param('teamClusterId') teamClusterId: string,
+        @IdParam('teamId') teamId: string,
+        @IdParam('teamClusterId') teamClusterId: string,
         @CurrentUser() userId: string,
         @Body() input: UpdateTeamClusterRoleInput
     ){
@@ -104,8 +104,8 @@ export default class ClusterController extends AuthenticatedController {
 
     @Route(teamClusterRoutes.listTransferJobs)
     listTransferJobs(
-        @Param('teamId') teamId: string,
-        @Param('teamClusterId') teamClusterId: string,
+        @IdParam('teamId') teamId: string,
+        @IdParam('teamClusterId') teamClusterId: string,
         @Pagination(CLUSTER_TRANSFER_JOB_PAGE) page: Page,
         @Query('state') state?: ClusterTransferJobState
     ){
@@ -118,8 +118,8 @@ export default class ClusterController extends AuthenticatedController {
 
     @Route(teamClusterRoutes.createTransferRequest)
     createTransferRequest(
-        @Param('teamId') teamId: string,
-        @Param('teamClusterId') teamClusterId: string,
+        @IdParam('teamId') teamId: string,
+        @IdParam('teamClusterId') teamClusterId: string,
         @CurrentUser() userId: string,
         @Body() input: CreateTeamClusterTransferRequestInput
     ){
@@ -133,8 +133,8 @@ export default class ClusterController extends AuthenticatedController {
 
     @Route(teamClusterRoutes.getResourceLimits)
     getResourceLimits(
-        @Param('teamId') teamId: string,
-        @Param('teamClusterId') teamClusterId: string
+        @IdParam('teamId') teamId: string,
+        @IdParam('teamClusterId') teamClusterId: string
     ){
         return clusterRuntimeSettingsService.getResourceLimits({
             teamId,
@@ -145,8 +145,8 @@ export default class ClusterController extends AuthenticatedController {
     @Route(teamClusterRoutes.createRemoteAccessSession)
     @RateLimit(PASSWORD_CONFIRMED_LIMIT)
     createRemoteAccessSession(
-        @Param('teamId') teamId: string,
-        @Param('teamClusterId') teamClusterId: string,
+        @IdParam('teamId') teamId: string,
+        @IdParam('teamClusterId') teamClusterId: string,
         @CurrentUser() userId: string,
         @Body() input: CreateTeamClusterRemoteAccessSessionInput
     ){
@@ -161,8 +161,8 @@ export default class ClusterController extends AuthenticatedController {
 
     @Route(teamClusterRoutes.listRemoteExplorerEntries)
     listRemoteExplorerEntries(
-        @Param('teamId') teamId: string,
-        @Param('teamClusterId') teamClusterId: string,
+        @IdParam('teamId') teamId: string,
+        @IdParam('teamClusterId') teamClusterId: string,
         @CurrentUser() userId: string,
         @Query('sessionId') sessionId: string,
         @Query('target') target: TeamClusterRemoteAccessTarget,
@@ -180,8 +180,8 @@ export default class ClusterController extends AuthenticatedController {
 
     @Route(teamClusterRoutes.getRemoteExplorerNode)
     getRemoteExplorerNode(
-        @Param('teamId') teamId: string,
-        @Param('teamClusterId') teamClusterId: string,
+        @IdParam('teamId') teamId: string,
+        @IdParam('teamClusterId') teamClusterId: string,
         @CurrentUser() userId: string,
         @Query('sessionId') sessionId: string,
         @Query('target') target: TeamClusterRemoteAccessTarget,
@@ -199,8 +199,8 @@ export default class ClusterController extends AuthenticatedController {
 
     @Route(teamClusterRoutes.downloadRemoteExplorerObject)
     downloadRemoteExplorerObject(
-        @Param('teamId') teamId: string,
-        @Param('teamClusterId') teamClusterId: string,
+        @IdParam('teamId') teamId: string,
+        @IdParam('teamClusterId') teamClusterId: string,
         @CurrentUser() userId: string,
         @Query('sessionId') sessionId: string,
         @Query('target') target: TeamClusterRemoteAccessTarget,
@@ -218,8 +218,8 @@ export default class ClusterController extends AuthenticatedController {
 
     @Route(teamClusterRoutes.regenerateEnrollmentToken)
     regenerateEnrollmentToken(
-        @Param('teamId') teamId: string,
-        @Param('teamClusterId') teamClusterId: string,
+        @IdParam('teamId') teamId: string,
+        @IdParam('teamClusterId') teamClusterId: string,
         @CurrentUser() userId: string
     ){
         return clusterService.regenerateEnrollmentToken({
@@ -232,8 +232,8 @@ export default class ClusterController extends AuthenticatedController {
     @Route(teamClusterRoutes.revealCredentials)
     @RateLimit(PASSWORD_CONFIRMED_LIMIT)
     revealCredentials(
-        @Param('teamId') teamId: string,
-        @Param('teamClusterId') teamClusterId: string,
+        @IdParam('teamId') teamId: string,
+        @IdParam('teamClusterId') teamClusterId: string,
         @CurrentUser() userId: string,
         @Body() input: RevealTeamClusterCredentialsInput
     ){
@@ -248,8 +248,8 @@ export default class ClusterController extends AuthenticatedController {
     @Route(teamClusterRoutes.deleteById)
     @RateLimit(PASSWORD_CONFIRMED_LIMIT)
     deleteById(
-        @Param('teamId') teamId: string,
-        @Param('teamClusterId') teamClusterId: string,
+        @IdParam('teamId') teamId: string,
+        @IdParam('teamClusterId') teamClusterId: string,
         @CurrentUser() userId: string,
         @Body() input: DeleteTeamClusterInput
     ){

@@ -1,5 +1,5 @@
 import { Route } from '@pollium/readable/http/Controller';
-import { Pagination, Param, Query, type Page } from '@pollium/readable/http/params';
+import { Pagination, IdParam, Query, type Page } from '@pollium/readable/http/params';
 import { Middleware } from '@pollium/readable/http/middleware';
 import { AuthenticatedController } from '@pollium/readable/auth/guards';
 import { teamScoped } from '@modules/team/guards/team-scoped';
@@ -12,7 +12,7 @@ import { simulationCellRoutes } from '@volt/contracts/modules/simulation-cell/ro
 export default class SimulationCellController extends AuthenticatedController {
     @Route(simulationCellRoutes.list)
     list(
-        @Param('teamId') teamId: string,
+        @IdParam('teamId') teamId: string,
         @Pagination(SIMULATION_CELL_PAGE) page: Page,
         @Query('trajectoryId') trajectoryId?: string,
         @Query('timestep') timestep?: string
@@ -26,8 +26,8 @@ export default class SimulationCellController extends AuthenticatedController {
 
     @Route(simulationCellRoutes.getByTrajectory)
     getByTrajectory(
-        @Param('teamId') teamId: string,
-        @Param('trajectoryId') trajectoryId: string,
+        @IdParam('teamId') teamId: string,
+        @IdParam('trajectoryId') trajectoryId: string,
         @Query('timestep') timestep: string | undefined
     ) {
         return simulationCellService.getByTrajectory({
@@ -39,8 +39,8 @@ export default class SimulationCellController extends AuthenticatedController {
 
     @Route(simulationCellRoutes.get)
     getById(
-        @Param('teamId') teamId: string,
-        @Param('simulationCellId') simulationCellId: string
+        @IdParam('teamId') teamId: string,
+        @IdParam('simulationCellId') simulationCellId: string
     ) {
         return simulationCellService.getById(teamId, simulationCellId);
     }

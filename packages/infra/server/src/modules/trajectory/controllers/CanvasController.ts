@@ -1,5 +1,5 @@
 import BaseController, { Route } from '@pollium/readable/http/Controller';
-import { Header, Pagination, Param, Query, Reply, type Page } from '@pollium/readable/http/params';
+import { Header, Pagination, IdParam, Param, Query, Reply, type Page } from '@pollium/readable/http/params';
 import { Middleware } from '@pollium/readable/http/middleware';
 import { OptionalAuthenticatedRoute } from '@pollium/readable/auth/guards';
 import { CurrentPrincipal } from '@pollium/readable/auth/params';
@@ -61,7 +61,7 @@ const particleFilterInput = (trajectoryId: string, userId: string | undefined, q
 export default class CanvasController extends BaseController {
     @Route(trajectoryRoutes.canvasBootstrap)
     canvasBootstrap(
-        @Param('trajectoryId') trajectoryId: string,
+        @IdParam('trajectoryId') trajectoryId: string,
         @CurrentPrincipal() principal?: Principal
     ){
         return publicCanvasService.bootstrap({
@@ -71,7 +71,7 @@ export default class CanvasController extends BaseController {
 
     @Route(trajectoryRoutes.canvasTrajectory)
     canvasTrajectory(
-        @Param('trajectoryId') trajectoryId: string,
+        @IdParam('trajectoryId') trajectoryId: string,
         @CurrentPrincipal() principal?: Principal
     ){
         return publicCanvasService.trajectory({
@@ -81,7 +81,7 @@ export default class CanvasController extends BaseController {
 
     @Route(trajectoryRoutes.canvasPreview)
     async canvasPreview(
-        @Param('trajectoryId') trajectoryId: string,
+        @IdParam('trajectoryId') trajectoryId: string,
         @Header('if-none-match') ifNoneMatch: string | undefined,
         @Reply() reply: FastifyReply,
         @CurrentPrincipal() principal?: Principal
@@ -95,7 +95,7 @@ export default class CanvasController extends BaseController {
 
     @Route(trajectoryRoutes.canvasAnalyses)
     canvasAnalyses(
-        @Param('trajectoryId') trajectoryId: string,
+        @IdParam('trajectoryId') trajectoryId: string,
         @Pagination(ANALYSIS_LIST_PAGE) page: Page,
         @CurrentPrincipal() principal?: Principal
     ){
@@ -106,7 +106,7 @@ export default class CanvasController extends BaseController {
 
     @Route(trajectoryRoutes.canvasDump)
     canvasDump(
-        @Param('trajectoryId') trajectoryId: string,
+        @IdParam('trajectoryId') trajectoryId: string,
         @Param('timestep') timestep: string,
         @CurrentPrincipal() principal?: Principal
     ){
@@ -117,7 +117,7 @@ export default class CanvasController extends BaseController {
 
     @Route(trajectoryRoutes.canvasGlb)
     async canvasGlb(
-        @Param('trajectoryId') trajectoryId: string,
+        @IdParam('trajectoryId') trajectoryId: string,
         @Param('timestep') timestep: string,
         @Header('accept-encoding') acceptEncoding: string | undefined,
         @CurrentPrincipal() principal?: Principal
@@ -142,7 +142,7 @@ export default class CanvasController extends BaseController {
 
     @Route(trajectoryRoutes.canvasAtoms)
     async canvasAtomsBinary(
-        @Param('trajectoryId') trajectoryId: string,
+        @IdParam('trajectoryId') trajectoryId: string,
         @Param('timestep') timestep: string,
         @Query() query: AtomsQuery,
         @CurrentPrincipal() principal?: Principal
@@ -156,7 +156,7 @@ export default class CanvasController extends BaseController {
 
     @Route(trajectoryRoutes.canvasSimulationCell)
     canvasSimulationCell(
-        @Param('trajectoryId') trajectoryId: string,
+        @IdParam('trajectoryId') trajectoryId: string,
         @Query('timestep') timestep?: string,
         @CurrentPrincipal() principal?: Principal
     ){
@@ -169,7 +169,7 @@ export default class CanvasController extends BaseController {
 
     @Route(trajectoryRoutes.canvasSceneArtifacts)
     canvasSceneArtifacts(
-        @Param('trajectoryId') trajectoryId: string,
+        @IdParam('trajectoryId') trajectoryId: string,
         @Pagination(SCENE_ARTIFACT_PAGE) page: Page,
         @Query('sourceType') sourceType?: SceneArtifactSourceType,
         @Query('analysisId') analysisId?: string,
@@ -189,7 +189,7 @@ export default class CanvasController extends BaseController {
 
     @Route(trajectoryRoutes.canvasColorCodingProperties)
     canvasColorCodingProperties(
-        @Param('trajectoryId') trajectoryId: string,
+        @IdParam('trajectoryId') trajectoryId: string,
         @Query() query: ExposureQuery,
         @CurrentPrincipal() principal?: Principal
     ){
@@ -204,7 +204,7 @@ export default class CanvasController extends BaseController {
 
     @Route(trajectoryRoutes.canvasColorCodingStats)
     canvasColorCodingStats(
-        @Param('trajectoryId') trajectoryId: string,
+        @IdParam('trajectoryId') trajectoryId: string,
         @Query() query: ExposureQuery & { property: string; type: string },
         @CurrentPrincipal() principal?: Principal
     ){
@@ -221,7 +221,7 @@ export default class CanvasController extends BaseController {
 
     @Route(trajectoryRoutes.canvasColorCodingModel)
     async canvasColorCodingModel(
-        @Param('trajectoryId') trajectoryId: string,
+        @IdParam('trajectoryId') trajectoryId: string,
         @Query() query: ExposureQuery & { property: string; startValue: string; endValue: string; gradient: string },
         @CurrentPrincipal() principal?: Principal
     ){
@@ -242,7 +242,7 @@ export default class CanvasController extends BaseController {
 
     @Route(trajectoryRoutes.canvasParticleFilterProperties)
     canvasParticleFilterProperties(
-        @Param('trajectoryId') trajectoryId: string,
+        @IdParam('trajectoryId') trajectoryId: string,
         @Query() query: ExposureQuery,
         @CurrentPrincipal() principal?: Principal
     ){
@@ -257,7 +257,7 @@ export default class CanvasController extends BaseController {
 
     @Route(trajectoryRoutes.canvasParticleFilterUniqueValues)
     canvasParticleFilterUniqueValues(
-        @Param('trajectoryId') trajectoryId: string,
+        @IdParam('trajectoryId') trajectoryId: string,
         @Query() query: ExposureQuery & { property: string; maxValues?: string },
         @CurrentPrincipal() principal?: Principal
     ){
@@ -274,7 +274,7 @@ export default class CanvasController extends BaseController {
 
     @Route(trajectoryRoutes.canvasParticleFilterPreview)
     canvasParticleFilterPreview(
-        @Param('trajectoryId') trajectoryId: string,
+        @IdParam('trajectoryId') trajectoryId: string,
         @Query() query: ParticleFilterQuery,
         @CurrentPrincipal() principal?: Principal
     ){
@@ -283,7 +283,7 @@ export default class CanvasController extends BaseController {
 
     @Route(trajectoryRoutes.canvasParticleFilterModel)
     async canvasParticleFilterModel(
-        @Param('trajectoryId') trajectoryId: string,
+        @IdParam('trajectoryId') trajectoryId: string,
         @Query() query: ParticleFilterQuery,
         @CurrentPrincipal() principal?: Principal
     ){
@@ -294,8 +294,8 @@ export default class CanvasController extends BaseController {
 
     @Route(trajectoryRoutes.canvasPlugin)
     canvasPlugin(
-        @Param('trajectoryId') trajectoryId: string,
-        @Param('pluginId') pluginId: string,
+        @IdParam('trajectoryId') trajectoryId: string,
+        @IdParam('pluginId') pluginId: string,
         @CurrentPrincipal() principal?: Principal
     ){
         return publicCanvasService.plugin({
@@ -305,8 +305,8 @@ export default class CanvasController extends BaseController {
 
     @Route(trajectoryRoutes.canvasPluginListing)
     canvasPluginListing(
-        @Param('trajectoryId') trajectoryId: string,
-        @Param('pluginId') pluginId: string,
+        @IdParam('trajectoryId') trajectoryId: string,
+        @IdParam('pluginId') pluginId: string,
         @Pagination(LISTING_PAGE) page: Page,
         @Query('exposureName') exposureName?: string,
         @Query('exposureId') exposureId?: string,
@@ -325,8 +325,8 @@ export default class CanvasController extends BaseController {
 
     @Route(trajectoryRoutes.canvasSubListing)
     canvasSubListing(
-        @Param('trajectoryId') trajectoryId: string,
-        @Param('analysisId') analysisId: string,
+        @IdParam('trajectoryId') trajectoryId: string,
+        @IdParam('analysisId') analysisId: string,
         @Param('exposureId') exposureId: string,
         @Param('timestep') timestep: string,
         @Param('subListingName') subListingName: string,
@@ -345,8 +345,8 @@ export default class CanvasController extends BaseController {
 
     @Route(trajectoryRoutes.canvasExposurePanels)
     canvasExposurePanels(
-        @Param('trajectoryId') trajectoryId: string,
-        @Param('analysisId') analysisId: string,
+        @IdParam('trajectoryId') trajectoryId: string,
+        @IdParam('analysisId') analysisId: string,
         @Param('timestep') timestep: string,
         @CurrentPrincipal() principal?: Principal
     ){
@@ -360,8 +360,8 @@ export default class CanvasController extends BaseController {
 
     @Route(trajectoryRoutes.canvasExposureGlb)
     canvasExposureGlb(
-        @Param('trajectoryId') trajectoryId: string,
-        @Param('analysisId') analysisId: string,
+        @IdParam('trajectoryId') trajectoryId: string,
+        @IdParam('analysisId') analysisId: string,
         @Param('exposureId') exposureId: string,
         @Param('timestep') timestep: string,
         @Header('accept-encoding') acceptEncoding: string | undefined,
@@ -379,8 +379,8 @@ export default class CanvasController extends BaseController {
 
     @Route(trajectoryRoutes.canvasFrameLog)
     canvasFrameLog(
-        @Param('trajectoryId') trajectoryId: string,
-        @Param('analysisId') analysisId: string,
+        @IdParam('trajectoryId') trajectoryId: string,
+        @IdParam('analysisId') analysisId: string,
         @Param('timestep') timestep: string,
         @Query('afterCursor') afterCursor?: string,
         @CurrentPrincipal() principal?: Principal

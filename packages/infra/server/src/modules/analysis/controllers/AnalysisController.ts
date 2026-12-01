@@ -1,5 +1,5 @@
 import { Route, Status } from '@pollium/readable/http/Controller';
-import { Param, Query, parsePagination } from '@pollium/readable/http/params';
+import { IdParam, Param, Query, parsePagination } from '@pollium/readable/http/params';
 import { Middleware } from '@pollium/readable/http/middleware';
 import { AuthenticatedController } from '@pollium/readable/auth/guards';
 import { CurrentUser } from '@pollium/readable/auth/params';
@@ -21,7 +21,7 @@ export default class AnalysisController extends AuthenticatedController {
     // A search pages by its own, shorter, default; the page is read once the query says which it is.
     @Route(analysisRoutes.listByTeamId)
     listByTeamId(
-        @Param('teamId') teamId: string,
+        @IdParam('teamId') teamId: string,
         @Query() query: AnalysisListQuery
     ) {
         if (query.trajectoryId !== undefined) {
@@ -39,8 +39,8 @@ export default class AnalysisController extends AuthenticatedController {
 
     @Route(analysisRoutes.getFrameLog)
     getFrameLog(
-        @Param('teamId') teamId: string,
-        @Param('analysisId') analysisId: string,
+        @IdParam('teamId') teamId: string,
+        @IdParam('analysisId') analysisId: string,
         @Param('timestep') timestep: string,
         @Query('afterCursor') afterCursor?: string
     ) {
@@ -54,8 +54,8 @@ export default class AnalysisController extends AuthenticatedController {
 
     @Route(analysisRoutes.retryFailedFrames)
     retryFailedFrames(
-        @Param('teamId') teamId: string,
-        @Param('analysisId') analysisId: string,
+        @IdParam('teamId') teamId: string,
+        @IdParam('analysisId') analysisId: string,
         @CurrentUser() userId: string
     ) {
         return analysisService.retryFailedFrames({
@@ -67,8 +67,8 @@ export default class AnalysisController extends AuthenticatedController {
 
     @Route(analysisRoutes.getById)
     getById(
-        @Param('teamId') teamId: string,
-        @Param('analysisId') analysisId: string
+        @IdParam('teamId') teamId: string,
+        @IdParam('analysisId') analysisId: string
     ){
         return analysisService.getAnalysisById({
             teamId,
@@ -79,8 +79,8 @@ export default class AnalysisController extends AuthenticatedController {
     @Route(analysisRoutes.remove)
     @Status(204)
     async deleteById(
-        @Param('teamId') teamId: string,
-        @Param('analysisId') analysisId: string,
+        @IdParam('teamId') teamId: string,
+        @IdParam('analysisId') analysisId: string,
         @CurrentUser() userId: string
     ) {
         await analysisService.deleteAnalysisById({

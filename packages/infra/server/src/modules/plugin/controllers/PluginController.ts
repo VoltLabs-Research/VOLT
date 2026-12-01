@@ -1,5 +1,5 @@
 import { Route, Status } from '@pollium/readable/http/Controller';
-import { Body, Header, Pagination, Param, Query, UploadedFile, type Page } from '@pollium/readable/http/params';
+import { Body, Header, Pagination, IdParam, Param, Query, UploadedFile, type Page } from '@pollium/readable/http/params';
 import { Middleware } from '@pollium/readable/http/middleware';
 import { AuthenticatedController } from '@pollium/readable/auth/guards';
 import { CurrentUser } from '@pollium/readable/auth/params';
@@ -55,8 +55,8 @@ const IMPORT_MAX_FILE_SIZE = 100 * 1024 * 1024;
 export default class PluginController extends AuthenticatedController {
     @Route(pluginRoutes.getListingRowsByAnalysisId)
     getListingRowsByAnalysisId(
-        @Param('teamId') teamId: string,
-        @Param('analysisId') analysisId: string,
+        @IdParam('teamId') teamId: string,
+        @IdParam('analysisId') analysisId: string,
         @Pagination(LISTING_PAGE) page: Page
     ){
         return pluginListingQueryService.getListingRowsByAnalysisId({
@@ -66,8 +66,8 @@ export default class PluginController extends AuthenticatedController {
 
     @Route(pluginRoutes.exportListingRowsByAnalysisId)
     async exportListingRowsByAnalysisId(
-        @Param('teamId') teamId: string,
-        @Param('analysisId') analysisId: string
+        @IdParam('teamId') teamId: string,
+        @IdParam('analysisId') analysisId: string
     ){
         return listingRowsExportService.present(
             await analysisListingExportCatalogService.buildExportPayload({
@@ -78,8 +78,8 @@ export default class PluginController extends AuthenticatedController {
 
     @Route(pluginRoutes.getSubListing)
     getSubListing(
-        @Param('teamId') teamId: string,
-        @Param('analysisId') analysisId: string,
+        @IdParam('teamId') teamId: string,
+        @IdParam('analysisId') analysisId: string,
         @Param('exposureId') exposureId: string,
         @Param('timestep') timestep: string,
         @Param('subListingName') subListingName: string,
@@ -96,8 +96,8 @@ export default class PluginController extends AuthenticatedController {
 
     @Route(pluginRoutes.exportPluginListingDocuments)
     exportPluginListingDocuments(
-        @Param('teamId') teamId: string,
-        @Param('pluginId') pluginId: string,
+        @IdParam('teamId') teamId: string,
+        @IdParam('pluginId') pluginId: string,
         @Query('exposureId') exposureId?: string,
         @Query('exposureName') exposureName?: string,
         @Query('trajectoryId') trajectoryId?: string,
@@ -117,8 +117,8 @@ export default class PluginController extends AuthenticatedController {
 
     @Route(pluginRoutes.getPluginListingDocuments)
     getPluginListingDocuments(
-        @Param('teamId') teamId: string,
-        @Param('pluginId') pluginId: string,
+        @IdParam('teamId') teamId: string,
+        @IdParam('pluginId') pluginId: string,
         @Pagination(LISTING_PAGE) page: Page,
         @Query('exposureId') exposureId?: string,
         @Query('exposureName') exposureName?: string,
@@ -137,9 +137,9 @@ export default class PluginController extends AuthenticatedController {
 
     @Route(pluginRoutes.getPluginExposureGLB)
     getPluginExposureGLB(
-        @Param('teamId') teamId: string,
-        @Param('trajectoryId') trajectoryId: string,
-        @Param('analysisId') analysisId: string,
+        @IdParam('teamId') teamId: string,
+        @IdParam('trajectoryId') trajectoryId: string,
+        @IdParam('analysisId') analysisId: string,
         @Param('exposureId') exposureId: string,
         @Param('timestep') timestep: string,
         @Header('accept-encoding') acceptEncoding?: string
@@ -156,8 +156,8 @@ export default class PluginController extends AuthenticatedController {
 
     @Route(pluginRoutes.getPluginExposurePanels)
     getPluginExposurePanels(
-        @Param('teamId') teamId: string,
-        @Param('analysisId') analysisId: string,
+        @IdParam('teamId') teamId: string,
+        @IdParam('analysisId') analysisId: string,
         @Param('timestep') timestep: string
     ){
         return pluginExposureArtifactService.getExposurePanels({
@@ -169,8 +169,8 @@ export default class PluginController extends AuthenticatedController {
 
     @Route(pluginRoutes.getPluginExposureChart)
     getPluginExposureChart(
-        @Param('teamId') teamId: string,
-        @Param('artifactId') artifactId: string
+        @IdParam('teamId') teamId: string,
+        @IdParam('artifactId') artifactId: string
     ){
         return pluginExposureArtifactService.getExposureChart({
  teamId, artifactId 
@@ -179,8 +179,8 @@ export default class PluginController extends AuthenticatedController {
 
     @Route(pluginRoutes.getPluginExposureExport)
     getPluginExposureExport(
-        @Param('teamId') teamId: string,
-        @Param('analysisId') analysisId: string
+        @IdParam('teamId') teamId: string,
+        @IdParam('analysisId') analysisId: string
     ){
         return pluginExposureArtifactService.getExposureExport({
  teamId, analysisId 
@@ -199,8 +199,8 @@ export default class PluginController extends AuthenticatedController {
 
     @Route(pluginRoutes.exportPlugin)
     exportPlugin(
-        @Param('teamId') teamId: string,
-        @Param('pluginId') pluginId: string
+        @IdParam('teamId') teamId: string,
+        @IdParam('pluginId') pluginId: string
     ){
         return pluginArchiveService.exportPlugin(pluginId, teamId);
     }
@@ -208,7 +208,7 @@ export default class PluginController extends AuthenticatedController {
     @Route(pluginRoutes.importPlugin)
     @Status(201)
     importPlugin(
-        @Param('teamId') teamId: string,
+        @IdParam('teamId') teamId: string,
         @UploadedFile({
  field: 'file', maxBytes: IMPORT_MAX_FILE_SIZE 
 }) file: UploadedFileValue
@@ -227,7 +227,7 @@ export default class PluginController extends AuthenticatedController {
     @Route(pluginRoutes.installRegistry)
     @Status(201)
     installRegistry(
-        @Param('teamId') teamId: string,
+        @IdParam('teamId') teamId: string,
         @Body() input: InstallRegistryPluginInput
     ){
         return pluginArchiveService.installFromRegistry({
@@ -239,7 +239,7 @@ export default class PluginController extends AuthenticatedController {
 
     @Route(pluginRoutes.list)
     listPlugins(
-        @Param('teamId') teamId: string,
+        @IdParam('teamId') teamId: string,
         @Pagination(PLUGIN_PAGE) page: Page,
         @Query('status') status?: PluginStatus
     ){
@@ -251,7 +251,7 @@ export default class PluginController extends AuthenticatedController {
     @Route(pluginRoutes.create)
     @Status(201)
     create(
-        @Param('teamId') teamId: string,
+        @IdParam('teamId') teamId: string,
         @Body() input: CreatePluginInput
     ){
         return pluginCrudService.createPlugin(input.workflow, teamId);
@@ -259,8 +259,8 @@ export default class PluginController extends AuthenticatedController {
 
     @Route(pluginRoutes.commitBinaryUpload)
     commitBinaryUpload(
-        @Param('teamId') teamId: string,
-        @Param('pluginId') pluginId: string,
+        @IdParam('teamId') teamId: string,
+        @IdParam('pluginId') pluginId: string,
         @Body() input: CommitBinaryUploadInput
     ){
         return pluginBinaryStorageService.commitUpload({
@@ -272,16 +272,16 @@ export default class PluginController extends AuthenticatedController {
 
     @Route(pluginRoutes.downloadBinary)
     downloadBinary(
-        @Param('teamId') teamId: string,
-        @Param('pluginId') pluginId: string
+        @IdParam('teamId') teamId: string,
+        @IdParam('pluginId') pluginId: string
     ){
         return pluginBinaryStorageService.downloadBinary(pluginId, teamId);
     }
 
     @Route(pluginRoutes.uploadBinary)
     uploadBinary(
-        @Param('teamId') teamId: string,
-        @Param('pluginId') pluginId: string,
+        @IdParam('teamId') teamId: string,
+        @IdParam('pluginId') pluginId: string,
         @CurrentUser() userId: string,
         @Body() input: UploadBinaryInput
     ){
@@ -295,8 +295,8 @@ export default class PluginController extends AuthenticatedController {
 
     @Route(pluginRoutes.removeBinary)
     async deleteBinary(
-        @Param('teamId') teamId: string,
-        @Param('pluginId') pluginId: string
+        @IdParam('teamId') teamId: string,
+        @IdParam('pluginId') pluginId: string
     ): Promise<void>{
         await pluginBinaryStorageService.deleteBinary(pluginId, teamId);
     }
@@ -304,24 +304,24 @@ export default class PluginController extends AuthenticatedController {
     @Route(pluginRoutes.clone)
     @Status(201)
     clone(
-        @Param('teamId') teamId: string,
-        @Param('pluginId') pluginId: string
+        @IdParam('teamId') teamId: string,
+        @IdParam('pluginId') pluginId: string
     ){
         return pluginCrudService.clonePlugin(pluginId, teamId);
     }
 
     @Route(pluginRoutes.get)
     getPluginById(
-        @Param('teamId') teamId: string,
-        @Param('pluginId') pluginId: string
+        @IdParam('teamId') teamId: string,
+        @IdParam('pluginId') pluginId: string
     ){
         return pluginCrudService.getPluginById(pluginId, teamId);
     }
 
     @Route(pluginRoutes.update)
     updatePluginById(
-        @Param('teamId') teamId: string,
-        @Param('pluginId') pluginId: string,
+        @IdParam('teamId') teamId: string,
+        @IdParam('pluginId') pluginId: string,
         @Body() input: UpdatePluginInput
     ){
         return pluginCrudService.updatePluginById({
@@ -334,16 +334,16 @@ export default class PluginController extends AuthenticatedController {
 
     @Route(pluginRoutes.remove)
     async deleteById(
-        @Param('teamId') teamId: string,
-        @Param('pluginId') pluginId: string
+        @IdParam('teamId') teamId: string,
+        @IdParam('pluginId') pluginId: string
     ): Promise<void>{
         await pluginCrudService.deletePluginById(pluginId, teamId);
     }
 
     @Route(pluginRoutes.listPipelineRuns)
     listPipelineRuns(
-        @Param('teamId') teamId: string,
-        @Param('trajectoryId') trajectoryId: string,
+        @IdParam('teamId') teamId: string,
+        @IdParam('trajectoryId') trajectoryId: string,
         @Pagination(PIPELINE_RUN_PAGE) page: Page
     ){
         return getPipelineRunsByTrajectoryId({
@@ -353,8 +353,8 @@ export default class PluginController extends AuthenticatedController {
 
     @Route(pluginRoutes.updatePipelineRun)
     updatePipelineRun(
-        @Param('teamId') teamId: string,
-        @Param('pipelineRunId') pipelineRunId: string,
+        @IdParam('teamId') teamId: string,
+        @IdParam('pipelineRunId') pipelineRunId: string,
         @Body() input: UpdatePipelineRunInput
     ){
         return updatePipelineRun({
@@ -366,8 +366,8 @@ export default class PluginController extends AuthenticatedController {
 
     @Route(pluginRoutes.deletePipelineRun)
     async deletePipelineRun(
-        @Param('teamId') teamId: string,
-        @Param('pipelineRunId') pipelineRunId: string,
+        @IdParam('teamId') teamId: string,
+        @IdParam('pipelineRunId') pipelineRunId: string,
         @CurrentUser() userId: string
     ): Promise<void>{
         await deletePipelineRun({
@@ -379,8 +379,8 @@ export default class PluginController extends AuthenticatedController {
 
     @Route(pluginRoutes.executePipeline)
     executePipeline(
-        @Param('teamId') teamId: string,
-        @Param('trajectoryId') trajectoryId: string,
+        @IdParam('teamId') teamId: string,
+        @IdParam('trajectoryId') trajectoryId: string,
         @CurrentUser() userId: string,
         @Body() input: ExecutePipelineInput
     ){
