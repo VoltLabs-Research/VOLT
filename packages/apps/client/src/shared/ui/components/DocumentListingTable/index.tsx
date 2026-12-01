@@ -14,6 +14,7 @@ import type { MenuOption } from '@/shared/contracts/menu';
 import type { Identifiable } from '@/shared/contracts/entity';
 import type { ColumnConfig } from './column-config';
 import { getColumnKey, getColumnTitle } from './column-config';
+import { DRAG_ACCESSIBILITY } from '@/shared/ui/utils/drag-accessibility';
 
 export type { ColumnConfig } from './column-config';
 
@@ -332,9 +333,8 @@ const DocumentListingTable = <T extends Identifiable>({
 
             <div className='flex min-h-0 shrink flex-col overflow-clip rounded-xl bg-canvas' style={{ minWidth: minContentWidth }}>
                 <Scrollable ref={scrollContainerRef} className='relative flex min-h-0 flex-col' role='rowgroup'>
-                    {/* dnd-kit's hidden live region would sit inside the masked scroller, which Chromium 130 paints black. */}
                     {dragAndDrop ? (
-                        <DndContext sensors={sensors} onDragEnd={dispatchDragEnd} accessibility={{ container: document.body }}>
+                        <DndContext sensors={sensors} onDragEnd={dispatchDragEnd} accessibility={DRAG_ACCESSIBILITY}>
                             {rows}
                         </DndContext>
                     ) : rows}

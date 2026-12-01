@@ -14,6 +14,7 @@ import type { DocumentListingDragAndDropConfig } from '@/shared/ui/components/Do
 import type { Identifiable } from '@/shared/contracts/entity';
 import type { MenuOption } from '@/shared/contracts/menu';
 import type { ReactNode } from 'react';
+import { DRAG_ACCESSIBILITY } from '@/shared/ui/utils/drag-accessibility';
 
 const DRAG_ACTIVATION_DISTANCE = 8;
 const DRAG_CHIP_POINTER_OFFSET = 12;
@@ -222,14 +223,13 @@ const DocumentListingGrid = <T extends Identifiable,>({
     if(!dragAndDrop) return gridContent;
 
     return (
-        // dnd-kit's hidden live region would sit inside the masked scroller, which Chromium 130 paints black.
         <DndContext
-            accessibility={{ container: document.body }}
             sensors={sensors}
             collisionDetection={collisionDetection}
             onDragStart={handleDragStart}
             onDragCancel={handleDragCancel}
             onDragEnd={handleDragEnd}
+            accessibility={DRAG_ACCESSIBILITY}
         >
             {gridContent}
             <DragOverlay modifiers={DRAG_OVERLAY_MODIFIERS}>
