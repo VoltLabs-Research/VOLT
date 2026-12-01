@@ -41,4 +41,26 @@ describe('domain events', () => {
         const titles = (await Notification.findBy({ recipient: user.id })).map((notification) => notification.title);
         expect(titles).toContain('Welcome to the platform!');
     });
+
+    test('the advice to create a first team is taken back when the user creates one', async () => {
+        const user = await createUser();
+
+        eventBus.emit('user.created', {
+            id: user.id,
+            firstName: 'ada'
+        });
+        await eventBus.settled();
+        expect((await Notification.findBy({ recipient: user.id })).map((notification) => notification.title)).toContain('Create your first team');
+
+        const team = await createTeam(user.id);
+        eventBus.emit('team.created', {
+            ownerId: user.id,
+            teamId: team.id
+        });
+        await eventBus.settled();
+
+        const titles = (await Notification.findBy({ recipient: user.id })).map((notification) => notification.title);
+        expect(titles).not.toContain('Create your first team');
+        expect(titles).toContain('Welcome to the platform!');
+    });
 });

@@ -3,6 +3,9 @@ import Notification from '@modules/notification/models/Notification';
 import notificationService from '@modules/notification/services/NotificationService';
 import deploymentSettingsService from '@modules/system/services/DeploymentSettingsService';
 
+// Where the notification that asks a new user to make a team leads; it is taken back once they have one.
+export const TEAM_ONBOARDING_LINK = '/onboarding';
+
 @DefineEventGroup('user')
 export default class UserEvents {
     @Event('created')
@@ -26,7 +29,7 @@ export default class UserEvents {
             recipient: id,
             title: 'Create your first team',
             content: `Hi ${firstName}, get started by creating your first team and connecting a cluster.`,
-            link: '/onboarding'
+            link: TEAM_ONBOARDING_LINK
         });
     }
 
