@@ -21,6 +21,10 @@ export const isApiError = (error: unknown): error is ApiError => {
     return error instanceof ApiError;
 };
 
+// A message that is an error code (`Socket::Unavailable`, `AI::TurnInProgress:detail`), which the
+// app's own errors carry as their message too: a code is for the app, never for the user to read.
+export const isErrorCodeText = (text: string): boolean => /^[A-Z][A-Za-z]*::[A-Za-z]+/.test(text.trim());
+
 export const isAbortError = (error: unknown): boolean => {
     return error instanceof Error && error.name === 'AbortError';
 };
@@ -71,11 +75,11 @@ export const resolveErrorTitle = (error: unknown, fallbackTitle?: string, copy?:
         return copyOf(error, copy) ?? fallbackTitle ?? DEFAULT_ERROR_TITLE;
     }
 
-    if (error instanceof Error && error.message.trim().length > 0) {
+    if (error instanceof Error && error.message.trim().length > 0 && !isErrorCodeText(error.message)) {
         return error.message;
     }
 
-    if (typeof error === 'string' && error.trim().length > 0) {
+    if (typeof error === 'string' && error.trim().length > 0 && !isErrorCodeText(error)) {
         return error;
     }
 

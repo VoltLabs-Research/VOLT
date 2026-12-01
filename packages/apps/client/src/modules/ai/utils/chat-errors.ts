@@ -1,5 +1,5 @@
 import { aiCopy } from '@/modules/ai/i18n/errors';
-import { isApiError, resolveErrorTitle } from '@/shared/errors/core/report-error';
+import { isApiError, isErrorCodeText, resolveErrorTitle } from '@/shared/errors/core/report-error';
 import type { Copy } from '@pollium/readable-react/errors/copy';
 
 const FAILED = 'Volt AI hit a problem. Try again.';
@@ -28,5 +28,5 @@ export const chatErrorCopy = (error: Error | string | null | undefined): string 
     if (ACCESS_COPY[code] !== undefined) return ACCESS_COPY[code];
 
     if (isApiError(error)) return resolveErrorTitle(error, FAILED);
-    return text === '' ? FAILED : text;
+    return text === '' || isErrorCodeText(text) ? FAILED : text;
 };
