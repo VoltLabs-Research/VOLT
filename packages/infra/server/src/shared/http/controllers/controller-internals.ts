@@ -47,10 +47,12 @@ export const buildControllerParams = (
     const bodyPayload = isRecord(req.body) ? req.body : {};
     const paramsPayload = coerceNumericKeys(req.params);
     const queryPayload = coerceNumericKeys(req.query);
+    // The path ids are the ones the team and ownership guards checked, so nothing in the query or
+    // body may replace them; neither may either one stand in for what authentication or the upload set.
     const baseParams: Record<string, unknown> = {
-        ...paramsPayload,
         ...queryPayload,
         ...bodyPayload,
+        ...paramsPayload,
         data: bodyPayload,
         userId: req.userId,
         authenticatedUserId: req.userId,
@@ -59,19 +61,12 @@ export const buildControllerParams = (
         ip: req.ip || req.socket.remoteAddress || '',
         userAgent: readUserAgent(req),
         traceId: req.requestContext?.traceId,
-        requestContext: req.requestContext
+        requestContext: req.requestContext,
+        file: req.file,
+        files: req.files,
+        secretKeyId: req.secretKeyId,
+        secretKeyTeamId: req.secretKeyTeamId
     };
-
-    if (req.file !== undefined) {
-        baseParams.file = req.file;
-    }
-
-    if (req.files !== undefined) {
-        baseParams.files = req.files;
-    }
-
-    if (baseParams.secretKeyId === undefined) baseParams.secretKeyId = req.secretKeyId;
-    if (baseParams.secretKeyTeamId === undefined) baseParams.secretKeyTeamId = req.secretKeyTeamId;
 
     if (!extendParams) {
         return baseParams;
