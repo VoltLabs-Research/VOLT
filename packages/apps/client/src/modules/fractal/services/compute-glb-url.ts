@@ -70,41 +70,16 @@ const buildParticleFilterUrl = (
     scene: ParticleFilterScene,
     timestep: number
 ): string | null => {
-    const {
-        property,
-        operator,
-        value,
-        analysisId,
-        exposureId,
-        action,
-        combinator,
-        conditions
-    } = scene;
-    if (!action) return null;
+    const { analysisId, action, combinator, conditions } = scene;
+    // A scene always carries its conditions, each with the exposure it reads; the server filters by nothing else.
+    if (!action || !conditions?.length) return null;
 
     const params = new URLSearchParams({
         timestep: String(timestep),
-        action
+        action,
+        combinator: combinator || 'AND',
+        conditions: JSON.stringify(conditions)
     });
-
-    const validConditions = conditions ?? [];
-
-    if (validConditions.length > 0) {
-        params.set('combinator', combinator || 'AND');
-        params.set('conditions', JSON.stringify(validConditions));
-    } else {
-        if (!property || !operator || value === undefined) {
-            return null;
-        }
-
-        params.set('property', property);
-        params.set('operator', operator);
-        params.set('value', String(value));
-        if (exposureId) {
-            params.set('exposureId', exposureId);
-        }
-    }
-
     if (analysisId) params.set('analysisId', analysisId);
 
     if (mode === 'public') {
