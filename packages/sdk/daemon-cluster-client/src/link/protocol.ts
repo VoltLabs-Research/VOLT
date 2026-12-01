@@ -8,8 +8,6 @@ export const TEAM_CLUSTER_DAEMON_CHANNEL_PATH = '/api/team-cluster-daemon';
 export const TEAM_CLUSTER_DAEMON_LINK_PROTOCOL = 'volt-daemon.v1';
 
 export const TEAM_CLUSTER_DAEMON_LINK = Object.freeze({
-    // Server to daemon, once the connection is bound to its cluster and plane.
-    Registered: 'registered',
     // Server to daemon request: a TeamClusterDaemonCommandRequest, answered with a TeamClusterDaemonCommandAnswer.
     Command: 'command',
     // Daemon to server request: a chunk of a stream answer, answered once the server has taken it.
@@ -19,11 +17,6 @@ export const TEAM_CLUSTER_DAEMON_LINK = Object.freeze({
 export interface TeamClusterDaemonLinkCredentials {
     teamClusterId: string;
     daemonPassword: string;
-    plane: TeamClusterDaemonSocketChannel;
-}
-
-export interface TeamClusterDaemonRegisteredFrame {
-    teamClusterId: string;
     plane: TeamClusterDaemonSocketChannel;
 }
 
