@@ -111,6 +111,15 @@ describe('http', () => {
         expect(malformed.json()).toEqual({ error: 'Request::Malformed' });
     });
 
+    test('serves the static files under the routes', async () => {
+        const res = await ctx.app.inject({
+            method: 'HEAD',
+            url: '/default/simulations/Shear%20Deformation.zip'
+        });
+
+        expect(res.statusCode).toBe(200);
+    });
+
     test('answers an unknown route as Readable answers any refusal', async () => {
         // A doubled slash is what a client joining its base path badly sends; the static files refuse it.
         for (const url of ['/api/no-such-route', '/no-such-page', '/api//teams/secret-keys/me', '//api/teams']) {

@@ -1,4 +1,5 @@
-import type { AppCopy } from '@pollium/readable-react/errors/copy';
+import { copyFor, type AppCopy } from '@pollium/readable-react/errors/copy';
+import { RequestProtocolErrors } from '@pollium/readable-contracts/errors';
 
 const SIGNED_OUT = 'Your session has ended - Please sign in again';
 const TOO_MANY_REQUESTS = 'Too many requests - Please try again later';
@@ -16,16 +17,18 @@ export const appCopy: AppCopy = {
         'RateLimit::TooManyRequests': TOO_MANY_REQUESTS,
         // Any team-scoped endpoint refuses a role that lacks the permission it needs.
         'RBAC::InsufficientPermissions': 'Your role in this team does not allow this',
-        // An unknown route; Readable's tables do not name it yet.
-        'Request::NotFound': 'That address does not exist on the server',
         'Request::InvalidId': 'That link does not point to anything',
         'Request::InvalidPagination': 'That page of the list does not exist',
         'Request::FileMissing': 'Choose a file to upload',
         'Request::FileTooLarge': 'That file is too large to upload',
         'Request::ValidationFailed': 'Some fields are not valid',
-        'Request::Malformed': 'The request could not be read',
-        'Request::BodyTooLarge': 'That is too much to send at once',
-        'Request::UnsupportedMediaType': 'That kind of file is not accepted',
+        // What Readable answers before any route runs: an unknown route, or a body it cannot read.
+        ...copyFor(RequestProtocolErrors, {
+            NotFound: 'That address does not exist on the server',
+            Malformed: 'The request could not be read',
+            BodyTooLarge: 'That is too much to send at once',
+            UnsupportedMediaType: 'That kind of file is not accepted'
+        }).codes,
         'Database::UniqueViolation': 'Something with that name already exists',
         'Server::Internal': 'An unexpected error occurred',
         'Network::Timeout': 'Request timeout - Check your connection'
