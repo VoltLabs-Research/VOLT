@@ -1,6 +1,7 @@
 import { Button, cn } from '@heroui/react';
 import { JobStatus } from '@volt/contracts/modules/jobs/domain';
 import useRetryJobAnalysis from './use-retry-job-analysis';
+import { describeJobError } from '@/modules/jobs/i18n/errors';
 import { formatDistanceToNow } from 'date-fns';
 import { sileo } from 'sileo';
 import { Redo2 } from 'lucide-react';
@@ -102,7 +103,7 @@ const JobQueue = ({ job, isChild }: JobQueueProps) => {
                     )}
                 </div>
                 {job.error && (
-                    <p className='text-xs text-danger leading-[1.3] mt-1'>{job.error}</p>
+                    <p className='text-xs text-danger leading-[1.3] mt-1'>{describeJobError(job.error)}</p>
                 )}
             </div>
             <div className='flex flex-row items-center gap-3'>
