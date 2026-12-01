@@ -18,11 +18,12 @@ const MAX_PANEL_ROWS = 64;
 
 const PanelResultsTable = ({ table, analysisId, exposureId, timestep, onStatusChange }: PanelResultsTableProps) => {
     // A panel shows its first page only.
-    const { items: rows, loading } = useSubListingPages(
+    const { data, items: rows, loading } = useSubListingPages(
         { analysisId, exposureId, timestep, subListingName: table.source },
         { limit: MAX_PANEL_ROWS }
     );
-    const status: PanelResultsStatus = loading ? 'loading' : (rows.length > 0 ? 'ready' : 'empty');
+    // A page read again keeps the table on screen; only the first read is loading.
+    const status: PanelResultsStatus = loading && data === null ? 'loading' : (rows.length > 0 ? 'ready' : 'empty');
 
     useEffect(() => {
         onStatusChange?.(status);

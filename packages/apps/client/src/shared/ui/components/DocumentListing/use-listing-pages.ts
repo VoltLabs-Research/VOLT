@@ -7,7 +7,7 @@ import type { ErrorCopy } from '@pollium/readable-react/errors/copy';
 import type { PageOf } from '@pollium/readable-contracts/http';
 import type { Endpoint } from '@pollium/readable-contracts/routing';
 import type { QueryTarget } from '@pollium/readable-react/query/source';
-import type { ItemOf } from '@pollium/readable-react/query/usePages';
+import type { ItemOf, Pages } from '@pollium/readable-react/query/usePages';
 
 /** What a listing draws from: its rows so far and how to ask for more. */
 export interface ListingRows<T> {
@@ -32,6 +32,8 @@ interface ListingPagesOptions<T> {
     transform?: (rows: T[]) => T[];
 }
 
+type ListedPages = Pick<Pages<unknown>, 'loading' | 'loadingMore' | 'hasMore' | 'error' | 'loadMore' | 'reload'>;
+
 const DEFAULT_LIMIT = 20;
 
 // A 5xx or a dropped network is worth asking again; a 4xx answers the same every time.
@@ -51,7 +53,7 @@ const useListingPages = <I, O extends PageOf<Identifiable>>(
     const query = search ? { ...target.query, search } : target.query;
 
     const pages = usePages(endpoint, { ...target, query }, { limit, enabled, retry: RETRIES });
-    const { items, error } = pages;
+    const { items } = pages;
 
     // A row created or removed while the list is read moves the rest across pages; one row seen on
     // two pages shows once.
@@ -61,16 +63,24 @@ const useListingPages = <I, O extends PageOf<Identifiable>>(
         return transform ? transform(rows) : rows;
     }, [items, transform]);
 
-    return {
-        data,
-        isLoading: pages.loading,
-        isFetchingMore: pages.loadingMore,
-        hasMore: pages.hasMore,
-        error: error ? resolveErrorTitle(error, failedTitle, copy) : null,
-        isAccessDenied: isAccessDeniedError(error),
-        handleLoadMore: pages.loadMore,
-        refresh: pages.reload
-    };
+    return useListingRows(pages, data, failedTitle, copy);
 };
 
 export default useListingPages;
+
+/** A list read with usePages as a DocumentListing draws it: `data` are the rows it shows. */
+export const useListingRows = <T>(
+    { loading, loadingMore, hasMore, error, loadMore, reload }: ListedPages,
+    data: T[],
+    failedTitle: string,
+    copy?: ErrorCopy
+): ListingRows<T> => useMemo(() => ({
+    data,
+    isLoading: loading,
+    isFetchingMore: loadingMore,
+    hasMore,
+    error: error ? resolveErrorTitle(error, failedTitle, copy) : null,
+    isAccessDenied: isAccessDeniedError(error),
+    handleLoadMore: loadMore,
+    refresh: reload
+}), [copy, data, error, failedTitle, hasMore, loadMore, loading, loadingMore, reload]);

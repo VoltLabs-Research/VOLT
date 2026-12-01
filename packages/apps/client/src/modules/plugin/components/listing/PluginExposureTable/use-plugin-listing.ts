@@ -1,6 +1,6 @@
 import { useCallback, useMemo } from 'react';
 import { usePluginListingPages } from '@/modules/plugin/hooks/listing/queries';
-import { useMetaPageRows } from '@/modules/plugin/hooks/listing/use-meta-pages';
+import { useListingRows } from '@/shared/ui/components/DocumentListing/use-listing-pages';
 import { pluginCopy } from '@/modules/plugin/i18n/errors';
 import useDeletePluginListingAnalyses from '@/modules/plugin/hooks/listing/use-delete-plugin-listing-analyses';
 import { normalizeListingColumns } from '@/modules/plugin/utils/listing/normalize-listing-columns';
@@ -42,7 +42,7 @@ const usePluginListing = ({
         { pluginId, exposureName, exposureId, trajectoryId, analysisId },
         { limit: PAGE_SIZE, enabled: isEnabled }
     );
-    const rows = useMetaPageRows(pages, 'Failed to load listing.', pluginCopy);
+    const rows = useListingRows(pages, pages.items, 'Failed to load listing.', pluginCopy);
     const listingMeta = pages.meta;
 
     const columns = useMemo(
