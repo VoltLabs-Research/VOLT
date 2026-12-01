@@ -1,5 +1,7 @@
 // Node's `timers`, which are also its globals: handles with ref()/unref() and refresh(), where browser
 // timers return numbers. Handles convert to their numeric id, as Node's do, for code that keeps it.
+import { bindToContext } from './async-context';
+
 const browserScope: WindowOrWorkerGlobalScope = globalThis;
 const nativeSetTimeout = browserScope.setTimeout.bind(globalThis);
 const nativeClearTimeout = browserScope.clearTimeout.bind(globalThis);
@@ -10,13 +12,16 @@ type TimerCallback = (...args: unknown[]) => void;
 
 export class Timeout {
     private id: number;
+    // Runs in the async context it was scheduled in, as Node's timers do, refreshed or not.
+    private readonly callback: TimerCallback;
 
     constructor(
-        private readonly callback: TimerCallback,
+        callback: TimerCallback,
         private readonly delay: number | undefined,
         private readonly args: unknown[],
         private readonly repeat: boolean
     ){
+        this.callback = bindToContext(callback);
         this.id = this.schedule();
     }
 

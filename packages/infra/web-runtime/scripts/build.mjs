@@ -13,6 +13,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createHash } from 'node:crypto';
 import { cp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { buildNativeAddon, isNativeAddon } from './native-addons.mjs';
+import { LOWERED_ASYNC } from './lowered-async.mjs';
 import { buildWheel } from './wheel.mjs';
 
 const require = createRequire(import.meta.url);
@@ -231,6 +232,7 @@ const buildProgram = async (backend, program, installs = []) => {
         format: 'esm',
         platform: 'browser',
         target: 'es2022',
+        supported: LOWERED_ASYNC,
         mainFields: ['browser', 'module', 'main'],
         // esbuild adds 'import' or 'require' itself, matching how each module is loaded.
         conditions: ['browser', 'module'],
