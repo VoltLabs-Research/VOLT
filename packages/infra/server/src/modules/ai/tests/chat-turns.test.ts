@@ -15,7 +15,7 @@ import chatStreamService from '@modules/ai/services/chat/ChatStreamService';
 import toolRegistry from '@modules/ai/services/tools/ToolRegistry';
 import type { ChatMessagePart } from '@volt/contracts/modules/ai/chat';
 import { AI_CHAT_EVENTS } from '@volt/contracts/modules/ai/socket';
-import { scriptedModel, startHarness, textStep, toolStep } from './harness';
+import { pacedModel, scriptedModel, startHarness, textStep, toolStep } from './harness';
 import type { Harness } from './harness';
 import { TeamArea, TeamRole } from '@volt/contracts/modules/team/access';
 
@@ -370,7 +370,7 @@ describe('AI chat turns', () => {
     });
 
     test('keeps what was said when the user stops the turn', async () => {
-        harness.useModel(scriptedModel([textStep('Partial answer')]));
+        harness.useModel(pacedModel([textStep('Partial answer')]));
         const conversation = await harness.conversation();
         const payload = say(conversation.id, 'go');
         const prepared = await chatStreamService.prepare(harness.userId, payload, 'socket-1');

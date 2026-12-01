@@ -1,3 +1,4 @@
+import { simulateReadableStream } from 'ai';
 import { convertArrayToReadableStream, MockLanguageModelV4 } from 'ai/test';
 import { createTestApp } from '@pollium/readable/testing/harness';
 import { createApp } from '@/app';
@@ -84,6 +85,16 @@ export const scriptedModel = (steps: LanguageModelV4StreamPart[][]): MockLanguag
     doStream: steps.map((parts) => ({ stream: convertArrayToReadableStream(parts) }))
 });
 
+// A model whose parts arrive apart, so a turn can be stopped while its stream is still open.
+export const pacedModel = (steps: LanguageModelV4StreamPart[][], chunkDelayInMs = 20): MockLanguageModelV4 => new MockLanguageModelV4({
+    doStream: steps.map((chunks) => ({
+        stream: simulateReadableStream({
+            chunks,
+            chunkDelayInMs
+        })
+    }))
+});
+
 export interface Harness {
     userId: string;
     teamId: string;
@@ -97,8 +108,9 @@ export interface Harness {
 export const startHarness = async (): Promise<Harness> => {
     // One app for the whole file: the tests share the user, the team and the conversations they make.
     const app = await createTestApp({
- createApp: () => createApp(), schema: process.env.DATABASE_SCHEMA 
-});
+        createApp: () => createApp(),
+        schema: process.env.DATABASE_SCHEMA
+    });
 
     const user = await User.create({
         email: `${generateEntityId()}@example.test`,
