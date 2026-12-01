@@ -23,8 +23,9 @@ ignoredBuiltDependencies:
   - ssh2
 
 # These packages load `typescript` at runtime without declaring it (`@typia/core` declares the
-# peer from 12.2 on). As a peer it binds to the TypeScript of the package that runs them instead
-# of whichever copy pnpm hoists.
+# peer from 12.2 on). As a peer it binds to the TypeScript of the package that runs them instead of
+# whichever copy pnpm hoists. `@typia/unplugin` builds the program typia's transform reads, so the
+# two must be one copy: a fresh install in CI hoisted 5.9.3 under a server on 5.8.3.
 packageExtensions:
   ts-patch:
     peerDependencies:
@@ -33,5 +34,8 @@ packageExtensions:
     peerDependencies:
       typescript: '*'
   '@typia/transform':
+    peerDependencies:
+      typescript: '*'
+  '@typia/unplugin':
     peerDependencies:
       typescript: '*'
