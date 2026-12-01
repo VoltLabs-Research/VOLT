@@ -69,7 +69,7 @@ describe('leases of a worker process that is gone', () => {
         await restarted.store.holdWorkerPresence(restarted.id);
         expect(await restarted.store.reclaimOrphanedJobs(restarted.id)).toEqual({
             requeued: 1,
-            failed: 0
+            failed: []
         });
 
         const again = await restarted.claim();
@@ -85,7 +85,7 @@ describe('leases of a worker process that is gone', () => {
 
         expect(await worker.store.reclaimOrphanedJobs(worker.id)).toEqual({
             requeued: 0,
-            failed: 0
+            failed: []
         });
         expect(await stateOf(job!.id)).toBe('active');
         await worker.store.releaseWorkerPresence();
@@ -102,7 +102,11 @@ describe('leases of a worker process that is gone', () => {
         await second.claim();
         expect(await third.store.reclaimOrphanedJobs(third.id)).toEqual({
             requeued: 0,
-            failed: 1
+            failed: [{
+                queue: QUEUE,
+                payload: {},
+                reason: 'DaemonJob::WorkerStopped'
+            }]
         });
         expect(await stateOf(job!.id)).toBe('failed');
     });
@@ -117,14 +121,14 @@ describe('leases of a worker process that is gone', () => {
 
         expect(await restarted.store.reclaimOrphanedJobs(restarted.id)).toEqual({
             requeued: 0,
-            failed: 0
+            failed: []
         });
         expect(await stateOf(job!.id)).toBe('active');
 
         await peer.store.releaseWorkerPresence();
         expect(await restarted.store.reclaimOrphanedJobs(restarted.id)).toEqual({
             requeued: 1,
-            failed: 0
+            failed: []
         });
     });
 });

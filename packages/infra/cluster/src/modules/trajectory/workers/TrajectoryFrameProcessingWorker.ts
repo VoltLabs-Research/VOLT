@@ -13,13 +13,12 @@ import { createReadStream, createWriteStream } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
-import type { QueueJobHandle } from '@shared/queues/queue-job-handle';
 import { logger } from '@shared/logger';
 import { BaseWorker } from '@shared/queues/BaseWorker';
 import { createLifecycleStatusReporter } from '@shared/queues/create-status-reporter';
 import type { QueueService } from '@shared/queues/QueueService';
 import type { QueueScopeKey, QueueScopeLimitsRegistry } from '@shared/queues/QueueScopeLimitsRegistry';
-import { isFinalAttempt, withJobLifecycle } from '@shared/queues/with-job-lifecycle';
+import { withJobLifecycle } from '@shared/queues/with-job-lifecycle';
 import { getQueueJobStore } from '@shared/queues/queue-job-store';
 import {
     TRAJECTORY_FRAME_PROCESSING_QUEUE_NAME,
@@ -67,7 +66,7 @@ export class TrajectoryFrameProcessingWorker extends BaseWorker<FrameProcessingQ
         private readonly trajectoryRasterQueue: TrajectoryRasterQueue,
         private readonly trajectoryFrameStore: TrajectoryFrameStore,
         private readonly stateStore: DaemonStateStore,
-        daemonJobReporter: DaemonJobReporter
+        private readonly daemonJobReporter: DaemonJobReporter
     ) {
         super({
             queueService,
@@ -76,36 +75,33 @@ export class TrajectoryFrameProcessingWorker extends BaseWorker<FrameProcessingQ
         this.buildStatusReporter = createLifecycleStatusReporter<FrameProcessingQueueJobPayload>(
             {
                 started: daemonJobReporter.reportGlbStarted,
-                completed: daemonJobReporter.reportGlbCompleted,
-                failed: daemonJobReporter.reportGlbFailed
+                completed: daemonJobReporter.reportGlbCompleted
             },
             'trajectory frame processing'
         );
     }
 
-    protected async process(payload: FrameProcessingQueueJobPayload, job: QueueJobHandle<FrameProcessingQueueJobPayload>): Promise<void> {
-        try {
-            await withJobLifecycle(
-                {
-                    reportStatus: this.buildStatusReporter(payload),
-                    shouldReportTerminal: () => isFinalAttempt(job)
-                },
-                () => this.processFrame(payload, job)
-            );
-        } catch (error) {
-            if (isFinalAttempt(job)) {
-                await this.drainWhenFramesSettled(payload, { selfAbandoned: true }).catch((drainError: unknown) => {
-                    logger.error(
-                        `@trajectory-frame-processing: drain check after terminal failure failed trajectoryId=${payload.trajectoryId}: ${String(drainError)}`
-                    );
-                });
-            }
-
-            throw error;
-        }
+    protected async process(payload: FrameProcessingQueueJobPayload): Promise<void> {
+        await withJobLifecycle(
+            { reportStatus: this.buildStatusReporter(payload) },
+            () => this.processFrame(payload)
+        );
     }
 
-    private async processFrame(payload: FrameProcessingQueueJobPayload, job: QueueJobHandle<FrameProcessingQueueJobPayload>): Promise<void> {
+    // No attempt will bring this frame, so the trajectory's frames may now all have settled.
+    protected async failed(payload: FrameProcessingQueueJobPayload, reason: string): Promise<void> {
+        await this.daemonJobReporter.reportGlbFailed({
+            ...payload,
+            error: reason
+        });
+        await this.drainWhenFramesSettled(payload, { selfAbandoned: true }).catch((drainError: unknown) => {
+            logger.error(
+                `@trajectory-frame-processing: drain check after terminal failure failed trajectoryId=${payload.trajectoryId}: ${String(drainError)}`
+            );
+        });
+    }
+
+    private async processFrame(payload: FrameProcessingQueueJobPayload): Promise<void> {
         const { trajectoryId, timestep, stagingObjectKey, ownerClusterId } = payload;
         const bucket = TEAM_CLUSTER_OBJECT_STORE_BUCKET.Dumps;
 

@@ -4,13 +4,12 @@ import { getQueueService } from '@shared/queues/QueueService';
 import { getQueueScopeLimitsRegistry } from '@shared/queues/QueueScopeLimitsRegistry';
 import { getGlbExporter } from '@modules/trajectory/services/glb/GlbExporter';
 import { getDaemonJobReporter } from '@modules/jobs/services/DaemonJobReporter';
-import type { QueueJobHandle } from '@shared/queues/queue-job-handle';
 
 import { BaseWorker } from '@shared/queues/BaseWorker';
 import { createLifecycleStatusReporter } from '@shared/queues/create-status-reporter';
 import type { QueueService } from '@shared/queues/QueueService';
 import type { QueueScopeKey, QueueScopeLimitsRegistry } from '@shared/queues/QueueScopeLimitsRegistry';
-import { isFinalAttempt, withJobLifecycle } from '@shared/queues/with-job-lifecycle';
+import { withJobLifecycle } from '@shared/queues/with-job-lifecycle';
 import { TRAJECTORY_GLB_QUEUE_NAME } from '@core/constants/queue-names';
 import type { GlbConversionQueueJobPayload } from '@shared/contracts/types/queue-trajectory';
 import type { GlbExporter } from '@modules/trajectory/services/glb/GlbExporter';
@@ -25,7 +24,7 @@ export class TrajectoryGlbWorker extends BaseWorker<GlbConversionQueueJobPayload
         queueService: QueueService,
         queueScopeLimitsRegistry: QueueScopeLimitsRegistry,
         private readonly glbExporter: GlbExporter,
-        daemonJobReporter: DaemonJobReporter
+        private readonly daemonJobReporter: DaemonJobReporter
     ) {
         super({
             queueService,
@@ -34,21 +33,24 @@ export class TrajectoryGlbWorker extends BaseWorker<GlbConversionQueueJobPayload
         this.buildStatusReporter = createLifecycleStatusReporter<GlbConversionQueueJobPayload>(
             {
                 started: daemonJobReporter.reportGlbStarted,
-                completed: daemonJobReporter.reportGlbCompleted,
-                failed: daemonJobReporter.reportGlbFailed
+                completed: daemonJobReporter.reportGlbCompleted
             },
             'trajectory GLB'
         );
     }
 
-    protected async process(payload: GlbConversionQueueJobPayload, job: QueueJobHandle<GlbConversionQueueJobPayload>): Promise<void> {
+    protected async process(payload: GlbConversionQueueJobPayload): Promise<void> {
         await withJobLifecycle(
-            {
-                reportStatus: this.buildStatusReporter(payload),
-                shouldReportTerminal: () => isFinalAttempt(job)
-            },
+            { reportStatus: this.buildStatusReporter(payload) },
             () => this.glbExporter.preprocessTrajectory(payload)
         );
+    }
+
+    protected failed(payload: GlbConversionQueueJobPayload, reason: string): Promise<void> {
+        return this.daemonJobReporter.reportGlbFailed({
+            ...payload,
+            error: reason
+        });
     }
 }
 

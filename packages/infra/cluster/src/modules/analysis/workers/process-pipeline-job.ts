@@ -52,7 +52,6 @@ interface PipelineStageRun {
     context: PipelineContext;
     storageClusterId: string;
     workingDump: string;
-    reportedAnalysisIds: Set<string>;
 }
 
 const ATOMS_PARQUET_SUFFIX = 'atoms.parquet';
@@ -82,8 +81,7 @@ export const processPipelineJob = async (
         deps,
         context: createPipelineContext(pipelineTempPath),
         storageClusterId,
-        workingDump: path.join(pipelineTempPath, 'working.dump'),
-        reportedAnalysisIds: new Set<string>()
+        workingDump: path.join(pipelineTempPath, 'working.dump')
     };
 
     try {
@@ -114,25 +112,6 @@ export const processPipelineJob = async (
                     break;
             }
         }
-
-    } catch (error) {
-        const message = error instanceof Error ? error.message : 'Pipeline stage failed';
-        await Promise.all(payload.stages.map(async (stage) => {
-            const analysisId = stage.analysisId;
-            if (stage.kind !== 'plugin' || stage.cacheHit || analysisId === undefined
-                || run.reportedAnalysisIds.has(analysisId)) {
-                return;
-            }
-
-            await deps.daemonJobReporter.reportAnalysisFailed({
-                ...buildStatusPayload(payload, analysisId, `${payload.jobId}:${analysisId}`),
-                error: message
-            }).catch(logAndSwallow('warn', {
-                jobId: payload.jobId,
-                analysisId
-            }, 'Failed to report pipeline stage failure'));
-        }));
-        throw error;
     } finally {
         await pipelineTemp.cleanup().catch(
             logAndSwallow('warn', { jobId: payload.jobId }, 'Pipeline temp cleanup failed')
@@ -224,8 +203,7 @@ const runComputeStage = async (
     const buildStatusReporter = createLifecycleStatusReporter<BaseAnalysisEventData>(
         {
             started: deps.daemonJobReporter.reportAnalysisStarted,
-            completed: deps.daemonJobReporter.reportAnalysisCompleted,
-            failed: deps.daemonJobReporter.reportAnalysisFailed
+            completed: deps.daemonJobReporter.reportAnalysisCompleted
         },
         'analysis'
     );
@@ -247,17 +225,7 @@ const runComputeStage = async (
 
     await withJobLifecycle(
         {
-            reportStatus: (status, error) => {
-                if (status === 'failed') {
-                    logger.error(`Pipeline compute stage failed for jobId=${stageJobId}: ${error ?? 'Unknown error'}`);
-                }
-
-                if (status !== 'started') {
-                    run.reportedAnalysisIds.add(analysisId);
-                }
-
-                reportAnalysisStatus(status, error);
-            },
+            reportStatus: reportAnalysisStatus,
             cleanup: async () => {
                 await artifactUploadBatch.cleanup().catch(
                     logAndSwallow('warn', { jobId: stageJobId }, 'Artifact upload batch cleanup failed')
@@ -401,6 +369,14 @@ const registerStageExposures = async (
 
     await persistShared(WORKING_DUMP_EXPOSURE_ID, workingDump);
 };
+
+// Every analysis the job runs a compute stage of, as its reports name it. The job's failure fails
+// them all, from the payload alone since the worker that ran it may be gone; a stage that had
+// completed stays completed, as the server keeps a job's first outcome.
+export const pipelineAnalysisReportsOf = (payload: PipelineQueueJobPayload): BaseAnalysisEventData[] =>
+    payload.stages.flatMap((stage) => stage.kind === 'plugin' && !stage.cacheHit && stage.analysisId !== undefined
+        ? [buildStatusPayload(payload, stage.analysisId, `${payload.jobId}:${stage.analysisId}`, stage.pluginDisplayName)]
+        : []);
 
 const buildStatusPayload = (
     payload: PipelineQueueJobPayload,

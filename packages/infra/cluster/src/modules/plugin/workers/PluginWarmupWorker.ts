@@ -67,6 +67,9 @@ export class PluginWarmupWorker extends BaseWorker<PluginWarmupJobPayload> {
             throw toError(error);
         }
     }
+
+    // Nothing waits on a warm image: an analysis that finds none prepares the plugin itself.
+    protected async failed(): Promise<void> {}
 }
 
 export const pluginWarmupWorker: WorkerBinding = {

@@ -1,56 +1,26 @@
-import type { QueueJobHandle } from '@shared/queues/queue-job-handle';
-
-export type JobLifecycleStatus = 'started' | 'completed' | 'failed';
-
-interface JobLifecycleCleanupContext {
-    reachedTerminal: boolean;
-    error: Error | null;
-}
+export type JobLifecycleStatus = 'started' | 'completed';
 
 interface JobLifecycleHandlers {
-    reportStatus: (status: JobLifecycleStatus, error?: string) => void;
-    cleanup?: (context: JobLifecycleCleanupContext) => Promise<void> | void;
-
-    shouldReportTerminal?: (error: Error) => boolean;
+    reportStatus: (status: JobLifecycleStatus) => void;
+    // Runs however the operation ends.
+    cleanup?: () => Promise<void> | void;
 }
 
+// Reports that a job started and that it completed. That it failed is its queue's to report
+// (QueueService.handleFailures): an attempt that throws may be retried, and a job may fail without
+// any worker left to report it.
 export const withJobLifecycle = async <T>(
     handlers: JobLifecycleHandlers,
     operation: () => Promise<T>
 ): Promise<T> => {
-    let reachedTerminal = false;
-    let caughtError: Error | null = null;
-
     try {
         handlers.reportStatus('started');
 
         const result = await operation();
 
         handlers.reportStatus('completed');
-        reachedTerminal = true;
-
         return result;
-    } catch (error) {
-        if (!(error instanceof Error)) {
-            throw error;
-        }
-
-        caughtError = error;
-        if (handlers.shouldReportTerminal?.(error) ?? true) {
-            handlers.reportStatus('failed', error.message);
-            reachedTerminal = true;
-        }
-
-        throw error;
     } finally {
-        if (handlers.cleanup) {
-            await handlers.cleanup({
-                reachedTerminal,
-                error: caughtError
-            });
-        }
+        await handlers.cleanup?.();
     }
 };
-
-export const isFinalAttempt = (job: QueueJobHandle<unknown>): boolean =>
-    job.attemptsMade + 1 >= (job.opts.attempts ?? 1);

@@ -1,7 +1,12 @@
+import type { ErrorCode } from '@pollium/readable-contracts/errors';
+import type { DaemonJobErrors } from '@volt/contracts/modules/cluster/daemon-errors';
 import type { QueueJob, QueueJobState } from '@shared/queues/queue-job-model';
 import type { JsonObject } from '@shared/contracts/types/json';
 
 export const TERMINAL_JOB_RETENTION_MS = 86_400_000;
+
+// The reason recorded for a job taken back from its worker a second time.
+export const WORKER_STOPPED: ErrorCode<typeof DaemonJobErrors> = 'DaemonJob::WorkerStopped';
 
 export interface EnqueueRequest {
     queue: string;
@@ -12,9 +17,17 @@ export interface EnqueueRequest {
     backoffDelayMs: number | null;
 }
 
+// A job that failed for good, as its queue's failure handler hears of it.
+export interface FailedQueueJob {
+    queue: string;
+    payload: JsonObject;
+    reason: string;
+}
+
 export interface ReclaimedJobs {
     requeued: number;
-    failed: number;
+    // Taken back a second time, and failed: no worker is left to say so.
+    failed: FailedQueueJob[];
 }
 
 export interface QueueJobCounts {

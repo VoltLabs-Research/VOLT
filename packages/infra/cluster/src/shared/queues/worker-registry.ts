@@ -6,6 +6,7 @@ interface ManagedWorker {
     start(concurrency: number): void;
     stop(): Promise<void>;
     setConcurrency(concurrency: number): void;
+    handleFailures(): void;
 }
 
 interface WorkerRegistration {

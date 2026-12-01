@@ -8,7 +8,6 @@ import { getWorkflowRuntime } from '@modules/analysis/services/workflow/Workflow
 import { getDumpTransformService } from '@modules/analysis/services/dump-transform';
 import { getPipelineSharedExposureStore } from '@modules/analysis/services/PipelineSharedExposureStore';
 import { getObjectStore } from '@shared/storage/ClusterObjectStore';
-import type { QueueJobHandle } from '@shared/queues/queue-job-handle';
 
 import { BaseWorker } from '@shared/queues/BaseWorker';
 import { QueueService, getQueueService } from '@shared/queues/QueueService';
@@ -23,7 +22,7 @@ import type { PipelineQueueJobPayload } from '@shared/contracts/types/http-analy
 import type { AnalysisDataStore } from '@modules/analysis/services/AnalysisDataStore';
 import type { ArtifactUploadQueue } from '@modules/plugin/services/artifacts/ArtifactUploadQueue';
 import type { DaemonJobReporter } from '@modules/jobs/services/DaemonJobReporter';
-import { processPipelineJob } from '@modules/analysis/workers/process-pipeline-job';
+import { pipelineAnalysisReportsOf, processPipelineJob } from '@modules/analysis/workers/process-pipeline-job';
 
 export class PipelineWorker extends BaseWorker<PipelineQueueJobPayload> {
     protected readonly queueName = PIPELINE_QUEUE_NAME;
@@ -47,7 +46,7 @@ export class PipelineWorker extends BaseWorker<PipelineQueueJobPayload> {
         });
     }
 
-    protected async process(payload: PipelineQueueJobPayload, job: QueueJobHandle<PipelineQueueJobPayload>): Promise<void> {
+    protected async process(payload: PipelineQueueJobPayload): Promise<void> {
         await processPipelineJob(payload, {
             analysisDataStore: this.analysisDataStore,
             analysisEnvironment: this.analysisEnvironment,
@@ -58,6 +57,13 @@ export class PipelineWorker extends BaseWorker<PipelineQueueJobPayload> {
             pipelineSharedExposureStore: this.pipelineSharedExposureStore,
             objectStore: this.objectStore
         });
+    }
+
+    protected async failed(payload: PipelineQueueJobPayload, reason: string): Promise<void> {
+        await Promise.all(pipelineAnalysisReportsOf(payload).map((report) => this.daemonJobReporter.reportAnalysisFailed({
+            ...report,
+            error: reason
+        })));
     }
 }
 

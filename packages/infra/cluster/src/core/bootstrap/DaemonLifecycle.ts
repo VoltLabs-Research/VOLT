@@ -4,6 +4,7 @@ import { getConfig } from '@core/config/daemon';
 import mountCommands from '@core/bootstrap/mount-commands';
 import { getRuntimeRoleCoordinator } from '@core/bootstrap/RuntimeRoleCoordinator';
 import { getDomainEventBridge } from '@core/bootstrap/mount-event-mappers';
+import { DAEMON_WORKERS } from '@core/bootstrap/workers';
 import { getFilesystemObjectStore } from '@shared/storage/FilesystemObjectStore';
 import { getQueueMaintenance } from '@shared/queues/QueueMaintenance';
 import { getQueueService } from '@shared/queues/QueueService';
@@ -45,6 +46,11 @@ export class DaemonLifecycle {
 
         await this.connectInfrastructure();
 
+        // Every queue's, whether or not its worker runs here: maintenance's first pass may fail the
+        // jobs a previous run left.
+        for (const worker of DAEMON_WORKERS) {
+            worker.resolve().handleFailures();
+        }
         await getQueueMaintenance().start();
 
         getHeartbeatPlaneProcess().start();

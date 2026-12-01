@@ -1,11 +1,18 @@
 import { logger } from '@shared/logger';
 import { getQueueJobStore } from '@shared/queues/queue-job-store';
+import { getQueueService } from '@shared/queues/QueueService';
 import { QUEUE_WORKER_PROCESS_ID } from '@shared/queues/queue-worker-process';
 import { readPositiveIntegerEnv } from '@shared/utilities/env';
 import { singleton } from '@shared/utilities/singleton';
 import { sweepExpiredDaemonState } from '@shared/persistence/DaemonStateStore';
+import type { ReclaimedJobs } from '@shared/queues/queue-job-store-contract';
 
 const MAINTENANCE_INTERVAL_MS = readPositiveIntegerEnv('QUEUE_MAINTENANCE_INTERVAL_MS') ?? 60_000;
+
+const summaryOf = (reclaimed: ReclaimedJobs): { requeued: number; failed: number } => ({
+    requeued: reclaimed.requeued,
+    failed: reclaimed.failed.length
+});
 
 export class QueueMaintenance {
     private timer: NodeJS.Timeout | null = null;
@@ -44,14 +51,18 @@ export class QueueMaintenance {
             // A worker process that crashed, this daemon's previous run among them, holds its jobs
             // for the rest of their lease, an hour; they are taken back as soon as it is gone.
             const orphaned = await getQueueJobStore().reclaimOrphanedJobs(QUEUE_WORKER_PROCESS_ID);
-            if (orphaned.requeued > 0 || orphaned.failed > 0) {
-                logger.warn(orphaned, '@queue-maintenance: reclaimed jobs of worker processes that are gone');
+            if (orphaned.requeued > 0 || orphaned.failed.length > 0) {
+                logger.warn(summaryOf(orphaned), '@queue-maintenance: reclaimed jobs of worker processes that are gone');
             }
 
-            const reclaimed = await getQueueJobStore().reclaimStalledJobs();
-            if (reclaimed.requeued > 0 || reclaimed.failed > 0) {
-                logger.warn(reclaimed, '@queue-maintenance: reclaimed jobs with lapsed leases');
+            const lapsed = await getQueueJobStore().reclaimStalledJobs();
+            if (lapsed.requeued > 0 || lapsed.failed.length > 0) {
+                logger.warn(summaryOf(lapsed), '@queue-maintenance: reclaimed jobs with lapsed leases');
             }
+
+            // The jobs failed here had no worker left to report them; their queues do. Not awaited:
+            // settling a frame may ingest its whole trajectory, and the first pass holds up the start.
+            void getQueueService().settleFailures([...orphaned.failed, ...lapsed.failed]);
 
             const [purged, swept] = await Promise.all([
                 getQueueJobStore().purgeExpiredTerminalJobs(),

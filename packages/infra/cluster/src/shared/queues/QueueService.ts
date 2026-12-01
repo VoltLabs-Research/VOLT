@@ -1,11 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { singleton } from '@shared/utilities/singleton';
 import { ANALYSIS_QUEUE_NAME, ARTIFACT_UPLOAD_QUEUE_NAME, PIPELINE_QUEUE_NAME, PLUGIN_WARMUP_QUEUE_NAME, TRAJECTORY_FRAME_PROCESSING_QUEUE_NAME, TRAJECTORY_GLB_QUEUE_NAME, TRAJECTORY_RASTER_QUEUE_NAME } from '@core/constants/queue-names';
+import { logger } from '@shared/logger';
 import { QueueWorker } from '@shared/queues/QueueWorker';
 import { getQueueNotifier } from '@shared/queues/QueueNotifier';
 import { readPositiveIntegerEnv } from '@shared/utilities/env';
 import { getQueueJobStore } from '@shared/queues/queue-job-store';
-import type { EnqueueRequest, QueueJobCounts } from '@shared/queues/queue-job-store-contract';
+import type { EnqueueRequest, FailedQueueJob, QueueJobCounts } from '@shared/queues/queue-job-store-contract';
 import type { QueueJobHandle } from '@shared/queues/queue-job-handle';
 import type { JsonObject } from '@shared/contracts/types/json';
 
@@ -27,6 +28,9 @@ interface EnqueueOptions {
     attempts?: number;
     backoff?: EnqueueBackoff;
 }
+
+// Tells whoever owns a job that it failed for good, with the reason the queue recorded.
+export type QueueFailureHandler<T extends QueuePayload> = (payload: T, reason: string) => Promise<void>;
 
 const KNOWN_QUEUE_NAMES = [
     ANALYSIS_QUEUE_NAME,
@@ -65,11 +69,30 @@ const toEnqueueRequest = (
 
 export class QueueService {
     private readonly workers = new Set<QueueWorker<never>>();
+    private readonly failureHandlers = new Map<string, QueueFailureHandler<QueuePayload>>();
+    private readonly settling = new Set<Promise<void>>();
 
     async close(): Promise<void> {
         await Promise.all([...this.workers].map((worker) => worker.close()));
         this.workers.clear();
+        await Promise.all(this.settling);
         await getQueueNotifier().close();
+    }
+
+    // A job's failure is settled here and nowhere else, since only the queue knows that the job failed
+    // for good: the attempt its worker threw on was the last, or the job outlived its worker twice and
+    // maintenance failed it, with no worker left to say so.
+    handleFailures<T extends QueuePayload>(queueName: string, handler: QueueFailureHandler<T>): void {
+        assertKnownQueue(queueName);
+        this.failureHandlers.set(queueName, handler as QueueFailureHandler<QueuePayload>);
+    }
+
+    // close() waits for these, since maintenance does not.
+    settleFailures(jobs: readonly FailedQueueJob[]): Promise<void> {
+        const settled = Promise.all(jobs.map((job) => this.settle(job))).then(() => undefined);
+        this.settling.add(settled);
+        void settled.finally(() => this.settling.delete(settled));
+        return settled;
     }
 
     async enqueue<T extends QueuePayload>(
@@ -122,7 +145,12 @@ export class QueueService {
         const worker = new QueueWorker<T>(queueName, processor, {
             concurrency: options.concurrency ?? 1,
             leaseDurationMs: WORKER_LEASE_DURATION_MS,
-            pollIntervalMs: WORKER_POLL_INTERVAL_MS
+            pollIntervalMs: WORKER_POLL_INTERVAL_MS,
+            settleFailure: (payload, reason) => this.settleFailures([{
+                queue: queueName,
+                payload: payload as unknown as JsonObject,
+                reason
+            }])
         });
 
         this.workers.add(worker as unknown as QueueWorker<never>);
@@ -144,6 +172,27 @@ export class QueueService {
 
     listKnownQueueNames(): readonly string[] {
         return KNOWN_QUEUE_NAMES;
+    }
+
+    private async settle(job: FailedQueueJob): Promise<void> {
+        const handler = this.failureHandlers.get(job.queue);
+        if (!handler) {
+            logger.error({
+                queue: job.queue,
+                reason: job.reason
+            }, '@queue-service: a job failed on a queue that has no failure handler; its owner is not told');
+            return;
+        }
+
+        try {
+            await handler(job.payload as QueuePayload, job.reason);
+        } catch (error) {
+            logger.error({
+                err: error,
+                queue: job.queue,
+                jobId: (job.payload as QueuePayload).jobId
+            }, '@queue-service: could not settle a failed job; its owner may not be told');
+        }
     }
 }
 

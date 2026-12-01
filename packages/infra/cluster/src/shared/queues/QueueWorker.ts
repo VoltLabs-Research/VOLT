@@ -10,10 +10,11 @@ type QueueJobProcessor<TPayload> = (payload: TPayload, job: QueueJobHandle<TPayl
 
 type QueueWorkerFailedListener = (job: QueueJobHandle<unknown> | null, error: Error) => void;
 
-interface QueueWorkerOptions {
+interface QueueWorkerOptions<TPayload> {
     concurrency: number;
     leaseDurationMs: number;
     pollIntervalMs: number;
+    settleFailure: (payload: TPayload, reason: string) => Promise<void>;
 }
 
 const LEASE_RENEWAL_DIVISOR = 3;
@@ -33,7 +34,7 @@ export class QueueWorker<TPayload> {
     constructor(
         private readonly queue: string,
         private readonly processor: QueueJobProcessor<TPayload>,
-        private readonly options: QueueWorkerOptions
+        private readonly options: QueueWorkerOptions<TPayload>
     ) {
         this.targetConcurrency = Math.max(1, Math.floor(options.concurrency));
         this.scaleToTarget();
@@ -123,8 +124,6 @@ export class QueueWorker<TPayload> {
             id: claimed.id,
             queue: this.queue,
             payload: claimed.payload as TPayload,
-            attemptsMade: claimed.attemptsMade,
-            maxAttempts: claimed.maxAttempts,
             onDefer: async (runAt) => {
                 deferred = true;
                 await getQueueJobStore().deferJob(claimed.id, runAt);
@@ -186,6 +185,11 @@ export class QueueWorker<TPayload> {
                     jobId: claimed.id,
                     attemptsMade: claimed.attemptsMade
                 }, '@queue-worker: job failed and will retry');
+            }
+
+            // The store, not the worker, decides that this attempt was the last.
+            if (state === 'failed') {
+                await this.options.settleFailure(claimed.payload as TPayload, failure.message);
             }
         } finally {
             clearInterval(renewal);

@@ -1,5 +1,5 @@
 import { getDaemonDataSource } from '@shared/persistence/DataSource';
-import { TERMINAL_JOB_RETENTION_MS, emptyQueueJobCounts } from '@shared/queues/queue-job-store-contract';
+import { TERMINAL_JOB_RETENTION_MS, WORKER_STOPPED, emptyQueueJobCounts } from '@shared/queues/queue-job-store-contract';
 import type {
     EnqueueRequest,
     LiveQueueJobRef,
@@ -8,6 +8,7 @@ import type {
     ReclaimedJobs
 } from '@shared/queues/queue-job-store-contract';
 import type { QueueJob, QueueJobState } from '@shared/queues/queue-job-model';
+import type { JsonObject } from '@shared/contracts/types/json';
 import type { QueryRunner } from 'typeorm';
 
 const manager = () => getDaemonDataSource().manager;
@@ -20,16 +21,26 @@ const PRESENCE_LOCK_CLASS = `hashtext('volt.queue-worker')`;
 const RECLAIM_ASSIGNMENTS = `state = CASE WHEN "stalledCount" >= 1 THEN 'failed' ELSE 'waiting' END,
                  "stalledCount" = "stalledCount" + 1,
                  "failedReason" = CASE
-                     WHEN "stalledCount" >= 1 THEN 'Job stalled repeatedly and was not retried'
+                     WHEN "stalledCount" >= 1 THEN '${WORKER_STOPPED}'
                      ELSE "failedReason"
                  END,
                  "lockedUntil" = NULL,
                  "lockedBy" = NULL,
                  "updatedAt" = now()`;
 
-const countReclaimed = (rows: { state: QueueJobState }[]): ReclaimedJobs => ({
+interface ReclaimedRow {
+    queue: string;
+    payload: JsonObject;
+    state: QueueJobState;
+}
+
+const toReclaimedJobs = (rows: ReclaimedRow[]): ReclaimedJobs => ({
     requeued: rows.filter((row) => row.state === 'waiting').length,
-    failed: rows.filter((row) => row.state === 'failed').length
+    failed: rows.filter((row) => row.state === 'failed').map((row) => ({
+        queue: row.queue,
+        payload: row.payload,
+        reason: WORKER_STOPPED
+    }))
 });
 
 export class PostgresQueueJobStore implements QueueJobStore {
@@ -194,13 +205,13 @@ export class PostgresQueueJobStore implements QueueJobStore {
     }
 
     async reclaimStalledJobs(): Promise<ReclaimedJobs> {
-        return countReclaimed(await manager().query<{ state: QueueJobState }[]>(
+        return toReclaimedJobs(await manager().query<ReclaimedRow[]>(
             `WITH reclaimed AS (
              UPDATE queue_jobs
              SET ${RECLAIM_ASSIGNMENTS}
              WHERE state = 'active' AND "lockedUntil" IS NOT NULL AND "lockedUntil" <= now()
-             RETURNING state
-             ) SELECT state FROM reclaimed`
+             RETURNING queue, payload, state
+             ) SELECT * FROM reclaimed`
         ));
     }
 
@@ -210,7 +221,7 @@ export class PostgresQueueJobStore implements QueueJobStore {
     // never free, so its leases are left alone; a hash that collides only leaves a dead lease to
     // its expiry.
     async reclaimOrphanedJobs(processId: string): Promise<ReclaimedJobs> {
-        return countReclaimed(await manager().query<{ state: QueueJobState }[]>(
+        return toReclaimedJobs(await manager().query<ReclaimedRow[]>(
             `WITH orphaned AS (
                  SELECT id FROM queue_jobs
                  WHERE state = 'active'
@@ -223,8 +234,8 @@ export class PostgresQueueJobStore implements QueueJobStore {
                  SET ${RECLAIM_ASSIGNMENTS}
                  FROM orphaned
                  WHERE job.id = orphaned.id
-                 RETURNING job.state
-             ) SELECT state FROM reclaimed`,
+                 RETURNING job.queue, job.payload, job.state
+             ) SELECT * FROM reclaimed`,
             [processId]
         ));
     }

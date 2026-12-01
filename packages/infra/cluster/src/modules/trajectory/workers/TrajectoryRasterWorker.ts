@@ -5,13 +5,12 @@ import { getQueueScopeLimitsRegistry } from '@shared/queues/QueueScopeLimitsRegi
 import { getTrajectoryAutoPreviewClaimStore } from '@modules/trajectory/services/storage/TrajectoryAutoPreviewClaimStore';
 import { getRasterizer } from '@modules/trajectory/services/raster/Rasterizer';
 import { getDaemonJobReporter } from '@modules/jobs/services/DaemonJobReporter';
-import type { QueueJobHandle } from '@shared/queues/queue-job-handle';
 
 import { BaseWorker } from '@shared/queues/BaseWorker';
 import { createLifecycleStatusReporter } from '@shared/queues/create-status-reporter';
 import type { QueueService } from '@shared/queues/QueueService';
 import type { QueueScopeKey, QueueScopeLimitsRegistry } from '@shared/queues/QueueScopeLimitsRegistry';
-import { isFinalAttempt, withJobLifecycle } from '@shared/queues/with-job-lifecycle';
+import { withJobLifecycle } from '@shared/queues/with-job-lifecycle';
 import { TRAJECTORY_RASTER_QUEUE_NAME } from '@core/constants/queue-names';
 import { type RasterQueueJobPayload } from '@shared/contracts/types/queue-trajectory';
 import { logAndSwallow } from '@shared/utilities/error-message';
@@ -30,7 +29,7 @@ export class TrajectoryRasterWorker extends BaseWorker<RasterQueueJobPayload> {
         queueScopeLimitsRegistry: QueueScopeLimitsRegistry,
         private readonly trajectoryAutoPreviewClaimStore: TrajectoryAutoPreviewClaimStore,
         private readonly rasterizer: Rasterizer,
-        daemonJobReporter: DaemonJobReporter
+        private readonly daemonJobReporter: DaemonJobReporter
     ) {
         super({
             queueService,
@@ -39,31 +38,15 @@ export class TrajectoryRasterWorker extends BaseWorker<RasterQueueJobPayload> {
         this.buildStatusReporter = createLifecycleStatusReporter<RasterQueueJobPayload>(
             {
                 started: daemonJobReporter.reportRasterStarted,
-                completed: daemonJobReporter.reportRasterCompleted,
-                failed: daemonJobReporter.reportRasterFailed
+                completed: daemonJobReporter.reportRasterCompleted
             },
             'trajectory raster'
         );
     }
 
-    protected async process(payload: RasterQueueJobPayload, job: QueueJobHandle<RasterQueueJobPayload>): Promise<void> {
+    protected async process(payload: RasterQueueJobPayload): Promise<void> {
         await withJobLifecycle(
-            {
-                reportStatus: this.buildStatusReporter(payload),
-                shouldReportTerminal: () => isFinalAttempt(job),
-                cleanup: async ({ reachedTerminal }) => {
-                    if (reachedTerminal && payload.metadata.autoPreview) {
-                        await this.trajectoryAutoPreviewClaimStore
-                            .releaseRasterization(payload.trajectoryId)
-                            .catch(logAndSwallow('error',
-                                {
-                                    jobId: payload.jobId,
-                                    trajectoryId: payload.trajectoryId
-                                },
-                                'Failed to release trajectory auto-preview claim'));
-                    }
-                }
-            },
+            { reportStatus: this.buildStatusReporter(payload) },
             () => this.rasterizer.rasterizePreview({
                 inputBucket: TEAM_CLUSTER_OBJECT_STORE_BUCKET.Models,
                 inputObjectKey: payload.modelObjectKey,
@@ -72,6 +55,30 @@ export class TrajectoryRasterWorker extends BaseWorker<RasterQueueJobPayload> {
                 outputOwnerClusterId: payload.outputOwnerClusterId
             })
         );
+        await this.releaseAutoPreview(payload);
+    }
+
+    protected async failed(payload: RasterQueueJobPayload, reason: string): Promise<void> {
+        await this.daemonJobReporter.reportRasterFailed({
+            ...payload,
+            error: reason
+        });
+        await this.releaseAutoPreview(payload);
+    }
+
+    // A trajectory has one auto preview job at a time (TrajectoryRasterQueue); its claim goes once
+    // the job is done.
+    private async releaseAutoPreview(payload: RasterQueueJobPayload): Promise<void> {
+        if (!payload.metadata.autoPreview) return;
+
+        await this.trajectoryAutoPreviewClaimStore
+            .releaseRasterization(payload.trajectoryId)
+            .catch(logAndSwallow('error',
+                {
+                    jobId: payload.jobId,
+                    trajectoryId: payload.trajectoryId
+                },
+                'Failed to release trajectory auto-preview claim'));
     }
 }
 
