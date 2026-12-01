@@ -1,5 +1,5 @@
 import { Fragment } from 'react';
-import { formatUnknownValue } from '@/shared/utils/format';
+import { formatExactValue, formatUnknownValue } from '@/shared/utils/format';
 import {
     formatScientific,
     isNumberArray,
@@ -58,8 +58,7 @@ const DateCell = ({ value }: CellProps) => {
 const FallbackCell = ({ value }: CellProps) => {
     if (value === null || value === undefined) return EMPTY_CELL;
 
-    const text = formatUnknownValue(value);
-    return <span className='overflow-hidden text-ellipsis' title={text}>{text}</span>;
+    return <span className='overflow-hidden text-ellipsis' title={formatExactValue(value)}>{formatUnknownValue(value)}</span>;
 };
 
 const IntegerCell = ({ value }: CellProps) => {
