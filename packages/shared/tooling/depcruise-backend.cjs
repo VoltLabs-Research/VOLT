@@ -12,9 +12,13 @@ module.exports = ({ kernelModules, circularDebt }) => ({
                 + `(${kernelModules.join(', ')}) or from @shared/**. Route anything else `
                 + 'through src/shared/contracts so modules stay physically detachable. '
                 + 'Known debt: warn until the existing edges are routed through ports, '
-                + 'then promote to error.',
+                + 'then promote to error. Tests are left out: a test seeds the rows of the '
+                + 'modules its flow crosses and stubs their services, and none of it ships.',
             severity: 'warn',
-            from: { path: '^src/modules/([^/]+)/' },
+            from: {
+                path: '^src/modules/([^/]+)/',
+                pathNot: '\\.(test|spec)\\.ts$'
+            },
             to: {
                 path: '^src/modules/([^/]+)/',
                 pathNot: `^src/modules/($1|${kernelModules.join('|')})/`
