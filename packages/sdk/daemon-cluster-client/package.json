@@ -25,8 +25,8 @@
         "test": "node --import tsx/esm --test tests/*.test.ts"
     },
     "devDependencies": {
-        "@pollium/readable": "^0.5.1",
-        "@pollium/readable-contracts": "^0.5.1",
+        "@pollium/readable": "^0.5.2",
+        "@pollium/readable-contracts": "^0.5.2",
         "@types/node": "^20.0.0",
         "tsup": "^8.0.0",
         "tsx": "^4.21.0",

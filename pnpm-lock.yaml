@@ -43,11 +43,11 @@ importers:
         specifier: ^4.7.0
         version: 4.7.0(monaco-editor@0.52.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@pollium/readable-contracts':
-        specifier: ^0.5.1
-        version: 0.5.1
+        specifier: ^0.5.2
+        version: 0.5.2
       '@pollium/readable-react':
-        specifier: ^0.5.1
-        version: 0.5.1(react-dom@19.3.1(react@19.3.1))(react-router-dom@7.18.4(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(rollup@4.64.12)(typia@12.1.1(@types/node@22.20.5)(typescript@5.8.3))(vite@8.3.8(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))(vitest@4.1.12(@types/node@22.20.5)(vite@8.3.8(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)))
+        specifier: ^0.5.2
+        version: 0.5.2(react-dom@19.3.1(react@19.3.1))(react-router-dom@7.18.4(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(rollup@4.64.12)(typia@12.1.1(@types/node@22.20.5)(typescript@5.8.3))(vite@8.3.8(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))(vitest@4.1.12(@types/node@22.20.5)(vite@8.3.8(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)))
       '@react-three/drei':
         specifier: ^10.7.8
         version: 10.7.9(@react-three/fiber@9.8.2(@types/react@19.3.0)(immer@11.2.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.185.1))(@types/react@19.3.0)(@types/three@0.185.4)(immer@11.2.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.185.1)
@@ -337,11 +337,11 @@ importers:
         specifier: ^2.1.4
         version: 2.1.5
       '@pollium/readable':
-        specifier: ^0.5.1
-        version: 0.5.1(@types/node@25.9.9)(better-sqlite3@12.11.1)(fastify@5.12.8)(pg@8.23.1)(rollup@4.64.12)(typeorm@1.1.3(better-sqlite3@12.11.1)(ioredis@5.11.1)(pg@8.23.1)(sql.js@1.13.0)(ts-node@10.9.2(@types/node@25.9.9)(typescript@5.9.3)))(typescript@5.9.3)(vite@8.3.8(@types/node@25.9.9)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))(vitest@4.1.12(@types/node@25.9.9)(vite@8.3.8(@types/node@25.9.9)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)))
+        specifier: ^0.5.2
+        version: 0.5.2(@types/node@25.9.9)(better-sqlite3@12.11.1)(fastify@5.12.8)(pg@8.23.1)(rollup@4.64.12)(typeorm@1.1.3(better-sqlite3@12.11.1)(ioredis@5.11.1)(pg@8.23.1)(sql.js@1.13.0)(ts-node@10.9.2(@types/node@25.9.9)(typescript@5.9.3)))(typescript@5.9.3)(vite@8.3.8(@types/node@25.9.9)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))(vitest@4.1.12(@types/node@25.9.9)(vite@8.3.8(@types/node@25.9.9)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)))
       '@pollium/readable-contracts':
-        specifier: ^0.5.1
-        version: 0.5.1
+        specifier: ^0.5.2
+        version: 0.5.2
       '@voltstack/daemon-cluster-client':
         specifier: workspace:*
         version: link:../../sdk/daemon-cluster-client
@@ -506,11 +506,11 @@ importers:
         specifier: 11.3.0
         version: 11.3.0
       '@pollium/readable':
-        specifier: ^0.5.1
-        version: 0.5.1(@types/node@25.9.9)(better-sqlite3@12.11.1)(fastify@5.12.8)(pg@8.23.1)(rollup@4.64.12)(typeorm@1.1.3(better-sqlite3@12.11.1)(ioredis@5.11.1)(pg@8.23.1)(sql.js@1.13.0)(ts-node@10.9.2(@types/node@25.9.9)(typescript@5.8.3)))(typescript@5.8.3)(vite@8.3.8(@types/node@25.9.9)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))(vitest@4.1.12(@types/node@25.9.9)(vite@8.3.8(@types/node@25.9.9)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)))
+        specifier: ^0.5.2
+        version: 0.5.2(@types/node@25.9.9)(better-sqlite3@12.11.1)(fastify@5.12.8)(pg@8.23.1)(rollup@4.64.12)(typeorm@1.1.3(better-sqlite3@12.11.1)(ioredis@5.11.1)(pg@8.23.1)(sql.js@1.13.0)(ts-node@10.9.2(@types/node@25.9.9)(typescript@5.8.3)))(typescript@5.8.3)(vite@8.3.8(@types/node@25.9.9)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))(vitest@4.1.12(@types/node@25.9.9)(vite@8.3.8(@types/node@25.9.9)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)))
       '@pollium/readable-contracts':
-        specifier: ^0.5.1
-        version: 0.5.1
+        specifier: ^0.5.2
+        version: 0.5.2
       '@voltstack/daemon-cluster-client':
         specifier: workspace:*
         version: link:../../sdk/daemon-cluster-client
@@ -704,11 +704,11 @@ importers:
         version: 5.10.0
     devDependencies:
       '@pollium/readable':
-        specifier: ^0.5.1
-        version: 0.5.1(@types/node@20.19.43)(better-sqlite3@12.11.1)(fastify@5.12.8)(pg@8.23.1)(rollup@4.64.12)(typeorm@1.1.3(better-sqlite3@12.11.1)(ioredis@5.11.1)(pg@8.23.1)(sql.js@1.13.0)(ts-node@10.9.2(@types/node@20.19.43)(typescript@5.8.3)))(typescript@5.8.3)(vite@8.3.8(@types/node@20.19.43)(esbuild@0.27.7)(jiti@2.7.0)(tsx@4.23.15))(vitest@4.1.12(@types/node@20.19.43)(vite@8.3.8(@types/node@20.19.43)(esbuild@0.27.7)(jiti@2.7.0)(tsx@4.23.15)))
+        specifier: ^0.5.2
+        version: 0.5.2(@types/node@20.19.43)(better-sqlite3@12.11.1)(fastify@5.12.8)(pg@8.23.1)(rollup@4.64.12)(typeorm@1.1.3(better-sqlite3@12.11.1)(ioredis@5.11.1)(pg@8.23.1)(sql.js@1.13.0)(ts-node@10.9.2(@types/node@20.19.43)(typescript@5.8.3)))(typescript@5.8.3)(vite@8.3.8(@types/node@20.19.43)(esbuild@0.27.7)(jiti@2.7.0)(tsx@4.23.15))(vitest@4.1.12(@types/node@20.19.43)(vite@8.3.8(@types/node@20.19.43)(esbuild@0.27.7)(jiti@2.7.0)(tsx@4.23.15)))
       '@pollium/readable-contracts':
-        specifier: ^0.5.1
-        version: 0.5.1
+        specifier: ^0.5.2
+        version: 0.5.2
       '@types/node':
         specifier: ^20.0.0
         version: 20.19.43
@@ -746,8 +746,8 @@ importers:
   packages/shared/contracts:
     dependencies:
       '@pollium/readable-contracts':
-        specifier: ^0.5.1
-        version: 0.5.1
+        specifier: ^0.5.2
+        version: 0.5.2
       '@voltstack/daemon-cluster-client':
         specifier: workspace:*
         version: link:../../sdk/daemon-cluster-client
@@ -765,8 +765,8 @@ importers:
   packages/shared/local-stack:
     dependencies:
       '@pollium/readable-contracts':
-        specifier: ^0.5.1
-        version: 0.5.1
+        specifier: ^0.5.2
+        version: 0.5.2
       '@volt/contracts':
         specifier: workspace:*
         version: link:../contracts
@@ -2362,11 +2362,11 @@ packages:
     resolution: {integrity: sha512-+1VkjdD0QBLPodGrJUeqarH8VAIvQODIbwh9XpP5Syisf7YoQgsJKPNFoqqLQlu+VQ/tVSshMR6loPMn8U+dPg==}
     engines: {node: '>=14'}
 
-  '@pollium/readable-contracts@0.5.1':
-    resolution: {integrity: sha512-YiIR6F90Y7vFcnBM5AHR3k1J8oOyxynLuz+hZmfoDWJbaNOg/CdCBYThIrVqQmDXt0n+XZvIPEleyCKIzSbxfA==}
+  '@pollium/readable-contracts@0.5.2':
+    resolution: {integrity: sha512-lAz8lmTyPuJx3kZmwAQBIJ1eg/KBx9ZddwJ8+zZ20e6pu4515M/CVd2TiMab6Ymo3wqrekMtq8PnOL7vLSpGIg==}
 
-  '@pollium/readable-react@0.5.1':
-    resolution: {integrity: sha512-VL++T5UJgC5W7IIXAlYgz6zYEB29biK+TR7x/h7/rv6DOwDDbYDNdIk5Pz/Or16FlXbrviKM98DhIKuImkmwMA==}
+  '@pollium/readable-react@0.5.2':
+    resolution: {integrity: sha512-xmyxQvqx4W0iw4KOdpbBhvSW3kJMuwj5/9fFKKSe6x24+Blfct1nM8i3CKbhkglkylIWHroTcehWnQP+ZnWHZA==}
     peerDependencies:
       react: ^19.2.0
       react-dom: ^19.2.0
@@ -2382,8 +2382,8 @@ packages:
       vitest:
         optional: true
 
-  '@pollium/readable@0.5.1':
-    resolution: {integrity: sha512-6xo9cerCROgbL9Bh6QHwViqjBGxJfbCZ52GyAGNRbuGaGiaLL9N/8iB6QkRoqKMxDsiW5P5vOwd+XBrgGgoBsQ==}
+  '@pollium/readable@0.5.2':
+    resolution: {integrity: sha512-2YOL1Mrzrn2VM+UBuPg1BxR4V99Hx0bbMX4/04yzAJcUgbgXMCDZZejXKLMm1FYqwVPBLg+rhlVYGU8OK1KgVw==}
     peerDependencies:
       better-sqlite3: ^12.0.0
       fastify: ^5.12.5
@@ -10336,11 +10336,11 @@ snapshots:
   '@pkgjs/parseargs@0.11.0':
     optional: true
 
-  '@pollium/readable-contracts@0.5.1': {}
+  '@pollium/readable-contracts@0.5.2': {}
 
-  '@pollium/readable-react@0.5.1(react-dom@19.3.1(react@19.3.1))(react-router-dom@7.18.4(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(rollup@4.64.12)(typia@12.1.1(@types/node@22.20.5)(typescript@5.8.3))(vite@8.3.8(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))(vitest@4.1.12(@types/node@22.20.5)(vite@8.3.8(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)))':
+  '@pollium/readable-react@0.5.2(react-dom@19.3.1(react@19.3.1))(react-router-dom@7.18.4(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)(rollup@4.64.12)(typia@12.1.1(@types/node@22.20.5)(typescript@5.8.3))(vite@8.3.8(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))(vitest@4.1.12(@types/node@22.20.5)(vite@8.3.8(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)))':
     dependencies:
-      '@pollium/readable-contracts': 0.5.1
+      '@pollium/readable-contracts': 0.5.2
       '@typia/unplugin': 12.1.1(rollup@4.64.12)(typia@12.1.1(@types/node@22.20.5)(typescript@5.8.3))(vite@8.3.8(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
@@ -10353,13 +10353,13 @@ snapshots:
       - rollup
       - svelte
 
-  '@pollium/readable@0.5.1(@types/node@20.19.43)(better-sqlite3@12.11.1)(fastify@5.12.8)(pg@8.23.1)(rollup@4.64.12)(typeorm@1.1.3(better-sqlite3@12.11.1)(ioredis@5.11.1)(pg@8.23.1)(sql.js@1.13.0)(ts-node@10.9.2(@types/node@20.19.43)(typescript@5.8.3)))(typescript@5.8.3)(vite@8.3.8(@types/node@20.19.43)(esbuild@0.27.7)(jiti@2.7.0)(tsx@4.23.15))(vitest@4.1.12(@types/node@20.19.43)(vite@8.3.8(@types/node@20.19.43)(esbuild@0.27.7)(jiti@2.7.0)(tsx@4.23.15)))':
+  '@pollium/readable@0.5.2(@types/node@20.19.43)(better-sqlite3@12.11.1)(fastify@5.12.8)(pg@8.23.1)(rollup@4.64.12)(typeorm@1.1.3(better-sqlite3@12.11.1)(ioredis@5.11.1)(pg@8.23.1)(sql.js@1.13.0)(ts-node@10.9.2(@types/node@20.19.43)(typescript@5.8.3)))(typescript@5.8.3)(vite@8.3.8(@types/node@20.19.43)(esbuild@0.27.7)(jiti@2.7.0)(tsx@4.23.15))(vitest@4.1.12(@types/node@20.19.43)(vite@8.3.8(@types/node@20.19.43)(esbuild@0.27.7)(jiti@2.7.0)(tsx@4.23.15)))':
     dependencies:
       '@aws-sdk/client-s3': 3.1181.0
       '@fastify/cors': 11.4.3
       '@fastify/rate-limit': 11.3.0
       '@fastify/websocket': 11.3.0
-      '@pollium/readable-contracts': 0.5.1
+      '@pollium/readable-contracts': 0.5.2
       '@typia/unplugin': 12.1.1(rollup@4.64.12)(typia@12.1.1(@types/node@20.19.43)(typescript@5.8.3))(vite@8.3.8(@types/node@20.19.43)(esbuild@0.27.7)(jiti@2.7.0)(tsx@4.23.15))
       bullmq: 5.81.6
       fastify: 5.12.8
@@ -10384,13 +10384,13 @@ snapshots:
       - utf-8-validate
       - vite
 
-  '@pollium/readable@0.5.1(@types/node@25.9.9)(better-sqlite3@12.11.1)(fastify@5.12.8)(pg@8.23.1)(rollup@4.64.12)(typeorm@1.1.3(better-sqlite3@12.11.1)(ioredis@5.11.1)(pg@8.23.1)(sql.js@1.13.0)(ts-node@10.9.2(@types/node@25.9.9)(typescript@5.8.3)))(typescript@5.8.3)(vite@8.3.8(@types/node@25.9.9)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))(vitest@4.1.12(@types/node@25.9.9)(vite@8.3.8(@types/node@25.9.9)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)))':
+  '@pollium/readable@0.5.2(@types/node@25.9.9)(better-sqlite3@12.11.1)(fastify@5.12.8)(pg@8.23.1)(rollup@4.64.12)(typeorm@1.1.3(better-sqlite3@12.11.1)(ioredis@5.11.1)(pg@8.23.1)(sql.js@1.13.0)(ts-node@10.9.2(@types/node@25.9.9)(typescript@5.8.3)))(typescript@5.8.3)(vite@8.3.8(@types/node@25.9.9)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))(vitest@4.1.12(@types/node@25.9.9)(vite@8.3.8(@types/node@25.9.9)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)))':
     dependencies:
       '@aws-sdk/client-s3': 3.1181.0
       '@fastify/cors': 11.4.3
       '@fastify/rate-limit': 11.3.0
       '@fastify/websocket': 11.3.0
-      '@pollium/readable-contracts': 0.5.1
+      '@pollium/readable-contracts': 0.5.2
       '@typia/unplugin': 12.1.1(rollup@4.64.12)(typia@12.1.1(@types/node@25.9.9)(typescript@5.8.3))(vite@8.3.8(@types/node@25.9.9)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))
       bullmq: 5.81.6
       fastify: 5.12.8
@@ -10415,13 +10415,13 @@ snapshots:
       - utf-8-validate
       - vite
 
-  '@pollium/readable@0.5.1(@types/node@25.9.9)(better-sqlite3@12.11.1)(fastify@5.12.8)(pg@8.23.1)(rollup@4.64.12)(typeorm@1.1.3(better-sqlite3@12.11.1)(ioredis@5.11.1)(pg@8.23.1)(sql.js@1.13.0)(ts-node@10.9.2(@types/node@25.9.9)(typescript@5.9.3)))(typescript@5.9.3)(vite@8.3.8(@types/node@25.9.9)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))(vitest@4.1.12(@types/node@25.9.9)(vite@8.3.8(@types/node@25.9.9)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)))':
+  '@pollium/readable@0.5.2(@types/node@25.9.9)(better-sqlite3@12.11.1)(fastify@5.12.8)(pg@8.23.1)(rollup@4.64.12)(typeorm@1.1.3(better-sqlite3@12.11.1)(ioredis@5.11.1)(pg@8.23.1)(sql.js@1.13.0)(ts-node@10.9.2(@types/node@25.9.9)(typescript@5.9.3)))(typescript@5.9.3)(vite@8.3.8(@types/node@25.9.9)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))(vitest@4.1.12(@types/node@25.9.9)(vite@8.3.8(@types/node@25.9.9)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)))':
     dependencies:
       '@aws-sdk/client-s3': 3.1181.0
       '@fastify/cors': 11.4.3
       '@fastify/rate-limit': 11.3.0
       '@fastify/websocket': 11.3.0
-      '@pollium/readable-contracts': 0.5.1
+      '@pollium/readable-contracts': 0.5.2
       '@typia/unplugin': 12.1.1(rollup@4.64.12)(typia@12.1.1(@types/node@25.9.9)(typescript@5.9.3))(vite@8.3.8(@types/node@25.9.9)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))
       bullmq: 5.81.6
       fastify: 5.12.8
