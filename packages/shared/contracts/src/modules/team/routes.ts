@@ -61,7 +61,7 @@ export const teamMemberRoutes = {
     list: get<PageOf<TeamMemberStats>>('/api/teams/:teamId/members'),
     get: get<TeamMember>('/api/teams/:teamId/members/:teamMemberId'),
     update: patch<UpdateTeamMemberInput, TeamMember>('/api/teams/:teamId/members/:teamMemberId'),
-    remove: del('/api/teams/:teamId/members/:memberId')
+    remove: del('/api/teams/:teamId/members/:teamMemberId')
 } as const;
 
 export const teamRoleRoutes = {

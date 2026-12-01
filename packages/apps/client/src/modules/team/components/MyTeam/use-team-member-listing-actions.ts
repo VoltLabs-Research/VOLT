@@ -80,7 +80,7 @@ export default function useTeamMemberListingActions({
 
         for (const member of members) {
             await runAction({
-                action: () => removeTeamMemberMutation.run({ path: { teamId: selectedTeam._id, memberId: member._id } }),
+                action: () => removeTeamMemberMutation.run({ path: { teamId: selectedTeam._id, teamMemberId: member._id } }),
                 toast: { ...getRemoveMemberToastOptions(member), copy: teamMemberCopy }
             });
         }
