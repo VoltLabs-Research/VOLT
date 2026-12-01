@@ -107,6 +107,11 @@ const useOAuthFailure = (): string | null => {
     return message;
 };
 
+// What the server refuses about a field is said on that field: a wrong password is the password's.
+const FIELD_OF_CODE = {
+    'Auth::CredentialsInvalid': 'password'
+} as const;
+
 const SignInTemplate = () => {
     const { step, goTo } = useStepper<SignInStep>(SignInStep.Email);
     const oauthFailure = useOAuthFailure();
@@ -127,9 +132,11 @@ const SignInTemplate = () => {
                 || (step === SignInStep.Register && values.password.length < MIN_PASSWORD_LENGTH && `At least ${MIN_PASSWORD_LENGTH} characters`),
             passwordConfirm: values.passwordConfirm !== values.password && 'The passwords do not match'
         }),
+        copy: authCopy,
+        fieldOf: FIELD_OF_CODE,
         onFail: (error) => {
-            // The field errors the server answered are already on their fields.
-            if (isApiError(error) && Object.keys(error.fields).length > 0) return;
+            // The field errors the server answered, and the codes said on a field, are already there.
+            if (isApiError(error) && (Object.keys(error.fields).length > 0 || error.code in FIELD_OF_CODE)) return;
 
             reportError(error, {
                 surface: ErrorSurface.Toast,
