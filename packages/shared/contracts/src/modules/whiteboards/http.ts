@@ -1,4 +1,4 @@
-
+import type { PageQuery } from '@pollium/readable-contracts/http';
 
 export interface CreateWhiteboardInput{
     title: string;
@@ -42,4 +42,13 @@ export interface SaveWhiteboardStateInput{
     revision: number;
     elements: WhiteboardStateElement[];
     appState: Record<string, unknown>;
+}
+
+export interface WhiteboardListQuery extends PageQuery{
+    // A folder's id, or `root` for the whiteboards in no folder.
+    folderId?: string;
+}
+
+export interface WhiteboardFolderListQuery extends PageQuery{
+    parentId?: string;
 }

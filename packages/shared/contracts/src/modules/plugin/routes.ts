@@ -8,7 +8,10 @@ import type {
     UploadBinaryInput,
     CommitBinaryUploadInput,
     ExecutePipelineInput,
-    UpdatePipelineRunInput
+    UpdatePipelineRunInput,
+    PluginListingQuery,
+    PluginListingExportQuery,
+    RegistrySearchQuery
 } from './http';
 import type {
     Plugin,
@@ -36,8 +39,8 @@ export const pluginRoutes = {
     getListingRowsByAnalysisId: get<PageOf<ListingRowByAnalysisData>>('/api/teams/:teamId/plugins/listings/analyses/:analysisId'),
     exportListingRowsByAnalysisId: get<void>('/api/teams/:teamId/plugins/listings/analyses/:analysisId/export'),
     getSubListing: get<PageOf<SubListingRowData, SubListingMeta>>('/api/teams/:teamId/plugins/listings/analyses/:analysisId/sub-listings/:exposureId/:timestep/:subListingName'),
-    exportPluginListingDocuments: get<void>('/api/teams/:teamId/plugins/:pluginId/listings/export'),
-    getPluginListingDocuments: get<PageOf<ListingRowData, PluginListingMeta>>('/api/teams/:teamId/plugins/:pluginId/listings'),
+    exportPluginListingDocuments: get<void, PluginListingExportQuery>('/api/teams/:teamId/plugins/:pluginId/listings/export'),
+    getPluginListingDocuments: get<PageOf<ListingRowData, PluginListingMeta>, PluginListingQuery>('/api/teams/:teamId/plugins/:pluginId/listings'),
 
     
     getPluginExposureGLB: get<void>('/api/teams/:teamId/plugins/exposures/:trajectoryId/:analysisId/:exposureId/:timestep/glb'),
@@ -50,7 +53,7 @@ export const pluginRoutes = {
     validateWorkflow: post<ValidateWorkflowInput, ValidateWorkflowResponse>('/api/teams/:teamId/plugins/workflow-validations'),
     exportPlugin: get<void>('/api/teams/:teamId/plugins/:pluginId/export'),
     importPlugin: post<never, Plugin>('/api/teams/:teamId/plugins/imports'),
-    searchRegistry: get<PageOf<RegistryPackageSummary>>('/api/teams/:teamId/plugins/registry/search'),
+    searchRegistry: get<PageOf<RegistryPackageSummary>, RegistrySearchQuery>('/api/teams/:teamId/plugins/registry/search'),
     installRegistry: post<InstallRegistryPluginInput, Plugin>('/api/teams/:teamId/plugins/registry/installations'),
     list: get<PageOf<Plugin>>('/api/teams/:teamId/plugins'),
     create: post<CreatePluginInput, CreatePluginResponse>('/api/teams/:teamId/plugins'),

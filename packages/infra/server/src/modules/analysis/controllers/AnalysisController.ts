@@ -7,14 +7,7 @@ import { teamScoped } from '@modules/team/guards/team-scoped';
 import { Resource } from '@core/constants/resources';
 import analysisService, { ANALYSIS_PAGE, ANALYSIS_SEARCH_PAGE } from '@modules/analysis/services/AnalysisService';
 import { analysisRoutes } from '@volt/contracts/modules/analysis/routes';
-
-interface AnalysisListQuery {
-    trajectoryId?: string;
-    search?: string;
-    page?: string;
-    limit?: string;
-    offset?: string;
-}
+import type { AnalysisListQuery } from '@volt/contracts/modules/analysis/http';
 
 @Middleware(teamScoped(Resource.ANALYSIS))
 export default class AnalysisController extends AuthenticatedController {

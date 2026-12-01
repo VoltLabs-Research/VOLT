@@ -94,11 +94,11 @@ class TeamInvitationService{
         return invitation;
     }
 
-    async listByTeamId(teamId: string, page: Page): Promise<Paginated<TeamInvitation>>{
+    async listByTeamId(teamId: string, page: Page, status = TeamInvitationStatus.Pending): Promise<Paginated<TeamInvitation>>{
         const [invitations, total] = await TeamInvitation.findAndCount({
             where: {
                 team: teamId,
-                status: TeamInvitationStatus.Pending
+                status
             },
             relations: { invitedUserRef: true },
             skip: page.offset,

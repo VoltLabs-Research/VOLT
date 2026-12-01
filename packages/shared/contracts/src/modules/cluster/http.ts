@@ -1,6 +1,7 @@
 
 
 import type { tags } from 'typia';
+import type { PageQuery } from '@pollium/readable-contracts/http';
 import type {
     TeamClusterRole,
     TeamClusterRemoteAccessTarget,
@@ -62,4 +63,8 @@ export interface GenerateTeamClusterInstallManifestInput{
     daemonPassword: string;
     installRoot: string;
     ports: TeamClusterInstallManifestPorts;
+}
+
+export interface TeamClusterListQuery extends PageQuery{
+    search?: string;
 }

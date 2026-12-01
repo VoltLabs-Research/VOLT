@@ -1,12 +1,7 @@
-import type { SceneArtifactSourceType } from '@volt/contracts/modules/trajectory/domain';
+import type { SceneArtifactListQuery } from '@volt/contracts/modules/trajectory/http';
 
-export interface ListSceneArtifactsInput {
+export interface ListSceneArtifactsInput extends Omit<SceneArtifactListQuery, 'offset' | 'page'> {
     trajectoryId: string;
-    sourceType?: SceneArtifactSourceType;
-    analysisId?: string;
-    projection?: 'raw' | 'renderable-exposures';
-    timestep?: number;
-    limit?: number;
 }
 
 export const buildSceneArtifactQuery = (

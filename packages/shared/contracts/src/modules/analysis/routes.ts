@@ -8,9 +8,10 @@ import type {
     ProvenanceRecord,
     ProvenanceReproduceResponse
 } from './domain';
+import type { AnalysisListQuery } from './http';
 
 export const analysisRoutes = {
-    listByTeamId: get<PageOf<Analysis>>('/api/teams/:teamId/analyses'),
+    listByTeamId: get<PageOf<Analysis>, AnalysisListQuery>('/api/teams/:teamId/analyses'),
     getFrameLog: get<AnalysisFrameLogResponse>('/api/teams/:teamId/analyses/:analysisId/logs/:timestep'),
     retryFailedFrames: post<void, RetryFailedFramesResponse>('/api/teams/:teamId/analyses/:analysisId/failed-frames/retries'),
     getById: get<AnalysisRecord>('/api/teams/:teamId/analyses/:analysisId'),

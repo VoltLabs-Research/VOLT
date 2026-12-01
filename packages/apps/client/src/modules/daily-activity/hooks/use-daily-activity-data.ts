@@ -1,7 +1,6 @@
 import { dailyActivityRoutes } from '@volt/contracts/modules/daily-activity/routes';
 import { useQuery } from '@pollium/readable-react/query/useQuery';
-
-type DailyActivityScope = 'team' | 'self';
+import type { DailyActivityScope } from '@volt/contracts/modules/daily-activity/http';
 
 interface UseDailyActivityDataOptions {
     range?: number;

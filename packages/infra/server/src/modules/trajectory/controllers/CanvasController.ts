@@ -11,45 +11,43 @@ import {
     atomsBinaryResponse,
     modelStreamResponse,
     previewResponse,
-    readAtomsRequest,
-    type AtomsQuery
+    readAtomsRequest
 } from '@modules/trajectory/services/trajectory/trajectory-responses';
 import { AuthenticationType } from '@shared/contracts/types/Principal';
 import { trajectoryRoutes } from '@volt/contracts/modules/trajectory/routes';
 import type { Principal } from '@pollium/readable/auth/sessions';
 import type { FastifyReply } from 'fastify';
-import type { SceneArtifactSourceType } from '@volt/contracts/modules/trajectory/domain';
+import type { CanvasPluginListingQuery } from '@volt/contracts/modules/plugin/http';
+import type { SimulationCellFrameQuery } from '@volt/contracts/modules/simulation-cell/http';
+import type {
+    AtomsQuery,
+    ColorCodingModelQuery,
+    ColorCodingStatsQuery,
+    ExposureQuery,
+    ParticleFilterQuery,
+    ParticleFilterUniqueValuesQuery,
+    SceneArtifactListQuery
+} from '@volt/contracts/modules/trajectory/http';
 import type { PreviewParticleFilterInput } from '@modules/trajectory/services/TrajectoryServiceTypes';
-
-interface ExposureQuery {
-    timestep: string;
-    analysisId?: string;
-    exposureId?: string;
-}
-
-interface ParticleFilterQuery extends ExposureQuery {
-    combinator: PreviewParticleFilterInput['combinator'];
-    // JSON, as the viewer writes it into the URL; the service parses it.
-    conditions?: string;
-    action?: string;
-}
 
 // Only a signed-in user is a viewer the canvas can check team membership for; a guest, or a secret
 // key, reads what is public.
 const viewerOf = (principal: Principal | undefined): string | undefined =>
     principal?.authType === AuthenticationType.User ? principal.userId : undefined;
 
-const optionalNumber = (value: string | undefined): number | undefined => {
-    if (value === undefined || value.trim() === '') return undefined;
-
-    const numeric = Number(value);
-    return Number.isNaN(numeric) ? undefined : numeric;
-};
+// The services take the frame as written in a path; the conditions are parsed by the service.
+const exposureScope = (trajectoryId: string, userId: string | undefined, query: ExposureQuery) => ({
+    trajectoryId,
+    userId,
+    timestep: String(query.timestep),
+    analysisId: query.analysisId,
+    exposureId: query.exposureId
+});
 
 const particleFilterInput = (trajectoryId: string, userId: string | undefined, query: ParticleFilterQuery) => ({
     trajectoryId,
     userId,
-    timestep: query.timestep,
+    timestep: String(query.timestep),
     analysisId: query.analysisId,
     combinator: query.combinator,
     conditions: query.conditions as unknown as PreviewParticleFilterInput['conditions'],
@@ -157,12 +155,12 @@ export default class CanvasController extends BaseController {
     @Route(trajectoryRoutes.canvasSimulationCell)
     canvasSimulationCell(
         @IdParam('trajectoryId') trajectoryId: string,
-        @Query('timestep') timestep?: string,
+        @Query() query: SimulationCellFrameQuery,
         @CurrentPrincipal() principal?: Principal
     ){
         return publicCanvasService.simulationCell({
             trajectoryId,
-            timestep: optionalNumber(timestep),
+            timestep: query.timestep,
             userId: viewerOf(principal)
         });
     }
@@ -171,18 +169,15 @@ export default class CanvasController extends BaseController {
     canvasSceneArtifacts(
         @IdParam('trajectoryId') trajectoryId: string,
         @Pagination(SCENE_ARTIFACT_PAGE) page: Page,
-        @Query('sourceType') sourceType?: SceneArtifactSourceType,
-        @Query('analysisId') analysisId?: string,
-        @Query('projection') projection?: 'raw' | 'renderable-exposures',
-        @Query('timestep') timestep?: string,
+        @Query() query: SceneArtifactListQuery,
         @CurrentPrincipal() principal?: Principal
     ){
         return publicCanvasService.listSceneArtifacts({
             trajectoryId,
-            sourceType,
-            analysisId,
-            projection,
-            timestep: optionalNumber(timestep),
+            sourceType: query.sourceType,
+            analysisId: query.analysisId,
+            projection: query.projection,
+            timestep: query.timestep,
             userId: viewerOf(principal)
         }, page);
     }
@@ -193,48 +188,34 @@ export default class CanvasController extends BaseController {
         @Query() query: ExposureQuery,
         @CurrentPrincipal() principal?: Principal
     ){
-        return publicCanvasService.colorCodingProperties({
-            trajectoryId,
-            timestep: query.timestep,
-            analysisId: query.analysisId,
-            exposureId: query.exposureId,
-            userId: viewerOf(principal)
-        });
+        return publicCanvasService.colorCodingProperties(exposureScope(trajectoryId, viewerOf(principal), query));
     }
 
     @Route(trajectoryRoutes.canvasColorCodingStats)
     canvasColorCodingStats(
         @IdParam('trajectoryId') trajectoryId: string,
-        @Query() query: ExposureQuery & { property: string; type: string },
+        @Query() query: ColorCodingStatsQuery,
         @CurrentPrincipal() principal?: Principal
     ){
         return publicCanvasService.colorCodingStats({
-            trajectoryId,
-            timestep: query.timestep,
-            analysisId: query.analysisId,
-            exposureId: query.exposureId,
+            ...exposureScope(trajectoryId, viewerOf(principal), query),
             property: query.property,
-            type: query.type,
-            userId: viewerOf(principal)
+            type: query.type
         });
     }
 
     @Route(trajectoryRoutes.canvasColorCodingModel)
     async canvasColorCodingModel(
         @IdParam('trajectoryId') trajectoryId: string,
-        @Query() query: ExposureQuery & { property: string; startValue: string; endValue: string; gradient: string },
+        @Query() query: ColorCodingModelQuery,
         @CurrentPrincipal() principal?: Principal
     ){
         const output = await publicCanvasService.coloredModelStream({
-            trajectoryId,
-            timestep: query.timestep,
-            analysisId: query.analysisId,
-            exposureId: query.exposureId,
+            ...exposureScope(trajectoryId, viewerOf(principal), query),
             property: query.property,
-            startValue: Number(query.startValue),
-            endValue: Number(query.endValue),
-            gradient: query.gradient,
-            userId: viewerOf(principal)
+            startValue: query.startValue,
+            endValue: query.endValue,
+            gradient: query.gradient
         });
 
         return modelStreamResponse({ stream: output.stream });
@@ -246,29 +227,19 @@ export default class CanvasController extends BaseController {
         @Query() query: ExposureQuery,
         @CurrentPrincipal() principal?: Principal
     ){
-        return publicCanvasService.particleFilterProperties({
-            trajectoryId,
-            timestep: query.timestep,
-            analysisId: query.analysisId,
-            exposureId: query.exposureId,
-            userId: viewerOf(principal)
-        });
+        return publicCanvasService.particleFilterProperties(exposureScope(trajectoryId, viewerOf(principal), query));
     }
 
     @Route(trajectoryRoutes.canvasParticleFilterUniqueValues)
     canvasParticleFilterUniqueValues(
         @IdParam('trajectoryId') trajectoryId: string,
-        @Query() query: ExposureQuery & { property: string; maxValues?: string },
+        @Query() query: ParticleFilterUniqueValuesQuery,
         @CurrentPrincipal() principal?: Principal
     ){
         return publicCanvasService.particleFilterUniqueValues({
-            trajectoryId,
-            timestep: query.timestep,
-            analysisId: query.analysisId,
-            exposureId: query.exposureId,
+            ...exposureScope(trajectoryId, viewerOf(principal), query),
             property: query.property,
-            maxValues: optionalNumber(query.maxValues),
-            userId: viewerOf(principal)
+            maxValues: query.maxValues
         });
     }
 
@@ -308,17 +279,15 @@ export default class CanvasController extends BaseController {
         @IdParam('trajectoryId') trajectoryId: string,
         @IdParam('pluginId') pluginId: string,
         @Pagination(LISTING_PAGE) page: Page,
-        @Query('exposureName') exposureName?: string,
-        @Query('exposureId') exposureId?: string,
-        @Query('analysisId') analysisId?: string,
+        @Query() query: CanvasPluginListingQuery,
         @CurrentPrincipal() principal?: Principal
     ){
         return publicCanvasService.pluginListing({
             trajectoryId,
             pluginId,
-            exposureName,
-            exposureId,
-            analysisId,
+            exposureName: query.exposureName,
+            exposureId: query.exposureId,
+            analysisId: query.analysisId,
             userId: viewerOf(principal)
         }, page);
     }

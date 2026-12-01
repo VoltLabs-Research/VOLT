@@ -3,18 +3,12 @@ import { createCrudToastOptions } from '@/shared/ui/utils/toast-options';
 import useDownload from '@/shared/ui/hooks/use-download';
 import { call } from '@pollium/readable-react/http/call';
 import { pluginRoutes } from '@volt/contracts/modules/plugin/routes';
-
-export type ListingExportFormat = 'json' | 'csv';
+import type { ListingExportFormat, PluginListingExportQuery } from '@volt/contracts/modules/plugin/http';
 
 export const DEFAULT_LISTING_EXPORT_FORMAT: ListingExportFormat = 'json';
 
-export interface DownloadExposureListingParams {
+export interface DownloadExposureListingParams extends PluginListingExportQuery {
     pluginId: string;
-    exposureId?: string;
-    trajectoryId?: string;
-    analysisId?: string;
-    exposureName?: string;
-    format?: ListingExportFormat;
 }
 
 const DOWNLOAD_LISTING_TOAST = {

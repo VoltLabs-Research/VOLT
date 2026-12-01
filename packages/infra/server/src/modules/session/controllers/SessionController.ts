@@ -4,6 +4,7 @@ import { AuthenticatedController } from '@pollium/readable/auth/guards';
 import { CurrentUser, Token } from '@pollium/readable/auth/params';
 import sessionService from '@modules/session/services/SessionService';
 import { sessionRoutes } from '@volt/contracts/modules/session/routes';
+import type { LoginActivityQuery } from '@volt/contracts/modules/session/http';
 
 export default class SessionController extends AuthenticatedController {
     @Route(sessionRoutes.getActiveSessions)
@@ -17,9 +18,9 @@ export default class SessionController extends AuthenticatedController {
     @Route(sessionRoutes.getLoginActivity)
     getLoginActivity(
         @CurrentUser() userId: string,
-        @Query('limit') limit?: string
+        @Query() query: LoginActivityQuery
     ){
-        return sessionService.getLoginActivity(userId, limit ? Number(limit) : undefined);
+        return sessionService.getLoginActivity(userId, query.limit);
     }
 
     @Route(sessionRoutes.revokeSession)

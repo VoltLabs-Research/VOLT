@@ -7,6 +7,7 @@ import type {
     TrajectoryPreviewResult
 } from '@modules/trajectory/services/TrajectoryServiceTypes';
 import { TrajectoryErrors } from '@volt/contracts/modules/trajectory/errors';
+import type { AtomsQuery } from '@volt/contracts/modules/trajectory/http';
 
 const OCTET_STREAM = 'application/octet-stream';
 
@@ -64,13 +65,6 @@ export const previewResponse = (
     return value.base64;
 };
 
-export interface AtomsQuery {
-    fmt?: string;
-    page?: string;
-    limit?: string;
-    analysisId?: string;
-}
-
 export interface AtomsRequest {
     timestep: number;
     page?: number;
@@ -88,9 +82,9 @@ export const readAtomsRequest = (timestep: string, query: AtomsQuery): AtomsRequ
 
     return {
         timestep: frame,
-        page: query.page ? Number(query.page) : undefined,
-        limit: query.limit ? Number(query.limit) : undefined,
-        analysisId: typeof query.analysisId === 'string' ? query.analysisId : undefined
+        page: query.page,
+        limit: query.limit,
+        analysisId: query.analysisId
     };
 };
 

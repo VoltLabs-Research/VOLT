@@ -1,5 +1,6 @@
 import type { tags } from 'typia';
-import type { ScriptingNotebookContainerResources } from './domain';
+import type { PageQuery } from '@pollium/readable-contracts/http';
+import type { ScriptingNotebookContainerResources, ScriptingNotebookScope } from './domain';
 
 export interface CreateScriptingNotebookInput{
     title?: string;
@@ -18,4 +19,9 @@ export interface CreateScriptingJupyterSessionInput{
     notebookId?: string;
     trajectoryId?: string;
     teamClusterId?: string;
+}
+
+export interface NotebookListQuery extends PageQuery{
+    trajectoryId?: string;
+    scope?: ScriptingNotebookScope;
 }
