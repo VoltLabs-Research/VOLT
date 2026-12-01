@@ -3,12 +3,18 @@ import useSocketConnectionStatus from './use-socket-connection-status';
 import { useEffect, useRef } from 'react';
 import { sileo } from 'sileo';
 
+// The first connect takes well under a second on every page load; saying so only flashed a toast.
+// It is said once connecting has taken this long.
+const SLOW_CONNECT_TOAST_DELAY_MS = 2_000;
+
 const useSocketConnectionToast = (): void => {
     const connectionStatus = useSocketConnectionStatus();
     const toastIdRef = useRef<string | null>(null);
     const previousStatusRef = useRef<SocketConnectionStatus | null>(null);
 
     useEffect(() => {
+        let slowConnectTimer: ReturnType<typeof setTimeout> | null = null;
+
         const dismissActiveToast = () => {
             if(toastIdRef.current){
                 sileo.dismiss(toastIdRef.current);
@@ -29,11 +35,13 @@ const useSocketConnectionToast = (): void => {
 
         if (connectionStatus === SocketConnectionStatus.Connecting) {
             dismissActiveToast();
-            toastIdRef.current = sileo.show({
-                type: 'loading',
-                title: 'Establishing connection...',
-                duration: null
-            });
+            slowConnectTimer = setTimeout(() => {
+                toastIdRef.current = sileo.show({
+                    type: 'loading',
+                    title: 'Establishing connection...',
+                    duration: null
+                });
+            }, SLOW_CONNECT_TOAST_DELAY_MS);
         }
 
         if (connectionStatus === SocketConnectionStatus.Reconnecting) {
@@ -61,6 +69,7 @@ const useSocketConnectionToast = (): void => {
         previousStatusRef.current = connectionStatus;
 
         return () => {
+            if (slowConnectTimer) clearTimeout(slowConnectTimer);
             if (connectionStatus !== SocketConnectionStatus.Connected) {
                 dismissActiveToast();
             }
