@@ -13,6 +13,7 @@ export const SOCKET_TEAM_EVENTS = {
 
 export const SOCKET_TEAM_MEMBER_EVENTS = {
     CREATED: 'team-member.created',
+    UPDATED: 'team-member.updated',
     DELETED: 'team-member.deleted'
 } as const;
 

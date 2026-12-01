@@ -103,7 +103,15 @@ class TeamMemberService{
             }
         }
 
-        return Object.assign(member, { role: data.role }).save();
+        const updated = await Object.assign(member, { role: data.role }).save();
+        // The member's own tabs ask for their role again, so what they may do follows at once.
+        eventBus.emit('team-member.updated', {
+            teamMemberId,
+            teamId,
+            userId: updated.user,
+            role: updated.role
+        });
+        return updated;
     }
 
     async deleteById(teamId: string, teamMemberId: string, actorRole: TeamRole): Promise<void>{

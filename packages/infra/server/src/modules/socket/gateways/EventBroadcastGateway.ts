@@ -17,6 +17,7 @@ const BROADCAST_EVENTS = [
     'team.deleted',
     'team-member.created',
     'team-member.deleted',
+    'team-member.updated',
     'secret-key.created',
     'secret-key.deleted',
     'notebook.deleted',
