@@ -45,7 +45,7 @@ export class DaemonLifecycle {
 
         await this.connectInfrastructure();
 
-        getQueueMaintenance().start();
+        await getQueueMaintenance().start();
 
         getHeartbeatPlaneProcess().start();
         void getVoltEventChannelConnection().start().catch((error) => {
@@ -89,8 +89,8 @@ export class DaemonLifecycle {
         getVoltObjectGatewayConnection().stop();
         getHeartbeatPlaneProcess().stop();
 
-        getQueueMaintenance().stop();
         await getQueueService().close();
+        await getQueueMaintenance().stop();
 
         await getPluginProcessPool().shutdown();
 

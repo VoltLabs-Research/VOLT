@@ -1,8 +1,8 @@
-import { randomUUID } from 'node:crypto';
 import { logger } from '@shared/logger';
 import { getQueueNotifier } from '@shared/queues/QueueNotifier';
 import { DeferJobError, createQueueJobHandle } from '@shared/queues/queue-job-handle';
 import { getQueueJobStore } from '@shared/queues/queue-job-store';
+import { nextQueueWorkerSlotId } from '@shared/queues/queue-worker-process';
 import type { QueueJobHandle } from '@shared/queues/queue-job-handle';
 import type { QueueJob, QueueJobState } from '@shared/queues/queue-job-model';
 
@@ -80,7 +80,7 @@ export class QueueWorker<TPayload> {
 
     private spawnSlot(): void {
         const slot: Slot = {
-            id: `${this.queue}:${randomUUID()}`,
+            id: nextQueueWorkerSlotId(),
             stopRequested: false,
             finished: Promise.resolve()
         };

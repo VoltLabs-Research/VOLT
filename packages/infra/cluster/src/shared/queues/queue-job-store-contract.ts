@@ -49,6 +49,11 @@ export interface QueueJobStore {
     failJob(jobId: string, reason: string): Promise<QueueJobState>;
     deferJob(jobId: string, runAt: Date): Promise<void>;
     reclaimStalledJobs(): Promise<ReclaimedJobs>;
+    // Takes back at once the leases of worker processes that are gone; `processId` is the caller's.
+    reclaimOrphanedJobs(processId: string): Promise<ReclaimedJobs>;
+    // Shows the other processes on the queue that `processId` is alive, for as long as it runs.
+    holdWorkerPresence(processId: string): Promise<void>;
+    releaseWorkerPresence(): Promise<void>;
     purgeExpiredTerminalJobs(): Promise<number>;
     retryFailedJobByKey(jobKey: string): Promise<boolean>;
     removeJobByKey(jobKey: string): Promise<boolean>;

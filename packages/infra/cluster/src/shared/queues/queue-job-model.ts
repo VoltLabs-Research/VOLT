@@ -62,6 +62,7 @@ export class QueueJob {
     })
     lockedUntil!: Date | null;
 
+    // `<worker process id>:<slot>` (queue-worker-process.ts).
     @Column('varchar', {
         length: 64,
         nullable: true

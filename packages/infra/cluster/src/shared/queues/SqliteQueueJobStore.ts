@@ -34,6 +34,23 @@ interface FailureContext {
 
 const manager = () => getDaemonDataSource().manager;
 
+// A job taken back from a worker that stopped holding it runs again once; one that is taken back a
+// second time is what killed its worker, and fails. Its one parameter is the update time.
+const RECLAIM_ASSIGNMENTS = `state = CASE WHEN "stalledCount" >= 1 THEN 'failed' ELSE 'waiting' END,
+                 "stalledCount" = "stalledCount" + 1,
+                 "failedReason" = CASE
+                     WHEN "stalledCount" >= 1 THEN 'Job stalled repeatedly and was not retried'
+                     ELSE "failedReason"
+                 END,
+                 "lockedUntil" = NULL,
+                 "lockedBy" = NULL,
+                 "updatedAt" = ?`;
+
+const countReclaimed = (rows: { state: QueueJobState }[]): ReclaimedJobs => ({
+    requeued: rows.filter((row) => row.state === 'waiting').length,
+    failed: rows.filter((row) => row.state === 'failed').length
+});
+
 const toQueueJob = (row: SqliteQueueJobRow): QueueJob => ({
     ...row,
     payload: JSON.parse(row.payload),
@@ -222,27 +239,30 @@ export class SqliteQueueJobStore implements QueueJobStore {
 
     async reclaimStalledJobs(): Promise<ReclaimedJobs> {
         const now = sqliteNow();
-        const rows = await manager().query<{ state: QueueJobState }[]>(
+        return countReclaimed(await manager().query<{ state: QueueJobState }[]>(
             `UPDATE queue_jobs
-             SET state = CASE WHEN "stalledCount" >= 1 THEN 'failed' ELSE 'waiting' END,
-                 "stalledCount" = "stalledCount" + 1,
-                 "failedReason" = CASE
-                     WHEN "stalledCount" >= 1 THEN 'Job stalled repeatedly and was not retried'
-                     ELSE "failedReason"
-                 END,
-                 "lockedUntil" = NULL,
-                 "lockedBy" = NULL,
-                 "updatedAt" = ?
+             SET ${RECLAIM_ASSIGNMENTS}
              WHERE state = 'active' AND "lockedUntil" IS NOT NULL AND "lockedUntil" <= ?
              RETURNING state`,
             [now, now]
-        );
-
-        return {
-            requeued: rows.filter((row) => row.state === 'waiting').length,
-            failed: rows.filter((row) => row.state === 'failed').length
-        };
+        ));
     }
+
+    // The daemon's SQLite file is its own, and one process opens it: a lease that is not this
+    // process's belongs to one that is gone.
+    async reclaimOrphanedJobs(processId: string): Promise<ReclaimedJobs> {
+        return countReclaimed(await manager().query<{ state: QueueJobState }[]>(
+            `UPDATE queue_jobs
+             SET ${RECLAIM_ASSIGNMENTS}
+             WHERE state = 'active' AND ("lockedBy" IS NULL OR "lockedBy" NOT LIKE ?)
+             RETURNING state`,
+            [sqliteNow(), `${processId}:%`]
+        ));
+    }
+
+    async holdWorkerPresence(): Promise<void> {}
+
+    async releaseWorkerPresence(): Promise<void> {}
 
     async purgeExpiredTerminalJobs(): Promise<number> {
         const rows = await manager().query<{ id: string }[]>(
