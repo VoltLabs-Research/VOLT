@@ -52,6 +52,15 @@ export const DaemonDockerErrors = defineErrors({
     }
 });
 
+// Why a queue job failed when no worker was left to say: it outlived the worker running it twice.
+// It reaches the server as the `error` of the job's failure event, like a worker's own failure.
+export const DaemonJobErrors = defineErrors({
+    domain: 'DaemonJob',
+    causes: {
+        WorkerStopped: 500
+    }
+});
+
 export const AnalysisStartErrors = defineErrors({
     domain: 'AnalysisStart',
     causes: {
