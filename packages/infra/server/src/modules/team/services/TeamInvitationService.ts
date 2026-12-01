@@ -6,7 +6,7 @@ import TeamInvitation from '@modules/team/models/TeamInvitation';
 import TeamMember from '@modules/team/models/TeamMember';
 import TeamRole from '@modules/team/models/TeamRole';
 import { TeamInvitationStatus } from '@volt/contracts/modules/team/domain';
-import { addTeamToUser } from '@modules/team/services/team/user-team-links';
+import teamMembershipService from '@modules/team/services/team/TeamMembershipService';
 import { paginate, type Page } from '@shared/persistence/paginate';
 import type { Paginated } from '@pollium/readable/http/responses';
 import crypto from 'crypto';
@@ -186,13 +186,7 @@ class TeamInvitationService{
         assertInvitedUser(invitation, userId);
 
         // The invitee joins with the role they were invited with (Member unless the inviter chose one).
-        await TeamMember.create({
-            team: invitation.team,
-            user: userId,
-            role: invitation.role,
-            joinedAt: new Date()
-        }).save();
-        await addTeamToUser(userId, invitation.team);
+        await teamMembershipService.join(userId, invitation.team, invitation.role);
         await Object.assign(invitation, {
             status: TeamInvitationStatus.Accepted,
             acceptedAt: new Date()

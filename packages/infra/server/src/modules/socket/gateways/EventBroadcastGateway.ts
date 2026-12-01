@@ -15,6 +15,7 @@ const BROADCAST_EVENTS = [
     'plugin.deleted',
     'team.created',
     'team.deleted',
+    'team-member.created',
     'team-member.deleted',
     'team-role.created',
     'team-role.deleted',

@@ -3,6 +3,9 @@ import { eventBus } from '@pollium/readable/events/EventBus';
 import { useVoltApp } from '@tests/app';
 import Notification from '@modules/notification/models/Notification';
 import TeamMember from '@modules/team/models/TeamMember';
+import Team from '@modules/team/models/Team';
+import teamInvitationService from '@modules/team/services/TeamInvitationService';
+import teamService from '@modules/team/services/TeamService';
 import { addMember, createTeam, createUser } from '@tests/fixtures';
 
 // The groups in each module's events/ are found by discovery and named after the domain they hear, so
@@ -60,6 +63,45 @@ describe('domain events', () => {
         await eventBus.settled();
 
         const titles = (await Notification.findBy({ recipient: user.id })).map((notification) => notification.title);
+        expect(titles).not.toContain('Create your first team');
+        expect(titles).toContain('Welcome to the platform!');
+    });
+
+    const onboardingTitlesOf = async (userId: string) => {
+        await eventBus.settled();
+        return (await Notification.findBy({ recipient: userId })).map((notification) => notification.title);
+    };
+
+    const signUp = async () => {
+        const user = await createUser('Grace');
+        eventBus.emit('user.created', {
+            id: user.id,
+            firstName: 'grace'
+        });
+        expect(await onboardingTitlesOf(user.id)).toContain('Create your first team');
+        return user;
+    };
+
+    test('the advice to create a first team is taken back when the user joins one by its code', async () => {
+        const owner = await createUser();
+        const team = await createTeam(owner.id);
+        await Team.update({ id: team.id }, { inviteCode: 'JOIN-ME' });
+        const user = await signUp();
+
+        await teamService.joinByCode(user.id, 'join-me');
+
+        expect(await onboardingTitlesOf(user.id)).not.toContain('Create your first team');
+    });
+
+    test('the advice to create a first team is taken back when the user accepts an invitation', async () => {
+        const owner = await createUser();
+        const team = await createTeam(owner.id);
+        const user = await signUp();
+        const invitation = await teamInvitationService.send(team.id, owner.id, { email: user.email });
+
+        await teamInvitationService.accept(invitation.id, user.id);
+
+        const titles = await onboardingTitlesOf(user.id);
         expect(titles).not.toContain('Create your first team');
         expect(titles).toContain('Welcome to the platform!');
     });

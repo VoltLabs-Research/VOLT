@@ -4,6 +4,7 @@ import type {
     SecretKeyDeletedEventPayload,
     TeamCreatedEventPayload,
     TeamDeletedEventPayload,
+    TeamMemberCreatedEventPayload,
     TeamMemberDeletedEventPayload,
     TeamRoleCreatedEventPayload,
     TeamRoleDeletedEventPayload,
@@ -14,6 +15,7 @@ declare global {
     interface EventMap {
         'team.created': TeamCreatedEventPayload;
         'team.deleted': TeamDeletedEventPayload;
+        'team-member.created': TeamMemberCreatedEventPayload;
         'team-member.deleted': TeamMemberDeletedEventPayload;
         'team-role.created': TeamRoleCreatedEventPayload;
         'team-role.deleted': TeamRoleDeletedEventPayload;

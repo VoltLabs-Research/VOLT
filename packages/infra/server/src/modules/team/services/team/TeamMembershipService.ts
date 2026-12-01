@@ -26,13 +26,24 @@ class TeamMembershipService{
             team: teamId
         });
         if(!role) throw TeamRoleErrors.NotFound();
-        await TeamMember.create({
+        await this.join(userId, teamId, role.id);
+    }
+
+    // Every way into a team but making it (an invitation, an invite code, the default team) goes
+    // through here, so whatever follows a member joining hears it once.
+    async join(userId: string, teamId: string, roleId: string): Promise<void>{
+        const member = await TeamMember.create({
             team: teamId,
             user: userId,
-            role: role.id,
+            role: roleId,
             joinedAt: new Date()
         }).save();
         await addTeamToUser(userId, teamId);
+        eventBus.emit('team-member.created', {
+            teamMemberId: member.id,
+            teamId,
+            userId
+        });
     }
 
     async removeMemberFromTeam(memberId: string, teamId: string): Promise<void>{

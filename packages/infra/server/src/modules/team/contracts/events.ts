@@ -8,6 +8,12 @@ export interface TeamDeletedEventPayload{
     userId?: string;
 }
 
+export interface TeamMemberCreatedEventPayload{
+    teamMemberId: string;
+    teamId: string;
+    userId: string;
+}
+
 export interface TeamMemberDeletedEventPayload{
     teamMemberId: string;
     teamId: string;
