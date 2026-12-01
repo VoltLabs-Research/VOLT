@@ -5,7 +5,7 @@ import SubListingDetailPanel from '@/modules/plugin/components/listing/SubListin
 import RecoveryState, { RecoveryStateTone } from '@/shared/ui/components/RecoveryState';
 import formatSnakeCaseToTitle from '@/modules/plugin/utils/listing/format-snake-case';
 import { useSubListingPages } from '@/modules/plugin/hooks/listing/queries';
-import { useMetaPageRows } from '@/modules/plugin/hooks/listing/use-meta-pages';
+import { useListingRows } from '@/shared/ui/components/DocumentListing/use-listing-pages';
 import { pluginCopy } from '@/modules/plugin/i18n/errors';
 import { buildDocumentSubListingColumnSnapshot, type SubListingColumnSnapshot } from '@/modules/plugin/components/listing/sub-listing-columns';
 import { resolvePersistenceKey } from '@/shared/ui/components/DocumentListing/use-listing-view-preferences';
@@ -76,13 +76,9 @@ const SubListingsPage = () => {
         { subListingName: activeTab, analysisId, exposureId, timestep },
         { limit: PAGE_SIZE, enabled: paramsValid && hasNames && Boolean(activeTab) }
     );
-    const rows = useMetaPageRows(
-        { ...pages, items: pages.items as SubListingRow[] },
-        'Failed to load sub-listing.',
-        pluginCopy
-    );
+    const rows = useListingRows(pages, pages.items as SubListingRow[], 'Failed to load sub-listing.', pluginCopy);
 
-    // The columns come with the first page; each tab keeps its own once read.
+    // The columns come with the page's meta; each tab keeps its own once read.
     const firstColumns = pages.meta?.columns;
     const firstRows = rows.data;
     useEffect(() => {

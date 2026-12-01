@@ -6,6 +6,7 @@ import { CurrentUser } from '@pollium/readable/auth/params';
 import { teamMember } from '@modules/team/guards/team-scoped';
 import dashboardService from '@modules/dashboard/services/DashboardService';
 import { dashboardRoutes } from '@volt/contracts/modules/dashboard/routes';
+import type { GlobalSearchQuery } from '@volt/contracts/modules/dashboard/http';
 
 @Middleware(teamMember)
 export default class DashboardController extends AuthenticatedController {
@@ -13,14 +14,13 @@ export default class DashboardController extends AuthenticatedController {
     getGlobalSearch(
         @IdParam('teamId') teamId: string,
         @CurrentUser() userId: string,
-        @Query('query') query?: string,
-        @Query('limit') limit?: string
+        @Query() search: GlobalSearchQuery
     ) {
         return dashboardService.getGlobalSearch({
             teamId,
             userId,
-            query,
-            limit: limit !== undefined ? Number(limit) : undefined
+            query: search.query,
+            limit: search.limit
         });
     }
 }

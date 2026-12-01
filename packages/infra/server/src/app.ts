@@ -6,7 +6,6 @@ import { dropRetiredTables } from '@core/bootstrap/drop-retired-tables';
 import { registerHttpPlugins } from '@core/bootstrap/http-plugins';
 import { authenticate, signTestToken } from '@modules/auth/guards/authenticate';
 import { mapError } from '@shared/errors/map-error';
-import { answerUnknownRoutes } from '@shared/http/not-found';
 import { ENTITY_ID_PATTERN } from '@shared/persistence/entity-id';
 import { readNumberEnv } from '@shared/utilities/env';
 import type Application from '@pollium/readable/app/Application';
@@ -68,7 +67,6 @@ export const createApp = (runtime: AppRuntime = {}): Application => readable({
     },
     plugins: async (app) => {
         await registerHttpPlugins(app);
-        answerUnknownRoutes(app);
         await runtime.plugins?.(app);
     },
     afterDatabase: async (dataSource) => {

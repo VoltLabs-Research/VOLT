@@ -7,10 +7,8 @@ import { teamScoped } from '@modules/team/guards/team-scoped';
 import { Resource } from '@core/constants/resources';
 import secretKeyService, { SECRET_KEY_PAGE } from '@modules/team/services/SecretKeyService';
 import { secretKeyRoutes } from '@volt/contracts/modules/team/routes';
-import type { CreateSecretKeyInput } from '@volt/contracts/modules/team/http';
+import type { CreateSecretKeyInput, SecretKeyUsageQuery } from '@volt/contracts/modules/team/http';
 import type { Principal } from '@pollium/readable/auth/sessions';
-
-const readDays = (days: string | undefined): number | undefined => days ? Number(days) : undefined;
 
 export default class SecretKeyController extends AuthenticatedController {
     @Route(secretKeyRoutes.current)
@@ -22,9 +20,9 @@ export default class SecretKeyController extends AuthenticatedController {
     @Middleware(teamScoped(Resource.TEAM_SECRET_KEY))
     teamMetrics(
         @IdParam('teamId') teamId: string,
-        @Query('days') days?: string
+        @Query() query: SecretKeyUsageQuery
     ){
-        return secretKeyService.teamMetrics(teamId, readDays(days));
+        return secretKeyService.teamMetrics(teamId, query.days);
     }
 
     @Route(secretKeyRoutes.keyUsage)
@@ -32,9 +30,9 @@ export default class SecretKeyController extends AuthenticatedController {
     keyUsage(
         @IdParam('teamId') teamId: string,
         @IdParam('secretKeyId') secretKeyId: string,
-        @Query('days') days?: string
+        @Query() query: SecretKeyUsageQuery
     ){
-        return secretKeyService.keyUsage(teamId, secretKeyId, readDays(days));
+        return secretKeyService.keyUsage(teamId, secretKeyId, query.days);
     }
 
     @Route(secretKeyRoutes.list)

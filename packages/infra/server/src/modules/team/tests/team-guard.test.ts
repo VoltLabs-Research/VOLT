@@ -3,6 +3,7 @@ import { expectError, request } from '@pollium/readable/testing/request';
 import { useVoltApp } from '@tests/app';
 import { SystemRoleNames } from '@core/constants/system-roles';
 import Team from '@modules/team/models/Team';
+import TeamMember from '@modules/team/models/TeamMember';
 import TeamRole from '@modules/team/models/TeamRole';
 import { teamMemberRoutes, teamRoleRoutes, teamRoutes } from '@volt/contracts/modules/team/routes';
 import { addMember, createTeam, createUser } from '@tests/fixtures';
@@ -74,6 +75,23 @@ describe('team guard', () => {
             offset: 1
         });
         expect(Object.keys(body)).toEqual(['data', 'meta']);
+    });
+
+    test('removes a member by the id the other member routes name', async () => {
+        const owner = await createUser();
+        const team = await createTeam(owner.id);
+        const membership = await addMember(team.id, (await createUser('Grace')).id);
+
+        const res = await request(ctx.app, teamMemberRoutes.remove, {
+            as: owner.id,
+            params: {
+                teamId: team.id,
+                teamMemberId: membership.id
+            }
+        });
+
+        expect(res.status).toBe(204);
+        expect(await TeamMember.findOneBy({ id: membership.id })).toBeNull();
     });
 
     // A team id in the body or the query once replaced the one in the path that the guard had checked.

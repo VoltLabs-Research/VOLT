@@ -43,8 +43,9 @@ interface InFlightChunk {
     taken: Promise<unknown>;
 }
 
-// One plane's connection to the server's daemon channel. It is ready once the server says the
-// connection is bound to its cluster and plane, which comes after any refusal of the credentials.
+// One plane's connection to the server's daemon channel. It is registered once the gateway says it
+// accepted the socket, which it does after its connect handler bound the connection to its cluster
+// and plane, and never for credentials it refused.
 export class DaemonLink {
     readonly plane: TeamClusterDaemonLinkCredentials['plane'];
     readonly #client: GatewayClient;
@@ -63,12 +64,13 @@ export class DaemonLink {
             ...(requestTimeoutMs === undefined ? {} : { requestTimeoutMs })
         });
 
-        this.#client.on(TEAM_CLUSTER_DAEMON_LINK.Registered, () => {
-            this.#registered = true;
-            this.#registeredListeners.forEach((listener) => listener());
-        });
         this.#client.onStatus((status) => {
-            if (status === 'open' || !this.#registered) return;
+            if (status === 'open') {
+                this.#registered = true;
+                this.#registeredListeners.forEach((listener) => listener());
+                return;
+            }
+            if (!this.#registered) return;
             this.#registered = false;
             this.#lostListeners.forEach((listener) => listener(status));
         });

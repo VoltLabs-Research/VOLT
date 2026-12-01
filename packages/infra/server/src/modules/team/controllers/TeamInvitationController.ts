@@ -1,5 +1,5 @@
 import { Route, Status } from '@pollium/readable/http/Controller';
-import { Body, Pagination, IdParam, type Page } from '@pollium/readable/http/params';
+import { Body, Pagination, IdParam, Query, type Page } from '@pollium/readable/http/params';
 import { Middleware } from '@pollium/readable/http/middleware';
 import { AuthenticatedController } from '@pollium/readable/auth/guards';
 import { CurrentUser } from '@pollium/readable/auth/params';
@@ -7,7 +7,12 @@ import { teamScoped } from '@modules/team/guards/team-scoped';
 import { Resource } from '@core/constants/resources';
 import teamInvitationService, { TEAM_INVITATION_PAGE } from '@modules/team/services/TeamInvitationService';
 import { teamInvitationRoutes } from '@volt/contracts/modules/team/routes';
-import type { SendTeamInvitationInput, UpdateTeamInvitationInput, TeamInvitationStatusInput } from '@volt/contracts/modules/team/http';
+import type {
+    SendTeamInvitationInput,
+    UpdateTeamInvitationInput,
+    TeamInvitationListQuery,
+    TeamInvitationStatusInput
+} from '@volt/contracts/modules/team/http';
 
 export default class TeamInvitationController extends AuthenticatedController {
     @Route(teamInvitationRoutes.send)
@@ -25,9 +30,10 @@ export default class TeamInvitationController extends AuthenticatedController {
     @Middleware(teamScoped(Resource.TEAM_INVITATION))
     listByTeamId(
         @IdParam('teamId') teamId: string,
-        @Pagination(TEAM_INVITATION_PAGE) page: Page
+        @Pagination(TEAM_INVITATION_PAGE) page: Page,
+        @Query() query: TeamInvitationListQuery
     ){
-        return teamInvitationService.listByTeamId(teamId, page);
+        return teamInvitationService.listByTeamId(teamId, page, query.status);
     }
 
     @Route(teamInvitationRoutes.remove)

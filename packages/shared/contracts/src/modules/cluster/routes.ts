@@ -10,7 +10,8 @@ import type {
     RevealTeamClusterCredentialsInput,
     CreateTeamClusterRemoteAccessSessionInput,
     ProcessTeamClusterHealthcheckInput,
-    GenerateTeamClusterInstallManifestInput
+    GenerateTeamClusterInstallManifestInput,
+    TeamClusterListQuery
 } from './http';
 import type {
     CreateTeamClusterResponse,
@@ -39,7 +40,7 @@ const head = (path: string): Endpoint<never, void> => ({
 });
 
 export const teamClusterRoutes = {
-    list: get<PageOf<TeamCluster>>('/api/teams/:teamId/clusters'),
+    list: get<PageOf<TeamCluster>, TeamClusterListQuery>('/api/teams/:teamId/clusters'),
     create: post<CreateTeamClusterInput, CreateTeamClusterResponse>('/api/teams/:teamId/clusters'),
 
     getById: get<GetTeamClusterResponse>('/api/teams/:teamId/clusters/:teamClusterId'),

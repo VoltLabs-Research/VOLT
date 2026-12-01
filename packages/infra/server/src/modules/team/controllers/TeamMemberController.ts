@@ -38,8 +38,8 @@ export default class TeamMemberController extends AuthenticatedController {
     @Route(teamMemberRoutes.remove)
     async deleteById(
         @IdParam('teamId') teamId: string,
-        @IdParam('memberId') memberId: string
+        @IdParam('teamMemberId') teamMemberId: string
     ){
-        await teamMemberService.deleteById(teamId, memberId);
+        await teamMemberService.deleteById(teamId, teamMemberId);
     }
 }

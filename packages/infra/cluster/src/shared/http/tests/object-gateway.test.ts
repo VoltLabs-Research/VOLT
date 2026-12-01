@@ -190,13 +190,16 @@ describe('ObjectGatewayServer on Readable', () => {
         expect(json(bad)).toEqual({ error: 'ObjectGateway::InvalidDirectAccessToken' });
     });
 
-    it('answers an unknown route with ObjectGateway::RouteNotFound, to a signed caller only', async () => {
-        const signedAnswer = await send('GET', '/elsewhere', { headers: signed() });
-        const stranger = await send('GET', '/elsewhere');
+    it('answers an unknown route of its API with ObjectGateway::RouteNotFound, to a signed caller only', async () => {
+        const signedAnswer = await send('GET', `${TEAM_CLUSTER_OBJECT_GATEWAY_BASE_PATH}/elsewhere`, { headers: signed() });
+        const stranger = await send('GET', `${TEAM_CLUSTER_OBJECT_GATEWAY_BASE_PATH}/elsewhere`);
+        const outside = await send('GET', '/elsewhere');
 
         expect(signedAnswer.status).toBe(404);
         expect(json(signedAnswer)).toEqual({ error: 'ObjectGateway::RouteNotFound' });
         expect(stranger.status).toBe(401);
+        expect(outside.status).toBe(404);
+        expect(json(outside)).toEqual({ error: 'Request::NotFound' });
     });
 
     it('answers a method the route does not take with 405 and Allow', async () => {

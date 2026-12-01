@@ -1,5 +1,4 @@
-import { RequestError, type RuntimeError } from '@pollium/readable/app/errors';
-import { UnknownRouteErrors } from '@shared/http/not-found';
+import { RequestError, RequestProtocolError, type RuntimeError } from '@pollium/readable/app/errors';
 
 const INVALID_TEXT_REPRESENTATION = '22P02';
 
@@ -19,6 +18,6 @@ const isForbiddenStaticPath = (error: unknown): boolean => (
 // errors do not cover; a path no route or file answers is an unknown route like any other.
 export const mapError = (error: unknown): RuntimeError | undefined => {
     if (isInvalidTextRepresentation(error)) return RequestError.ValidationFailed();
-    if (isForbiddenStaticPath(error)) return UnknownRouteErrors.NotFound();
+    if (isForbiddenStaticPath(error)) return RequestProtocolError.NotFound();
     return undefined;
 };

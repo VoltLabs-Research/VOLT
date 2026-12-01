@@ -1,4 +1,5 @@
 import { closeGateways } from '@pollium/readable/gateway/Gateway';
+import { askReady } from '@pollium/readable-contracts/gateway';
 import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest';
 import { once } from 'node:events';
 import type { AddressInfo } from 'node:net';
@@ -8,6 +9,7 @@ import TeamClusterEntity from '@modules/cluster/models/TeamCluster';
 import clusterDaemonLifecycleService from '@modules/cluster/services/daemon/ClusterDaemonLifecycleService';
 import teamClusterReverseChannelService from '@modules/cluster/services/reverse-channel/TeamClusterReverseChannelService';
 import teamClusterDaemonClient from '@modules/cluster/services/team-cluster/TeamClusterDaemonClient';
+import teamClusterLifecycleService from '@modules/cluster/services/team-cluster/TeamClusterLifecycleService';
 import {
     buildTeamClusterProps,
     createDaemonPassword,
@@ -119,6 +121,27 @@ describe('the cluster daemon link', () => {
         expect(refusal).toBe('ClusterDaemon::Unauthorized');
         expect(link.registered).toBe(false);
         expect(teamClusterReverseChannelService.hasDaemonConnection(cluster.id, 'control')).toBe(false);
+    });
+
+    test('closes a plane it could not take, and binds it when the daemon connects again', async () => {
+        const cluster = await createCluster();
+        vi.spyOn(teamClusterLifecycleService, 'markDaemonConnected').mockRejectedValueOnce(new Error('database down'));
+
+        const socket = new WebSocket(askReady(daemonLinkUrl(serverUrl)), daemonLinkProtocols({
+            teamClusterId: cluster.id,
+            daemonPassword: cluster.password,
+            plane: 'control'
+        }));
+        const frames: unknown[] = [];
+        socket.addEventListener('message', (event) => frames.push(JSON.parse(String(event.data))));
+        const [closed] = await once(socket, 'close') as [CloseEvent];
+
+        expect(closed.code).toBe(1011);
+        expect(frames).not.toContainEqual({ ready: true });
+        expect(teamClusterReverseChannelService.hasDaemonConnection(cluster.id, 'control')).toBe(false);
+
+        await connect(cluster);
+        expect(teamClusterReverseChannelService.hasDaemonConnection(cluster.id, 'control')).toBe(true);
     });
 
     test('refuses an offer that carries no credentials', async () => {
@@ -426,7 +449,7 @@ describe('the cluster daemon link', () => {
     // Last: it shuts the gateways of the app this file shares.
     test('closes daemon connections with 1001 when the server stops', async () => {
         const cluster = await createCluster();
-        const socket = new WebSocket(daemonLinkUrl(serverUrl), daemonLinkProtocols({
+        const socket = new WebSocket(askReady(daemonLinkUrl(serverUrl)), daemonLinkProtocols({
             teamClusterId: cluster.id,
             daemonPassword: cluster.password,
             plane: 'events'

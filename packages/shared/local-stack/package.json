@@ -8,7 +8,7 @@
     "./*": "./src/*.ts"
   },
   "dependencies": {
-    "@pollium/readable-contracts": "^0.5.0",
+    "@pollium/readable-contracts": "^0.5.1",
     "@volt/contracts": "workspace:*"
   }
 }

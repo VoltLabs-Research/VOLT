@@ -7,6 +7,7 @@ import { trajectoryOfTeam } from '@modules/trajectory/guards/trajectory-of-team'
 import { Resource } from '@core/constants/resources';
 import simulationCellService, { SIMULATION_CELL_PAGE } from '@modules/simulation-cell/services/SimulationCellService';
 import { simulationCellRoutes } from '@volt/contracts/modules/simulation-cell/routes';
+import type { SimulationCellFrameQuery } from '@volt/contracts/modules/simulation-cell/http';
 
 @Middleware(teamScoped(Resource.SIMULATION_CELL), trajectoryOfTeam)
 export default class SimulationCellController extends AuthenticatedController {
@@ -28,12 +29,12 @@ export default class SimulationCellController extends AuthenticatedController {
     getByTrajectory(
         @IdParam('teamId') teamId: string,
         @IdParam('trajectoryId') trajectoryId: string,
-        @Query('timestep') timestep: string | undefined
+        @Query() query: SimulationCellFrameQuery
     ) {
         return simulationCellService.getByTrajectory({
             teamId,
             trajectoryId,
-            timestep: timestep !== undefined ? Number(timestep) : undefined
+            timestep: query.timestep
         });
     }
 

@@ -27,7 +27,6 @@ import {
     TEAM_CLUSTER_DAEMON_SOCKET_CHANNEL,
     type TeamClusterDaemonLifecycleCommand,
     type TeamClusterDaemonOutboundMessage,
-    type TeamClusterDaemonRegisteredFrame,
     type TeamClusterDaemonSocketChannel
 } from '@voltstack/daemon-cluster-client';
 import { DaemonCommand } from '@volt/contracts/modules/cluster/daemon-commands';
@@ -47,6 +46,9 @@ type SessionFrame = Exclude<TeamClusterDaemonOutboundMessage, { type: 'event' }>
 // socket.io link allowed.
 const MAX_DAEMON_FRAME_BYTES = 512 * 1024 * 1024;
 const PING_INTERVAL_MS = 10_000;
+// WebSocket's code for a server that could not take the connection. Its reason names no error code,
+// so the daemon's link reads it as a drop and reconnects with its backoff.
+const INTERNAL_ERROR_CLOSE = 1011;
 
 // Either of these planes coming up marks a cluster connected. It goes disconnected when its heartbeats
 // stop (TeamClusterHeartbeatMonitor), never on a close: a server restart or another instance would
@@ -72,17 +74,24 @@ export default class TeamClusterDaemonGateway extends BaseGateway {
         teamClusterHeartbeatMonitor.start();
     }
 
+    // The daemon's link reads the gateway's ready frame, sent once this has run, as its plane being
+    // bound. Readable sends it after a failed connect handler too, so a plane that could not be
+    // taken is closed for the daemon to connect again.
     @OnConnect()
     async connected(@Connection() connection: DaemonConnection): Promise<void> {
         const binding = daemonBindingOf(connection.req);
         Object.assign(connection.data, binding);
 
-        if (LIFECYCLE_PLANES.has(binding.plane)) {
-            await teamClusterLifecycleService.markDaemonConnected(binding.teamClusterId);
+        try {
+            if (LIFECYCLE_PLANES.has(binding.plane)) {
+                await teamClusterLifecycleService.markDaemonConnected(binding.teamClusterId);
+            }
+        } catch (error) {
+            connection.close(INTERNAL_ERROR_CLOSE, 'connect failed');
+            throw error;
         }
 
         teamClusterReverseChannelService.registerDaemonConnection(connection, binding.teamClusterId, binding.plane);
-        connection.send(TEAM_CLUSTER_DAEMON_LINK.Registered, binding satisfies TeamClusterDaemonRegisteredFrame);
     }
 
     @OnDisconnect()

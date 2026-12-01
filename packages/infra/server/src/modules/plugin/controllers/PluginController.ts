@@ -20,13 +20,14 @@ import { getPipelineRunsByTrajectoryId, PIPELINE_RUN_PAGE } from '@modules/plugi
 import { deletePipelineRun, updatePipelineRun } from '@modules/plugin/services/plugin/PipelineRunCommands';
 import { pluginRoutes } from '@volt/contracts/modules/plugin/routes';
 import { NodeType, type PluginStatus } from '@volt/contracts/modules/plugin/enums';
-import type { ExportType } from '@shared/persistence/persistence';
 import type { UploadedFile as UploadedFileValue } from '@pollium/readable/http/params';
 import type {
     CommitBinaryUploadInput,
     CreatePluginInput,
     ExecutePipelineInput,
     InstallRegistryPluginInput,
+    PluginListingExportQuery,
+    PluginListingQuery,
     UpdatePipelineRunInput,
     UpdatePluginInput,
     UploadBinaryInput,
@@ -98,20 +99,16 @@ export default class PluginController extends AuthenticatedController {
     exportPluginListingDocuments(
         @IdParam('teamId') teamId: string,
         @IdParam('pluginId') pluginId: string,
-        @Query('exposureId') exposureId?: string,
-        @Query('exposureName') exposureName?: string,
-        @Query('trajectoryId') trajectoryId?: string,
-        @Query('analysisId') analysisId?: string,
-        @Query('format') format?: ExportType
+        @Query() query: PluginListingExportQuery
     ){
         return pluginListingQueryService.exportPluginListingDocuments({
             teamId,
             pluginId,
-            exposureId,
-            exposureName,
-            trajectoryId,
-            analysisId,
-            format
+            exposureId: query.exposureId,
+            exposureName: query.exposureName,
+            trajectoryId: query.trajectoryId,
+            analysisId: query.analysisId,
+            format: query.format
         });
     }
 
@@ -120,18 +117,15 @@ export default class PluginController extends AuthenticatedController {
         @IdParam('teamId') teamId: string,
         @IdParam('pluginId') pluginId: string,
         @Pagination(LISTING_PAGE) page: Page,
-        @Query('exposureId') exposureId?: string,
-        @Query('exposureName') exposureName?: string,
-        @Query('trajectoryId') trajectoryId?: string,
-        @Query('analysisId') analysisId?: string
+        @Query() query: PluginListingQuery
     ){
         return pluginListingQueryService.getPluginListingDocuments({
             teamId,
             pluginId,
-            exposureId,
-            exposureName,
-            trajectoryId,
-            analysisId
+            exposureId: query.exposureId,
+            exposureName: query.exposureName,
+            trajectoryId: query.trajectoryId,
+            analysisId: query.analysisId
         }, page);
     }
 

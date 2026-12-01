@@ -1,7 +1,6 @@
 import Application from '@pollium/readable/app/Application';
-import { configure } from '@pollium/readable/app/config';
 import type { LogLevel } from '@pollium/readable/app/logger';
-import type { FastifyInstance, FastifyReply } from 'fastify';
+import type { FastifyReply } from 'fastify';
 import type { AddressInfo } from 'node:net';
 import { singleton } from '@shared/utilities/singleton';
 import { getConfig, type DaemonConfig } from '@core/config/daemon';
@@ -11,6 +10,7 @@ import { createObjectGatewayHttp } from '@shared/http/object-gateway-http';
 import { logger } from '@shared/logger';
 import { ObjectGatewayErrors } from '@volt/contracts/modules/cluster/daemon-errors';
 import {
+    TEAM_CLUSTER_OBJECT_GATEWAY_BASE_PATH,
     TEAM_CLUSTER_OBJECT_GATEWAY_EXPOSURE_ID,
     TEAM_CLUSTER_OBJECT_GATEWAY_EXPOSURE_NAME,
     TEAM_CLUSTER_SERVICE_EXPOSURE,
@@ -31,7 +31,7 @@ const readableLogLevel = (): LogLevel => {
 // The HTTP server the daemon's objects are read and written through, by the server and by other
 // daemons of the team, each with a short-lived direct access token signed with this daemon's password.
 export class ObjectGatewayServer {
-    private app: FastifyInstance | null = null;
+    private application: Application | null = null;
     private exposure: TeamClusterServiceExposure | null = null;
 
     constructor(
@@ -41,7 +41,7 @@ export class ObjectGatewayServer {
     ) {}
 
     async start(): Promise<void> {
-        if (this.app) return;
+        if (this.application) return;
 
         const { Controller, authorize } = createObjectGatewayHttp({
             objectStore: this.objectStore,
@@ -49,13 +49,10 @@ export class ObjectGatewayServer {
             security: this.security
         });
 
-        // Built without readable(), so Readable is told what it would have read from the environment:
-        // no Redis (rate limits and the event bus stay in the process), no sessions, no storage.
-        configure({
- name: 'volt-cluster-daemon', jwtSecret: null, redis: null, storage: null 
-});
-
+        // Built without readable(), it configures the process with no Redis (rate limits stay in the
+        // process), no sessions and no storage.
         const application = new Application({
+            name: 'volt-cluster-daemon',
             port: this.config.port,
             host: this.config.host,
             corsOrigins: [],
@@ -74,11 +71,15 @@ export class ObjectGatewayServer {
                     void (reply as FastifyReply).status(answer.statusCode ?? 400).send({ error: answer.message });
                 }
             },
+            // Readable answers a route nobody serves; under the gateway's path the caller is signed in
+            // first, so a stranger learns nothing of its API, and told in the gateway's own code.
             plugins: async (app) => {
-                app.setNotFoundHandler(async (req, reply) => {
-                    await authorize(req, reply);
-                    throw ObjectGatewayErrors.RouteNotFound();
-                });
+                await app.register(async (gateway) => {
+                    gateway.setNotFoundHandler(async (req, reply) => {
+                        await authorize(req, reply);
+                        throw ObjectGatewayErrors.RouteNotFound();
+                    });
+                }, { prefix: TEAM_CLUSTER_OBJECT_GATEWAY_BASE_PATH });
             },
             discover: async () => ({
                 controllers: [{
@@ -96,7 +97,7 @@ export class ObjectGatewayServer {
         await app.listen({
  port: this.config.port, host: this.config.host 
 });
-        this.app = app;
+        this.application = application;
 
         const address = app.server.address() as AddressInfo | null;
         if (!address || typeof address === 'string') {
@@ -128,12 +129,12 @@ export class ObjectGatewayServer {
     }
 
     async stop(): Promise<void> {
-        const app = this.app;
-        if (!app) return;
+        const application = this.application;
+        if (!application) return;
 
-        this.app = null;
+        this.application = null;
         this.exposure = null;
-        await app.close();
+        await application.stop();
     }
 
     getExposure(): TeamClusterServiceExposure {

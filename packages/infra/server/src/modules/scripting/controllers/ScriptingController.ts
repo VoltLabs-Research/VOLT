@@ -10,11 +10,11 @@ import scriptingSessionService from '@modules/scripting/services/ScriptingSessio
 import notebookKernelService from '@modules/scripting/services/NotebookKernelService';
 import { clearJupyterProxyAccessCookie, setJupyterProxyAccessCookie } from '@modules/scripting/services/ScriptingJupyterProxySupport';
 import { scriptingRoutes } from '@volt/contracts/modules/scripting/routes';
-import type { ScriptingNotebookScope } from '@volt/contracts/modules/scripting/domain';
 import type {
     CreateScriptingNotebookInput,
     UpdateScriptingNotebookInput,
-    CreateScriptingJupyterSessionInput
+    CreateScriptingJupyterSessionInput,
+    NotebookListQuery
 } from '@volt/contracts/modules/scripting/http';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { IValidation } from 'typia';
@@ -34,13 +34,12 @@ export default class ScriptingController extends AuthenticatedController {
     listNotebooks(
         @IdParam('teamId') teamId: string,
         @Pagination(SCRIPTING_NOTEBOOK_PAGE) page: Page,
-        @Query('trajectoryId') trajectoryId?: string,
-        @Query('scope') scope?: ScriptingNotebookScope
+        @Query() query: NotebookListQuery
     ) {
         return scriptingService.listNotebooks({
             teamId,
-            trajectoryId,
-            scope
+            trajectoryId: query.trajectoryId,
+            scope: query.scope
         }, page);
     }
 

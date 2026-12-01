@@ -11,8 +11,7 @@ import {
     atomsBinaryResponse,
     immutableStreamResponse,
     previewResponse,
-    readAtomsRequest,
-    type AtomsQuery
+    readAtomsRequest
 } from '@modules/trajectory/services/trajectory/trajectory-responses';
 import trajectoryUploadSessionService from '@modules/trajectory/services/trajectory/TrajectoryUploadSessionService';
 import trajectoryCatalogService, { TRAJECTORY_FOLDER_PAGE, TRAJECTORY_PAGE } from '@modules/trajectory/services/trajectory/TrajectoryCatalogService';
@@ -27,14 +26,23 @@ import particleFilterService from '@modules/trajectory/services/particle-filter/
 import exposureOctreeService from '@modules/trajectory/services/exposure-octree/ExposureOctreeService';
 import { trajectoryRoutes } from '@volt/contracts/modules/trajectory/routes';
 import type { FastifyReply } from 'fastify';
-import type { SceneArtifactSourceType } from '@volt/contracts/modules/trajectory/domain';
 import type {
     ApplyParticleFilterActionInput,
+    AtomsQuery,
     CloneTrajectoryInput,
+    ColorCodingModelQuery,
+    ColorCodingStatsQuery,
     CreateColoredModelInput,
     CreateTrajectoryFolderInput,
     CreateTrajectoryUploadSessionInput,
+    ExposureQuery,
     MoveTrajectoryInput,
+    ParticleFilterQuery,
+    ParticleFilterUniqueValuesQuery,
+    SceneArtifactListQuery,
+    TrajectoryDownloadQuery,
+    TrajectoryListQuery,
+    TrajectoryMetricsQuery,
     UpdateTrajectoryFolderInput,
     UpdateTrajectoryInput
 } from '@volt/contracts/modules/trajectory/http';
@@ -43,30 +51,10 @@ import type {
     PreviewParticleFilterInput
 } from '@modules/trajectory/services/TrajectoryServiceTypes';
 
-// What the exposure-scoped reads take from the query; the trajectory always comes from the path.
-interface ExposureQuery {
-    timestep: string;
-    analysisId?: string;
-    exposureId?: string;
-}
-
-interface ParticleFilterQuery extends ExposureQuery {
-    combinator: PreviewParticleFilterInput['combinator'];
-    // JSON, as the viewer writes it into the URL.
-    conditions?: string;
-    action?: string;
-}
-
-const optionalNumber = (value: string | undefined): number | undefined => {
-    if (value === undefined || value.trim() === '') return undefined;
-
-    const numeric = Number(value);
-    return Number.isNaN(numeric) ? undefined : numeric;
-};
-
+// The trajectory always comes from the path; the services take the frame as written in a path.
 const exposureScope = (trajectoryId: string, query: ExposureQuery) => ({
     trajectoryId,
-    timestep: query.timestep,
+    timestep: String(query.timestep),
     analysisId: query.analysisId,
     exposureId: query.exposureId
 });
@@ -74,7 +62,7 @@ const exposureScope = (trajectoryId: string, query: ExposureQuery) => ({
 // The service parses the conditions itself, from the JSON string or from a body's list.
 const particleFilterInput = (trajectoryId: string, query: ParticleFilterQuery): GetFilteredModelStreamInput => ({
     trajectoryId,
-    timestep: query.timestep,
+    timestep: String(query.timestep),
     analysisId: query.analysisId,
     combinator: query.combinator,
     conditions: query.conditions as unknown as PreviewParticleFilterInput['conditions'],
@@ -102,15 +90,13 @@ export default class TrajectoryController extends AuthenticatedController {
     listTeamSceneArtifacts(
         @IdParam('teamId') teamId: string,
         @Pagination(SCENE_ARTIFACT_PAGE) page: Page,
-        @Query('sourceType') sourceType?: SceneArtifactSourceType,
-        @Query('analysisId') analysisId?: string,
-        @Query('timestep') timestep?: string
+        @Query() query: SceneArtifactListQuery
     ){
         return sceneArtifactQueryService.listByTeam({
             teamId,
-            sourceType,
-            analysisId,
-            timestep: optionalNumber(timestep)
+            sourceType: query.sourceType,
+            analysisId: query.analysisId,
+            timestep: query.timestep
         }, page);
     }
 
@@ -158,13 +144,12 @@ export default class TrajectoryController extends AuthenticatedController {
     getByTeamId(
         @IdParam('teamId') teamId: string,
         @Pagination(TRAJECTORY_PAGE) page: Page,
-        @Query('folderId') folderId?: string,
-        @Query('search') search?: string
+        @Query() query: TrajectoryListQuery
     ){
         return trajectoryCatalogService.getByTeamId({
             teamId,
-            folderId,
-            search
+            folderId: query.folderId,
+            search: query.search
         }, page);
     }
 
@@ -230,13 +215,12 @@ export default class TrajectoryController extends AuthenticatedController {
     @Route(trajectoryRoutes.getMetrics)
     getMetrics(
         @IdParam('teamId') teamId: string,
-        @Query('days') days?: string,
-        @Query('bucket') bucket?: string
+        @Query() query: TrajectoryMetricsQuery
     ){
         return teamMetricsQueryService.getTeamMetrics({
             teamId,
-            days: optionalNumber(days),
-            bucket
+            days: query.days,
+            bucket: query.bucket
         });
     }
 
@@ -267,17 +251,15 @@ export default class TrajectoryController extends AuthenticatedController {
         @IdParam('teamId') teamId: string,
         @IdParam('trajectoryId') trajectoryId: string,
         @CurrentUser() userId: string,
-        @Query('name') name?: string,
-        @Query('archive') archive?: string,
-        @Query('timestep') timestep?: string
+        @Query() query: TrajectoryDownloadQuery
     ){
         return trajectoryDownloadService.downloadTrajectory({
             teamId,
             trajectoryId,
             userId,
-            name,
-            archive: archive === 'true',
-            timestep
+            name: query.name,
+            archive: query.archive,
+            timestep: query.timestep === undefined ? undefined : String(query.timestep)
         });
     }
 
@@ -297,17 +279,14 @@ export default class TrajectoryController extends AuthenticatedController {
     getSceneArtifacts(
         @IdParam('trajectoryId') trajectoryId: string,
         @Pagination(SCENE_ARTIFACT_PAGE) page: Page,
-        @Query('sourceType') sourceType?: SceneArtifactSourceType,
-        @Query('analysisId') analysisId?: string,
-        @Query('projection') projection?: 'raw' | 'renderable-exposures',
-        @Query('timestep') timestep?: string
+        @Query() query: SceneArtifactListQuery
     ){
         return sceneArtifactQueryService.listByTrajectory({
             trajectoryId,
-            sourceType,
-            analysisId,
-            projection,
-            timestep: optionalNumber(timestep)
+            sourceType: query.sourceType,
+            analysisId: query.analysisId,
+            projection: query.projection,
+            timestep: query.timestep
         }, page);
     }
 
@@ -370,7 +349,7 @@ export default class TrajectoryController extends AuthenticatedController {
     @Route(trajectoryRoutes.colorCodingStats)
     colorCodingGetStats(
         @IdParam('trajectoryId') trajectoryId: string,
-        @Query() query: ExposureQuery & { property: string; type: string }
+        @Query() query: ColorCodingStatsQuery
     ){
         return colorCodingService.getStats({
             ...exposureScope(trajectoryId, query),
@@ -382,13 +361,13 @@ export default class TrajectoryController extends AuthenticatedController {
     @Route(trajectoryRoutes.colorCodingModel)
     async colorCodingGet(
         @IdParam('trajectoryId') trajectoryId: string,
-        @Query() query: ExposureQuery & { property: string; startValue: string; endValue: string; gradient: string }
+        @Query() query: ColorCodingModelQuery
     ){
         const output = await colorCodingService.getModelStreamResponse({
             ...exposureScope(trajectoryId, query),
             property: query.property,
-            startValue: Number(query.startValue),
-            endValue: Number(query.endValue),
+            startValue: query.startValue,
+            endValue: query.endValue,
             gradient: query.gradient
         });
 
@@ -425,12 +404,12 @@ export default class TrajectoryController extends AuthenticatedController {
     @Route(trajectoryRoutes.particleFilterUniqueValues)
     particleFilterGetUniqueValues(
         @IdParam('trajectoryId') trajectoryId: string,
-        @Query() query: ExposureQuery & { property: string; maxValues?: string }
+        @Query() query: ParticleFilterUniqueValuesQuery
     ){
         return particleFilterService.getUniqueValues({
             ...exposureScope(trajectoryId, query),
             property: query.property,
-            maxValues: optionalNumber(query.maxValues)
+            maxValues: query.maxValues
         });
     }
 

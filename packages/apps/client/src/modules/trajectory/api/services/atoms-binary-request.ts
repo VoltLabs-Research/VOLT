@@ -2,14 +2,13 @@ import { canvasRoute } from '@/modules/canvas/api/access/use-canvas-access-store
 import { decodeAtomsBinary } from '@/modules/trajectory/utils/decode-atoms-binary';
 import { call } from '@pollium/readable-react/http/call';
 import { trajectoryRoutes } from '@volt/contracts/modules/trajectory/routes';
-import type { Endpoint } from '@pollium/readable-contracts/routing';
 import type { GetAtomsInput, GetAtomsResponse } from '@/modules/trajectory/api/services/trajectory-service';
 
 type AtomsEndpoint = typeof trajectoryRoutes.getAtoms | typeof trajectoryRoutes.canvasAtoms;
 
 // The answer is a column buffer that carries its own paging ahead of the columns.
 export const readAtoms = async (endpoint: AtomsEndpoint, params: GetAtomsInput): Promise<GetAtomsResponse> => {
-    const buffer = await call(endpoint as Endpoint<never, void>, {
+    const buffer = await call(endpoint, {
         path: {
             trajectoryId: params.trajectoryId,
             timestep: params.timestep

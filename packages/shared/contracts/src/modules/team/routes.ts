@@ -11,7 +11,9 @@ import type {
     UpdateTeamInvitationInput,
     TeamInvitationStatusInput,
     CreateSecretKeyInput,
-    TeamAIIntegrationMutationInput
+    TeamAIIntegrationMutationInput,
+    SecretKeyUsageQuery,
+    TeamInvitationListQuery
 } from './http';
 import type {
     Team,
@@ -61,7 +63,7 @@ export const teamMemberRoutes = {
     list: get<PageOf<TeamMemberStats>>('/api/teams/:teamId/members'),
     get: get<TeamMember>('/api/teams/:teamId/members/:teamMemberId'),
     update: patch<UpdateTeamMemberInput, TeamMember>('/api/teams/:teamId/members/:teamMemberId'),
-    remove: del('/api/teams/:teamId/members/:memberId')
+    remove: del('/api/teams/:teamId/members/:teamMemberId')
 } as const;
 
 export const teamRoleRoutes = {
@@ -74,7 +76,7 @@ export const teamRoleRoutes = {
 
 export const teamInvitationRoutes = {
     send: post<SendTeamInvitationInput, TeamInvitation>('/api/teams/:teamId/invitations'),
-    list: get<PageOf<TeamInvitation>>('/api/teams/:teamId/invitations'),
+    list: get<PageOf<TeamInvitation>, TeamInvitationListQuery>('/api/teams/:teamId/invitations'),
     remove: del('/api/teams/:teamId/invitations/:invitationId'),
     update: patch<UpdateTeamInvitationInput, TeamInvitation>('/api/teams/:teamId/invitations/:invitationId'),
     updateStatus: patch<TeamInvitationStatusInput, void>('/api/teams/:teamId/invitations/:invitationId/status'),
@@ -89,8 +91,8 @@ export const secretKeyRoutes = {
     current: get<CurrentSecretKeyResponse>('/api/teams/secret-keys/me'),
 
     
-    teamMetrics: get<TeamUsageMetrics>('/api/teams/:teamId/secret-keys/metrics'),
-    keyUsage: get<KeyUsageMetrics>('/api/teams/:teamId/secret-keys/:secretKeyId/usage'),
+    teamMetrics: get<TeamUsageMetrics, SecretKeyUsageQuery>('/api/teams/:teamId/secret-keys/metrics'),
+    keyUsage: get<KeyUsageMetrics, SecretKeyUsageQuery>('/api/teams/:teamId/secret-keys/:secretKeyId/usage'),
     list: get<PageOf<SecretKey>>('/api/teams/:teamId/secret-keys'),
     create: post<CreateSecretKeyInput, CreateSecretKeyResponse>('/api/teams/:teamId/secret-keys'),
     revokeById: post<void, RevokeSecretKeyResponse>('/api/teams/:teamId/secret-keys/:secretKeyId/revocations'),

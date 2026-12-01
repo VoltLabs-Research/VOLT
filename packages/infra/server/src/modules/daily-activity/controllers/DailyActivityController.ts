@@ -7,6 +7,7 @@ import { teamScoped } from '@modules/team/guards/team-scoped';
 import { Resource } from '@core/constants/resources';
 import dailyActivityService from '@modules/daily-activity/services/DailyActivityService';
 import { dailyActivityRoutes } from '@volt/contracts/modules/daily-activity/routes';
+import type { DailyActivityQuery } from '@volt/contracts/modules/daily-activity/http';
 
 @Middleware(teamScoped(Resource.DAILY_ACTIVITY))
 export default class DailyActivityController extends AuthenticatedController {
@@ -14,13 +15,12 @@ export default class DailyActivityController extends AuthenticatedController {
     async getTeamActivitySummary(
         @IdParam('teamId') teamId: string,
         @CurrentUser() userId: string,
-        @Query('range') range?: string,
-        @Query('scope') scope?: string
+        @Query() query: DailyActivityQuery
     ) {
         const result = await dailyActivityService.getTeamActivitySummary({
             teamId,
-            range: range !== undefined ? Number(range) : undefined,
-            userId: scope === 'self' ? userId : undefined
+            range: query.range,
+            userId: query.scope === 'self' ? userId : undefined
         });
         return result.records;
     }

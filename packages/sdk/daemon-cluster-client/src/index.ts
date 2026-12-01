@@ -28,7 +28,7 @@ export {
     daemonLinkUrl,
     readDaemonLinkProtocols
 } from './link/protocol';
-export type { TeamClusterDaemonLinkCredentials, TeamClusterDaemonRegisteredFrame } from './link/protocol';
+export type { TeamClusterDaemonLinkCredentials } from './link/protocol';
 export type { ReverseChannelHandler } from './reverse-channel/ReverseChannelHandler';
 export type { CommandResult, HandlerContext } from './reverse-channel/types';
 

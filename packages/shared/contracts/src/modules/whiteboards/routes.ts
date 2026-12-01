@@ -7,7 +7,9 @@ import type {
     CreateWhiteboardFolderInput,
     UpdateWhiteboardFolderInput,
     UploadWhiteboardAssetInput,
-    SaveWhiteboardStateInput
+    SaveWhiteboardStateInput,
+    WhiteboardListQuery,
+    WhiteboardFolderListQuery
 } from './http';
 import type {
     Whiteboard,
@@ -17,9 +19,9 @@ import type {
 
 export const whiteboardRoutes = {
     create: post<CreateWhiteboardInput, Whiteboard>('/api/teams/:teamId/whiteboards'),
-    list: get<PageOf<Whiteboard>>('/api/teams/:teamId/whiteboards'),
+    list: get<PageOf<Whiteboard>, WhiteboardListQuery>('/api/teams/:teamId/whiteboards'),
 
-    listFolders: get<PageOf<WhiteboardFolder>>('/api/teams/:teamId/whiteboard-folders'),
+    listFolders: get<PageOf<WhiteboardFolder>, WhiteboardFolderListQuery>('/api/teams/:teamId/whiteboard-folders'),
     getFolder: get<WhiteboardFolder>('/api/teams/:teamId/whiteboard-folders/:folderId'),
     createFolder: post<CreateWhiteboardFolderInput, WhiteboardFolder>('/api/teams/:teamId/whiteboard-folders'),
     updateFolder: patch<UpdateWhiteboardFolderInput, WhiteboardFolder>('/api/teams/:teamId/whiteboard-folders/:folderId'),
