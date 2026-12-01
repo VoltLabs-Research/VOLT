@@ -145,7 +145,8 @@ export default class AiAIToolController extends AIToolController {
 
     @BrowserAITool({
         name: 'open_command_palette',
-        description: 'Open, close, or toggle the command palette so the user can quickly search and run commands.',
+        description: 'Open, close, or toggle the 3D viewer\'s command palette so the user can quickly search and run its commands. '
+            + 'It exists only in the viewer: open a trajectory there first (open_in_viewer).',
         parameters: typia.llm.parameters<OpenCommandPaletteInput>(),
         validate: typia.createValidate<OpenCommandPaletteInput>(),
         access: AIToolAccess.Read,

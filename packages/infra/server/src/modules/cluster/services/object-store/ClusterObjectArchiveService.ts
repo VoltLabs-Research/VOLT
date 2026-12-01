@@ -51,7 +51,8 @@ class ClusterObjectArchiveService {
         );
         const download = createDownloadStreamResponse({
             stream: response.stream,
-            contentType: response.contentType || 'application/zip',
+            // The read skips the object's metadata, so the gateway cannot say what it holds; this always is a zip.
+            contentType: 'application/zip',
             filename: input.filename,
             contentLength: response.contentLength,
             cacheControl: input.cacheControl || 'no-cache'

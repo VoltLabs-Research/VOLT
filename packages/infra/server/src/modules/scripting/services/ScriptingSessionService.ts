@@ -22,6 +22,9 @@ import type {
 import teamClusterExposureRegistryService from '@modules/cluster/services/team-cluster/TeamClusterExposureRegistryService';
 import teamClusterSelectionService from '@modules/cluster/services/team-cluster/TeamClusterSelectionService';
 import { ScriptingErrors } from '@volt/contracts/modules/scripting/errors';
+import { upstreamCodeOf } from '@shared/errors/upstream-error';
+import type { DaemonDockerErrors } from '@volt/contracts/modules/cluster/daemon-errors';
+import type { ErrorCode } from '@pollium/readable-contracts/errors';
 
 const LOCK_TTL_MS = 90_000;
 
@@ -61,7 +64,12 @@ const buildLockKey = (input: CreateJupyterSessionInput): string | null => {
     return null;
 };
 
+const IMAGE_PULL_FAILED: ErrorCode<typeof DaemonDockerErrors> = 'DaemonDocker::ImagePullFailed';
+
 const mapSessionError = (error: unknown): RuntimeError => {
+    if(upstreamCodeOf(error) === IMAGE_PULL_FAILED){
+        return ScriptingErrors.JupyterImageUnavailable();
+    }
     if(error instanceof RuntimeError){
         return error;
     }

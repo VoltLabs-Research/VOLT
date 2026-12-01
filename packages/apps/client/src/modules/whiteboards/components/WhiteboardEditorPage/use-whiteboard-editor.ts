@@ -65,6 +65,10 @@ const useWhiteboardEditor = ({ whiteboardId }: UseWhiteboardEditorProps) => {
     const [whiteboard, setWhiteboard] = useState<Whiteboard | null>(null);
     const [initialState, setInitialState] = useState<WhiteboardStoredScene | null>(null);
     const [isLoading, setIsLoading] = useState(true);
+    // Why the board could not be opened; the page shows it instead of an empty, editable canvas.
+    const [loadError, setLoadError] = useState<unknown>(null);
+    const [loadAttempt, setLoadAttempt] = useState(0);
+    const reload = useCallback(() => setLoadAttempt((attempt) => attempt + 1), []);
 
     const { run: updateWhiteboard } = useMutation(whiteboardRoutes.update);
 
@@ -154,6 +158,7 @@ const useWhiteboardEditor = ({ whiteboardId }: UseWhiteboardEditorProps) => {
 
         const load = async () => {
             setIsLoading(true);
+            setLoadError(null);
             try {
                 const [meta, scene] = await Promise.all([
                     fetchQuery(whiteboardRoutes.get, { path: { whiteboardId } }),
@@ -184,10 +189,10 @@ const useWhiteboardEditor = ({ whiteboardId }: UseWhiteboardEditorProps) => {
                         ...currentFilesRef.current
                     }
                 });
-            } catch {
+            } catch (error: unknown) {
                 if (!cancelled) {
                     resetEditorState();
-                    sileo.error({ title: 'Failed to load whiteboard' });
+                    setLoadError(error);
                 }
             } finally {
                 if (!cancelled) {
@@ -201,7 +206,7 @@ const useWhiteboardEditor = ({ whiteboardId }: UseWhiteboardEditorProps) => {
         return () => {
             cancelled = true;
         };
-    }, [hydrateFiles, resetEditorState, updateSceneState, whiteboardId]);
+    }, [hydrateFiles, loadAttempt, resetEditorState, updateSceneState, whiteboardId]);
 
     const handleChange = useCallback((elements: WhiteboardElements, appState: WhiteboardAppState, files?: WhiteboardFiles) => {
         currentElementsRef.current = elements;
@@ -281,6 +286,8 @@ const useWhiteboardEditor = ({ whiteboardId }: UseWhiteboardEditorProps) => {
         whiteboard,
         initialState,
         isLoading,
+        loadError,
+        reload,
         handleChange,
         mergeRemoteState,
         generateIdForFile,

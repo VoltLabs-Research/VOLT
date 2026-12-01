@@ -43,6 +43,15 @@ export const DaemonSessionErrors = defineErrors({
     }
 });
 
+// A container the daemon was asked to run (a notebook's Jupyter, a team container) needs an image it
+// neither holds nor could pull; the registry's reason stays in the daemon's log.
+export const DaemonDockerErrors = defineErrors({
+    domain: 'DaemonDocker',
+    causes: {
+        ImagePullFailed: 502
+    }
+});
+
 export const AnalysisStartErrors = defineErrors({
     domain: 'AnalysisStart',
     causes: {

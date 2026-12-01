@@ -7,18 +7,34 @@ interface PluginDebugSessionRegistryEntry {
     teamClusterId: string;
 }
 
+interface TrackedSession extends PluginDebugSessionRegistryEntry {
+    // The time its nodes ran, summed as they complete: stepping waits on the user, so the session's
+    // wall time says nothing about the plugin.
+    runMs: number;
+}
+
 class PluginDebugSessionRegistryService {
-    private readonly sessions = new Map<string, PluginDebugSessionRegistryEntry>();
+    private readonly sessions = new Map<string, TrackedSession>();
 
     registerSession(sessionId: string, entry: PluginDebugSessionRegistryEntry): void {
-        this.sessions.set(sessionId, entry);
+        this.sessions.set(sessionId, {
+            ...entry,
+            runMs: 0
+        });
     }
 
-    getSession(sessionId: string): PluginDebugSessionRegistryEntry | undefined {
+    recordNodeRun(sessionId: string, durationMs: number): void {
+        const session = this.sessions.get(sessionId);
+        if (session) {
+            session.runMs += durationMs;
+        }
+    }
+
+    getSession(sessionId: string): TrackedSession | undefined {
         return this.sessions.get(sessionId);
     }
 
-    unregisterSession(sessionId: string): PluginDebugSessionRegistryEntry | undefined {
+    unregisterSession(sessionId: string): TrackedSession | undefined {
         const entry = this.sessions.get(sessionId);
         this.sessions.delete(sessionId);
         return entry;

@@ -1,5 +1,6 @@
 import { errorMessage } from '@shared/utilities/error-message';
 import { logger } from '@shared/logger';
+import { DaemonDockerErrors } from '@volt/contracts/modules/cluster/daemon-errors';
 import type Docker from 'dockerode';
 
 interface DockerImagePullProgressEvent {
@@ -75,6 +76,6 @@ export const ensureDockerImage = async (
         logger.info(`Docker image pull completed for imageName=${imageName}, durationMs=${Date.now() - pullStartedAt}`);
     } catch (error) {
         logger.error(`Docker image pull failed for imageName=${imageName}, durationMs=${Date.now() - pullStartedAt}: ${errorMessage(error)}`);
-        throw error;
+        throw DaemonDockerErrors.ImagePullFailed();
     }
 };

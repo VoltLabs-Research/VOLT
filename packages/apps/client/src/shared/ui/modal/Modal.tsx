@@ -9,6 +9,8 @@ import type { CSSProperties, ReactNode } from 'react';
 interface ModalProps {
     id: string;
     title?: string;
+    // The dialog's name when it shows no title, as a search-only palette does.
+    ariaLabel?: string;
     description?: string;
     children: ReactNode;
     footer?: ReactNode;
@@ -30,6 +32,7 @@ const DIALOG_SELECTOR = '[data-slot="modal-dialog"], [data-slot="drawer-dialog"]
 
 interface ModalPresentation {
     title?: string;
+    ariaLabel?: string;
     description?: string;
     children: ReactNode;
     footer?: ReactNode;
@@ -42,6 +45,7 @@ interface ModalPresentation {
 export const Modal = ({
     id,
     title,
+    ariaLabel,
     description,
     children,
     footer,
@@ -59,6 +63,7 @@ export const Modal = ({
 
     const livePresentation: ModalPresentation = {
         title,
+        ariaLabel,
         description,
         children,
         footer,
@@ -138,6 +143,7 @@ export const Modal = ({
 
     const {
         title: paintedTitle,
+        ariaLabel: paintedAriaLabel,
         description: paintedDescription,
         children: paintedChildren,
         footer: paintedFooter,
@@ -160,6 +166,7 @@ export const Modal = ({
     const surfaceProps = {
         dialogId: id,
         titleId,
+        ariaLabel: titleId ? undefined : paintedAriaLabel,
         descriptionId,
         title: paintedTitle,
         description: paintedDescription,

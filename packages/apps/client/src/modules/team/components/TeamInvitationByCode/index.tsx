@@ -89,6 +89,11 @@ const TeamInvitationByCodeTemplate = () => {
             return 'Invalid invitation link.';
         }
 
+        // No code has another length, so there is nothing to look up, and nothing to join.
+        if (normalizedCode.length !== INVITE_CODE_LENGTH) {
+            return INVALID_INVITE;
+        }
+
         if (!previewQuery.error) {
             return null;
         }
@@ -144,10 +149,14 @@ const TeamInvitationByCodeTemplate = () => {
     }
 
     if (hasError) {
+        // The domain copy is a bare clause; it ends a sentence here, before the advice.
+        const reason = joinErrorMessage || previewErrorMessage || INVALID_INVITE;
+        const sentence = /[.!?]$/.test(reason) ? reason : `${reason}.`;
+
         return (
             <TeamInvitationStateCard
                 title='Could not join this team'
-                description={`${joinErrorMessage || previewErrorMessage || 'This invite link is invalid or has expired.'} Please ask for a new invite link or try again later.`}
+                description={`${sentence} Please ask for a new invite link or try again later.`}
                 action={(
                     <Button
                         variant='primary'
