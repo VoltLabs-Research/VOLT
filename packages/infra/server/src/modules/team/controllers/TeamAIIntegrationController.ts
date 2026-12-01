@@ -4,12 +4,12 @@ import { Middleware } from '@pollium/readable/http/middleware';
 import { AuthenticatedController } from '@pollium/readable/auth/guards';
 import { CurrentUser } from '@pollium/readable/auth/params';
 import { teamScoped } from '@modules/team/guards/team-scoped';
-import { Resource } from '@core/constants/resources';
+import { TeamArea } from '@volt/contracts/modules/team/access';
 import teamAIIntegrationService from '@modules/team/services/TeamAIIntegrationService';
 import { teamAIIntegrationRoutes } from '@volt/contracts/modules/team/routes';
 import type { TeamAIIntegrationMutationInput } from '@volt/contracts/modules/team/http';
 
-@Middleware(teamScoped(Resource.TEAM))
+@Middleware(teamScoped(TeamArea.Team))
 export default class TeamAIIntegrationController extends AuthenticatedController {
     @Route(teamAIIntegrationRoutes.listModels)
     listModels(@IdParam('teamId') teamId: string) {

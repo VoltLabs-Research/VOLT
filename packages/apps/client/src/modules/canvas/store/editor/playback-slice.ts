@@ -107,7 +107,7 @@ const keepCurrentTimestepInRange = (set: PlaybackSliceSet, get: PlaybackSliceGet
     if (target !== undefined) updateCurrentTimestep(target, set, get);
 };
 
-const resolveFrameDelayMs = (playSpeed: number, targetFps: number): number => {
+export const resolveFrameDelayMs = (playSpeed: number, targetFps: number): number => {
     const effectiveFps = playSpeed * targetFps;
     if (effectiveFps <= 0) {
         return Number.POSITIVE_INFINITY;

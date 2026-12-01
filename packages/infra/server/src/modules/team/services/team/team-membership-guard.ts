@@ -1,5 +1,4 @@
 import TeamMember from '@modules/team/models/TeamMember';
-import type TeamRole from '@modules/team/models/TeamRole';
 import { TeamErrors } from '@volt/contracts/modules/team/errors';
 
 
@@ -21,15 +20,14 @@ export const assertTeamMembership = async (teamId: string, userId?: string | nul
 export const requireTeamMembership = async (
     teamId: string,
     userId?: string | null
-): Promise<TeamMember & { roleRef?: TeamRole | null }> => {
+): Promise<TeamMember> => {
     if (!userId) throw TeamErrors.MembershipForbidden();
 
     const member = await TeamMember.findOne({
         where: {
             user: userId,
             team: teamId
-        },
-        relations: { roleRef: true }
+        }
     });
 
     if (!member) throw TeamErrors.MembershipForbidden();

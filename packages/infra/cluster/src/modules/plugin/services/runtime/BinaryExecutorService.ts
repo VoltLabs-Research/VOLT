@@ -7,10 +7,12 @@ import type {
 } from '@shared/contracts/types/plugin-execution';
 import { logger } from '@shared/logger';
 import {
+    createStderrDemuxer,
     flushLogSink,
     forwardLogChunk
 } from '@modules/plugin/services/runtime/process-log-sink';
 import { registerProcess, unregisterProcess } from '@shared/runtime/process-tracker';
+import { onJobCancelled, throwIfJobCancelled } from '@shared/queues/job-cancellation';
 import { readPositiveIntegerEnv } from '@shared/utilities/env';
 import { PluginProcessPool, getPluginProcessPool } from '@modules/plugin/services/runtime/PluginProcessPool';
 import type { PooledProcessSpawnInput } from '@modules/plugin/services/runtime/PluginProcessChannel';
@@ -52,7 +54,9 @@ export class BinaryExecutorService {
         let outcome: SingleRunOutcome | undefined;
 
         for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+            throwIfJobCancelled(input.jobId);
             outcome = await this.runProcessOnce(input, timeoutMs, stallTimeoutMs);
+            throwIfJobCancelled(input.jobId);
             if (!outcome.timedOut) {
                 return {
                     code: outcome.code,
@@ -129,6 +133,15 @@ export class BinaryExecutorService {
             let stallTimeout: NodeJS.Timeout | undefined;
             let forceKillTimeout: NodeJS.Timeout | undefined;
             let abandonTimeout: NodeJS.Timeout | undefined;
+            // The plugin's @volt: lines become progress; the rest of stderr is its log, and the
+            // text a failure is reported with.
+            const stderrDemuxer = createStderrDemuxer(
+                () => logSink,
+                (text) => {
+                    stderrBytes = this.appendOutputChunk(stderrChunks, stderrBytes, Buffer.from(text, 'utf-8'));
+                },
+                { jobId }
+            );
 
             const signalTree = (signal: NodeJS.Signals): void => {
                 try {
@@ -143,7 +156,15 @@ export class BinaryExecutorService {
                 } catch { }
             };
 
+            const detachCancellation = onJobCancelled(() => {
+                if (settled) return;
+                signalTree('SIGTERM');
+                forceKillTimeout = setTimeout(() => signalTree('SIGKILL'), PROCESS_KILL_GRACE_PERIOD_MS);
+                forceKillTimeout.unref();
+            }, jobId);
+
             const cleanupProcess = (): void => {
+                detachCancellation();
                 clearTimeout(absoluteTimeout);
                 if (stallTimeout) {
                     clearTimeout(stallTimeout);
@@ -161,6 +182,7 @@ export class BinaryExecutorService {
                 if (settled) return;
                 settled = true;
                 cleanupProcess();
+                stderrDemuxer.end();
                 await flushLogSink(logSink);
                 resolve({
                     code: code ?? 1,
@@ -236,14 +258,14 @@ export class BinaryExecutorService {
 
             child.stderr.on('data', (chunk: Buffer) => {
                 armStallTimer();
-                stderrBytes = this.appendOutputChunk(stderrChunks, stderrBytes, chunk);
-                forwardLogChunk(logSink, 'stderr', chunk.toString('utf-8'));
+                stderrDemuxer.push(chunk);
             });
 
             child.on('error', async (error) => {
                 if (settled) return;
                 settled = true;
                 cleanupProcess();
+                stderrDemuxer.end();
                 logger.error(
                     {
                         jobId,
@@ -276,15 +298,22 @@ export class BinaryExecutorService {
 
         const channel = await this.pluginProcessPool.acquire(spawnInput);
         const releaseables: Array<() => Promise<void>> = [];
+        // A pooled process is reused across jobs, so a cancelled job takes its process down with it.
+        const detachCancellation = onJobCancelled(() => {
+            void channel.destroy();
+        }, input.jobId);
 
         try {
+            throwIfJobCancelled(input.jobId);
             const request = await this.buildProcessRequest(input, releaseables);
             const response = await channel.send(request, {
                 timeoutMs: input.timeoutMs,
                 logSink: input.logSink
             });
+            throwIfJobCancelled(input.jobId);
             return { response };
         } finally {
+            detachCancellation();
             this.pluginProcessPool.release(channel);
             for (const release of releaseables) {
                 try {

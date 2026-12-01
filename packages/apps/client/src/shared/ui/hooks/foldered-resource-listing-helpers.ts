@@ -4,6 +4,8 @@ import { createListingDeleteConfirmation } from '@/shared/ui/utils/listing-messa
 import type { ErrorCopy } from '@pollium/readable-react/errors/copy';
 import type { PageOf } from '@pollium/readable-contracts/http';
 import type { Endpoint } from '@pollium/readable-contracts/routing';
+import type { TeamArea } from '@volt/contracts/modules/team/access';
+import { writeAccess } from '@/modules/team/utils/team/team-access';
 
 export interface FolderCreateInput {
     title: string;
@@ -103,7 +105,7 @@ interface CreateFolderedListingResourceOptions<TItem, TFolder> {
     subject: string;
     singularName: string;
     pluralName: string;
-    permissionPrefix: string;
+    area: TeamArea;
     folderLabel?: string;
     folderTitle?: string;
     pluralLabel?: string;
@@ -120,7 +122,7 @@ export const createFolderedListingResource = <TItem, TFolder extends FolderBread
     subject,
     singularName,
     pluralName,
-    permissionPrefix,
+    area,
     folderLabel = singularName,
     folderTitle = subject,
     pluralLabel = pluralName,
@@ -178,10 +180,7 @@ export const createFolderedListingResource = <TItem, TFolder extends FolderBread
         renameFolderModalId: modalIds.renameFolder,
         moveModalId: modalIds.move,
         moveToast: toasts.move,
-        folderPermissions: {
-            rename: `${permissionPrefix}:update`,
-            delete: `${permissionPrefix}:delete`
-        },
+        folderAccess: writeAccess(area),
         getMoveTarget: pickFolderedMoveTarget,
         activationDistance: 6
     };

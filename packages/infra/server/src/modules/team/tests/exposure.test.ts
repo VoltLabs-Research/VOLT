@@ -1,39 +1,38 @@
 import { describe, expect, test } from 'vitest';
 import { expectError, request } from '@pollium/readable/testing/request';
 import { useVoltApp } from '@tests/app';
-import { SystemRoleNames } from '@core/constants/system-roles';
 import User from '@modules/auth/models/User';
 import TeamInvitation from '@modules/team/models/TeamInvitation';
-import TeamRole from '@modules/team/models/TeamRole';
 import Trajectory from '@modules/trajectory/models/Trajectory';
 import clusterService from '@modules/cluster/services/core/ClusterService';
 import { authRoutes } from '@volt/contracts/modules/auth/routes';
-import { teamInvitationRoutes, teamRoleRoutes } from '@volt/contracts/modules/team/routes';
+import { teamInvitationRoutes } from '@volt/contracts/modules/team/routes';
+import { TeamRole } from '@volt/contracts/modules/team/access';
 import { trajectoryRoutes } from '@volt/contracts/modules/trajectory/routes';
 import { TeamInvitationStatus } from '@volt/contracts/modules/team/domain';
-import { createTeam, createUser } from '@tests/fixtures';
+import { addMember, createTeam, createUser } from '@tests/fixtures';
 
-// What a caller must never get: a role that can never be removed, another team's data through
-// their own team's path, and the secrets an answer would otherwise carry.
+// What a caller must never get: a role above their own, another team's data through their own
+// team's path, and the secrets an answer would otherwise carry.
 describe('what answers never expose', () => {
     const ctx = useVoltApp();
 
-    test('a created role is never a system role, whatever the body says', async () => {
+    test('an invitation never gives a role above its sender\'s', async () => {
         const owner = await createUser();
+        const admin = await createUser('Grace');
+        const guest = await createUser('Alan');
         const team = await createTeam(owner.id);
+        await addMember(team.id, admin.id, TeamRole.Admin);
 
-        const res = await request(ctx.app, teamRoleRoutes.create, {
-            as: owner.id,
+        expectError(await request(ctx.app, teamInvitationRoutes.send, {
+            as: admin.id,
             params: { teamId: team.id },
             body: {
-                name: 'Reviewer',
-                permissions: ['trajectory:read'],
-                isSystem: true
-            } as never
-        });
-
-        expect(res.status).toBe(201);
-        expect((await TeamRole.findOneByOrFail({ id: res.data()._id })).isSystem).toBe(false);
+                email: guest.email,
+                role: TeamRole.Owner
+            }
+        }), 403, 'RBAC::InsufficientPermissions:owner');
+        expect(await TeamInvitation.countBy({ team: team.id })).toBe(0);
     });
 
     test('another team\'s trajectory is not reached through one\'s own team', async () => {
@@ -68,16 +67,13 @@ describe('what answers never expose', () => {
     test('the public invitation route leaves out the invitation\'s token', async () => {
         const owner = await createUser();
         const team = await createTeam(owner.id);
-        const role = await TeamRole.findOneByOrFail({
- team: team.id, name: SystemRoleNames.MEMBER 
-});
         const invitation = await TeamInvitation.create({
             team: team.id,
             invitedBy: owner.id,
             invitedUser: null,
             email: 'grace@example.test',
             token: 'invitation-secret-token',
-            role: role.id,
+            role: TeamRole.Member,
             expiresAt: new Date(Date.now() + 60_000),
             acceptedAt: null,
             status: TeamInvitationStatus.Pending

@@ -5,8 +5,7 @@ import {
     TeamAIIntegrationErrors,
     TeamErrors,
     TeamInvitationErrors,
-    TeamMemberErrors,
-    TeamRoleErrors
+    TeamMemberErrors
 } from '@volt/contracts/modules/team/errors';
 
 const NOT_ALLOWED = 'You do not have permission to do that in this team';
@@ -16,6 +15,7 @@ const teamTableCopy = copyFor(TeamErrors, {
     AlreadyMember: 'You are already a member of this team',
     IdRequired: 'Pick a team first',
     InviteCodeNotFound: 'That invite code does not exist or was turned off',
+    LastOwner: 'A team needs an Owner: make someone else Owner first',
     MembershipForbidden: 'You are not a member of this team',
     NotFound: 'That team no longer exists',
     UserNotAMember: 'That user is not a member of this team'
@@ -30,11 +30,6 @@ export const teamCopy = teamTableCopy.with(rbacCopy);
 
 export const teamMemberCopy = copyFor(TeamMemberErrors, {
     NotFound: 'That member is no longer in this team'
-}).with(teamCopy);
-
-export const teamRoleCopy = copyFor(TeamRoleErrors, {
-    IsSystem: 'Built-in roles cannot be changed or deleted',
-    NotFound: 'That role no longer exists'
 }).with(teamCopy);
 
 export const teamInvitationCopy = copyFor(TeamInvitationErrors, {

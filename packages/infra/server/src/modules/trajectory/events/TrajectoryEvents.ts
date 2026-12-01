@@ -13,8 +13,9 @@ import logger from '@shared/logger';
 
 @DefineEventGroup('trajectory')
 export default class TrajectoryEvents {
+    // Jobs first: a job still running could write into the storage deleted right after it.
     @Event('deleted')
-    async cleanupJobs(payload: EventMap['trajectory.deleted']) {
+    async cleanupDeletedTrajectory(payload: EventMap['trajectory.deleted']) {
         try {
             await teamJobMaintenanceService.cleanupDeletedTrajectory(payload);
         } catch (error) {
@@ -23,6 +24,8 @@ export default class TrajectoryEvents {
                 `[TrajectoryEvents] Failed to purge runtime state for trajectory ${payload.trajectoryId}`
             );
         }
+
+        await this.#cleanupStorage(payload);
     }
 
     // A plugin exposure is a scene artifact of the trajectory, so it goes with it.
@@ -34,8 +37,7 @@ export default class TrajectoryEvents {
         });
     }
 
-    @Event('deleted')
-    async cleanupStorage({ trajectoryId, storageClusterId }: EventMap['trajectory.deleted']) {
+    async #cleanupStorage({ trajectoryId, storageClusterId }: EventMap['trajectory.deleted']): Promise<void> {
         const targets = getTrajectoryStorageCleanupTargets(trajectoryId);
 
         if (!storageClusterId) {

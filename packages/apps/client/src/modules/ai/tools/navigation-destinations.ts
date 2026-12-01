@@ -8,8 +8,6 @@ interface NavigationDestination {
     
     optionalParams?: string[];
     
-    requiredPermissions?: string[];
-    
     description: string;
 }
 
@@ -39,10 +37,15 @@ const NAVIGATION_DESTINATIONS = {
         requiredParams: [],
         description: 'Simulation cells list'
     },
-    analysis_configs: {
-        pathTemplate: '/dashboard/analysis-configs/list',
+    analysis: {
+        pathTemplate: '/dashboard/analysis',
         requiredParams: [],
-        description: 'Analysis configurations'
+        description: 'Analysis runs grouped by trajectory; query trajectory=<trajectoryId> or method=<pluginId> filters them'
+    },
+    analysis_report: {
+        pathTemplate: '/dashboard/analysis/:analysisId',
+        requiredParams: ['analysisId'],
+        description: 'Report of one analysis run: its values by frame, panel tables and settings'
     },
     analysis_sub_listings: {
         pathTemplate: '/dashboard/trajectory/:trajectoryId/analysis/:analysisId/sub-listings',
@@ -108,19 +111,11 @@ const NAVIGATION_DESTINATIONS = {
     my_team: {
         pathTemplate: '/dashboard/my-team',
         requiredParams: [],
-        requiredPermissions: ['team:read'],
         description: 'My team'
-    },
-    manage_roles: {
-        pathTemplate: '/dashboard/manage-roles',
-        requiredParams: [],
-        requiredPermissions: ['team-role:read'],
-        description: 'Manage roles'
     },
     secret_keys: {
         pathTemplate: '/dashboard/settings/secret-keys',
         requiredParams: [],
-        requiredPermissions: ['team-secret-key:read'],
         description: 'Secret keys'
     },
     secret_key_metrics: {

@@ -9,6 +9,7 @@ import { useMutation } from '@pollium/readable-react/query/useMutation';
 import { analysisRoutes } from '@volt/contracts/modules/analysis/routes';
 import { useCallback, useRef } from 'react';
 import { useEditorStore } from '@/modules/canvas/store/editor';
+import useLatestCallback from '../../hooks/use-latest-callback';
 
 import type { RefObject } from 'react';
 import type { SidebarSceneSectionState } from '../../hooks/use-sidebar-scene-section-state';
@@ -61,16 +62,18 @@ const useSidebarSceneAnalysisDeletion = ({
     }, [forgetAnalysis, restore, selectedAnalysisIdRef, setAnalysisId]);
 
     // The DELETE refreshes the team's analyses above it; the scene artifacts live under the trajectory.
-    const { run } = useMutation(analysisRoutes.remove, {
+    const removeAnalysis = useMutation(analysisRoutes.remove, {
         optimistic: (_, { path }) => applyDeletedAnalysisLocally(String(path.analysisId)),
         onSuccess: () => {
             void invalidateSceneArtifacts();
         }
     });
 
-    const deleteAnalysis = async (analysisId: string) => {
+    // Keeps its identity, so the rows that take deleteAnalysis are left alone between renders.
+    const runRemoveAnalysis = useLatestCallback(removeAnalysis.run);
+    const deleteAnalysis = useCallback(async (analysisId: string) => {
         await showPromise(
-            run({ path: { analysisId } }),
+            runRemoveAnalysis({ path: { analysisId } }),
             {
                 loading: { title: 'Deleting analysis...' },
                 success: { title: 'Analysis deleted successfully' },
@@ -78,7 +81,7 @@ const useSidebarSceneAnalysisDeletion = ({
                 copy: analysisCopy
             }
         );
-    };
+    }, [runRemoveAnalysis]);
 
     return {
         applyDeletedAnalysisLocally,

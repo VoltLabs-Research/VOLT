@@ -3,7 +3,7 @@ import { IdParam, Query } from '@pollium/readable/http/params';
 import { Middleware } from '@pollium/readable/http/middleware';
 import { AuthenticatedController } from '@pollium/readable/auth/guards';
 import { teamScoped } from '@modules/team/guards/team-scoped';
-import { Resource } from '@core/constants/resources';
+import { TeamArea } from '@volt/contracts/modules/team/access';
 import { ProvenanceService } from '@modules/analysis/services/ProvenanceService';
 import { provenanceRoutes } from '@volt/contracts/modules/analysis/routes';
 
@@ -18,7 +18,7 @@ interface ProvenanceQuery {
     skip?: string;
 }
 
-@Middleware(teamScoped(Resource.ANALYSIS))
+@Middleware(teamScoped(TeamArea.Analysis))
 export default class ProvenanceController extends AuthenticatedController {
     #service = new ProvenanceService();
 

@@ -11,6 +11,7 @@ interface ModifierEditorFormValues {
     version: string;
     homepage: string;
     description: string;
+    category: string;
 }
 
 const MODIFIER_EDITOR_DEFAULT_VALUES = {
@@ -20,7 +21,8 @@ const MODIFIER_EDITOR_DEFAULT_VALUES = {
     license: '',
     version: '',
     homepage: '',
-    description: ''
+    description: '',
+    category: ''
 } satisfies ModifierEditorFormValues;
 
 const ModifierEditor = ({ node }: EditorProps) => {
@@ -56,6 +58,13 @@ const ModifierEditor = ({ node }: EditorProps) => {
                     fieldType='input'
                     {...form.field('description')}
                     placeholder='Plugin description…'
+                />
+                <FormField
+                    variant='inline'
+                    label='Category'
+                    fieldType='input'
+                    {...form.field('category')}
+                    placeholder='Structure identification'
                 />
             </FormSection>
 

@@ -3,8 +3,8 @@ import { Body, Pagination, IdParam, Query, type Page } from '@pollium/readable/h
 import { Middleware } from '@pollium/readable/http/middleware';
 import { AuthenticatedController } from '@pollium/readable/auth/guards';
 import { CurrentUser } from '@pollium/readable/auth/params';
-import { teamScoped } from '@modules/team/guards/team-scoped';
-import { Resource } from '@core/constants/resources';
+import { CurrentTeamRole, teamScoped } from '@modules/team/guards/team-scoped';
+import { TeamArea, type TeamRole } from '@volt/contracts/modules/team/access';
 import teamInvitationService, { TEAM_INVITATION_PAGE } from '@modules/team/services/TeamInvitationService';
 import { teamInvitationRoutes } from '@volt/contracts/modules/team/routes';
 import type {
@@ -17,17 +17,18 @@ import type {
 export default class TeamInvitationController extends AuthenticatedController {
     @Route(teamInvitationRoutes.send)
     @Status(201)
-    @Middleware(teamScoped(Resource.TEAM_INVITATION))
+    @Middleware(teamScoped(TeamArea.TeamInvitation))
     send(
         @IdParam('teamId') teamId: string,
         @CurrentUser() userId: string,
+        @CurrentTeamRole() actorRole: TeamRole,
         @Body() input: SendTeamInvitationInput
     ){
-        return teamInvitationService.send(teamId, userId, input);
+        return teamInvitationService.send(teamId, userId, actorRole, input);
     }
 
     @Route(teamInvitationRoutes.list)
-    @Middleware(teamScoped(Resource.TEAM_INVITATION))
+    @Middleware(teamScoped(TeamArea.TeamInvitation))
     listByTeamId(
         @IdParam('teamId') teamId: string,
         @Pagination(TEAM_INVITATION_PAGE) page: Page,
@@ -37,7 +38,7 @@ export default class TeamInvitationController extends AuthenticatedController {
     }
 
     @Route(teamInvitationRoutes.remove)
-    @Middleware(teamScoped(Resource.TEAM_INVITATION))
+    @Middleware(teamScoped(TeamArea.TeamInvitation))
     async deleteById(
         @IdParam('teamId') teamId: string,
         @IdParam('invitationId') invitationId: string
@@ -46,17 +47,18 @@ export default class TeamInvitationController extends AuthenticatedController {
     }
 
     @Route(teamInvitationRoutes.update)
-    @Middleware(teamScoped(Resource.TEAM_INVITATION))
+    @Middleware(teamScoped(TeamArea.TeamInvitation))
     updateById(
         @IdParam('teamId') teamId: string,
         @IdParam('invitationId') invitationId: string,
+        @CurrentTeamRole() actorRole: TeamRole,
         @Body() input: UpdateTeamInvitationInput
     ){
-        return teamInvitationService.updateById(teamId, invitationId, input);
+        return teamInvitationService.updateById(teamId, invitationId, actorRole, input);
     }
 
     @Route(teamInvitationRoutes.updateStatus)
-    @Middleware(teamScoped(Resource.TEAM_INVITATION))
+    @Middleware(teamScoped(TeamArea.TeamInvitation))
     async updateStatus(
         @IdParam('teamId') teamId: string,
         @IdParam('invitationId') invitationId: string,

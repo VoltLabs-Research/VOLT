@@ -47,7 +47,7 @@ describe('trajectory clone', () => {
             [`${BUCKET.Dumps}/trajectory-src/timestep-10.dump.zst`]: 'dump 10',
             [`${BUCKET.Trajectories}/trajectory-src/trajectory.parquet`]: 'parquet',
             [`${BUCKET.Trajectories}/trajectory-src/elements.json`]: '{}',
-            [`${BUCKET.Models}/trajectory-src/timestep-0.glb.zst`]: 'glb 0',
+            [`${BUCKET.Models}/trajectory-src/timestep-0.glb.gz`]: 'glb 0',
             [`${BUCKET.Rasterizer}/trajectory-src/previews/timestep-10.png`]: 'png',
             [`${BUCKET.Dumps}/trajectory-other/timestep-0.dump.zst`]: 'not this one'
         });
@@ -64,7 +64,7 @@ describe('trajectory clone', () => {
         expect([...objects.keys()].filter((key) => key.includes('trajectory-dst/')).sort()).toEqual([
             `${BUCKET.Dumps}/trajectory-dst/timestep-0.dump.zst`,
             `${BUCKET.Dumps}/trajectory-dst/timestep-10.dump.zst`,
-            `${BUCKET.Models}/trajectory-dst/timestep-0.glb.zst`,
+            `${BUCKET.Models}/trajectory-dst/timestep-0.glb.gz`,
             `${BUCKET.Rasterizer}/trajectory-dst/previews/timestep-10.png`,
             `${BUCKET.Trajectories}/trajectory-dst/elements.json`,
             `${BUCKET.Trajectories}/trajectory-dst/trajectory.parquet`

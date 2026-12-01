@@ -7,17 +7,22 @@ import type {
 } from '@modules/cluster/services/install-manifest/TeamClusterInstallManifest';
 import type { TeamClusterView } from '@modules/cluster/services/team-cluster/TeamClusterView';
 import type { ProcessDaemonJobCompletionOutput, ReportedBy } from '@modules/cluster/contracts/daemon-job-completion';
+import { eventBus } from '@pollium/readable/events/EventBus';
 import { TeamClusterStatus } from '@volt/contracts/modules/cluster/domain';
+import { PLUGIN_PROGRESS_TEXT_MAX_LENGTH } from '@volt/contracts/modules/plugin/progress';
 import type {
     TeamClusterDaemonHeartbeatCommand,
     TeamClusterDaemonLifecycleCommand
 } from '@voltstack/daemon-cluster-client';
-import type { DaemonJobEvent } from '@volt/contracts/modules/cluster/daemon-events';
+import type { AnalysisJobProgressEvent, DaemonJobEvent } from '@volt/contracts/modules/cluster/daemon-events';
 import { ClusterDaemonErrors } from '@volt/contracts/modules/cluster/errors';
 
 const TEAM_CLUSTER_STATUSES = new Set<string>(Object.values(TeamClusterStatus));
 
 const isTeamClusterStatus = (status: string): status is TeamClusterStatus => TEAM_CLUSTER_STATUSES.has(status);
+
+const isFraction = (value: unknown): value is number =>
+    typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 1;
 
 export interface ProcessHealthcheckInput {
     teamClusterId: string;
@@ -119,6 +124,22 @@ class ClusterDaemonLifecycleService {
         }
 
         return { acknowledged: true };
+    }
+
+    /*
+     * A plugin's progress comes every second for every running job. The connection it came on was
+     * signed in as the reporting cluster, and the job's snapshot it is merged into is checked to be
+     * that cluster's running job, so it needs no lookup of its own.
+     */
+    processDaemonJobProgress(input: ReportedBy<AnalysisJobProgressEvent>): void {
+        eventBus.emit('job.progress.changed', {
+            jobId: input.jobId,
+            teamId: input.teamId,
+            teamClusterId: input.teamClusterId,
+            analysisId: input.analysisId,
+            ...(isFraction(input.progress) ? { progress: input.progress } : {}),
+            ...(typeof input.progressText === 'string' && input.progressText ? { progressText: input.progressText.slice(0, PLUGIN_PROGRESS_TEXT_MAX_LENGTH) } : {})
+        });
     }
 }
 

@@ -8,12 +8,14 @@ import { DAEMON_PATHS } from '@core/config/paths';
 import { createLifecycleStatusReporter } from '@shared/queues/create-status-reporter';
 import { withJobLifecycle } from '@shared/queues/with-job-lifecycle';
 import { createAnalysisExecutionLogSink } from '@shared/runtime/execution-log-streaming';
+import { createAnalysisJobProgressTracker } from '@shared/runtime/execution-progress';
 import type { ClusterObjectStore } from '@shared/contracts/types/cluster-object-store';
 import { logAndSwallow } from '@shared/utilities/error-message';
 import { safeRemovePath } from '@shared/utilities/safe-remove-path';
 import { downloadCompressedDump } from '@modules/analysis/services/workflow/dump-download';
 import { AnalysisEnvironment, type AnalysisSeedMetadata } from '@modules/analysis/services/workflow/AnalysisEnvironment';
 import { createAnalysisStageReporter } from '@modules/analysis/services/workflow/AnalysisStageReporter';
+import { countEntrypointSteps } from '@modules/analysis/services/workflow/entrypoint-steps';
 import type { WorkflowRuntime } from '@modules/analysis/services/workflow/WorkflowRuntime';
 import { createWorkflowExposureOutputFilePath } from '@modules/analysis/services/workflow/exposure-payload-reader';
 import {
@@ -34,6 +36,10 @@ import type { AnalysisDataStore } from '@modules/analysis/services/AnalysisDataS
 import type { ArtifactUploadQueue } from '@modules/plugin/services/artifacts/ArtifactUploadQueue';
 import type { DaemonJobReporter } from '@modules/jobs/services/DaemonJobReporter';
 import type { BaseAnalysisEventData } from '@modules/analysis/events/analysis-events';
+import type { DaemonStateStore } from '@shared/persistence/DaemonStateStore';
+import { throwIfAborted } from '@shared/queues/job-cancellation';
+import { toRemovedJobTombstoneKey } from '@shared/persistence/daemon-state-keys';
+import { isComputeStage, toPipelineStageJobId } from '@shared/queues/pipeline-stage-jobs';
 
 interface ProcessPipelineJobDependencies {
     analysisDataStore: AnalysisDataStore;
@@ -44,6 +50,7 @@ interface ProcessPipelineJobDependencies {
     dumpTransformService: DumpTransformService;
     pipelineSharedExposureStore: PipelineSharedExposureStore;
     objectStore: ClusterObjectStore;
+    stateStore: DaemonStateStore;
 }
 
 interface PipelineStageRun {
@@ -52,6 +59,9 @@ interface PipelineStageRun {
     context: PipelineContext;
     storageClusterId: string;
     workingDump: string;
+    // Analyses the server removed while this pipeline job was queued or running.
+    removedAnalysisIds: Set<string>;
+    signal: AbortSignal;
 }
 
 const ATOMS_PARQUET_SUFFIX = 'atoms.parquet';
@@ -62,7 +72,8 @@ const WORKING_DUMP_EXPOSURE_ID = '__working_dump__';
 
 export const processPipelineJob = async (
     payload: PipelineQueueJobPayload,
-    deps: ProcessPipelineJobDependencies
+    deps: ProcessPipelineJobDependencies,
+    signal: AbortSignal
 ): Promise<void> => {
     const { timestep, storageClusterId } = payload;
     if (!storageClusterId) {
@@ -81,7 +92,9 @@ export const processPipelineJob = async (
         deps,
         context: createPipelineContext(pipelineTempPath),
         storageClusterId,
-        workingDump: path.join(pipelineTempPath, 'working.dump')
+        workingDump: path.join(pipelineTempPath, 'working.dump'),
+        removedAnalysisIds: new Set<string>(),
+        signal
     };
 
     try {
@@ -95,6 +108,17 @@ export const processPipelineJob = async (
         await safeRemovePath(downloadedDump);
 
         for (let index = 0; index < payload.stages.length; index += 1) {
+            throwIfAborted(signal);
+            await refreshRemovedStages(run);
+            if (run.removedAnalysisIds.size > 0 && !hasLiveComputeStageFrom(run, index)) {
+                logger.info({
+                    jobId: payload.jobId,
+                    trajectoryId: payload.trajectoryId,
+                    timestep
+                }, 'Pipeline job stops early: every remaining analysis stage was removed');
+                break;
+            }
+
             const stage = payload.stages[index];
             const stageDir = path.join(pipelineTempPath, `stage-${index}`);
 
@@ -118,6 +142,31 @@ export const processPipelineJob = async (
         );
     }
 };
+
+const isStageRemoved = async (stateStore: DaemonStateStore, pipelineJobId: string, analysisId: string): Promise<boolean> =>
+    (await stateStore.getValue(
+        toRemovedJobTombstoneKey(toPipelineStageJobId(pipelineJobId, analysisId))
+    )) === '1';
+
+const refreshRemovedStages = async (run: PipelineStageRun): Promise<void> => {
+    await Promise.all(run.payload.stages.filter(isComputeStage).map(async (stage) => {
+        if (!run.removedAnalysisIds.has(stage.analysisId) && await isStageRemoved(run.deps.stateStore, run.payload.jobId, stage.analysisId)) {
+            run.removedAnalysisIds.add(stage.analysisId);
+        }
+    }));
+};
+
+const hasLiveComputeStageFrom = (run: PipelineStageRun, fromIndex: number): boolean =>
+    run.payload.stages
+        .slice(fromIndex)
+        .some((stage) => isComputeStage(stage) && !run.removedAnalysisIds.has(stage.analysisId));
+
+// Forwards to the reporter until `isMuted` turns true, then drops every report.
+const muteReporterWhen = (reporter: DaemonJobReporter, isMuted: () => boolean): DaemonJobReporter =>
+    Object.fromEntries(Object.entries(reporter).map(([name, report]) => [
+        name,
+        (input: never) => (isMuted() ? Promise.resolve() : (report as (input: never) => Promise<void>)(input))
+    ])) as DaemonJobReporter;
 
 const readExpression = (config: AnalysisValueMap | undefined): string => {
     const expression = config?.expression;
@@ -197,18 +246,23 @@ const runComputeStage = async (
     const analysisId = stage.analysisId;
 
     const executionData = await deps.analysisDataStore.get(stage.executionDataReference, payload.jobId);
-    const stageJobId = `${payload.jobId}:${analysisId}`;
+    const stageJobId = toPipelineStageJobId(payload.jobId, analysisId);
     const statusPayload = buildStatusPayload(payload, analysisId, stageJobId, stage.pluginDisplayName);
+
+    // A removed stage still runs when a later live stage reads the working dump it leaves behind,
+    // but none of its reports, artifacts or exposures may reach the server or storage.
+    const isDiscarded = (): boolean => run.removedAnalysisIds.has(analysisId);
+    const reporter = muteReporterWhen(deps.daemonJobReporter, isDiscarded);
 
     const buildStatusReporter = createLifecycleStatusReporter<BaseAnalysisEventData>(
         {
-            started: deps.daemonJobReporter.reportAnalysisStarted,
-            completed: deps.daemonJobReporter.reportAnalysisCompleted
+            started: reporter.reportAnalysisStarted,
+            completed: reporter.reportAnalysisCompleted
         },
         'analysis'
     );
     const reportAnalysisStatus = buildStatusReporter(statusPayload);
-    const stageReporter = createAnalysisStageReporter(deps.daemonJobReporter, statusPayload);
+    const stageReporter = createAnalysisStageReporter(reporter, statusPayload);
 
     const artifactUploadBatch = deps.artifactUploadQueue.createBatch({
         analysisId,
@@ -233,42 +287,61 @@ const runComputeStage = async (
             }
         },
         async () => {
-            const runtime = await deps.analysisEnvironment.prepareWithDump(
-                executionData,
-                metadata,
-                payload.timestep,
-                run.workingDump,
-                stageDir
-            );
-
-            await deps.workflowRuntime.execute({
-                jobId: stageJobId,
-                executionData,
-                outputs: runtime.outputs,
-                dumpTarget: runtime.dumpTarget,
-                outputDir: runtime.outputDir,
-                timestep: payload.timestep,
-                artifactUploadBatch,
-                stageReporter,
-                pipelineContext: context,
-                logSinkFactory: (logContext) => createAnalysisExecutionLogSink({
-                    reporter: deps.daemonJobReporter,
-                    jobId: stageJobId,
-                    analysisId,
-                    teamId: payload.teamId,
-                    trajectoryId: payload.trajectoryId,
-                    timesteps: logContext.timesteps,
-                    metadata: {
-                        nodeId: logContext.nodeId,
-                        nodeType: logContext.nodeType,
-                        pluginId: logContext.pluginId,
-                        executionPath: logContext.executionPath
-                    }
-                })
+            // Closed before the job reports how it ended, so no progress arrives after that.
+            const progressTracker = createAnalysisJobProgressTracker({
+                reporter,
+                job: statusPayload,
+                expectedSteps: countEntrypointSteps(executionData)
             });
 
-            await registerStageExposures(run, executionData, analysisId, runtime.outputDir);
-            await artifactUploadBatch.enqueue();
+            try {
+                const runtime = await deps.analysisEnvironment.prepareWithDump(
+                    executionData,
+                    metadata,
+                    payload.timestep,
+                    run.workingDump,
+                    stageDir
+                );
+
+                await deps.workflowRuntime.execute({
+                    jobId: stageJobId,
+                    executionData,
+                    outputs: runtime.outputs,
+                    dumpTarget: runtime.dumpTarget,
+                    outputDir: runtime.outputDir,
+                    timestep: payload.timestep,
+                    artifactUploadBatch,
+                    stageReporter,
+                    pipelineContext: context,
+                    logSinkFactory: (logContext) => createAnalysisExecutionLogSink({
+                        reporter,
+                        jobId: stageJobId,
+                        analysisId,
+                        teamId: payload.teamId,
+                        trajectoryId: payload.trajectoryId,
+                        timesteps: logContext.timesteps,
+                        metadata: {
+                            nodeId: logContext.nodeId,
+                            nodeType: logContext.nodeType,
+                            pluginId: logContext.pluginId,
+                            executionPath: logContext.executionPath
+                        },
+                        onProgress: progressTracker.beginStep()
+                    })
+                });
+
+                if (!isDiscarded() && await isStageRemoved(deps.stateStore, payload.jobId, analysisId)) {
+                    run.removedAnalysisIds.add(analysisId);
+                }
+
+                throwIfAborted(run.signal);
+                await registerStageExposures(run, executionData, analysisId, runtime.outputDir, !isDiscarded());
+                if (!isDiscarded()) {
+                    await artifactUploadBatch.enqueue();
+                }
+            } finally {
+                progressTracker.close();
+            }
         }
     );
 };
@@ -277,13 +350,14 @@ const registerStageExposures = async (
     run: PipelineStageRun,
     executionData: AnalysisJobExecutionData,
     analysisId: string,
-    outputDir: string
+    outputDir: string,
+    persist: boolean
 ): Promise<void> => {
     const { payload, deps, context, workingDump } = run;
     const { exposures } = executionData.workflow;
     const { storageClusterId, trajectoryId } = executionData.identity;
     const persistShared = (exposureId: string, sourcePath: string): Promise<void> | undefined =>
-        storageClusterId === undefined
+        !persist || storageClusterId === undefined
             ? undefined
             : deps.pipelineSharedExposureStore.persist({
                 ownerClusterId: storageClusterId,
@@ -371,12 +445,24 @@ const registerStageExposures = async (
 };
 
 // Every analysis the job runs a compute stage of, as its reports name it. The job's failure fails
-// them all, from the payload alone since the worker that ran it may be gone; a stage that had
-// completed stays completed, as the server keeps a job's first outcome.
-export const pipelineAnalysisReportsOf = (payload: PipelineQueueJobPayload): BaseAnalysisEventData[] =>
-    payload.stages.flatMap((stage) => stage.kind === 'plugin' && !stage.cacheHit && stage.analysisId !== undefined
-        ? [buildStatusPayload(payload, stage.analysisId, `${payload.jobId}:${stage.analysisId}`, stage.pluginDisplayName)]
-        : []);
+// them all, from the payload and the removal tombstones alone since the worker that ran it may be
+// gone; a stage that had completed stays completed, as the server keeps a job's first outcome, and
+// a stage the server removed is left out, since a report on it would bring it back.
+export const pipelineAnalysisReportsOf = async (
+    payload: PipelineQueueJobPayload,
+    stateStore: DaemonStateStore
+): Promise<BaseAnalysisEventData[]> => {
+    const stages = payload.stages.filter(isComputeStage);
+    const removed = await Promise.all(stages.map((stage) => isStageRemoved(stateStore, payload.jobId, stage.analysisId)));
+    return stages
+        .filter((_stage, index) => !removed[index])
+        .map((stage) => buildStatusPayload(
+            payload,
+            stage.analysisId,
+            toPipelineStageJobId(payload.jobId, stage.analysisId),
+            stage.pluginDisplayName
+        ));
+};
 
 const buildStatusPayload = (
     payload: PipelineQueueJobPayload,

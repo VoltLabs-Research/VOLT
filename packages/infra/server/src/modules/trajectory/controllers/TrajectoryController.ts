@@ -6,7 +6,7 @@ import { AuthenticatedController } from '@pollium/readable/auth/guards';
 import { CurrentUser } from '@pollium/readable/auth/params';
 import { teamScoped } from '@modules/team/guards/team-scoped';
 import { trajectoryOfTeam } from '@modules/trajectory/guards/trajectory-of-team';
-import { Resource } from '@core/constants/resources';
+import { TeamArea } from '@volt/contracts/modules/team/access';
 import {
     atomsBinaryResponse,
     immutableStreamResponse,
@@ -69,7 +69,7 @@ const particleFilterInput = (trajectoryId: string, query: ParticleFilterQuery): 
     action: query.action
 });
 
-@Middleware(teamScoped(Resource.TRAJECTORY), trajectoryOfTeam)
+@Middleware(teamScoped(TeamArea.Trajectory), trajectoryOfTeam)
 export default class TrajectoryController extends AuthenticatedController {
     @Route(trajectoryRoutes.listSamples)
     listSamples(){
@@ -363,15 +363,13 @@ export default class TrajectoryController extends AuthenticatedController {
         @IdParam('trajectoryId') trajectoryId: string,
         @Query() query: ColorCodingModelQuery
     ){
-        const output = await colorCodingService.getModelStreamResponse({
+        return colorCodingService.getModelStreamResponse({
             ...exposureScope(trajectoryId, query),
             property: query.property,
             startValue: query.startValue,
             endValue: query.endValue,
             gradient: query.gradient
         });
-
-        return immutableStreamResponse(output.stream);
     }
 
     @Route(trajectoryRoutes.colorCodingCreate)
@@ -418,9 +416,7 @@ export default class TrajectoryController extends AuthenticatedController {
         @IdParam('trajectoryId') trajectoryId: string,
         @Query() query: ParticleFilterQuery
     ){
-        const output = await particleFilterService.getModelStreamResponse(particleFilterInput(trajectoryId, query));
-
-        return immutableStreamResponse(output.stream);
+        return particleFilterService.getModelStreamResponse(particleFilterInput(trajectoryId, query));
     }
 
     @Route(trajectoryRoutes.particleFilterApply)

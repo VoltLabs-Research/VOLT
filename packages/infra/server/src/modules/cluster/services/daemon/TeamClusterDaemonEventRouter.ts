@@ -5,6 +5,7 @@ import pluginDebugSessionRegistry from '@modules/plugin/services/PluginDebugSess
 import clusterDaemonLifecycleService from '@modules/cluster/services/daemon/ClusterDaemonLifecycleService';
 import daemonSceneArtifactIngestService from '@modules/cluster/services/daemon/DaemonSceneArtifactIngestService';
 import teamClusterReverseChannelService from '@modules/cluster/services/reverse-channel/TeamClusterReverseChannelService';
+import clusterUpdateService from '@modules/cluster/services/updates/ClusterUpdateService';
 import type { DaemonBinding } from '@modules/cluster/services/team-cluster/TeamClusterDaemonConnectionRegistry';
 import logger from '@shared/logger';
 import type {
@@ -47,8 +48,20 @@ class TeamClusterDaemonEventRouter {
                 });
                 return;
 
+            case 'analysis-job-progress':
+                clusterDaemonLifecycleService.processDaemonJobProgress({
+                    ...event,
+                    teamClusterId
+                });
+                return;
+
             case 'runtime-heartbeat':
-                await clusterDaemonLifecycleService.recordHeartbeat(teamClusterId, event).catch((error: unknown) => {
+                await clusterDaemonLifecycleService.recordHeartbeat(teamClusterId, event).then(() => {
+                    // A daemon on another release than this server is asked to update, once per release.
+                    clusterUpdateService.reconcile(teamClusterId).catch((error: unknown) => {
+                        logger.warn(`Failed to reconcile the release of teamClusterId=${teamClusterId} ${describe(error)}`);
+                    });
+                }, (error: unknown) => {
                     logger.warn(`Failed to record daemon heartbeat teamClusterId=${teamClusterId} ${describe(error)}`);
                 });
                 return;

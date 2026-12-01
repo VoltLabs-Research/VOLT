@@ -1,11 +1,10 @@
-import { SystemRoleNames } from '@core/constants/system-roles';
 import User from '@modules/auth/models/User';
 import Team from '@modules/team/models/Team';
 import TeamMember from '@modules/team/models/TeamMember';
-import TeamRole from '@modules/team/models/TeamRole';
 import secretKeyService from '@modules/team/services/SecretKeyService';
 import teamService from '@modules/team/services/TeamService';
 import { generateEntityId } from '@shared/persistence/entity-id';
+import { TeamRole } from '@volt/contracts/modules/team/access';
 
 export const createUser = (firstName = 'Ada'): Promise<User> => User.create({
     email: `${generateEntityId()}@example.test`,
@@ -14,27 +13,23 @@ export const createUser = (firstName = 'Ada'): Promise<User> => User.create({
     lastName: 'Lovelace'
 }).save();
 
-// A team as the app makes one: its system roles, and its owner as a member.
+// A team as the app makes one, with its owner as a member.
 export const createTeam = (ownerId: string, name = 'Lab'): Promise<Team> => teamService.create(ownerId, {
     name,
     description: ''
 });
 
-const roleOf = (teamId: string, name: string): Promise<TeamRole> => TeamRole.findOneByOrFail({
-    team: teamId,
-    name
-});
-
-export const addMember = async (teamId: string, userId: string, roleName: string = SystemRoleNames.MEMBER): Promise<TeamMember> => TeamMember.create({
+export const addMember = (teamId: string, userId: string, role: TeamRole = TeamRole.Member): Promise<TeamMember> => TeamMember.create({
     user: userId,
     team: teamId,
-    role: (await roleOf(teamId, roleName)).id,
+    role,
     joinedAt: new Date()
 }).save();
 
-export const createSecretKey = async (teamId: string, createdBy: string, roleName: string = SystemRoleNames.VIEWER): Promise<string> => {
-    const created = await secretKeyService.create(teamId, createdBy, {
-        roleId: (await roleOf(teamId, roleName)).id,
+// A key made by the team's owner, so any role may be given to it.
+export const createSecretKey = async (teamId: string, createdBy: string, role: TeamRole = TeamRole.Viewer): Promise<string> => {
+    const created = await secretKeyService.create(teamId, createdBy, TeamRole.Owner, {
+        role,
         name: 'ci'
     });
 

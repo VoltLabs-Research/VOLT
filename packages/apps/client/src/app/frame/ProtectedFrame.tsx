@@ -23,7 +23,7 @@ const useGuardRechecks = (): void => {
 };
 
 /**
- * The frame of every protected page. The dashboard checks its pages' permissions inside its own
+ * The frame of every protected page. The dashboard checks what its pages need of the role inside its own
  * frame, so a refusal keeps its navigation; every other protected page is checked here.
  */
 const ProtectedFrame = () => {

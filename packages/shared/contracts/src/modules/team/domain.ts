@@ -1,6 +1,7 @@
 import type { BaseEntity, Ref } from '../../shared/base';
 import type { User } from '../auth/domain';
 import type { AIProvider } from '../ai/domain';
+import type { TeamRole } from './access';
 
 export interface Team extends BaseEntity{
     name: string;
@@ -9,32 +10,18 @@ export interface Team extends BaseEntity{
     inviteCode: string | null;
 }
 
-export interface TeamRole extends BaseEntity{
-    team: string;
-    name: string;
-    permissions: string[];
-    isSystem: boolean;
-}
-
 export interface TeamMember extends BaseEntity{
     team: string;
     user: string;
-    role: string;
+    role: TeamRole;
     joinedAt: string;
 }
 
-export interface TeamMemberRole{
-    _id: string;
-    name: string;
-    permissions: string[];
-    isSystem: boolean;
-}
-
-// A row of the members page: user and role come populated, with the member's content counts.
+// A row of the members page: the user comes populated, with the member's content counts.
 export interface TeamMemberStats extends BaseEntity{
     team: string;
     user: User;
-    role: TeamMemberRole;
+    role: TeamRole;
     joinedAt: string;
     trajectoriesCount: number;
     analysesCount: number;
@@ -53,7 +40,7 @@ export interface TeamInvitation extends BaseEntity{
     invitedUser: Ref<User> | null;
     email: string;
     token: string;
-    role: string;
+    role: TeamRole;
     expiresAt: string;
     acceptedAt: string | null;
     status: TeamInvitationStatus;
@@ -91,8 +78,8 @@ export interface CheckInvitePermissionResponse{
     canInvite: boolean;
 }
 
-export interface GetMyTeamPermissionsResponse{
-    permissions: string[];
+export interface GetMyTeamRoleResponse{
+    role: TeamRole;
 }
 
 export interface SetDefaultTeamResponse{
@@ -110,8 +97,7 @@ export interface SecretKeyCreator{
 
 export interface SecretKey extends BaseEntity{
     teamId: string;
-    roleId: string;
-    roleName: string;
+    role: TeamRole;
     name: string;
     keyPrefix: string;
     createdBy: Ref<SecretKeyCreator>;
@@ -122,7 +108,7 @@ export interface SecretKey extends BaseEntity{
 export interface CreateSecretKeyResponse{
     secretKeyId: string;
     teamId: string;
-    roleId: string;
+    role: TeamRole;
     name: string;
     keyPrefix: string;
     secretKey: string;
@@ -140,7 +126,7 @@ export interface RevokeSecretKeyResponse{
 export interface CurrentSecretKeyResponse{
     _id: string;
     team: string;
-    role: string;
+    role: TeamRole;
     createdBy: string;
     name: string;
     keyPrefix: string;
@@ -167,7 +153,7 @@ export interface SecretKeyPerKeyMetric{
     secretKeyId: string;
     name: string;
     keyPrefix: string;
-    roleName: string;
+    role: TeamRole;
     isActive: boolean;
     totalRequests: number;
     successRequests: number;
@@ -201,7 +187,7 @@ export interface KeyUsageMetricsKeySummary{
     _id: string;
     name: string;
     keyPrefix: string;
-    roleName: string;
+    role: TeamRole;
     isActive: boolean;
     createdAt: string;
     lastUsedAt: string | null;

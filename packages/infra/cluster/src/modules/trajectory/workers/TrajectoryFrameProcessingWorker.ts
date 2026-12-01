@@ -20,6 +20,8 @@ import type { QueueService } from '@shared/queues/QueueService';
 import type { QueueScopeKey, QueueScopeLimitsRegistry } from '@shared/queues/QueueScopeLimitsRegistry';
 import { withJobLifecycle } from '@shared/queues/with-job-lifecycle';
 import { getQueueJobStore } from '@shared/queues/queue-job-store';
+import { isTrajectoryPurged, throwIfAborted } from '@shared/queues/job-cancellation';
+import type { QueueJobHandle } from '@shared/queues/queue-job-handle';
 import {
     TRAJECTORY_FRAME_PROCESSING_QUEUE_NAME,
     toTrajectoryFrameJobKey,
@@ -46,7 +48,8 @@ import {
 } from '@shared/storage/storage-codec';
 import { withNativeProcessingTempDir } from '@shared/utilities/native-temp-dir';
 import { readFrame } from '@voltstack/lammps-io';
-import spatialAssembler from '@voltstack/spatial-assembler';
+import { encodeFrameModel } from '@modules/trajectory/services/glb/frame-model';
+import { putModel } from '@shared/storage/model-objects';
 import { TEAM_CLUSTER_OBJECT_STORE_BUCKET } from '@voltstack/daemon-cluster-client';
 
 const DRAIN_CLAIM_TTL_SECONDS = 30 * 60;
@@ -81,10 +84,10 @@ export class TrajectoryFrameProcessingWorker extends BaseWorker<FrameProcessingQ
         );
     }
 
-    protected async process(payload: FrameProcessingQueueJobPayload): Promise<void> {
+    protected async process(payload: FrameProcessingQueueJobPayload, job: QueueJobHandle<FrameProcessingQueueJobPayload>): Promise<void> {
         await withJobLifecycle(
             { reportStatus: this.buildStatusReporter(payload) },
-            () => this.processFrame(payload)
+            () => this.processFrame(payload, job.signal)
         );
     }
 
@@ -94,14 +97,16 @@ export class TrajectoryFrameProcessingWorker extends BaseWorker<FrameProcessingQ
             ...payload,
             error: reason
         });
-        await this.drainWhenFramesSettled(payload, { selfAbandoned: true }).catch((drainError: unknown) => {
+        // A deleted trajectory's frames are never ingested: its storage is going.
+        if (isTrajectoryPurged(payload.trajectoryId)) return;
+        await this.drainWhenFramesSettled(payload, undefined, { selfAbandoned: true }).catch((drainError: unknown) => {
             logger.error(
                 `@trajectory-frame-processing: drain check after terminal failure failed trajectoryId=${payload.trajectoryId}: ${String(drainError)}`
             );
         });
     }
 
-    private async processFrame(payload: FrameProcessingQueueJobPayload): Promise<void> {
+    private async processFrame(payload: FrameProcessingQueueJobPayload, signal: AbortSignal): Promise<void> {
         const { trajectoryId, timestep, stagingObjectKey, ownerClusterId } = payload;
         const bucket = TEAM_CLUSTER_OBJECT_STORE_BUCKET.Dumps;
 
@@ -126,13 +131,14 @@ export class TrajectoryFrameProcessingWorker extends BaseWorker<FrameProcessingQ
 
             await fs.unlink(localCompressedPath).catch(() => {});
 
-            await this.generateGlb(trajectoryId, timestep, ownerClusterId, localRawPath, tempDirectory);
+            await this.generateGlb(trajectoryId, timestep, ownerClusterId, localRawPath);
 
 
             await this.localObjectStore.removeObject(bucket, stagingObjectKey).catch((err) => {
                 logger.debug(`@trajectory-frame-processing: staging cleanup failed ${stagingObjectKey}: ${String(err)}`);
             });
 
+            throwIfAborted(signal);
             try {
                 await this.trajectoryRasterQueue.queueRasterizationJobs({
                     trajectoryId,
@@ -150,13 +156,15 @@ export class TrajectoryFrameProcessingWorker extends BaseWorker<FrameProcessingQ
             }
         });
 
-        await this.drainWhenFramesSettled(payload);
+        await this.drainWhenFramesSettled(payload, signal);
     }
 
     private async drainWhenFramesSettled(
         payload: FrameProcessingQueueJobPayload,
+        signal: AbortSignal | undefined,
         { selfAbandoned = false }: { selfAbandoned?: boolean } = {}
     ): Promise<void> {
+        throwIfAborted(signal);
         const { trajectoryId, ownerClusterId } = payload;
         const jobKeyPrefix = toTrajectoryFrameJobKeyPrefix(trajectoryId);
         const selfJobKey = toTrajectoryFrameJobKey(trajectoryId, payload.timestep);
@@ -202,6 +210,9 @@ export class TrajectoryFrameProcessingWorker extends BaseWorker<FrameProcessingQ
             logger.info(`@trajectory-frame-processing: parquet ingest complete trajectoryId=${trajectoryId} frameCount=${dumps.length}`);
         } catch (error) {
             await this.stateStore.deleteKey(toParquetDrainClaimKey(trajectoryId)).catch(() => {});
+            if (signal?.aborted) {
+                throw error;
+            }
             logger.error(`@trajectory-frame-processing: parquet ingest failed trajectoryId=${trajectoryId}: ${String(error)}`);
         }
     }
@@ -251,41 +262,15 @@ export class TrajectoryFrameProcessingWorker extends BaseWorker<FrameProcessingQ
         trajectoryId: string,
         timestep: number,
         ownerClusterId: string,
-        localRawPath: string,
-        tempDirectory: string
+        localRawPath: string
     ): Promise<void> {
         const parsed = readFrame(localRawPath);
-
-        const glbPath = path.join(tempDirectory, `${timestep}.glb`);
-        const glbCompressedPath = `${glbPath}.zst`;
-
-        const exported = spatialAssembler.generateGLBToFile(
-            parsed.positions,
-            parsed.types,
-            parsed.min,
-            parsed.max,
-            glbPath
-        );
-
-        if (!exported) {
-            throw new Error(`GLB export failed for trajectoryId=${trajectoryId} timestep=${timestep}`);
-        }
-
-        await compressFileWithZstd(glbPath, glbCompressedPath);
-        const glbStats = await fs.stat(glbCompressedPath);
-
-        const modelObjectKey = toTrajectoryFrameModelObjectKey(trajectoryId, timestep);
-        await this.objectStore.putObjectStream({
+        await putModel(
+            this.objectStore,
             ownerClusterId,
-            bucket: TEAM_CLUSTER_OBJECT_STORE_BUCKET.Models,
-            objectKey: modelObjectKey,
-            stream: createReadStream(glbCompressedPath),
-            size: glbStats.size,
-            metadata: {
-                'Content-Type': 'model/gltf-binary',
-                'Content-Encoding': 'zstd'
-            }
-        });
+            toTrajectoryFrameModelObjectKey(trajectoryId, timestep),
+            encodeFrameModel(parsed.positions, parsed.types)
+        );
     }
 }
 

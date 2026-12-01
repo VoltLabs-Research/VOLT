@@ -3,7 +3,7 @@ import { getData, setData } from '@pollium/readable-react/query/data';
 import { fetchQuery, useQuery } from '@pollium/readable-react/query/useQuery';
 import type { Team } from '@volt/contracts/modules/team/domain';
 
-// The teams and their permissions change rarely and are read on every page, so they stay fresh a while.
+// The teams and the user's role in them change rarely and are read on every page, so they stay fresh a while.
 const TEAM_BOOT_STALE_MS = 5 * 60 * 1000;
 
 /** The signed-in user's teams. */
@@ -28,20 +28,10 @@ export const upsertLoadedTeam = (team: Team): void => {
     });
 };
 
-/** What the signed-in user may do in a team; waits while there is none. */
-export const useTeamPermissionsQuery = (teamId: string | null | undefined) => {
-    return useQuery(teamRoutes.getMyPermissions, teamId ? { path: { teamId } } : null, {
+/** The signed-in user's role in a team; waits while there is none. */
+export const useTeamRoleQuery = (teamId: string | null | undefined) => {
+    return useQuery(teamRoutes.getMyRole, teamId ? { path: { teamId } } : null, {
         staleMs: TEAM_BOOT_STALE_MS,
-        select: (answer) => answer.permissions
+        select: (answer) => answer.role
     });
-};
-
-// Read by the route guards outside React.
-export const getLoadedTeamPermissions = (teamId: string): string[] | undefined => {
-    return getData(teamRoutes.getMyPermissions, { path: { teamId } })?.permissions;
-};
-
-export const loadTeamPermissions = async (teamId: string): Promise<string[]> => {
-    const answer = await fetchQuery(teamRoutes.getMyPermissions, { path: { teamId } }, { staleMs: TEAM_BOOT_STALE_MS });
-    return answer.permissions;
 };

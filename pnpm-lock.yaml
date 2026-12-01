@@ -81,9 +81,6 @@ importers:
       framer-motion:
         specifier: ^12.23.26
         version: 12.43.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      fzstd:
-        specifier: ^0.1.1
-        version: 0.1.1
       invokers-polyfill:
         specifier: ^0.5.7
         version: 0.5.7
@@ -346,14 +343,14 @@ importers:
         specifier: workspace:*
         version: link:../../sdk/daemon-cluster-client
       '@voltstack/headless-rasterizer':
-        specifier: ^1.0.0
-        version: 1.1.1
+        specifier: ^2.0.0
+        version: 2.0.0
       '@voltstack/lammps-io':
         specifier: ^2.1.0
         version: 2.2.1
       '@voltstack/spatial-assembler':
-        specifier: ^1.0.0
-        version: 1.1.1
+        specifier: ^2.0.0
+        version: 2.0.0
       archiver:
         specifier: ^8.0.0
         version: 8.0.0
@@ -3747,14 +3744,14 @@ packages:
   '@voltstack/expressions@1.0.0':
     resolution: {integrity: sha512-jP1AlMvAIJgsxld1n6uxcOPlqG1LxE0WwsP9yUdof+EpQjSobYzS+OYu2axBFTdVOq+R3D8m5Kz9w3SW92Aa3Q==}
 
-  '@voltstack/headless-rasterizer@1.1.1':
-    resolution: {integrity: sha512-/bfQzj+LSKldha7kc4t5Xnu3Jmq+AsdO/quOzKgva+gaOrxKvDCoSj+yLSoQoGFmUq5Lll9vN+v0pTvw/pKIuA==}
+  '@voltstack/headless-rasterizer@2.0.0':
+    resolution: {integrity: sha512-GxjT7eyjc5Qp4t7YbzENKsX1O6Md07Rcz86Zab68pkTnAUDdQulmC+uIHqUyQ/lNEl5fLF/mHhWp7jGPidnU+Q==}
 
   '@voltstack/lammps-io@2.2.1':
     resolution: {integrity: sha512-mTm2v4xrh3g2E554YArppeURzimpbKgtQyjAjXZswnTrOTy8sswbDFlIvksPL2JWW/Azxh9UxezxpOQn8VND/A==}
 
-  '@voltstack/spatial-assembler@1.1.1':
-    resolution: {integrity: sha512-MZMusQCsJLHGPcCV87aDpK10UPO80l7FXjIqMggCOtPQETl31DVEkOqb862eLGnQuI7ut7dALZwXLNqYXavoVQ==}
+  '@voltstack/spatial-assembler@2.0.0':
+    resolution: {integrity: sha512-/c/d8vOdwjoU67Uu8MMMlYCbNkspvhf9so4KL0x86qnZ8FptK+u2tt8f/sjW/zVIy8ebZr0KO1dmBaBMwA3CtQ==}
 
   '@workflow/serde@4.1.0':
     resolution: {integrity: sha512-pav4F2BoirECWR7Nf1TKt+2eETcBj7jj4cBefQ8VXQCA6NPkaKeLfj/zMgi+3zYV5ZIBT4GuUiphsj0/b9hPQQ==}
@@ -11964,7 +11961,7 @@ snapshots:
 
   '@voltstack/expressions@1.0.0': {}
 
-  '@voltstack/headless-rasterizer@1.1.1':
+  '@voltstack/headless-rasterizer@2.0.0':
     dependencies:
       node-gyp-build: 4.8.4
 
@@ -11972,7 +11969,7 @@ snapshots:
     dependencies:
       node-gyp-build: 4.8.4
 
-  '@voltstack/spatial-assembler@1.1.1':
+  '@voltstack/spatial-assembler@2.0.0':
     dependencies:
       node-gyp-build: 4.8.4
 

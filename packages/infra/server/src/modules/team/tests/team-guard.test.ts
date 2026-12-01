@@ -1,11 +1,10 @@
 import { describe, expect, test } from 'vitest';
 import { expectError, request } from '@pollium/readable/testing/request';
 import { useVoltApp } from '@tests/app';
-import { SystemRoleNames } from '@core/constants/system-roles';
 import Team from '@modules/team/models/Team';
 import TeamMember from '@modules/team/models/TeamMember';
-import TeamRole from '@modules/team/models/TeamRole';
-import { teamMemberRoutes, teamRoleRoutes, teamRoutes } from '@volt/contracts/modules/team/routes';
+import { teamMemberRoutes, teamRoutes } from '@volt/contracts/modules/team/routes';
+import { TeamRole } from '@volt/contracts/modules/team/access';
 import { addMember, createTeam, createUser } from '@tests/fixtures';
 
 describe('team guard', () => {
@@ -36,7 +35,7 @@ describe('team guard', () => {
             as: member.id,
             params: { teamId: team.id },
             body: { name: 'Taken' }
-        }), 403, 'RBAC::InsufficientPermissions:team:update');
+        }), 403, 'RBAC::InsufficientPermissions:owner');
         expect((await Team.findOneByOrFail({ id: team.id })).name).toBe('Lab');
     });
 
@@ -142,29 +141,26 @@ describe('team guard', () => {
             expect(JSON.stringify(members)).not.toContain(other.id);
         });
 
-        test('another team\'s role is not reached through one\'s own team', async () => {
+        test('another team\'s member is not reached through one\'s own team', async () => {
             const { intruder, own, other } = await twoTeams();
-            const foreignRole = await TeamRole.findOneByOrFail({
-                team: other.id,
-                name: SystemRoleNames.OWNER
-            });
+            const foreignOwner = await TeamMember.findOneByOrFail({ team: other.id });
 
-            expectError(await request(ctx.app, teamRoleRoutes.get, {
+            expectError(await request(ctx.app, teamMemberRoutes.get, {
                 as: intruder.id,
                 params: {
                     teamId: own.id,
-                    roleId: foreignRole.id
+                    teamMemberId: foreignOwner.id
                 }
-            }), 404, 'TeamRole::NotFound');
-            expectError(await request(ctx.app, teamRoleRoutes.update, {
+            }), 404, 'TeamMember::NotFound');
+            expectError(await request(ctx.app, teamMemberRoutes.update, {
                 as: intruder.id,
                 params: {
                     teamId: own.id,
-                    roleId: foreignRole.id
+                    teamMemberId: foreignOwner.id
                 },
-                body: { permissions: [] }
-            }), 404, 'TeamRole::NotFound');
-            expect((await TeamRole.findOneByOrFail({ id: foreignRole.id })).permissions).toEqual(['*']);
+                body: { role: TeamRole.Viewer }
+            }), 404, 'TeamMember::NotFound');
+            expect((await TeamMember.findOneByOrFail({ id: foreignOwner.id })).role).toBe(TeamRole.Owner);
         });
     });
 });

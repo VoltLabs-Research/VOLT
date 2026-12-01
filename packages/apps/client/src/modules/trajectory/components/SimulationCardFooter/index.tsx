@@ -12,6 +12,9 @@ interface SimulationCardFooterProps {
     isProcessing: boolean;
     processingMessage?: string;
     readOnly?: boolean;
+    onOpen?: () => void;
+    isRenaming: boolean;
+    onRenamingChange: (isRenaming: boolean) => void;
 }
 
 const buildCaption = (updatedAt: string, atoms: number | undefined, framesCount: number, now: number): string => {
@@ -37,7 +40,10 @@ export default function SimulationCardFooter({
     framesCount,
     isProcessing,
     processingMessage,
-    readOnly = false
+    readOnly = false,
+    onOpen,
+    isRenaming,
+    onRenamingChange
 }: SimulationCardFooterProps) {
     const now = useNow();
     const caption = isProcessing ? processingMessage : buildCaption(updatedAt, atoms, framesCount, now);
@@ -51,8 +57,10 @@ export default function SimulationCardFooter({
                     'line-clamp-2 w-fit max-w-full rounded-lg bg-transparent text-base font-medium leading-snug text-foreground',
                     !readOnly && 'hover:bg-foreground/6 focus-visible:bg-foreground/6'
                 )}
-                allowSingleClickPropagation
+                onSingleClick={onOpen}
                 readOnly={readOnly}
+                editing={isRenaming}
+                onEditingChange={onRenamingChange}
             />
             <p className={cn('truncate text-sm text-muted', isProcessing && 'animate-pulse')} title={caption}>
                 {caption}

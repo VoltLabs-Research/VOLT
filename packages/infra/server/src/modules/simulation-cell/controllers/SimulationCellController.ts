@@ -4,12 +4,12 @@ import { Middleware } from '@pollium/readable/http/middleware';
 import { AuthenticatedController } from '@pollium/readable/auth/guards';
 import { teamScoped } from '@modules/team/guards/team-scoped';
 import { trajectoryOfTeam } from '@modules/trajectory/guards/trajectory-of-team';
-import { Resource } from '@core/constants/resources';
+import { TeamArea } from '@volt/contracts/modules/team/access';
 import simulationCellService, { SIMULATION_CELL_PAGE } from '@modules/simulation-cell/services/SimulationCellService';
 import { simulationCellRoutes } from '@volt/contracts/modules/simulation-cell/routes';
 import type { SimulationCellFrameQuery } from '@volt/contracts/modules/simulation-cell/http';
 
-@Middleware(teamScoped(Resource.SIMULATION_CELL), trajectoryOfTeam)
+@Middleware(teamScoped(TeamArea.SimulationCell), trajectoryOfTeam)
 export default class SimulationCellController extends AuthenticatedController {
     @Route(simulationCellRoutes.list)
     list(

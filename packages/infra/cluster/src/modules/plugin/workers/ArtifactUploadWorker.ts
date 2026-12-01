@@ -6,6 +6,8 @@ import { getDaemonArtifactReporter } from '@modules/analysis/services/DaemonArti
 import { getDaemonJobReporter } from '@modules/jobs/services/DaemonJobReporter';
 import { createReadStream } from 'node:fs';
 import fs from 'node:fs/promises';
+import { JobCancelledError, throwIfAborted } from '@shared/queues/job-cancellation';
+import type { QueueJobHandle } from '@shared/queues/queue-job-handle';
 
 import { BaseWorker } from '@shared/queues/BaseWorker';
 import { createLifecycleStatusReporter } from '@shared/queues/create-status-reporter';
@@ -19,7 +21,7 @@ import { safeRemovePath } from '@shared/utilities/safe-remove-path';
 import type { ArtifactUploadBatchJobPayload } from '@shared/contracts/types/artifact-upload';
 import type { BaseArtifactUploadEventData } from '@modules/plugin/events/plugin-events';
 import { readPositiveIntegerEnv } from '@shared/utilities/env';
-import { compressFileWithZstd } from '@shared/storage/storage-codec';
+import { compressModel, MODEL_CONTENT_TYPE, MODEL_OBJECT_METADATA, toModelFormat, toModelObjectKey } from '@shared/storage/model-objects';
 import { mapLimited } from '@shared/utilities/map-limited';
 import { createAnalysisStageReporter } from '@modules/analysis/services/workflow/AnalysisStageReporter';
 import type { DaemonJobReporter } from '@modules/jobs/services/DaemonJobReporter';
@@ -64,22 +66,31 @@ export class ArtifactUploadWorker extends BaseWorker<ArtifactUploadBatchJobPaylo
         super.start(concurrency);
     }
 
-    protected async process(payload: ArtifactUploadBatchJobPayload): Promise<void> {
+    protected async process(payload: ArtifactUploadBatchJobPayload, job: QueueJobHandle<ArtifactUploadBatchJobPayload>): Promise<void> {
         const reportStatus = this.buildStatusReporter(this.statusPayloadOf(payload));
         const stageReporter = this.stageReporterOf(payload);
 
-        await withJobLifecycle(
-            {
-                reportStatus: (status) => {
-                    reportStatus(status);
-                    void stageReporter.report({
-                        ...this.uploadStageOf(payload),
-                        stageStatus: status === 'started' ? 'running' : 'completed'
-                    });
-                }
-            },
-            () => mapLimited(payload.uploads, DEFAULT_PER_JOB_UPLOAD_CONCURRENCY, (upload) => this.uploadOne(upload))
-        );
+        try {
+            await withJobLifecycle(
+                {
+                    reportStatus: (status) => {
+                        reportStatus(status);
+                        void stageReporter.report({
+                            ...this.uploadStageOf(payload),
+                            stageStatus: status === 'started' ? 'running' : 'completed'
+                        });
+                    }
+                },
+                () => mapLimited(payload.uploads, DEFAULT_PER_JOB_UPLOAD_CONCURRENCY, (upload) => this.uploadOne(upload, job.signal))
+            );
+        } catch (error) {
+            // A cancelled batch is dropped, neither retried nor failed, so nothing reads its files again;
+            // what it uploaded belongs to an analysis or trajectory being deleted and is not reported.
+            if (error instanceof JobCancelledError || job.signal.aborted) {
+                await this.cleanupBatchDirectory(payload.batchDirectory);
+            }
+            throw error;
+        }
         await this.settleBatch(payload);
     }
 
@@ -138,64 +149,56 @@ export class ArtifactUploadWorker extends BaseWorker<ArtifactUploadBatchJobPaylo
         };
     }
 
-    private async uploadOne(upload: ArtifactUploadBatchJobPayload['uploads'][number]): Promise<void> {
-        const compressed = this.shouldCompress(upload.contentType);
-        const sourcePath = compressed ? `${upload.sourcePath}.zst` : upload.sourcePath;
-        if (compressed) {
-            await compressFileWithZstd(upload.sourcePath, sourcePath);
-        }
+    private async uploadOne(upload: ArtifactUploadBatchJobPayload['uploads'][number], signal: AbortSignal): Promise<void> {
+        throwIfAborted(signal);
+        const objectKey = upload.contentType === MODEL_CONTENT_TYPE
+            ? await this.uploadModel(upload)
+            : await this.uploadFile(upload);
 
-        const objectKey = this.resolveObjectKey(upload.objectKey, upload.contentType, compressed);
-        const contentEncoding = compressed ? 'zstd' : upload.contentEncoding;
-
-        try {
-            const stat = await fs.stat(sourcePath);
-            await this.objectStore.putObjectStream({
-                ownerClusterId: upload.ownerClusterId,
-                bucket: upload.bucket,
-                objectKey,
-                stream: createReadStream(sourcePath),
-                size: stat.size,
-                metadata: {
-                    ...(upload.contentType ? { 'Content-Type': upload.contentType } : {}),
-                    ...(contentEncoding ? { 'Content-Encoding': contentEncoding } : {}),
-                    ...upload.metadata
-                }
+        if (upload.reportArtifact) {
+            await this.daemonArtifactReporter.reportArtifact({
+                ...upload.reportArtifact,
+                objectName: objectKey
             });
-
-            if (upload.reportArtifact) {
-                await this.daemonArtifactReporter.reportArtifact({
-                    ...upload.reportArtifact,
-                    objectName: objectKey,
-                    metadata: {
-                        ...upload.reportArtifact.metadata,
-                        compressionCodec: contentEncoding === 'zstd' ? 'zstd' : undefined
-                    }
-                });
-            }
-        } finally {
-            if (compressed) {
-                await safeRemovePath(sourcePath);
-            }
         }
+    }
+
+    // Models go through the one model format (plugins and older SDKs may write plain glTF).
+    private async uploadModel(upload: ArtifactUploadBatchJobPayload['uploads'][number]): Promise<string> {
+        const objectKey = toModelObjectKey(upload.objectKey);
+        const glb = toModelFormat(await fs.readFile(upload.sourcePath));
+        await this.objectStore.putObject({
+            ownerClusterId: upload.ownerClusterId,
+            bucket: upload.bucket,
+            objectKey,
+            body: await compressModel(glb),
+            metadata: {
+                ...upload.metadata,
+                ...MODEL_OBJECT_METADATA
+            }
+        });
+        return objectKey;
+    }
+
+    private async uploadFile(upload: ArtifactUploadBatchJobPayload['uploads'][number]): Promise<string> {
+        const stat = await fs.stat(upload.sourcePath);
+        await this.objectStore.putObjectStream({
+            ownerClusterId: upload.ownerClusterId,
+            bucket: upload.bucket,
+            objectKey: upload.objectKey,
+            stream: createReadStream(upload.sourcePath),
+            size: stat.size,
+            metadata: {
+                ...(upload.contentType ? { 'Content-Type': upload.contentType } : {}),
+                ...(upload.contentEncoding ? { 'Content-Encoding': upload.contentEncoding } : {}),
+                ...upload.metadata
+            }
+        });
+        return upload.objectKey;
     }
 
     private async cleanupBatchDirectory(batchDirectory: string): Promise<void> {
         await safeRemovePath(batchDirectory, { recursive: true });
-    }
-
-    private shouldCompress(contentType: string | undefined): boolean {
-        return contentType === 'model/gltf-binary';
-    }
-
-    private resolveObjectKey(objectKey: string, contentType: string | undefined, compressed: boolean): string {
-        if (!compressed) {
-            return objectKey;
-        }
-        if (contentType === 'model/gltf-binary' && !objectKey.endsWith('.glb.zst')) {
-            return `${objectKey}.zst`;
-        }
-        return objectKey;
     }
 }
 

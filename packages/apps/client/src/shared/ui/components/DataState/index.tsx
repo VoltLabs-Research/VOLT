@@ -1,6 +1,6 @@
 import AccessDenied from '@/shared/ui/components/AccessDenied';
 import RecoveryState, { RecoveryStateTone } from '@/shared/ui/components/RecoveryState';
-import { isAccessDeniedError, resolveErrorTitle } from '@/shared/errors/core/report-error';
+import { isAccessDeniedError, requiredRoleOf, resolveErrorTitle } from '@/shared/errors/core/report-error';
 import { QueryState } from '@pollium/readable-react/states/QueryState';
 import type { ErrorCopy } from '@pollium/readable-react/errors/copy';
 import type { Query } from '@pollium/readable-react/query/useQuery';
@@ -32,7 +32,7 @@ const DataState = <T,>({ query, loading, empty, isEmpty, failedTitle, copy, clas
         empty={empty}
         isEmpty={isEmpty}
         failed={(error, retry) => isAccessDeniedError(error)
-            ? <AccessDenied className={className} />
+            ? <AccessDenied className={className} requiredRole={requiredRoleOf(error)} />
             : (
                 <RecoveryState
                     className={className}

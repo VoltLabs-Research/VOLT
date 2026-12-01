@@ -9,6 +9,8 @@ export interface QueueJobHandle<TPayload> {
     id: string;
     name: string;
     data: TPayload;
+    // Aborts when the job is cancelled: its trajectory or analysis was deleted, or it was removed.
+    signal: AbortSignal;
     moveToDelayed(untilEpochMs: number): Promise<void>;
 }
 
@@ -16,6 +18,7 @@ interface QueueJobHandleContext<TPayload> {
     id: string;
     queue: string;
     payload: TPayload;
+    signal: AbortSignal;
     onDefer: (runAt: Date) => Promise<void>;
 }
 
@@ -25,5 +28,6 @@ export const createQueueJobHandle = <TPayload>(
     id: context.id,
     name: context.queue,
     data: context.payload,
+    signal: context.signal,
     moveToDelayed: (untilEpochMs) => context.onDefer(new Date(untilEpochMs))
 });

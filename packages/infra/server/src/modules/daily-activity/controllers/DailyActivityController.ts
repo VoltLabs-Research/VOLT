@@ -4,12 +4,12 @@ import { Middleware } from '@pollium/readable/http/middleware';
 import { AuthenticatedController } from '@pollium/readable/auth/guards';
 import { CurrentUser } from '@pollium/readable/auth/params';
 import { teamScoped } from '@modules/team/guards/team-scoped';
-import { Resource } from '@core/constants/resources';
+import { TeamArea } from '@volt/contracts/modules/team/access';
 import dailyActivityService from '@modules/daily-activity/services/DailyActivityService';
 import { dailyActivityRoutes } from '@volt/contracts/modules/daily-activity/routes';
 import type { DailyActivityQuery } from '@volt/contracts/modules/daily-activity/http';
 
-@Middleware(teamScoped(Resource.DAILY_ACTIVITY))
+@Middleware(teamScoped(TeamArea.DailyActivity))
 export default class DailyActivityController extends AuthenticatedController {
     @Route(dailyActivityRoutes.getTeamActivitySummary)
     async getTeamActivitySummary(

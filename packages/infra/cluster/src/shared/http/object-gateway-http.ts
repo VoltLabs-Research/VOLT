@@ -8,7 +8,7 @@ import type { Readable } from 'node:stream';
 import type { FilesystemObjectStore } from '@shared/storage/FilesystemObjectStore';
 import type { LocalClusterObjectComposeInput, LocalClusterObjectStat } from '@shared/contracts/types/cluster-object-store';
 import { isObjectNotFoundError } from '@shared/contracts/types/cluster-object-store';
-import type { ObjectGatewaySecurity } from '@shared/contracts/types/object-gateway';
+import type { MissingObjectResolver, ObjectGatewaySecurity } from '@shared/contracts/types/object-gateway';
 import { parseRangeHeader, type ObjectByteRange } from '@shared/http/object-gateway-range';
 import {
     objectContentType,
@@ -32,6 +32,9 @@ export interface ObjectGatewayDependencies {
     objectStore: FilesystemObjectStore;
     teamClusterId: string;
     security: ObjectGatewaySecurity;
+    // Asked before a read or a delete answers ObjectNotFound: a model stored in a previous format is
+    // converted on its first read, and its old object is what a delete removes.
+    missingObjects?: MissingObjectResolver | null;
 }
 
 export interface ObjectGatewayHttp {
@@ -77,7 +80,7 @@ const readComposeBody = (body: ComposeBody | undefined): Omit<LocalClusterObject
 
 // The daemon's object API on Readable: a factory, because the controller is built with `new` and
 // must still reach the store and the token check it is given.
-export const createObjectGatewayHttp = ({ objectStore, teamClusterId, security }: ObjectGatewayDependencies): ObjectGatewayHttp => {
+export const createObjectGatewayHttp = ({ objectStore, teamClusterId, security, missingObjects = null }: ObjectGatewayDependencies): ObjectGatewayHttp => {
     const allowedBuckets = new Set(objectStore.listBuckets());
 
     const authorize: MiddlewareFn = async (req) => {
@@ -112,7 +115,7 @@ export const createObjectGatewayHttp = ({ objectStore, teamClusterId, security }
         return objectKey;
     };
 
-    const withObjectNotFound = async <T>(read: () => Promise<T>): Promise<T> => {
+    const asObjectNotFound = async <T>(read: () => Promise<T>): Promise<T> => {
         try {
             return await read();
         } catch (error) {
@@ -123,12 +126,26 @@ export const createObjectGatewayHttp = ({ objectStore, teamClusterId, security }
         }
     };
 
+    const withObjectNotFound = async <T>(bucket: string, objectKey: string, read: () => Promise<T>): Promise<T> => {
+        try {
+            return await read();
+        } catch (error) {
+            if (isObjectNotFoundError(error) && await missingObjects?.convertMissing(bucket, objectKey)) {
+                return asObjectNotFound(read);
+            }
+            if (isObjectNotFoundError(error)) {
+                throw ObjectGatewayErrors.ObjectNotFound();
+            }
+            throw error;
+        }
+    };
+
     const statOf = (bucket: string, objectKey: string): Promise<LocalClusterObjectStat> => (
-        withObjectNotFound(() => objectStore.statObject(bucket, objectKey))
+        withObjectNotFound(bucket, objectKey, () => objectStore.statObject(bucket, objectKey))
     );
 
     const streamOf = (bucket: string, objectKey: string, range: ObjectByteRange | null): Promise<Readable> => (
-        withObjectNotFound(() => (range
+        withObjectNotFound(bucket, objectKey, () => (range
             ? objectStore.getObjectRangeStream(bucket, objectKey, range.start, range.length)
             : objectStore.getObjectStream(bucket, objectKey)))
     );
@@ -254,6 +271,7 @@ export const createObjectGatewayHttp = ({ objectStore, teamClusterId, security }
         async delete(@Param('bucket') bucket: string, @Param('*') objectKey: string) {
             const allowed = allowedBucket(bucket);
             const key = objectKeyOf(objectKey);
+            if (await missingObjects?.removeMissing(allowed, key)) return;
             await statOf(allowed, key);
             await objectStore.removeObject(allowed, key);
         }

@@ -5,8 +5,6 @@ import type {
     UpdateTeamInput,
     SetDefaultTeamInput,
     UpdateTeamMemberInput,
-    CreateTeamRoleInput,
-    UpdateTeamRoleInput,
     SendTeamInvitationInput,
     UpdateTeamInvitationInput,
     TeamInvitationStatusInput,
@@ -20,11 +18,10 @@ import type {
     JoinTeamResponse,
     PreviewJoinTeamResponse,
     CheckInvitePermissionResponse,
-    GetMyTeamPermissionsResponse,
+    GetMyTeamRoleResponse,
     SetDefaultTeamResponse,
     TeamMember,
     TeamMemberStats,
-    TeamRole,
     TeamInvitation,
     TeamInvitationDetails,
     CreateSecretKeyResponse,
@@ -55,7 +52,7 @@ export const teamRoutes = {
     deleteInviteCode: del('/api/teams/:teamId/invite-codes'),
 
     
-    getMyPermissions: get<GetMyTeamPermissionsResponse>('/api/teams/:teamId/self/permissions'),
+    getMyRole: get<GetMyTeamRoleResponse>('/api/teams/:teamId/self/role'),
     leave: del('/api/teams/:teamId/self/membership')
 } as const;
 
@@ -64,14 +61,6 @@ export const teamMemberRoutes = {
     get: get<TeamMember>('/api/teams/:teamId/members/:teamMemberId'),
     update: patch<UpdateTeamMemberInput, TeamMember>('/api/teams/:teamId/members/:teamMemberId'),
     remove: del('/api/teams/:teamId/members/:teamMemberId')
-} as const;
-
-export const teamRoleRoutes = {
-    list: get<PageOf<TeamRole>>('/api/teams/:teamId/roles'),
-    create: post<CreateTeamRoleInput, TeamRole>('/api/teams/:teamId/roles'),
-    remove: del('/api/teams/:teamId/roles/:roleId'),
-    get: get<TeamRole>('/api/teams/:teamId/roles/:roleId'),
-    update: patch<UpdateTeamRoleInput, TeamRole>('/api/teams/:teamId/roles/:roleId')
 } as const;
 
 export const teamInvitationRoutes = {

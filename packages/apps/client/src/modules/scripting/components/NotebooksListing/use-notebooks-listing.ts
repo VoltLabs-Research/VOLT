@@ -32,6 +32,8 @@ import type {
 import type { ScriptingNotebookDeploymentModalRequest } from '@/modules/scripting/contracts/notebook-deployment';
 import { localStackMode } from '@/modules/local-stack/services/local-stack-mode';
 import { useNavigate } from 'react-router-dom';
+import { TeamArea } from '@volt/contracts/modules/team/access';
+import { readAccess, writeAccess } from '@/modules/team/utils/team/team-access';
 
 const NEW_TAB_BLOCKED_ERROR = 'Unable to open a new tab. Please allow pop-ups for this site.';
 
@@ -266,7 +268,7 @@ const useNotebooksListing = () => {
                 handler: async ({ item: notebook }) => {
                     await handleOpenInNewTab(notebook);
                 },
-                requiredPermission: 'plugin:read'
+                requiredAccess: readAccess(TeamArea.Scripting)
             },
             rename: {
                 label: 'Rename',
@@ -274,7 +276,7 @@ const useNotebooksListing = () => {
                 handler: ({ item: notebook }) => {
                     handleRenameOpen(notebook);
                 },
-                requiredPermission: 'plugin:update'
+                requiredAccess: writeAccess(TeamArea.Scripting)
             },
             delete: {
                 variant: 'danger',
@@ -285,7 +287,7 @@ const useNotebooksListing = () => {
                     );
                 },
                 confirm: ({ selectedItems }) => getDeleteConfirmationMessage(selectedItems),
-                requiredPermission: 'plugin:delete'
+                requiredAccess: writeAccess(TeamArea.Scripting)
             }
         }
     });

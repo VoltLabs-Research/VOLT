@@ -1,5 +1,3 @@
-import { Action } from '@core/constants/permissions';
-import { Resource } from '@core/constants/resources';
 import ScriptingNotebook from '@modules/scripting/models/ScriptingNotebook';
 import { ScriptingJupyterAccessTokenService } from '@modules/scripting/services/ScriptingJupyterAccessTokenService';
 import {
@@ -14,6 +12,7 @@ import { parse as parseCookie } from 'cookie';
 import { RbacErrors, TeamErrors } from '@volt/contracts/modules/team/errors';
 import { ScriptingErrors } from '@volt/contracts/modules/scripting/errors';
 import { AuthErrors } from '@volt/contracts/modules/auth/errors';
+import { TeamAccess, TeamArea, canAccessTeamArea, requiredTeamRole } from '@volt/contracts/modules/team/access';
 
 export interface AuthorizedProxyContext {
     teamId: string;
@@ -28,7 +27,6 @@ interface AuthorizedProxyCacheEntry {
 }
 
 const AUTHORIZED_PROXY_CONTEXT_CACHE_TTL_MS = 30_000;
-const REQUIRED_PROXY_PERMISSION = `${Resource.SCRIPTING}:${Action.READ}`;
 
 const readProxyAccessToken = (requestUrl: string, cookieHeader: string | undefined): string | undefined => {
     const url = new URL(requestUrl, PROXY_URL_ORIGIN);
@@ -47,9 +45,9 @@ const resolveAuthorizedProxyContext = async (
 ): Promise<AuthorizedProxyContext> => {
     const member = await requireTeamMembership(teamId, userId);
 
-    const permissions = member.roleRef?.permissions ?? [];
-    if (!permissions.includes('*') && !permissions.includes(REQUIRED_PROXY_PERMISSION)) {
-        throw RbacErrors.InsufficientPermissions(REQUIRED_PROXY_PERMISSION);
+    // Jupyter runs code with the key of whoever launched the kernel, so reaching it is a write.
+    if (!canAccessTeamArea(member.role, TeamArea.Scripting, TeamAccess.Write)) {
+        throw RbacErrors.InsufficientPermissions(requiredTeamRole(TeamArea.Scripting, TeamAccess.Write));
     }
 
     const notebook = await ScriptingNotebook.findOneBy({

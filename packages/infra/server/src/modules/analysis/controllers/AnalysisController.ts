@@ -4,12 +4,12 @@ import { Middleware } from '@pollium/readable/http/middleware';
 import { AuthenticatedController } from '@pollium/readable/auth/guards';
 import { CurrentUser } from '@pollium/readable/auth/params';
 import { teamScoped } from '@modules/team/guards/team-scoped';
-import { Resource } from '@core/constants/resources';
+import { TeamArea } from '@volt/contracts/modules/team/access';
 import analysisService, { ANALYSIS_PAGE, ANALYSIS_SEARCH_PAGE } from '@modules/analysis/services/AnalysisService';
 import { analysisRoutes } from '@volt/contracts/modules/analysis/routes';
 import type { AnalysisListQuery } from '@volt/contracts/modules/analysis/http';
 
-@Middleware(teamScoped(Resource.ANALYSIS))
+@Middleware(teamScoped(TeamArea.Analysis))
 export default class AnalysisController extends AuthenticatedController {
     // A search pages by its own, shorter, default; the page is read once the query says which it is.
     @Route(analysisRoutes.listByTeamId)

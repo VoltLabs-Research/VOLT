@@ -5,7 +5,7 @@ import { RawResponse } from '@pollium/readable/http/responses';
 import { AuthenticatedController } from '@pollium/readable/auth/guards';
 import { CurrentUser } from '@pollium/readable/auth/params';
 import { teamScoped } from '@modules/team/guards/team-scoped';
-import { Resource } from '@core/constants/resources';
+import { TeamArea } from '@volt/contracts/modules/team/access';
 import whiteboardService, { WHITEBOARD_PAGE } from '@modules/whiteboards/services/WhiteboardService';
 import whiteboardFolderService, { WHITEBOARD_FOLDER_PAGE } from '@modules/whiteboards/services/WhiteboardFolderService';
 import { whiteboardRoutes } from '@volt/contracts/modules/whiteboards/routes';
@@ -22,7 +22,7 @@ import type {
 // A board's scene, with the shapes and the embedded images it holds, outgrows the JSON limit of others.
 const STATE_BODY_LIMIT = 10 * 1024 * 1024;
 
-@Middleware(teamScoped(Resource.WHITEBOARD))
+@Middleware(teamScoped(TeamArea.Whiteboard))
 export default class WhiteboardController extends AuthenticatedController {
     @Route(whiteboardRoutes.create)
     @Status(201)

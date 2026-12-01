@@ -10,6 +10,8 @@ import { teamMemberRoutes, teamRoutes } from '@volt/contracts/modules/team/route
 import { useMutation } from '@pollium/readable-react/query/useMutation';
 import { useCallback } from 'react';
 import type { Team, TeamMemberStats } from '@volt/contracts/modules/team/domain';
+import { TeamArea, hasTeamRole, type TeamRole } from '@volt/contracts/modules/team/access';
+import { writeAccess } from '@/modules/team/utils/team/team-access';
 
 const LEAVE_TEAM_LABEL = 'Leave team';
 
@@ -34,13 +36,15 @@ const getRemoveMemberToastOptions = (member: TeamMemberStats) => createPromiseTo
 interface UseTeamMemberListingActionsOptions {
     selectedTeam: Team;
     currentUserId?: string;
-    canInvite: boolean;
+    actorRole: TeamRole | null;
+    canManageMembers: boolean;
 }
 
 export default function useTeamMemberListingActions({
     selectedTeam,
     currentUserId,
-    canInvite
+    actorRole,
+    canManageMembers
 }: UseTeamMemberListingActionsOptions) {
     const updateTeamMutation = useMutation(teamRoutes.updateById, { onSuccess: upsertLoadedTeam });
     const updateTeamMemberMutation = useMutation(teamMemberRoutes.update);
@@ -54,11 +58,11 @@ export default function useTeamMemberListingActions({
         });
     }, [selectedTeam._id, updateTeamMutation]);
 
-    const handleRoleChange = useCallback(async (memberId: string, roleId: string) => {
+    const handleRoleChange = useCallback(async (memberId: string, role: TeamRole) => {
         await runAction({
             action: () => updateTeamMemberMutation.run({
                 path: { teamId: selectedTeam._id, teamMemberId: memberId },
-                body: { role: roleId }
+                body: { role }
             }),
             toast: { ...updateRoleToastOptions, copy: teamMemberCopy }
         });
@@ -96,7 +100,7 @@ export default function useTeamMemberListingActions({
                     const targets = selectedItems.length > 1 ? selectedItems : [item];
                     return handleRemoveMembers(targets);
                 },
-                requiredPermission: canInvite ? undefined : 'team-invitation:create'
+                requiredAccess: writeAccess(TeamArea.TeamMember)
             },
             leave: {
                 label: LEAVE_TEAM_LABEL,
@@ -109,20 +113,24 @@ export default function useTeamMemberListingActions({
     });
 
     const getTeamMemberMenuOptions = useCallback((member: TeamMemberStats, selectedMembers: TeamMemberStats[]) => {
-        if (!canInvite && selectedMembers.length > 1) {
+        if (!canManageMembers && selectedMembers.length > 1) {
             return [];
         }
 
+        // Nobody removes a member who ranks above them.
         if (selectedMembers.length > 1) {
+            if (selectedMembers.some((selected) => !hasTeamRole(actorRole, selected.role))) return [];
+
             return getSelectionActionOptions(member, selectedMembers)
                 .filter((option) => option.label !== LEAVE_TEAM_LABEL);
         }
 
         const options = getMenuOptions(member, selectedMembers);
         const isSelf = currentUserId === member.user._id;
+        if (!isSelf && !hasTeamRole(actorRole, member.role)) return [];
 
         return options.filter((option) => (option.label === LEAVE_TEAM_LABEL) === isSelf);
-    }, [canInvite, currentUserId, getMenuOptions, getSelectionActionOptions]);
+    }, [actorRole, canManageMembers, currentUserId, getMenuOptions, getSelectionActionOptions]);
 
     return {
         handleSaveTeamName,

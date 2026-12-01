@@ -12,8 +12,10 @@ import type {
     RemoteClusterObjectPutStreamRequest
 } from '@shared/contracts/types/cluster-object-store';
 import { readPositiveIntegerEnv } from '@shared/utilities/env';
-import { Readable } from 'node:stream';
-import type { ReadableStream as WebReadableStream } from 'node:stream/web';
+import http from 'node:http';
+import https from 'node:https';
+import { text } from 'node:stream/consumers';
+import type { Readable } from 'node:stream';
 import {
     TEAM_CLUSTER_OBJECT_STORE_DAEMON_ID_HEADER,
     TEAM_CLUSTER_OBJECT_STORE_DAEMON_PASSWORD_HEADER,
@@ -62,6 +64,36 @@ const readErrorCode = (payloadText: string): string | undefined => {
     } catch {
         return undefined;
     }
+};
+
+const proxyFailure = (statusCode: number, payloadText: string): Error => {
+    const code = readErrorCode(payloadText);
+    return Object.assign(
+        new Error(`Object store proxy request failed with status ${statusCode}${code ? ` (${code})` : ''}`),
+        {
+            name: 'ObjectStoreProxyError',
+            statusCode,
+            code
+        }
+    );
+};
+
+const proxyTimeout = (timeoutMs: number): Error => Object.assign(
+    new Error(`Object store proxy request timed out after ${timeoutMs}ms`),
+    {
+        name: 'ObjectStoreProxyTimeoutError',
+        statusCode: 504
+    }
+);
+
+const toHeaders = (incoming: http.IncomingHttpHeaders): Headers => {
+    const headers = new Headers();
+    for (const [name, value] of Object.entries(incoming)) {
+        for (const item of Array.isArray(value) ? value : value === undefined ? [] : [value]) {
+            headers.append(name, item);
+        }
+    }
+    return headers;
 };
 
 const parseHeadResponse = (headers: Headers): ClusterObjectHeadResponse => {
@@ -141,18 +173,11 @@ export class DirectObjectStoreClient {
             headers['Range'] = `bytes=${offset}-${offset + length - 1}`;
         }
 
-        const response = await this.fetch(this.buildObjectPath(ownerClusterId, bucket, objectKey), {
-            method: 'GET',
-            headers: Object.keys(headers).length > 0 ? headers : undefined
-        });
-
-        if (!response.body) {
-            throw new Error('Object store proxy response did not include a body');
-        }
+        const response = await this.read(this.buildObjectPath(ownerClusterId, bucket, objectKey), headers);
 
         return {
-            ...parseHeadResponse(response.headers),
-            stream: Readable.fromWeb(response.body as WebReadableStream)
+            ...parseHeadResponse(toHeaders(response.headers)),
+            stream: response
         };
     }
 
@@ -172,6 +197,43 @@ export class DirectObjectStoreClient {
         });
     };
 
+    // An object is read as it is stored, as a local read is. fetch decodes a content-coded body
+    // (models are stored gzipped) yet still reports the stored length and encoding, so a read through
+    // it handed other bytes than the object holds; node:http leaves the body alone.
+    private read(path: string, headers: Record<string, string>): Promise<http.IncomingMessage> {
+        const timeoutMs = OBJECT_STORE_PROXY_REQUEST_TIMEOUT_MS;
+        const url = new URL(path, this.config.voltCloudUrl);
+        const transport = url.protocol === 'https:' ? https : http;
+
+        return new Promise((resolve, reject) => {
+            const request = transport.request(url, {
+                method: 'GET',
+                headers: {
+                    ...headers,
+                    [TEAM_CLUSTER_OBJECT_STORE_DAEMON_ID_HEADER]: this.config.teamClusterId,
+                    [TEAM_CLUSTER_OBJECT_STORE_DAEMON_PASSWORD_HEADER]: this.config.daemonPassword
+                }
+            }, (response) => {
+                clearTimeout(timeout);
+                const statusCode = response.statusCode ?? 502;
+                if (statusCode >= 200 && statusCode < 300) {
+                    resolve(response);
+                    return;
+                }
+                text(response).then((payloadText) => reject(proxyFailure(statusCode, payloadText)), reject);
+            });
+
+            // Only until the answer starts, as for fetch: the body streams for as long as it takes.
+            const timeout = setTimeout(() => request.destroy(proxyTimeout(timeoutMs)), timeoutMs);
+            timeout.unref();
+            request.once('error', (error) => {
+                clearTimeout(timeout);
+                reject(error);
+            });
+            request.end();
+        });
+    }
+
     private async fetch(
         path: string,
         init: DirectObjectStoreRequestInit,
@@ -181,7 +243,6 @@ export class DirectObjectStoreClient {
         headers.set(TEAM_CLUSTER_OBJECT_STORE_DAEMON_ID_HEADER, this.config.teamClusterId);
         headers.set(TEAM_CLUSTER_OBJECT_STORE_DAEMON_PASSWORD_HEADER, this.config.daemonPassword);
 
-        const timeoutMessage = `Object store proxy request timed out after ${timeoutMs}ms`;
         const requestInit: DirectObjectStoreFetchInit = {
             method: init.method,
             headers,
@@ -194,7 +255,7 @@ export class DirectObjectStoreClient {
 
         const controller = new AbortController();
         const timeout = setTimeout(() => {
-            controller.abort(new Error(timeoutMessage));
+            controller.abort(proxyTimeout(timeoutMs));
         }, timeoutMs);
         timeout.unref();
         requestInit.signal = controller.signal;
@@ -204,10 +265,7 @@ export class DirectObjectStoreClient {
             response = await fetch(new URL(path, this.config.voltCloudUrl), requestInit);
         } catch (error) {
             if (controller.signal.aborted) {
-                throw Object.assign(new Error(timeoutMessage), {
-                    name: 'ObjectStoreProxyTimeoutError',
-                    statusCode: 504
-                });
+                throw proxyTimeout(timeoutMs);
             }
 
             throw error;
@@ -219,15 +277,7 @@ export class DirectObjectStoreClient {
             return response;
         }
 
-        const code = readErrorCode(await response.text());
-        throw Object.assign(
-            new Error(`Object store proxy request failed with status ${response.status}${code ? ` (${code})` : ''}`),
-            {
-                name: 'ObjectStoreProxyError',
-                statusCode: response.status,
-                code
-            }
-        );
+        throw proxyFailure(response.status, await response.text());
     }
 
     private buildCollectionPath(ownerClusterId: string, bucket: string, query?: URLSearchParams): string {

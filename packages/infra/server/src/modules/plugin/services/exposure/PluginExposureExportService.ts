@@ -10,6 +10,7 @@ import clusterObjectArchiveService from '@modules/cluster/services/object-store/
 import { TEAM_CLUSTER_OBJECT_STORE_BUCKET } from '@voltstack/daemon-cluster-client';
 import { TrajectoryErrors } from '@volt/contracts/modules/trajectory/errors';
 import { PluginErrors } from '@volt/contracts/modules/plugin/errors';
+import { MODEL_OBJECT_SUFFIX } from '@shared/utilities/model-stream';
 
 type AnalysisFileType = 'data' | 'chart' | 'model';
 
@@ -84,7 +85,7 @@ class PluginExposureExportService {
                 prefix: `trajectory-${trajectoryId}/analysis-${analysisId}/glb/`,
                 type: 'model',
                 timestepRegex: /\/glb\/(\d+)\//,
-                extensionFilter: '.glb.zst'
+                extensionFilter: MODEL_OBJECT_SUFFIX
             }
         ];
     }

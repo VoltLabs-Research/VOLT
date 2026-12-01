@@ -2,13 +2,13 @@ import { Route } from '@pollium/readable/http/Controller';
 import { Body, Pagination, IdParam, type Page } from '@pollium/readable/http/params';
 import { Middleware } from '@pollium/readable/http/middleware';
 import { AuthenticatedController } from '@pollium/readable/auth/guards';
-import { teamScoped } from '@modules/team/guards/team-scoped';
-import { Resource } from '@core/constants/resources';
+import { CurrentTeamRole, teamScoped } from '@modules/team/guards/team-scoped';
+import { TeamArea, type TeamRole } from '@volt/contracts/modules/team/access';
 import teamMemberService, { TEAM_MEMBER_PAGE } from '@modules/team/services/TeamMemberService';
 import { teamMemberRoutes } from '@volt/contracts/modules/team/routes';
 import type { UpdateTeamMemberInput } from '@volt/contracts/modules/team/http';
 
-@Middleware(teamScoped(Resource.TEAM_MEMBER))
+@Middleware(teamScoped(TeamArea.TeamMember))
 export default class TeamMemberController extends AuthenticatedController {
     @Route(teamMemberRoutes.list)
     listByTeamId(
@@ -30,16 +30,18 @@ export default class TeamMemberController extends AuthenticatedController {
     updateById(
         @IdParam('teamId') teamId: string,
         @IdParam('teamMemberId') teamMemberId: string,
+        @CurrentTeamRole() actorRole: TeamRole,
         @Body() input: UpdateTeamMemberInput
     ){
-        return teamMemberService.updateById(teamId, teamMemberId, input);
+        return teamMemberService.updateById(teamId, teamMemberId, actorRole, input);
     }
 
     @Route(teamMemberRoutes.remove)
     async deleteById(
         @IdParam('teamId') teamId: string,
-        @IdParam('teamMemberId') teamMemberId: string
+        @IdParam('teamMemberId') teamMemberId: string,
+        @CurrentTeamRole() actorRole: TeamRole
     ){
-        await teamMemberService.deleteById(teamId, teamMemberId);
+        await teamMemberService.deleteById(teamId, teamMemberId, actorRole);
     }
 }

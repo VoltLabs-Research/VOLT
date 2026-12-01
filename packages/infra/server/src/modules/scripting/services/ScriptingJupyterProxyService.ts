@@ -9,10 +9,12 @@ import {
 } from '@modules/scripting/services/ScriptingJupyterProxySupport';
 import teamClusterExposureRegistryService from '@modules/cluster/services/team-cluster/TeamClusterExposureRegistryService';
 import reverseWsHttpRelay from '@modules/cluster/services/reverse-channel/ReverseWsHttpRelay';
+import { answerOf } from '@pollium/readable/app/error-answers';
+import { mapError } from '@shared/errors/map-error';
 import logger from '@shared/logger';
 import { writeUpgradeError } from '@shared/utilities/proxy-relay';
 import { buildWebSocketProtocolList } from '@shared/utilities/websocket-protocols';
-import type { IncomingMessage } from 'node:http';
+import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Duplex } from 'node:stream';
 import type { TeamClusterServiceExposure } from '@voltstack/daemon-cluster-client';
 import { ScriptingErrors } from '@volt/contracts/modules/scripting/errors';
@@ -60,20 +62,60 @@ const requireNotebookRuntime = (context: AuthorizedProxyContext): TeamClusterSer
     return match.exposure;
 };
 
-const buildUpstreamWebSocketUrl = (requestUrl: string, exposure: TeamClusterServiceExposure): string => {
+// JupyterLab runs under the proxy's own path (its base_url), so a request goes upstream with that
+// path; only VOLT's access token is swapped for Jupyter's.
+const toUpstreamPath = (requestUrl: string): string => {
     const url = new URL(requestUrl, PROXY_URL_ORIGIN);
 
     url.searchParams.delete(JUPYTER_PROXY_ACCESS_TOKEN_QUERY_PARAM);
     url.searchParams.set(JUPYTER_NATIVE_TOKEN_QUERY_PARAM, jupyterNativeToken);
 
-    const search = url.searchParams.toString();
-    return `ws://${exposure.targetHost}:${exposure.targetPort}${url.pathname}${search ? `?${search}` : ''}`;
+    return `${url.pathname}?${url.searchParams.toString()}`;
+};
+
+// Answered as Readable answers any other route, { error: code }, since the request never reaches it.
+const writeHttpError = (response: ServerResponse, error: unknown): void => {
+    if (response.headersSent) {
+        response.destroy();
+        return;
+    }
+
+    const answer = answerOf(mapNotebookProxyError(error), mapError);
+    if (answer.statusCode >= 500) {
+        logger.error(error, `@jupyter-proxy: request failed with ${answer.message}`);
+    }
+    response.writeHead(answer.statusCode, { 'Content-Type': 'application/json; charset=utf-8' });
+    response.end(JSON.stringify({ error: answer.message }));
 };
 
 class ScriptingJupyterProxyService {
-    isJupyterUpgradeRequest(request: IncomingMessage): boolean {
-        return (request.url || '').startsWith(JUPYTER_PROXY_BASE_PATH);
+    isJupyterRequest(request: IncomingMessage): boolean {
+        return (request.url || '').startsWith(`${JUPYTER_PROXY_BASE_PATH}/`);
     }
+
+    // Requests bypass Fastify, so bodies (notebook saves, uploads) stream through unparsed and none of
+    // the API's own headers (its CSP above all) reach JupyterLab's pages.
+    public handleHttp = async (request: IncomingMessage, response: ServerResponse): Promise<void> => {
+        const requestUrl = request.url || '';
+
+        try {
+            const context = await scriptingJupyterProxyAuthorizer.authorize(requestUrl, request.headers.cookie);
+
+            await reverseWsHttpRelay.proxyHttp({
+                teamClusterId: context.teamClusterId,
+                exposure: requireNotebookRuntime(context),
+                req: request,
+                res: response,
+                rewrittenUrl: toUpstreamPath(requestUrl),
+                onError: (error: Error) => {
+                    logger.warn(`Jupyter proxy request failed requestUrl=${requestUrl} error=${error.message}`);
+                    writeHttpError(response, error);
+                }
+            });
+        } catch (error: unknown) {
+            writeHttpError(response, error);
+        }
+    };
 
     public handleUpgrade = async (request: IncomingMessage, socket: Duplex, head: Buffer): Promise<void> => {
         const requestUrl = request.url || '';
@@ -82,7 +124,7 @@ class ScriptingJupyterProxyService {
             const context = await scriptingJupyterProxyAuthorizer.authorize(requestUrl, request.headers.cookie);
             const exposure = requireNotebookRuntime(context);
             const requestedProtocols = buildWebSocketProtocolList(request.headers['sec-websocket-protocol']);
-            const upstreamWebSocketUrl = buildUpstreamWebSocketUrl(requestUrl, exposure);
+            const upstreamWebSocketUrl = `ws://${exposure.targetHost}:${exposure.targetPort}${toUpstreamPath(requestUrl)}`;
 
             logger.info({
                 requestUrl,

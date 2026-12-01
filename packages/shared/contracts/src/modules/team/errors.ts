@@ -7,6 +7,7 @@ export const TeamErrors = defineErrors({
         AlreadyMember: 400,
         IdRequired: 400,
         InviteCodeNotFound: 404,
+        LastOwner: 400,
         MembershipForbidden: 403,
         NotFound: 404,
         UserNotAMember: 400
@@ -16,14 +17,6 @@ export const TeamErrors = defineErrors({
 export const TeamMemberErrors = defineErrors({
     domain: 'TeamMember',
     causes: {
-        NotFound: 404
-    }
-});
-
-export const TeamRoleErrors = defineErrors({
-    domain: 'TeamRole',
-    causes: {
-        IsSystem: 403,
         NotFound: 404
     }
 });

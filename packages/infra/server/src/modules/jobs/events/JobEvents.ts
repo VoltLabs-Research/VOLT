@@ -29,4 +29,28 @@ export default class JobEvents {
             timestamp: snapshot.timestamp ?? new Date().toISOString()
         });
     }
+
+    // A plugin's progress travels like any other change to the job: on its snapshot, as team.job.updated.
+    // Every instance hears the event, but only the first to merge it gets a snapshot (to the others it
+    // repeats what the snapshot shows), so that one sends it to every instance's tabs.
+    @Event('progress.changed')
+    async projectTeamJobProgress(payload: EventMap['job.progress.changed']) {
+        let snapshot: TeamJobSnapshot | null;
+
+        try {
+            snapshot = await teamJobProjectionService.mergeProgress(payload);
+        } catch (error) {
+            logger.warn(error, `[jobs] Failed to persist job progress ${payload.jobId}`);
+            return;
+        }
+
+        if (!snapshot) {
+            return;
+        }
+
+        await browserRealtime.toRoom(teamRoom(snapshot.teamId), 'team.job.updated', {
+            ...snapshot,
+            timestamp: snapshot.timestamp ?? new Date().toISOString()
+        });
+    }
 }

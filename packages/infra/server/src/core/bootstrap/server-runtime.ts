@@ -13,6 +13,7 @@ import type { AppRuntime } from '../../app';
 import type { FastifyInstance } from 'fastify';
 import { EventEmitter } from 'node:events';
 import type http from 'node:http';
+import type { RequestListener } from 'node:http';
 
 const SHUTDOWN_GRACE_PERIOD = readNumberEnv('SERVER_SHUTDOWN_GRACE_PERIOD', 1000);
 const SHUTDOWN_FORCE_EXIT_TIMEOUT = readNumberEnv('SERVER_SHUTDOWN_FORCE_EXIT_TIMEOUT', 5000);
@@ -33,7 +34,7 @@ const routeUpgrades = async (app: FastifyInstance): Promise<void> => {
     });
 
     app.server.on('upgrade', (request, socket, head) => {
-        if (!scriptingJupyterProxyService.isJupyterUpgradeRequest(request)) {
+        if (!scriptingJupyterProxyService.isJupyterRequest(request)) {
             gatewayUpgrades.emit('upgrade', request, socket, head);
             return;
         }
@@ -42,6 +43,23 @@ const routeUpgrades = async (app: FastifyInstance): Promise<void> => {
             logger.error(`@server: jupyter upgrade failed: ${error instanceof Error ? error.message : String(error)}`);
             writeUpgradeError(socket, 500, 'WebSocket upgrade failed');
         });
+    });
+};
+
+// JupyterLab's HTTP requests skip Fastify, as its upgrades do: their bodies (notebook saves, uploads)
+// stream through unread, and none of the API's own headers, its CSP above all, reach JupyterLab's
+// pages. Fastify answers through the server's 'request' listener, so this one goes in front of it.
+const routeJupyterRequests = (app: FastifyInstance): void => {
+    const fastifyListeners = app.server.listeners('request') as RequestListener[];
+    app.server.removeAllListeners('request');
+
+    app.server.on('request', (request: http.IncomingMessage, response: http.ServerResponse) => {
+        if (scriptingJupyterProxyService.isJupyterRequest(request)) {
+            void scriptingJupyterProxyService.handleHttp(request, response);
+            return;
+        }
+
+        for (const listener of fastifyListeners) listener(request, response);
     });
 };
 
@@ -63,6 +81,7 @@ export const serverRuntime = (): AppRuntime => {
             toolRegistry.register(AI_TOOL_CONTROLLERS);
             await startTempStorageLifecycle();
             await routeUpgrades(app);
+            routeJupyterRequests(app);
 
             app.addHook('onReady', async () => {
                 clusterTransferRunner.start();

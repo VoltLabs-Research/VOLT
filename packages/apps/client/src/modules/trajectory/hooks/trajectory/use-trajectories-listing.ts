@@ -9,13 +9,13 @@ import {
     isTrajectoryItemRow,
     resolveTrajectoryListingDroppableFolderId
 } from '@/modules/trajectory/utils/listing';
-import type { TrajectoryItemRow } from '@/modules/trajectory/contracts/listing';
+import type { TrajectoryFolderRow, TrajectoryItemRow } from '@/modules/trajectory/contracts/listing';
 import { buildAtomsViewerPath } from '@/modules/trajectory/utils/build-atoms-viewer-path';
 import { isTrajectoryNavigable } from '@/modules/trajectory/utils/trajectory-status';
 import { trajectoryCopy } from '@/modules/trajectory/i18n/errors';
 import { SOCKET_TRAJECTORY_EVENTS } from '@/modules/socket/events/trajectory';
 import useSocketEvent from '@/modules/socket/hooks/use-socket-event';
-import useTeamPermissions from '@/modules/team/hooks/team/use-team-permissions';
+import useTeamAccess from '@/modules/team/hooks/team/use-team-access';
 import { runAction } from '@/shared/ui/actions/run-action';
 import useFolderedResourceListing from '@/shared/ui/hooks/use-foldered-resource-listing';
 import { createFolderedListingResource } from '@/shared/ui/hooks/foldered-resource-listing-helpers';
@@ -31,12 +31,14 @@ import useDownloadTrajectory from './use-download-trajectory';
 import useDeleteTrajectory from './use-delete-trajectory';
 import { refreshTrajectories } from './refresh';
 import { useNavigate } from 'react-router-dom';
+import { TeamAccess, TeamArea } from '@volt/contracts/modules/team/access';
+import { readAccess, writeAccess } from '@/modules/team/utils/team/team-access';
 
 export const trajectoriesListingResource = createFolderedListingResource({
     subject: 'Trajectory',
     singularName: 'trajectory',
     pluralName: 'trajectories',
-    permissionPrefix: 'trajectory',
+    area: TeamArea.Trajectory,
     routes: {
         items: trajectoryRoutes.list,
         folders: {
@@ -70,12 +72,16 @@ const buildDeleteTrajectoryMenuOption = (
     };
 };
 
-const useTrajectoriesListing = () => {
+interface UseTrajectoriesListingOptions {
+    onRenameFolder?: (folder: TrajectoryFolderRow) => void;
+}
+
+const useTrajectoriesListing = ({ onRenameFolder }: UseTrajectoriesListingOptions = {}) => {
     const navigate = useNavigate();
-    const { canAccess } = useTeamPermissions();
-    const canCreate = canAccess(['trajectory:create']);
-    const canDeleteTrajectories = canAccess(['trajectory:delete']);
-    const canMoveTrajectories = canAccess(['trajectory:update']);
+    const { can } = useTeamAccess();
+    const canCreate = can(TeamArea.Trajectory, TeamAccess.Write);
+    const canDeleteTrajectories = can(TeamArea.Trajectory, TeamAccess.Write);
+    const canMoveTrajectories = can(TeamArea.Trajectory, TeamAccess.Write);
     const { deleteTrajectory } = useDeleteTrajectory();
     // The folders carry their trajectories' stats, so a move changes both rows.
     const { run: moveTrajectory } = useMutation(trajectoryRoutes.move, { invalidates: [trajectoryRoutes.listFolders] });
@@ -128,7 +134,7 @@ const useTrajectoriesListing = () => {
         view: {
             label: 'View Scene',
             handler: ({ item: trajectory }) => openTrajectory(trajectory),
-            requiredPermission: 'trajectory:read'
+            requiredAccess: readAccess(TeamArea.Trajectory)
         },
         viewAtoms: {
             label: 'Inspect Atoms',
@@ -143,7 +149,7 @@ const useTrajectoriesListing = () => {
                     timestep: firstTimestep
                 }));
             },
-            requiredPermission: 'trajectory:read'
+            requiredAccess: readAccess(TeamArea.Trajectory)
         },
         export: {
             label: 'Export',
@@ -153,13 +159,13 @@ const useTrajectoriesListing = () => {
                 filename: trajectory.name || trajectory._id,
                 archive: true
             }),
-            requiredPermission: 'trajectory:read'
+            requiredAccess: readAccess(TeamArea.Trajectory)
         },
         move: {
             label: 'Move to Folder',
             icon: FolderInput,
             handler: ({ item: trajectory }) => openMove(trajectory),
-            requiredPermission: 'trajectory:update'
+            requiredAccess: writeAccess(TeamArea.Trajectory)
         }
     }), [downloadTrajectory, navigate, openTrajectory]);
 
@@ -194,7 +200,8 @@ const useTrajectoriesListing = () => {
         getMoveFolderIdFromDroppableId: resolveTrajectoryListingDroppableFolderId,
         getItemActions: getTrajectoryActions,
         mapItemMenuOptions: appendTrajectoryDeleteOption,
-        onOpenItem: openTrajectory
+        onOpenItem: openTrajectory,
+        onRenameFolder
     });
 
     const { fileInputRef, handlePickerChange, openFilePicker, isUploading } = useTrajectoryFilePicker(

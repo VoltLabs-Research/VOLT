@@ -13,8 +13,7 @@ import logger from '@shared/logger';
 import { AuthErrors } from '@volt/contracts/modules/auth/errors';
 import { AIErrors } from '@volt/contracts/modules/ai/errors';
 import { RbacErrors } from '@volt/contracts/modules/team/errors';
-
-const READ_PERMISSION = 'ai-conversation:read';
+import { TeamAccess, TeamArea, canAccessTeamArea, requiredTeamRole } from '@volt/contracts/modules/team/access';
 
 const isJoinPayload = typia.createIs<ChatJoinPayload>();
 const isLeavePayload = typia.createIs<ChatLeavePayload>();
@@ -39,9 +38,9 @@ export default class AIChatGateway extends BrowserGateway{
         if (!isJoinPayload(payload)) throw AIErrors.TurnMalformed();
 
         const conversation = await conversationService.ownedBy(userId, payload.conversationId);
-        const permissions = await chatStreamService.permissionsOf(conversation);
-        if (!permissions.includes('*') && !permissions.includes(READ_PERMISSION)) {
-            throw RbacErrors.InsufficientPermissions(READ_PERMISSION);
+        const role = await chatStreamService.roleOf(conversation);
+        if (!canAccessTeamArea(role, TeamArea.AIConversation, TeamAccess.Read)) {
+            throw RbacErrors.InsufficientPermissions(requiredTeamRole(TeamArea.AIConversation, TeamAccess.Read));
         }
 
         this.connections.join(connection, aiConversationRoom(conversation.id));

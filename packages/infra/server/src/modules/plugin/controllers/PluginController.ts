@@ -5,7 +5,7 @@ import { AuthenticatedController } from '@pollium/readable/auth/guards';
 import { CurrentUser } from '@pollium/readable/auth/params';
 import { teamScoped } from '@modules/team/guards/team-scoped';
 import { trajectoryOfTeam } from '@modules/trajectory/guards/trajectory-of-team';
-import { Resource } from '@core/constants/resources';
+import { TeamArea } from '@volt/contracts/modules/team/access';
 import pluginCrudService, { PLUGIN_PAGE } from '@modules/plugin/services/plugin/PluginCrudService';
 import pluginArchiveService from '@modules/plugin/services/plugin/PluginArchiveService';
 import pluginBinaryStorageService from '@modules/plugin/services/plugin/PluginBinaryStorageService';
@@ -52,7 +52,7 @@ const NODE_OUTPUT_PROPERTIES: Record<NodeType, string[]> = {
 // A plugin archive carries its workflow and every binary it ships.
 const IMPORT_MAX_FILE_SIZE = 100 * 1024 * 1024;
 
-@Middleware(teamScoped(Resource.PLUGIN), trajectoryOfTeam)
+@Middleware(teamScoped(TeamArea.Plugin), trajectoryOfTeam)
 export default class PluginController extends AuthenticatedController {
     @Route(pluginRoutes.getListingRowsByAnalysisId)
     getListingRowsByAnalysisId(
@@ -135,16 +135,14 @@ export default class PluginController extends AuthenticatedController {
         @IdParam('trajectoryId') trajectoryId: string,
         @IdParam('analysisId') analysisId: string,
         @Param('exposureId') exposureId: string,
-        @Param('timestep') timestep: string,
-        @Header('accept-encoding') acceptEncoding?: string
+        @Param('timestep') timestep: string
     ){
         return pluginExposureArtifactService.getExposureGLB({
             teamId,
             trajectoryId,
             analysisId,
             exposureId,
-            timestep,
-            acceptEncoding
+            timestep
         });
     }
 

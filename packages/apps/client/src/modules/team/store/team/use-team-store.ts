@@ -128,7 +128,7 @@ export const switchSelectedTeam = (teamId: string | null): void => {
 
 /**
  * Opens a team the user just joined (an invitation, an invite code). What the app read before was
- * answered to someone outside it, a refused cluster list or permissions included, so it is all read
+ * answered to someone outside it, a refused cluster list or role included, so it is all read
  * again rather than shown, or thrown, as the new member's.
  */
 export const enterJoinedTeam = (teamId: string): void => {

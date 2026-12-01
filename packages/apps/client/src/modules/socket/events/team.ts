@@ -16,12 +16,6 @@ export const SOCKET_TEAM_MEMBER_EVENTS = {
     DELETED: 'team-member.deleted'
 } as const;
 
-export const SOCKET_TEAM_ROLE_EVENTS = {
-    CREATED: 'team-role.created',
-    DELETED: 'team-role.deleted',
-    UPDATED: 'team-role.updated'
-} as const;
-
 export const SOCKET_SECRET_KEY_EVENTS = {
     CREATED: 'secret-key.created',
     DELETED: 'secret-key.deleted'

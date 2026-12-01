@@ -47,19 +47,21 @@ describe('the browser channel', () => {
     test('hands a team domain event to the tabs that selected the team', async () => {
         const { team, token } = await member();
         const client = connect(token);
-        const created = collect<{ teamId: string; roleId: string; eventName: string }>(client, 'team-role.created');
+        const created = collect<{ teamId: string; secretKeyId: string; eventName: string }>(client, 'secret-key.created');
         await client.request('subscribe_to_team', { teamId: team.id });
 
-        eventBus.emit('team-role.created', {
+        eventBus.emit('secret-key.created', {
+            secretKeyId: 'k1',
             teamId: team.id,
-            roleId: 'r1'
-        } as unknown as EventMap['team-role.created']);
+            name: 'ci',
+            userId: 'u1'
+        });
 
         await expect.poll(() => created.length).toBe(1);
         expect(created[0]).toMatchObject({
             teamId: team.id,
-            roleId: 'r1',
-            eventName: 'team-role.created'
+            secretKeyId: 'k1',
+            eventName: 'secret-key.created'
         });
     });
 });

@@ -13,39 +13,9 @@ const OCTET_STREAM = 'application/octet-stream';
 
 const PREVIEW_CACHE = 'public, max-age=86400';
 
-interface ModelStream {
-    stream: Readable;
-    contentEncoding?: string;
-    negotiatedContentEncoding?: string | null;
-    contentLength?: number;
-    objectName?: string;
-    etag?: string;
-    lastModified?: Date;
-}
-
-// A derived model is addressed by everything it was made from, so its bytes never change.
+// A model's octree sidecar is named after the model it describes, so its bytes never change.
 export const immutableStreamResponse = (stream: Readable): RawResponse =>
     new RawResponse(stream, OCTET_STREAM, 200, { 'cache-control': 'public, max-age=31536000' });
-
-// A GLB is sent as stored. A zstd copy goes out with Content-Encoding only to a client that asked
-// for it; otherwise X-Volt-Resource-Encoding tells the viewer to decode it itself.
-export const modelStreamResponse = (value: ModelStream): RawResponse => {
-    const headers: Record<string, string> = {
-        'cache-control': 'public, max-age=31536000, immutable'
-    };
-
-    if (value.objectName) headers['content-disposition'] = `attachment; filename="${value.objectName}"`;
-    if (value.contentEncoding && value.contentEncoding !== 'identity') headers['x-volt-resource-encoding'] = value.contentEncoding;
-    if (value.negotiatedContentEncoding) {
-        headers['content-encoding'] = value.negotiatedContentEncoding;
-        headers.vary = 'Accept-Encoding';
-    }
-    if ((value.contentLength ?? 0) > 0) headers['content-length'] = String(value.contentLength);
-    if (value.etag) headers.etag = value.etag;
-    if (value.lastModified) headers['last-modified'] = value.lastModified.toUTCString();
-
-    return new RawResponse(value.stream, 'model/gltf-binary', 200, headers);
-};
 
 // A preview is answered 304 when the client holds it already; otherwise as JSON, cached for a day.
 export const previewResponse = (

@@ -47,13 +47,13 @@ const TOUR_SELECT_ANALYSIS_EVENT = 'canvas-analysis-tour:select-first-analysis';
 
 const UNGROUPED_REASON = 'These analyses ran outside a pipeline, so they cannot take new stages.';
 
-// How much the list grows into the settings while a modification is selected.
+// How much the list grows into the settings while a plugin is selected.
 const MODIFIER_LIST_EXTRA = 48;
 
 /*
  * The canvas panel as OVITO's pipeline editor: the pipelines (the draft and every saved run), the
- * selected one's visual elements, modifications and data source over a seam, and the selected item's
- * settings below it. Every pipeline takes new modifications; in a saved run they extend it in place.
+ * selected one's visual elements, plugins and data source over a seam, and the selected item's
+ * settings below it. Every pipeline takes new plugins; in a saved run they extend it in place.
  */
 const ObjectsPanel = ({
     trajectory,
@@ -75,6 +75,7 @@ const ObjectsPanel = ({
         expandSection,
         activeScene,
         onSelectScene,
+        onSelectAnalysis,
         isSceneInActiveScenes,
         addScene,
         removeScene,
@@ -307,6 +308,9 @@ const ObjectsPanel = ({
         setSelectedKey(neighbour && neighbour.id !== stageId ? panelItemKey.stage(neighbour.id) : defaultItemKey(selectedSection));
     }, [defaultItemKey, editableStages, pipelineKey, removeStage, selectedSection]);
 
+    const selectStage = useCallback((stageId: string) => setSelectedKey(panelItemKey.stage(stageId)), []);
+    const toggleSimulationCell = useCallback(() => setShowSimulationCell(!showSimulationCell), [setShowSimulationCell, showSimulationCell]);
+    const reorderStageTo = useCallback((stageId: string, index: number) => reorderStage(stageId, index, pipelineKey), [pipelineKey, reorderStage]);
 
     // List height, remembered per viewer like the panel width.
     const listPanel = useResizable({
@@ -317,7 +321,7 @@ const ObjectsPanel = ({
         growPositive: true,
         storageKey: 'volt:canvas:pipeline-list-size'
     });
-    // A modification's settings sit a little lower than the rest; the remembered size is left alone.
+    // A plugin's settings sit a little lower than the rest; the remembered size is left alone.
     const listHeight = listPanel.size + (isModifierKey(selectedKey) ? MODIFIER_LIST_EXTRA : 0);
 
     const populatedSections = artifactSections.filter((section) => section.timesteps.length > 0);
@@ -344,15 +348,15 @@ const ObjectsPanel = ({
             toneByAnalysisId={toneByAnalysisId}
             selectedKey={selectedKey}
             onSelectKey={setSelectedKey}
-            onSelectScene={onSelectScene}
+            onSelectAnalysis={onSelectAnalysis}
             isSceneInActiveScenes={isSceneInActiveScenes}
             addScene={addSceneInPlace}
             removeScene={removeScene}
             showSimulationCell={showSimulationCell}
-            onToggleSimulationCell={() => setShowSimulationCell(!showSimulationCell)}
+            onToggleSimulationCell={toggleSimulationCell}
             onToggleStage={toggleStage}
             onMoveStage={moveStage}
-            onReorderStage={(stageId, index) => reorderStage(stageId, index, pipelineKey)}
+            onReorderStage={reorderStageTo}
             stageEdits={stageEdits}
             onRemoveStage={deleteStage}
             onDeleteAnalysis={onDeleteAnalysis}
@@ -409,7 +413,7 @@ const ObjectsPanel = ({
                     unavailableReason={selectedSection?.isUngrouped ? UNGROUPED_REASON : undefined}
                     currentTimestep={currentTimestep}
                     canMutateCanvas={canMutateCanvas}
-                    onStageAdded={(stageId) => setSelectedKey(panelItemKey.stage(stageId))}
+                    onStageAdded={selectStage}
                 />
             )}
         </>

@@ -11,6 +11,7 @@ import { pluginRoutes } from '@volt/contracts/modules/plugin/routes';
 import { useCanvasPipelineStore } from '@/modules/canvas/store/canvas-pipeline';
 import { buildPipelineRunSections } from '../../utils/pipeline-run-sections';
 import useCanvasPipelineRuns from '../../hooks/use-canvas-pipeline-runs';
+import useLatestCallback from '../../hooks/use-latest-callback';
 import { toDraftStages } from '../../utils/pipeline-run-restore';
 
 import type { AnalysisSectionData } from '../../utils/sidebar-scene-sections';
@@ -43,6 +44,9 @@ const usePipelineRuns = ({
     const deleteMutation = useMutation(pluginRoutes.deletePipelineRun, {
         invalidates: [analysisRoutes.listByTeamId]
     });
+    // The handlers take runs that keep their identity, so the panel's rows are left alone between renders.
+    const renamePipelineRun = useLatestCallback(renameMutation.run);
+    const deletePipelineRun = useLatestCallback(deleteMutation.run);
 
     const { runs: pipelineRuns } = useCanvasPipelineRuns(trajectoryId);
 
@@ -90,7 +94,7 @@ const usePipelineRuns = ({
         if (!trajectoryId) return;
 
         try {
-            await renameMutation.run({
+            await renamePipelineRun({
                 path: { trajectoryId, pipelineRunId: run._id },
                 body: { name }
             });
@@ -101,7 +105,7 @@ const usePipelineRuns = ({
                 copy: pluginCopy
             });
         }
-    }, [renameMutation, trajectoryId]);
+    }, [renamePipelineRun, trajectoryId]);
 
     const deleteRun = useCallback(async (run: PipelineRun) => {
         if (!trajectoryId) return;
@@ -109,7 +113,7 @@ const usePipelineRuns = ({
         const ownedAnalysisIds = collectOwnedAnalysisIds(run);
 
         await showPromise(
-            deleteMutation.run({
+            deletePipelineRun({
                 path: { trajectoryId, pipelineRunId: run._id }
             }).then(async () => {
                 ownedAnalysisIds.forEach((analysisId) => {
@@ -130,7 +134,7 @@ const usePipelineRuns = ({
                 copy: pluginCopy
             }
         );
-    }, [applyDeletedAnalysisLocally, deleteMutation, trajectoryId]);
+    }, [applyDeletedAnalysisLocally, deletePipelineRun, trajectoryId]);
 
     return {
         runSections,

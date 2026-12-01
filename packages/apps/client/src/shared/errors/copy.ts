@@ -15,7 +15,7 @@ export const appCopy: AppCopy = {
         'Auth::Unauthorized': SIGNED_OUT,
         'Auth::InvalidToken': SIGNED_OUT,
         'RateLimit::TooManyRequests': TOO_MANY_REQUESTS,
-        // Any team-scoped endpoint refuses a role that lacks the permission it needs.
+        // Any team-scoped endpoint refuses a role below the one it needs.
         'RBAC::InsufficientPermissions': 'Your role in this team does not allow this',
         'Request::InvalidId': 'That link does not point to anything',
         'Request::InvalidPagination': 'That page of the list does not exist',

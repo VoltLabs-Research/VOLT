@@ -4,7 +4,7 @@ import { Middleware, RateLimit } from '@pollium/readable/http/middleware';
 import { AuthenticatedController } from '@pollium/readable/auth/guards';
 import { CurrentUser } from '@pollium/readable/auth/params';
 import { teamScoped } from '@modules/team/guards/team-scoped';
-import { Resource } from '@core/constants/resources';
+import { TeamArea } from '@volt/contracts/modules/team/access';
 import clusterService, { CLUSTER_TRANSFER_JOB_PAGE, TEAM_CLUSTER_PAGE } from '@modules/cluster/services/core/ClusterService';
 import clusterRemoteExplorerService from '@modules/cluster/services/remote-explorer/ClusterRemoteExplorerService';
 import clusterRuntimeSettingsService from '@modules/cluster/services/core/ClusterRuntimeSettingsService';
@@ -26,7 +26,7 @@ const PASSWORD_CONFIRMED_LIMIT = {
     window: '15m'
 } as const;
 
-@Middleware(teamScoped(Resource.TEAM))
+@Middleware(teamScoped(TeamArea.Cluster))
 export default class ClusterController extends AuthenticatedController {
     @Route(teamClusterRoutes.list)
     listByTeamId(
@@ -159,6 +159,8 @@ export default class ClusterController extends AuthenticatedController {
         });
     }
 
+    // Browsing the cluster machine's files is for members, not for viewers.
+    @Middleware(teamScoped(TeamArea.Team))
     @Route(teamClusterRoutes.listRemoteExplorerEntries)
     listRemoteExplorerEntries(
         @IdParam('teamId') teamId: string,
@@ -178,6 +180,7 @@ export default class ClusterController extends AuthenticatedController {
         });
     }
 
+    @Middleware(teamScoped(TeamArea.Team))
     @Route(teamClusterRoutes.getRemoteExplorerNode)
     getRemoteExplorerNode(
         @IdParam('teamId') teamId: string,
@@ -197,6 +200,7 @@ export default class ClusterController extends AuthenticatedController {
         });
     }
 
+    @Middleware(teamScoped(TeamArea.Team))
     @Route(teamClusterRoutes.downloadRemoteExplorerObject)
     downloadRemoteExplorerObject(
         @IdParam('teamId') teamId: string,

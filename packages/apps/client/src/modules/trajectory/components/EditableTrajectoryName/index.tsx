@@ -7,16 +7,20 @@ interface EditableTrajectoryNameProps {
     trajectoryId: string;
     name: string;
     className?: string;
-    allowSingleClickPropagation?: boolean;
+    onSingleClick?: () => void;
     readOnly?: boolean;
+    editing?: boolean;
+    onEditingChange?: (isEditing: boolean) => void;
 }
 
 export default function EditableTrajectoryName({
     trajectoryId,
     name,
     className = '',
-    allowSingleClickPropagation = false,
-    readOnly = false
+    onSingleClick,
+    readOnly = false,
+    editing,
+    onEditingChange
 }: EditableTrajectoryNameProps) {
     const user = useCurrentUser();
     const updateTrajectory = useUpdateTrajectory();
@@ -41,7 +45,9 @@ export default function EditableTrajectoryName({
             onSave={handleSave}
             className={className}
             title={name}
-            allowSingleClickPropagation={allowSingleClickPropagation}
+            onSingleClick={onSingleClick}
+            editing={editing}
+            onEditingChange={onEditingChange}
         >
             {name}
         </EditableTag>

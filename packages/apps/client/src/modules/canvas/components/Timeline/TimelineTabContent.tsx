@@ -6,11 +6,12 @@ import PluginAtomsTable from '@/modules/plugin/components/listing/PluginAtomsTab
 import PluginExposureTable from '@/modules/plugin/components/listing/PluginExposureTable';
 import { useSelectedTeamId } from '@/modules/team/hooks/team/use-selected-team';
 
+import { memo } from 'react';
 import type { ComponentProps, ReactNode } from 'react';
 import type { Trajectory } from '@volt/contracts/modules/trajectory/domain';
 
 interface TimelineTabContentProps {
-    activeTab: string;
+    activeTab: string | null;
     activeExposureId?: string;
     trajectory: Trajectory | null | undefined;
     analysisId: string | undefined;
@@ -98,4 +99,4 @@ const TimelineTabContent = ({
     return null;
 };
 
-export default TimelineTabContent;
+export default memo(TimelineTabContent);

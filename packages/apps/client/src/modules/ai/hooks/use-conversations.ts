@@ -4,12 +4,13 @@ import { useQuery } from '@pollium/readable-react/query/useQuery';
 import { aiRoutes } from '@volt/contracts/modules/ai/routes';
 import { aiCopy } from '@/modules/ai/i18n/errors';
 import { useChatSurfaceStore } from '@/modules/ai/store/use-chat-surface-store';
-import useTeamPermissions from '@/modules/team/hooks/team/use-team-permissions';
+import useTeamAccess from '@/modules/team/hooks/team/use-team-access';
 import { useSelectedTeamId } from '@/modules/team/hooks/team/use-selected-team';
 import { ErrorSurface } from '@/shared/contracts/errors';
 import { reportError } from '@/shared/errors/core/report-error';
 import { showPromise } from '@/shared/ui/hooks/toast';
 import type { AIConversation } from '@volt/contracts/modules/ai/domain';
+import { TeamAccess, TeamArea } from '@volt/contracts/modules/team/access';
 
 const TITLE_LENGTH = 80;
 
@@ -23,13 +24,15 @@ const titleOf = (text: string): string => {
 
 const useConversations = () => {
     const teamId = useSelectedTeamId();
-    const { canAccess } = useTeamPermissions();
+    const { can, role, isLoading: isRoleLoading } = useTeamAccess();
     const queueTurn = useChatSurfaceStore((state) => state.queueTurn);
+    const canRead = can(TeamArea.AIConversation, TeamAccess.Read);
     const list = useQuery(
         aiRoutes.listConversations,
         { path: { teamId: teamId ?? undefined }, query: { limit: LIST_LIMIT } },
-        { enabled: Boolean(teamId) }
+        { enabled: Boolean(teamId) && canRead }
     );
+    const canWrite = can(TeamArea.AIConversation, TeamAccess.Write);
 
     // Each refreshes the team's list, the branch above it. A conversation is addressed under the team
     // that owns it, not the team selected now: switching team must not cut it off from its history.
@@ -92,13 +95,16 @@ const useConversations = () => {
     return {
         teamId,
         conversations: list.data?.items ?? [],
-        // A list that waits for a team is not loading.
-        isLoading: Boolean(teamId) && list.data === null && list.error === undefined,
+        // A list that waits for a team, or that the role does not let the user read, is not loading;
+        // one that waits for the role to say so is.
+        isLoading: Boolean(teamId) && (
+            (role === null && isRoleLoading) || (canRead && list.data === null && list.error === undefined)
+        ),
         error: list.error ?? null,
         reload: list.reload,
-        canCreate: canAccess(['ai-conversation:create']),
-        canUpdate: canAccess(['ai-conversation:update']),
-        canDelete: canAccess(['ai-conversation:delete']),
+        canCreate: canWrite,
+        canUpdate: canWrite,
+        canDelete: canWrite,
         isStarting: create.loading,
         start,
         renameConversation,

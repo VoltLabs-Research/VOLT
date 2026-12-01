@@ -7,6 +7,7 @@ import Team from '@modules/team/models/Team';
 import teamInvitationService from '@modules/team/services/TeamInvitationService';
 import teamService from '@modules/team/services/TeamService';
 import { addMember, createTeam, createUser } from '@tests/fixtures';
+import { TeamRole } from '@volt/contracts/modules/team/access';
 
 // The groups in each module's events/ are found by discovery and named after the domain they hear, so
 // team/events/UserEvents.ts hears 'user.deleted'.
@@ -97,7 +98,7 @@ describe('domain events', () => {
         const owner = await createUser();
         const team = await createTeam(owner.id);
         const user = await signUp();
-        const invitation = await teamInvitationService.send(team.id, owner.id, { email: user.email });
+        const invitation = await teamInvitationService.send(team.id, owner.id, TeamRole.Owner, { email: user.email });
 
         await teamInvitationService.accept(invitation.id, user.id);
 

@@ -7,6 +7,7 @@ import { scriptedModel, textStep } from '@modules/ai/tests/harness';
 import teamService from '@modules/team/services/TeamService';
 import { browserRealtime } from '@shared/realtime/browser-channel';
 import { AIProvider } from '@volt/contracts/modules/ai/domain';
+import { TeamRole } from '@volt/contracts/modules/team/access';
 import { AI_CHAT_EVENTS } from '@volt/contracts/modules/ai/socket';
 import type { ChatChunkFrame, ChatJoined, ChatSavedFrame } from '@volt/contracts/modules/ai/socket';
 import { collect, member, useBrowserChannel } from '@tests/browser-channel';
@@ -16,7 +17,7 @@ const { connect } = useBrowserChannel();
 describe('AIChatGateway', () => {
     test('joins an AI conversation and streams its reply to it', async () => {
         const { user, team, token } = await member();
-        vi.spyOn(teamService, 'getMyPermissions').mockResolvedValue({ permissions: ['*'] } as Awaited<ReturnType<typeof teamService.getMyPermissions>>);
+        vi.spyOn(teamService, 'roleOf').mockResolvedValue(TeamRole.Owner);
         vi.spyOn(modelResolver, 'resolve').mockResolvedValue({
             model: scriptedModel([textStep('Hello there.')]),
             provider: AIProvider.OpenAI,
@@ -51,7 +52,7 @@ describe('AIChatGateway', () => {
 
     test('asks the tab driving a conversation to run a browser tool, and gives up after the timeout', async () => {
         const { user, team, token } = await member();
-        vi.spyOn(teamService, 'getMyPermissions').mockResolvedValue({ permissions: ['*'] } as Awaited<ReturnType<typeof teamService.getMyPermissions>>);
+        vi.spyOn(teamService, 'roleOf').mockResolvedValue(TeamRole.Owner);
         const conversation = await conversationService.create({
             teamId: team.id,
             userId: user.id

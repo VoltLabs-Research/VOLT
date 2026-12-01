@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { memo, useMemo, useRef, useState } from 'react';
 import type { DragEvent } from 'react';
 import { Button, Separator } from '@heroui/react';
 import { ChevronDown, ChevronUp, Trash2 } from 'lucide-react';
@@ -55,7 +55,8 @@ export interface PipelineContentsProps {
     toneByAnalysisId?: Map<string, AnalysisActivityTone>;
     selectedKey: string;
     onSelectKey: (key: string) => void;
-    onSelectScene: (scene: SceneObjectType, analysis?: Analysis) => void;
+    // Picking an analysis's row makes it current; no row's title changes what the scene shows.
+    onSelectAnalysis: (analysis: Analysis) => void;
     isSceneInActiveScenes: (scene: SceneObjectType) => boolean;
     addScene: (scene: SceneObjectType) => void;
     removeScene: (scene: SceneObjectType) => void;
@@ -80,7 +81,7 @@ const canToggleStage = (stage: PipelineStage): boolean =>
     stage.type === 'color-coding' || stage.type === 'expression-select' || Boolean(stage.executed);
 
 interface VisualRowsProps extends Pick<PipelineContentsProps,
-    'pluginsById' | 'selectedKey' | 'onSelectKey' | 'onSelectScene' | 'isSceneInActiveScenes' | 'addScene' | 'removeScene' | 'onRetryLoadExposures'> {
+    'pluginsById' | 'selectedKey' | 'onSelectKey' | 'isSceneInActiveScenes' | 'addScene' | 'removeScene' | 'onRetryLoadExposures'> {
     section: AnalysisSectionData;
     status?: CanvasAnalysisStatus;
     firstExposureTourTargetId?: string;
@@ -93,7 +94,6 @@ const AnalysisVisualRows = ({
     pluginsById,
     selectedKey,
     onSelectKey,
-    onSelectScene,
     isSceneInActiveScenes,
     addScene,
     removeScene,
@@ -167,10 +167,7 @@ const AnalysisVisualRows = ({
                             ariaLabel: `${isInScene ? 'Remove' : 'Add'} ${exposure.name} ${isInScene ? 'from' : 'to'} the scene`,
                             onChange: (next) => (next ? addScene(scene) : removeScene(scene))
                         }}
-                        onSelect={() => {
-                            onSelectKey(itemKey);
-                            onSelectScene(scene, analysis);
-                        }}
+                        onSelect={() => onSelectKey(itemKey)}
                         menuOptions={menuOptions}
                         tourTargetId={key === firstExposureKey ? firstExposureTourTargetId : undefined}
                     />
@@ -231,7 +228,7 @@ const PipelineContents = ({
     toneByAnalysisId,
     selectedKey,
     onSelectKey,
-    onSelectScene,
+    onSelectAnalysis,
     isSceneInActiveScenes,
     addScene,
     removeScene,
@@ -289,12 +286,12 @@ const PipelineContents = ({
     const selectedStage = editableStages.find((stage) => panelItemKey.stage(stage.id) === selectedKey);
     const selectedIndex = selectedStage ? editableStages.indexOf(selectedStage) : -1;
     const savedRows = section?.rows ?? [];
-    const hasModifications = savedRows.length > 0 || editableStages.length > 0;
+    const hasPlugins = savedRows.length > 0 || editableStages.length > 0;
 
     const selectAnalysis = (analysisSection: AnalysisSectionData) => {
         onSelectKey(panelItemKey.analysis(analysisSection.analysis._id));
         if (!analysisSection.isCurrentAnalysis) {
-            onSelectScene(TRAJECTORY_SCENE, analysisSection.analysis);
+            onSelectAnalysis(analysisSection.analysis);
         }
     };
 
@@ -351,11 +348,7 @@ const PipelineContents = ({
                             ariaLabel: `${isTrajectoryInScene ? 'Remove' : 'Add'} the trajectory ${isTrajectoryInScene ? 'from' : 'to'} the scene`,
                             onChange: (next) => (next ? addScene(TRAJECTORY_SCENE) : removeScene(TRAJECTORY_SCENE))
                         }}
-                        onSelect={() => {
-                            // Like a model's row, the trajectory's shows it, keeping the current analysis.
-                            onSelectKey(panelItemKey.trajectory);
-                            onSelectScene(TRAJECTORY_SCENE, analysisSections.find((candidate) => candidate.isCurrentAnalysis)?.analysis);
-                        }}
+                        onSelect={() => onSelectKey(panelItemKey.trajectory)}
                     />
                     <PanelRow
                         id='canvas-visual-simulation-cell'
@@ -376,7 +369,6 @@ const PipelineContents = ({
                             pluginsById={pluginsById}
                             selectedKey={selectedKey}
                             onSelectKey={onSelectKey}
-                            onSelectScene={onSelectScene}
                             isSceneInActiveScenes={isSceneInActiveScenes}
                             addScene={addScene}
                             removeScene={removeScene}
@@ -386,9 +378,9 @@ const PipelineContents = ({
                     ))}
                 </div>
 
-                <PanelGroupLabel>Modifications</PanelGroupLabel>
-                {!hasModifications && (
-                    <span className='px-2.5 py-1.5 text-xs text-muted'>No modifications yet. Add one above.</span>
+                <PanelGroupLabel>Plugins</PanelGroupLabel>
+                {!hasPlugins && (
+                    <span className='px-2.5 py-1.5 text-xs text-muted'>No plugins yet. Add one above.</span>
                 )}
                 {[...editableStages].reverse().map((stage) => {
                     const label = describeDraftStage(stage, pluginNameById);
@@ -419,7 +411,7 @@ const PipelineContents = ({
             </Scrollable>
 
             {/* Only stages this pipeline can still edit move or go; what ran is a record. */}
-            <div className='flex shrink-0 flex-col gap-0.5' role='toolbar' aria-orientation='vertical' aria-label='Modification actions'>
+            <div className='flex shrink-0 flex-col gap-0.5' role='toolbar' aria-orientation='vertical' aria-label='Plugin actions'>
                 <Button
                     variant='ghost'
                     size='sm'
@@ -427,7 +419,7 @@ const PipelineContents = ({
                     className='size-7 min-w-7 rounded-full'
                     isDisabled={!selectedStage || !canMutateCanvas}
                     onPress={() => selectedStage && onRemoveStage(selectedStage.id)}
-                    aria-label='Delete modification'
+                    aria-label='Delete plugin'
                 >
                     <Trash2 size={13} aria-hidden='true' />
                 </Button>
@@ -439,7 +431,7 @@ const PipelineContents = ({
                     className='size-7 min-w-7 rounded-full'
                     isDisabled={!selectedStage || !canMutateCanvas || selectedIndex === editableStages.length - 1}
                     onPress={() => selectedStage && onMoveStage(selectedStage.id, 1)}
-                    aria-label='Move modification up'
+                    aria-label='Move plugin up'
                 >
                     <ChevronUp size={13} aria-hidden='true' />
                 </Button>
@@ -450,7 +442,7 @@ const PipelineContents = ({
                     className='size-7 min-w-7 rounded-full'
                     isDisabled={!selectedStage || !canMutateCanvas || selectedIndex <= 0}
                     onPress={() => selectedStage && onMoveStage(selectedStage.id, -1)}
-                    aria-label='Move modification down'
+                    aria-label='Move plugin down'
                 >
                     <ChevronDown size={13} aria-hidden='true' />
                 </Button>
@@ -459,4 +451,4 @@ const PipelineContents = ({
     );
 };
 
-export default PipelineContents;
+export default memo(PipelineContents);

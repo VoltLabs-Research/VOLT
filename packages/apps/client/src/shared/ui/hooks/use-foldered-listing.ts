@@ -60,6 +60,7 @@ interface UseFolderedListingReturn<TFolder extends FolderBreadcrumbEntity, TRow 
     listMoveFolders: (folderId: string | null) => Promise<TFolder[]>;
     navigateToFolder: (folderId: string | null) => void;
     openFolder: (folderId: string) => void;
+    renameFolder: (folderId: string, title: string) => Promise<void>;
     renamingFolder: TFolder | null;
 };
 
@@ -172,19 +173,23 @@ const useFolderedListing = <
         setRenamingFolder(null);
     }, []);
 
+    const renameFolder = useCallback(async (folderId: string, title: string) => {
+        await showPromise(
+            updateFolder.run({ path: { folderId }, body: { title } }),
+            { ...renameFolderToast, copy }
+        );
+
+        setFolderRefreshKey((previousValue) => previousValue + 1);
+    }, [copy, renameFolderToast, updateFolder]);
+
     const handleRenameFolderSubmit = useCallback(async (title: string) => {
         if (!renamingFolder) {
             return;
         }
 
-        await showPromise(
-            updateFolder.run({ path: { folderId: renamingFolder._id }, body: { title } }),
-            { ...renameFolderToast, copy }
-        );
-
-        setFolderRefreshKey((previousValue) => previousValue + 1);
+        await renameFolder(renamingFolder._id, title);
         handleRenameFolderClose();
-    }, [copy, handleRenameFolderClose, renameFolderToast, renamingFolder, updateFolder]);
+    }, [handleRenameFolderClose, renameFolder, renamingFolder]);
 
     const handleDeleteFolder = useCallback(async (folder: TFolder) => {
         const confirmConfig = getDeleteFolderConfirm(folder);
@@ -245,6 +250,7 @@ const useFolderedListing = <
         listMoveFolders,
         navigateToFolder,
         openFolder,
+        renameFolder,
         renamingFolder
     };
 };

@@ -1,3 +1,5 @@
+import type { TeamAccessRequirement } from '@/modules/team/utils/team/team-access';
+
 // What a page says about itself in the meta.ts beside it: readable-react's PageMeta in VOLT's shape.
 
 export enum DashboardNavigationSection {
@@ -11,7 +13,6 @@ export enum DashboardNavigationIconKey {
     Dashboard = 'dashboard',
     MyTeam = 'my-team',
     Notebooks = 'notebooks',
-    ManageRoles = 'manage-roles',
     Whiteboards = 'whiteboards',
 
     SettingsGeneral = 'settings-general',
@@ -19,11 +20,6 @@ export enum DashboardNavigationIconKey {
     SettingsIntegrations = 'settings-integrations',
     SettingsSessions = 'settings-sessions',
     SecretKeys = 'secret-keys'
-};
-
-export enum RoutePermissionMode {
-    Any = 'any',
-    All = 'all'
 };
 
 // What shows while a page outside the dashboard loads; a dashboard page has the dashboard's own.
@@ -38,7 +34,7 @@ export interface PageNavigation {
     // Its place in the section.
     order: number;
     icon?: DashboardNavigationIconKey;
-    // Shown on the entry, which stays disabled, to a user without the page's permissions.
+    // Shown on the entry, which stays disabled, to a user whose role does not open the page.
     disabledReason?: string;
 };
 
@@ -46,9 +42,8 @@ declare module '@pollium/readable-react/pages/meta' {
     interface PageMeta {
         title?: string;
         nav?: PageNavigation;
-        // The team permissions the page needs; any of them unless permissionMode is All.
-        permissions?: string[];
-        permissionMode?: RoutePermissionMode;
+        // What the page needs of the user's team role: every one of these must be met.
+        access?: TeamAccessRequirement[];
         // What the page needs is on a machine: clusters that reach their server. A backend running
         // in this browser's tab has none, so the page is not offered there.
         requiresMachine?: boolean;

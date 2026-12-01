@@ -4,7 +4,7 @@ import { Middleware } from '@pollium/readable/http/middleware';
 import { AuthenticatedController } from '@pollium/readable/auth/guards';
 import { CurrentUser } from '@pollium/readable/auth/params';
 import { teamScoped } from '@modules/team/guards/team-scoped';
-import { Resource } from '@core/constants/resources';
+import { TeamArea } from '@volt/contracts/modules/team/access';
 import scriptingService, { SCRIPTING_NOTEBOOK_PAGE } from '@modules/scripting/services/ScriptingService';
 import scriptingSessionService from '@modules/scripting/services/ScriptingSessionService';
 import notebookKernelService from '@modules/scripting/services/NotebookKernelService';
@@ -28,7 +28,7 @@ const notebookDocument = (input: unknown): IValidation<unknown> => ({
     data: input
 });
 
-@Middleware(teamScoped(Resource.SCRIPTING))
+@Middleware(teamScoped(TeamArea.Scripting))
 export default class ScriptingController extends AuthenticatedController {
     @Route(scriptingRoutes.listNotebooks)
     listNotebooks(

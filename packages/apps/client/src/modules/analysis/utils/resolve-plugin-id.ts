@@ -1,8 +1,7 @@
-import type { Analysis } from '@volt/contracts/modules/analysis/domain';
+import type { Analysis, AnalysisRecord } from '@volt/contracts/modules/analysis/domain';
 
-export const resolveAnalysisPluginId = (analysis: Analysis): string => {
-    const plugin = analysis.plugin as string | { _id?: string } | undefined;
-
-    if (typeof plugin === 'string') return plugin;
-    return plugin?._id ?? '';
+// A list row carries its plugin loaded; a single analysis, and global search, only its id.
+export const resolveAnalysisPluginId = (analysis: Pick<Analysis | AnalysisRecord, 'plugin'>): string => {
+    const { plugin } = analysis;
+    return typeof plugin === 'string' ? plugin : plugin._id;
 };

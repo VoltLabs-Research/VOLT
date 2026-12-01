@@ -1,6 +1,5 @@
 import { eventBus } from '@pollium/readable/events/EventBus';
 import TeamMember from '@modules/team/models/TeamMember';
-import TeamRole from '@modules/team/models/TeamRole';
 import teamRoomPresenceService from '@modules/team/services/team-member/TeamRoomPresenceService';
 import teamMembershipService from '@modules/team/services/team/TeamMembershipService';
 import { resolvePublicFileUrl } from '@shared/services/FilesystemStorageService';
@@ -10,7 +9,9 @@ import analysisMemberContentCounter from '@modules/analysis/services/AnalysisMem
 import trajectoryMemberContentCounter from '@modules/trajectory/services/TrajectoryMemberContentCounter';
 import whiteboardMemberContentCounter from '@modules/whiteboards/services/WhiteboardMemberContentCounter';
 import type { UpdateTeamMemberInput } from '@volt/contracts/modules/team/http';
-import { TeamMemberErrors, TeamRoleErrors } from '@volt/contracts/modules/team/errors';
+import { TeamErrors, TeamMemberErrors } from '@volt/contracts/modules/team/errors';
+import { TeamRole } from '@volt/contracts/modules/team/access';
+import { assertCanGrantTeamRole, assertCanManageTeamMember } from '@modules/team/services/team/team-role-grants';
 
 export const TEAM_MEMBER_PAGE = {
     defaultLimit: 100,
@@ -31,10 +32,7 @@ class TeamMemberService{
             where: { team: teamId },
             skip: page.offset,
             take: page.limit,
-            relations: {
-                roleRef: true,
-                userRef: true
-            }
+            relations: { userRef: true }
         });
 
         const userIds = members.map((member) => member.user);
@@ -48,7 +46,7 @@ class TeamMemberService{
         const onlineUserIdSet = new Set(onlineUserIds);
 
         const data = members.map((member) => {
-            const { roleRef, userRef } = member;
+            const { userRef } = member;
 
             return {
                 _id: member.id,
@@ -65,14 +63,7 @@ class TeamMemberService{
                         isOnline: onlineUserIdSet.has(member.user),
                         lastSeenAt: userRef.lastSeenAt
                     },
-                role: !roleRef
-                    ? member.role
-                    : {
-                        _id: roleRef.id,
-                        name: roleRef.name,
-                        permissions: roleRef.permissions ?? [],
-                        isSystem: roleRef.isSystem
-                    },
+                role: member.role,
                 joinedAt: member.joinedAt,
                 createdAt: member.createdAt,
                 updatedAt: member.updatedAt,
@@ -85,7 +76,7 @@ class TeamMemberService{
         return paginate([data, total], page);
     }
 
-    // A member, and the role they are given, are reached only through the team they belong to.
+    // A member is reached only through the team they belong to.
     async getById(teamId: string, teamMemberId: string): Promise<TeamMember>{
         const member = await TeamMember.findOneBy({
             id: teamMemberId,
@@ -97,19 +88,27 @@ class TeamMemberService{
         return member;
     }
 
-    async updateById(teamId: string, teamMemberId: string, data: UpdateTeamMemberInput): Promise<TeamMember>{
+    async updateById(teamId: string, teamMemberId: string, actorRole: TeamRole, data: UpdateTeamMemberInput): Promise<TeamMember>{
         const member = await this.getById(teamId, teamMemberId);
-        if(data.role !== undefined && !await TeamRole.existsBy({
-            id: data.role,
-            team: teamId
-        })){
-            throw TeamRoleErrors.NotFound();
+        assertCanManageTeamMember(actorRole, member.role);
+        assertCanGrantTeamRole(actorRole, data.role);
+
+        if(member.role === TeamRole.Owner && data.role !== TeamRole.Owner){
+            const owners = await TeamMember.countBy({
+                team: teamId,
+                role: TeamRole.Owner
+            });
+            if(owners <= 1){
+                throw TeamErrors.LastOwner();
+            }
         }
-        return Object.assign(member, data).save();
+
+        return Object.assign(member, { role: data.role }).save();
     }
 
-    async deleteById(teamId: string, teamMemberId: string): Promise<void>{
-        await this.getById(teamId, teamMemberId);
+    async deleteById(teamId: string, teamMemberId: string, actorRole: TeamRole): Promise<void>{
+        const teamMember = await this.getById(teamId, teamMemberId);
+        assertCanManageTeamMember(actorRole, teamMember.role);
         await teamMembershipService.removeMemberFromTeam(teamMemberId, teamId);
         eventBus.emit('team-member.deleted', {
             teamMemberId,

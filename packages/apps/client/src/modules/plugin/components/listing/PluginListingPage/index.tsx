@@ -1,7 +1,8 @@
 import PluginExposureTable from '@/modules/plugin/components/listing/PluginExposureTable';
-import { PluginSelect } from '@/modules/plugin/components/plugin/PluginSelect';
 import { useSelectedTeam } from '@/modules/team/hooks/team/use-selected-team';
-import useTrajectorySelector from '@/modules/trajectory/hooks/trajectory/use-trajectory-selector';
+import TrajectoryPicker from '@/modules/trajectory/components/TrajectoryPicker';
+import { useQuery } from '@pollium/readable-react/query/useQuery';
+import { trajectoryRoutes } from '@volt/contracts/modules/trajectory/routes';
 import { useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 
@@ -18,12 +19,10 @@ const PluginListingPage = () => {
 
     const navigate = useNavigate();
     const team = useSelectedTeam()!;
-    const { options, isLoading, loadMore } = useTrajectorySelector({
-        allowEmpty: true,
-        emptyLabel: 'All Trajectories'
-    });
+    // Names the picked trajectory on the picker, which lists them only while it is open.
+    const trajectoryQuery = useQuery(trajectoryRoutes.get, trajectoryId ? { path: { trajectoryId } } : null);
 
-    const handleTrajectorySelect = useCallback((value: string) => {
+    const handleTrajectorySelect = useCallback((value: string | null) => {
         if(!exposureId && !exposureName){
             return;
         }
@@ -46,14 +45,10 @@ const PluginListingPage = () => {
             teamId={team._id}
             showTrajectoryColumn={!trajectoryId}
             headerActions={
-                <PluginSelect
-                    options={options}
+                <TrajectoryPicker
                     value={trajectoryId ?? null}
+                    valueLabel={trajectoryQuery.data?._id === trajectoryId ? trajectoryQuery.data?.name : undefined}
                     onChange={handleTrajectorySelect}
-                    placeholder='All Trajectories'
-                    ariaLabel='Trajectory'
-                    isPending={isLoading}
-                    onScrollEnd={loadMore}
                 />
             }
         />

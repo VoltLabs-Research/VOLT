@@ -1,15 +1,12 @@
 import { eventBus } from '@pollium/readable/events/EventBus';
-import { Action } from '@core/constants/permissions';
-import { Resource } from '@core/constants/resources';
-import { SystemRoleNames, SystemRoles } from '@core/constants/system-roles';
 import Team from '@modules/team/models/Team';
 import TeamMember from '@modules/team/models/TeamMember';
-import TeamRole from '@modules/team/models/TeamRole';
 import teamMembershipService from '@modules/team/services/team/TeamMembershipService';
 import { addTeamToUser } from '@modules/team/services/team/user-team-links';
 import deploymentSettingsService from '@modules/system/services/DeploymentSettingsService';
 import { In } from 'typeorm';
 import type { FindOptionsWhere } from 'typeorm';
+import { TeamAccess, TeamArea, TeamRole, canAccessTeamArea, requiredTeamRole } from '@volt/contracts/modules/team/access';
 import type {
     CreateTeamInput,
     UpdateTeamInput
@@ -18,8 +15,6 @@ import { RbacErrors, TeamErrors } from '@volt/contracts/modules/team/errors';
 
 const INVITE_CODE_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
 const INVITE_CODE_LENGTH = 5;
-const MANAGE_INVITE_CODES_MESSAGE = 'You do not have permission to manage invite codes';
-const MANAGE_INVITE_CODES_PERMISSION = `${Resource.TEAM_INVITATION}:${Action.CREATE}`;
 
 const generateCode = (): string => {
     let code = '';
@@ -42,21 +37,10 @@ class TeamService{
                 owner: userId
             }));
 
-            const roleIdsByName = new Map<string, string>();
-            for(const definition of Object.values(SystemRoles)){
-                const role = await manager.save(manager.create(TeamRole, {
-                    team: createdTeam.id,
-                    name: definition.name,
-                    permissions: definition.permissions,
-                    isSystem: definition.isSystem
-                }));
-                roleIdsByName.set(definition.name, role.id);
-            }
-
             await manager.save(manager.create(TeamMember, {
                 user: userId,
                 team: createdTeam.id,
-                role: roleIdsByName.get(SystemRoleNames.OWNER),
+                role: TeamRole.Owner,
                 joinedAt: new Date()
             }));
 
@@ -150,18 +134,20 @@ class TeamService{
         await Team.update({ id: teamId }, { inviteCode: null });
     }
 
-    async getMyPermissions(teamId: string, userId: string): Promise<{ permissions: string[] }>{
+    // The user's role in the team, or null when they are not a member of it.
+    async roleOf(teamId: string, userId: string): Promise<TeamRole | null>{
         const member = await TeamMember.findOne({
             where: {
                 team: teamId,
                 user: userId
             },
-            relations: { roleRef: true }
+            select: {
+                id: true,
+                role: true
+            }
         });
-        const role = member?.roleRef;
-        const systemPermissions = role?.isSystem ? SystemRoles[role.name]?.permissions : undefined;
 
-        return { permissions: Array.from(new Set(systemPermissions ?? role?.permissions ?? [])) };
+        return member?.role ?? null;
     }
 
     async leave(teamId: string, userId: string): Promise<void>{
@@ -194,7 +180,7 @@ class TeamService{
         }
 
         // An invite code is shared openly, so it lets people in as members, never as owners.
-        await teamMembershipService.addMemberToTeam(userId, team.id, SystemRoleNames.MEMBER);
+        await teamMembershipService.addMemberToTeam(userId, team.id, TeamRole.Member);
 
         return {
             teamId: team.id
@@ -231,22 +217,14 @@ class TeamService{
         };
     }
 
+    // An invite code is an open invitation, so whoever may send invitations may manage it.
     async #canManageInviteCodes(teamId: string, userId: string): Promise<boolean>{
-        const member = await TeamMember.findOne({
-            where: {
-                team: teamId,
-                user: userId
-            },
-            relations: { roleRef: true }
-        });
-        const permissions = member?.roleRef?.permissions ?? [];
-
-        return permissions.includes('*') || permissions.includes(MANAGE_INVITE_CODES_PERMISSION);
+        return canAccessTeamArea(await this.roleOf(teamId, userId), TeamArea.TeamInvitation, TeamAccess.Write);
     }
 
     async #assertCanManageInviteCodes(teamId: string, userId: string): Promise<void>{
         if(!await this.#canManageInviteCodes(teamId, userId)){
-            throw RbacErrors.InsufficientPermissions(MANAGE_INVITE_CODES_PERMISSION);
+            throw RbacErrors.InsufficientPermissions(requiredTeamRole(TeamArea.TeamInvitation, TeamAccess.Write));
         }
     }
 }

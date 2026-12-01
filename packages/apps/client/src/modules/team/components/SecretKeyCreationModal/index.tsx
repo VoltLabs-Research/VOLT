@@ -11,26 +11,28 @@ import { secretKeyRoutes } from '@volt/contracts/modules/team/routes';
 import { useForm } from '@pollium/readable-react/forms/useForm';
 import { sileo } from 'sileo';
 import { useSelectedTeam } from '@/modules/team/hooks/team/use-selected-team';
-import useTeamRoleData from '@/modules/team/hooks/role/use-team-role-data';
+import useTeamAccess from '@/modules/team/hooks/team/use-team-access';
+import { grantableTeamRoleOptions } from '@/modules/team/utils/team/role-options';
+import { TeamRole } from '@volt/contracts/modules/team/access';
 import { useState } from 'react';
 
 const SECRET_KEY_CREATION_FORM_ID = 'secret-key-creation-form';
 
 export const SecretKeyCreationModal = () => {
     const selectedTeam = useSelectedTeam();
-    const { roles } = useTeamRoleData({ teamId: selectedTeam?._id });
+    const { role: actorRole } = useTeamAccess();
 
     const [generatedKey, setGeneratedKey] = useState<string | null>(null);
     const [hasConfirmedCopy, setHasConfirmedCopy] = useState(false);
 
-    // On the keys' branch, so a created key refreshes the list behind the modal.
+    // On the keys' branch, so a created key refreshes the list behind the modal. A key starts
+    // with the lowest role: what it may do is widened on purpose, never by default.
     const form = useForm(secretKeyRoutes.create, {
-        initial: { name: '', roleId: '' },
+        initial: { name: '', role: TeamRole.Viewer },
         path: { teamId: selectedTeam?._id },
         copy: secretKeyCopy,
-        validate: ({ name, roleId }) => fieldChecks({
-            name: !name.trim() && 'Name is required',
-            roleId: !roleId && 'Role is required'
+        validate: ({ name }) => fieldChecks({
+            name: !name.trim() && 'Name is required'
         }),
         onDone: (result) => {
             sileo.success({ title: 'Secret key created successfully' });
@@ -52,10 +54,8 @@ export const SecretKeyCreationModal = () => {
         resetModal(SECRET_KEY_CREATION_MODAL_ID, resetState);
     };
 
-    const roleOptions = roles.map((role) => ({
-        title: role.name,
-        value: role._id
-    }));
+    // A key acts with its role, so it gets no role above its creator's.
+    const roleOptions = grantableTeamRoleOptions(actorRole);
 
     return (
         <Modal
@@ -119,12 +119,12 @@ export const SecretKeyCreationModal = () => {
                             placeholder='e.g., Production API Key'
                         />
                         <FormField
-                            {...form.field('roleId')}
+                            {...form.field('role')}
                             fieldType='select'
                             variant='inline'
                             label='Role'
                             options={roleOptions}
-                            placeholder={roleOptions.length ? 'Select a role...' : 'No roles for selected team'}
+                            placeholder='Select a role...'
                         />
                         {form.submitError && (
                             <p className='rounded-xl bg-danger-soft px-4 py-3 text-sm text-danger-soft-foreground' role='alert'>

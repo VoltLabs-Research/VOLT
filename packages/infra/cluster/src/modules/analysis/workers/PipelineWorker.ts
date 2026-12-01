@@ -8,6 +8,9 @@ import { getWorkflowRuntime } from '@modules/analysis/services/workflow/Workflow
 import { getDumpTransformService } from '@modules/analysis/services/dump-transform';
 import { getPipelineSharedExposureStore } from '@modules/analysis/services/PipelineSharedExposureStore';
 import { getObjectStore } from '@shared/storage/ClusterObjectStore';
+import { getDaemonStateStore } from '@shared/persistence/DaemonStateStore';
+import type { DaemonStateStore } from '@shared/persistence/DaemonStateStore';
+import type { QueueJobHandle } from '@shared/queues/queue-job-handle';
 
 import { BaseWorker } from '@shared/queues/BaseWorker';
 import { QueueService, getQueueService } from '@shared/queues/QueueService';
@@ -38,7 +41,8 @@ export class PipelineWorker extends BaseWorker<PipelineQueueJobPayload> {
         private readonly workflowRuntime: WorkflowRuntime,
         private readonly dumpTransformService: DumpTransformService,
         private readonly pipelineSharedExposureStore: PipelineSharedExposureStore,
-        private readonly objectStore: ClusterObjectStore
+        private readonly objectStore: ClusterObjectStore,
+        private readonly stateStore: DaemonStateStore
     ) {
         super({
             queueService,
@@ -46,7 +50,7 @@ export class PipelineWorker extends BaseWorker<PipelineQueueJobPayload> {
         });
     }
 
-    protected async process(payload: PipelineQueueJobPayload): Promise<void> {
+    protected async process(payload: PipelineQueueJobPayload, job: QueueJobHandle<PipelineQueueJobPayload>): Promise<void> {
         await processPipelineJob(payload, {
             analysisDataStore: this.analysisDataStore,
             analysisEnvironment: this.analysisEnvironment,
@@ -55,12 +59,14 @@ export class PipelineWorker extends BaseWorker<PipelineQueueJobPayload> {
             workflowRuntime: this.workflowRuntime,
             dumpTransformService: this.dumpTransformService,
             pipelineSharedExposureStore: this.pipelineSharedExposureStore,
-            objectStore: this.objectStore
-        });
+            objectStore: this.objectStore,
+            stateStore: this.stateStore
+        }, job.signal);
     }
 
     protected async failed(payload: PipelineQueueJobPayload, reason: string): Promise<void> {
-        await Promise.all(pipelineAnalysisReportsOf(payload).map((report) => this.daemonJobReporter.reportAnalysisFailed({
+        const reports = await pipelineAnalysisReportsOf(payload, this.stateStore);
+        await Promise.all(reports.map((report) => this.daemonJobReporter.reportAnalysisFailed({
             ...report,
             error: reason
         })));
@@ -72,5 +78,5 @@ export const pipelineWorker: WorkerBinding = {
     scope: 'compute',
     concurrencyKey: 'analysis',
     tracksConcurrencyWhileRunning: true,
-    resolve: singleton((): PipelineWorker => new PipelineWorker(getQueueService(), getQueueScopeLimitsRegistry(), getAnalysisDataStore(), getAnalysisEnvironment(), getArtifactUploadQueue(), getDaemonJobReporter(), getWorkflowRuntime(), getDumpTransformService(), getPipelineSharedExposureStore(), getObjectStore()))
+    resolve: singleton((): PipelineWorker => new PipelineWorker(getQueueService(), getQueueScopeLimitsRegistry(), getAnalysisDataStore(), getAnalysisEnvironment(), getArtifactUploadQueue(), getDaemonJobReporter(), getWorkflowRuntime(), getDumpTransformService(), getPipelineSharedExposureStore(), getObjectStore(), getDaemonStateStore()))
 };

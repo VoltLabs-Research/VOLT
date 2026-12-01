@@ -8,6 +8,7 @@ import { authRoutes } from '@volt/contracts/modules/auth/routes';
 import { sessionRoutes } from '@volt/contracts/modules/session/routes';
 import { secretKeyRoutes, teamRoutes } from '@volt/contracts/modules/team/routes';
 import { bearer, createSecretKey, createTeam, createUser } from '@tests/fixtures';
+import { TeamRole } from '@volt/contracts/modules/team/access';
 
 const credentials = {
     email: 'ada@example.test',
@@ -157,7 +158,14 @@ describe('authentication', () => {
         expectError(await request(ctx.app, teamRoutes.getById, {
             headers: bearer(viewerKey),
             params: { teamId: team.id }
-        }), 403, 'RBAC::InsufficientPermissions:team:read');
+        }), 403, 'RBAC::InsufficientPermissions:member');
+
+        // The key speaks with its own role, below its Owner creator's.
+        const role = await request(ctx.app, teamRoutes.getMyRole, {
+            headers: bearer(viewerKey),
+            params: { teamId: team.id }
+        });
+        expect(role.json()).toEqual({ data: { role: TeamRole.Viewer } });
     });
 
     test('refuses a revoked secret key', async () => {

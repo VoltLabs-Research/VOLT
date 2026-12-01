@@ -1,15 +1,47 @@
 import { useEditorStore } from '@/modules/canvas/store/editor';
 
-import { SkipBack, Rewind, ChevronLeft, Play, ChevronRight, FastForward, SkipForward, Pause, Square } from 'lucide-react';
-import { useCallback, useMemo } from 'react';
+import { SkipBack, ChevronLeft, Play, ChevronRight, SkipForward, Pause, Square } from 'lucide-react';
+import { memo, useCallback, useLayoutEffect, useMemo, useRef } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { Button, Tooltip } from '@heroui/react';
+
+import type { LucideIcon } from 'lucide-react';
+import type { RefObject } from 'react';
 
 interface TransportControlsProps {
     trajectoryId?: string;
 }
 
 const ICON_STYLE = { width: 13, height: 13 };
+const GLYPH_POP: Keyframe[] = [{ opacity: 0, transform: 'scale(0.5)' }, { opacity: 1, transform: 'none' }];
+const GLYPH_POP_TIMING: KeyframeAnimationOptions = { duration: 300, easing: 'cubic-bezier(0.34, 1.36, 0.64, 1)' };
+
+interface TransportButtonProps {
+    action: string;
+    Icon: LucideIcon;
+    label: string;
+    onPress: () => void;
+    glyphRef?: RefObject<SVGSVGElement | null>;
+}
+
+// Memoized with stable handlers, so playback, which changes the timestep every frame, leaves the buttons alone.
+// A press gives more than HeroUI's 0.97.
+const TransportButton = memo(({ action, Icon, label, onPress, glyphRef }: TransportButtonProps) => (
+    <Tooltip>
+        <Button
+            variant='ghost'
+            size='sm'
+            isIconOnly
+            aria-label={label}
+            data-transport-action={action}
+            className='data-[pressed=true]:scale-[0.88]'
+            onPress={onPress}
+        >
+            <Icon ref={glyphRef} style={ICON_STYLE} />
+        </Button>
+        <Tooltip.Content placement='top'>{label}</Tooltip.Content>
+    </Tooltip>
+));
 
 const TransportControls = ({ trajectoryId }: TransportControlsProps) => {
     const {
@@ -29,8 +61,6 @@ const TransportControls = ({ trajectoryId }: TransportControlsProps) => {
     // The store steps through the frames playback goes through, as the keyboard and timeline do.
     const jumpToStart = useCallback(() => seekTimestep('first'), [seekTimestep]);
     const jumpToEnd = useCallback(() => seekTimestep('last'), [seekTimestep]);
-    const jumpBack10 = useCallback(() => stepTimestep(-10), [stepTimestep]);
-    const jumpForward10 = useCallback(() => stepTimestep(10), [stepTimestep]);
     const prevTimestep = useCallback(() => stepTimestep(-1), [stepTimestep]);
     const nextTimestep = useCallback(() => stepTimestep(1), [stepTimestep]);
 
@@ -44,12 +74,6 @@ const TransportControls = ({ trajectoryId }: TransportControlsProps) => {
             Icon: SkipBack,
             label: 'Jump to start',
             onPress: jumpToStart
-        },
-        {
-            action: 'back-10',
-            Icon: Rewind,
-            label: 'Back 10 timesteps',
-            onPress: jumpBack10
         },
         {
             action: 'previous',
@@ -72,38 +96,39 @@ const TransportControls = ({ trajectoryId }: TransportControlsProps) => {
             onPress: nextTimestep
         },
         {
-            action: 'forward-10',
-            Icon: FastForward,
-            label: 'Forward 10 timesteps',
-            onPress: jumpForward10
-        },
-        {
             action: 'end',
             Icon: SkipForward,
             label: 'Jump to end',
             onPress: jumpToEnd
         }
-    ]), [isPlaying, isPreloading, handleTogglePlay, jumpToStart, jumpBack10, prevTimestep, nextTimestep, jumpForward10, jumpToEnd]);
+    ]), [isPlaying, isPreloading, handleTogglePlay, jumpToStart, prevTimestep, nextTimestep, jumpToEnd]);
 
     const renderButton = (btn: typeof buttons[number]) => (
-        <Tooltip key={btn.action}>
-            <Button
-                variant='ghost'
-                size='sm'
-                isIconOnly
-                aria-label={btn.label}
-                data-transport-action={btn.action}
-                onPress={btn.onPress}
-            >
-                <btn.Icon style={ICON_STYLE} />
-            </Button>
-            <Tooltip.Content placement='top'>{btn.label}</Tooltip.Content>
-        </Tooltip>
+        <TransportButton
+            key={btn.action}
+            action={btn.action}
+            Icon={btn.Icon}
+            label={btn.label}
+            onPress={btn.onPress}
+            glyphRef={btn.action === 'play' ? playGlyphRef : undefined}
+        />
     );
 
-    const previousButton = buttons[2];
-    const playButton = buttons[3];
-    const nextButton = buttons[4];
+    // Play, Pause and Stop pop in as they swap. Web Animations, not a CSS animation: in the canvas dock, Chrome
+    // (149) left a CSS animation on the freshly mounted glyph painted at its first frame, faded and half its size.
+    const playGlyphRef = useRef<SVGSVGElement>(null);
+    const playLabel = buttons[2].label;
+    const shownPlayLabelRef = useRef(playLabel);
+    useLayoutEffect(() => {
+        if (shownPlayLabelRef.current === playLabel) return;
+        shownPlayLabelRef.current = playLabel;
+        if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+        playGlyphRef.current?.animate(GLYPH_POP, GLYPH_POP_TIMING);
+    }, [playLabel]);
+
+    const previousButton = buttons[1];
+    const playButton = buttons[2];
+    const nextButton = buttons[3];
 
     return (
         <>
@@ -123,4 +148,4 @@ const TransportControls = ({ trajectoryId }: TransportControlsProps) => {
     );
 };
 
-export default TransportControls;
+export default memo(TransportControls);

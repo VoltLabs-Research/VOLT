@@ -3,6 +3,8 @@ import '@shared/persistence/utc-timestamps';
 
 import { readable } from '@pollium/readable/app/readable';
 import { dropRetiredTables } from '@core/bootstrap/drop-retired-tables';
+import { renameLegacyModelObjects } from '@core/bootstrap/rename-legacy-model-objects';
+import { retireTeamRoles } from '@core/bootstrap/retire-team-roles';
 import { registerHttpPlugins } from '@core/bootstrap/http-plugins';
 import { authenticate, signTestToken } from '@modules/auth/guards/authenticate';
 import { mapError } from '@shared/errors/map-error';
@@ -31,7 +33,6 @@ export const createApp = (runtime: AppRuntime = {}): Application => readable({
         './modules/*/events/*.ts',
         './modules/*/gateways/*.ts',
         '!./modules/*/events/*.d.ts',
-        './modules/*/gateways/*.ts',
         './shared/persistence/models/*.ts'
     ], { eager: true }),
     folders: ['modules', 'shared'],
@@ -69,8 +70,12 @@ export const createApp = (runtime: AppRuntime = {}): Application => readable({
         await registerHttpPlugins(app);
         await runtime.plugins?.(app);
     },
+    // Data the schema left behind is rewritten once synchronize has run: role ids into role keys
+    // (before team_roles goes), and the artifact rows that still name zstd models.
     afterDatabase: async (dataSource) => {
+        await retireTeamRoles(dataSource);
         await dropRetiredTables(dataSource);
+        await renameLegacyModelObjects(dataSource);
         await runtime.afterDatabase?.(dataSource);
     }
 });

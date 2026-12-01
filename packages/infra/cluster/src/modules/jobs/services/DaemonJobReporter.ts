@@ -1,4 +1,5 @@
 import { singleton } from '@shared/utilities/singleton';
+import { isCurrentJobCancelled, isTrajectoryPurged } from '@shared/queues/job-cancellation';
 import { getEventDispatcher, type EventDispatcher } from '@shared/events/EventDispatcher';
 import type { DomainEventClass, PayloadOf } from '@shared/events/create-domain-event';
 import type { IDomainEvent } from '@shared/events/IDomainEvent';
@@ -6,6 +7,7 @@ import {
     AnalysisCompletedEvent,
     AnalysisFailedEvent,
     AnalysisLogChunkReportedEvent,
+    AnalysisProgressReportedEvent,
     AnalysisStageStatusReportedEvent,
     AnalysisStartedEvent,
     DebugLogChunkReportedEvent
@@ -41,6 +43,7 @@ const REPORT_MAP = {
     AnalysisCompleted: AnalysisCompletedEvent,
     AnalysisFailed: AnalysisFailedEvent,
     AnalysisStageStatus: AnalysisStageStatusReportedEvent,
+    AnalysisProgress: AnalysisProgressReportedEvent,
     AnalysisLogChunk: {
         event: AnalysisLogChunkReportedEvent,
         skipIf: (input: PayloadOf<typeof AnalysisLogChunkReportedEvent>) => input.segments.length === 0
@@ -73,7 +76,10 @@ const createDaemonJobReporterService = (eventDispatcher: EventDispatcher): Daemo
     const entries = Object.entries(REPORT_MAP).map(([key, spec]) => {
         const { event: EventClass, skipIf } = entry(spec as ReporterSpec<DomainEventClass<object>>);
         const method = (input: object): Promise<void> => {
-            if (skipIf?.(input)) {
+            // A cancelled job's trajectory or analysis is being deleted; reporting on it only resurrects state.
+            if (isCurrentJobCancelled()
+                || isTrajectoryPurged((input as { trajectoryId?: string }).trajectoryId)
+                || skipIf?.(input)) {
                 return Promise.resolve();
             }
             return eventDispatcher.publish(new EventClass(input));

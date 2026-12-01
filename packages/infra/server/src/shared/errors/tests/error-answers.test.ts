@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { expectError, request } from '@pollium/readable/testing/request';
 import { useVoltApp } from '@tests/app';
-import { secretKeyRoutes, teamRoleRoutes } from '@volt/contracts/modules/team/routes';
+import { secretKeyRoutes, teamInvitationRoutes } from '@volt/contracts/modules/team/routes';
 import { trajectoryRoutes } from '@volt/contracts/modules/trajectory/routes';
 import { addMember, createTeam, createUser } from '@tests/fixtures';
 
@@ -35,21 +35,19 @@ describe('error answers', () => {
         });
     });
 
-    test('an RBAC refusal carries the permission the role lacks', async () => {
+    test('an RBAC refusal names the lowest role that may do it', async () => {
         const owner = await createUser();
         const member = await createUser('Grace');
         const team = await createTeam(owner.id);
         await addMember(team.id, member.id);
 
-        const res = await request(ctx.app, teamRoleRoutes.create, {
+        const res = await request(ctx.app, teamInvitationRoutes.send, {
             as: member.id,
             params: { teamId: team.id },
-            body: {
- name: 'Reviewer', permissions: [] 
-}
+            body: { email: owner.email }
         });
 
-        expectError(res, 403, 'RBAC::InsufficientPermissions:team-role:create');
-        expect(res.json()).toEqual({ error: 'RBAC::InsufficientPermissions:team-role:create' });
+        expectError(res, 403, 'RBAC::InsufficientPermissions:admin');
+        expect(res.json()).toEqual({ error: 'RBAC::InsufficientPermissions:admin' });
     });
 });

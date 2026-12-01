@@ -3,6 +3,7 @@ import { usePluginListingPages } from '@/modules/plugin/hooks/listing/queries';
 import { useListingRows } from '@/shared/ui/components/DocumentListing/use-listing-pages';
 import { pluginCopy } from '@/modules/plugin/i18n/errors';
 import useDeletePluginListingAnalyses from '@/modules/plugin/hooks/listing/use-delete-plugin-listing-analyses';
+import usePluginSelectors from '@/modules/plugin/hooks/plugin/use-plugin-selectors';
 import { normalizeListingColumns } from '@/modules/plugin/utils/listing/normalize-listing-columns';
 import { buildListingRowMenuOptions } from '@/modules/plugin/utils/listing/listing-row-menu-options';
 import { useNavigate } from 'react-router-dom';
@@ -35,6 +36,7 @@ const usePluginListing = ({
 }: UsePluginListingParams) => {
     const navigate = useNavigate();
     const deleteRows = useDeletePluginListingAnalyses();
+    const { pluginsById } = usePluginSelectors();
 
     const isEnabled = !!(pluginId && (exposureName || exposureId) && (trajectoryId || teamId));
 
@@ -65,7 +67,10 @@ const usePluginListing = ({
     return {
         columns,
         rows,
-        resolvedExposureName: listingMeta?.exposureName ?? exposureName,
+        // Rows stored without a name fall back to the plugin's own name for the exposure, never its id.
+        resolvedExposureName: listingMeta?.exposureName
+            || exposureName
+            || pluginsById[pluginId]?.exposures?.find((exposure) => exposure._id === exposureId)?.name,
         getMenuOptions
     };
 };

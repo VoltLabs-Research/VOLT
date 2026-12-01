@@ -1,6 +1,6 @@
 import { RENAME_WHITEBOARD_MODAL_ID } from '@/modules/whiteboards/contracts/modal-ids';
 import { whiteboardCopy } from '@/modules/whiteboards/i18n/errors';
-import useTeamPermissions from '@/modules/team/hooks/team/use-team-permissions';
+import useTeamAccess from '@/modules/team/hooks/team/use-team-access';
 import { SOCKET_WHITEBOARD_EVENTS } from '@/modules/socket/events/whiteboards';
 import useSocketEvent from '@/modules/socket/hooks/use-socket-event';
 import { invalidate, useMutation } from '@pollium/readable-react/query/useMutation';
@@ -23,13 +23,15 @@ import {
 import type { WhiteboardItemRow } from '@/modules/whiteboards/contracts/listing';
 import type { Whiteboard } from '@volt/contracts/modules/whiteboards/domain';
 import { useNavigate } from 'react-router-dom';
+import { TeamAccess, TeamArea } from '@volt/contracts/modules/team/access';
+import { readAccess, writeAccess } from '@/modules/team/utils/team/team-access';
 
 
 export const whiteboardsListingResource = createFolderedListingResource({
     subject: 'Whiteboard',
     singularName: 'whiteboard',
     pluralName: 'whiteboards',
-    permissionPrefix: 'whiteboard',
+    area: TeamArea.Whiteboard,
     routes: {
         items: whiteboardRoutes.list,
         folders: {
@@ -56,8 +58,8 @@ const refreshWhiteboards = () => {
 
 const useWhiteboardsListing = () => {
     const navigate = useNavigate();
-    const { canAccess } = useTeamPermissions();
-    const canMoveWhiteboards = canAccess(['whiteboard:update']);
+    const { can } = useTeamAccess();
+    const canMoveWhiteboards = can(TeamArea.Whiteboard, TeamAccess.Write);
     // Each refreshes the team's whiteboards, the branch above its path.
     const deleteWhiteboard = useMutation(whiteboardRoutes.remove);
     const createWhiteboard = useMutation(whiteboardRoutes.create);
@@ -98,7 +100,7 @@ const useWhiteboardsListing = () => {
             label: 'Open Whiteboard',
             icon: SquarePen,
             handler: ({ item: whiteboard }) => openWhiteboard(whiteboard),
-            requiredPermission: 'whiteboard:read'
+            requiredAccess: readAccess(TeamArea.Whiteboard)
         },
         rename: {
             label: 'Rename',
@@ -106,7 +108,7 @@ const useWhiteboardsListing = () => {
             handler: ({ item: whiteboard }) => {
                 handleRenameWhiteboardOpen(whiteboard);
             },
-            requiredPermission: 'whiteboard:update'
+            requiredAccess: writeAccess(TeamArea.Whiteboard)
         },
         move: {
             label: 'Move to Folder',
@@ -114,7 +116,7 @@ const useWhiteboardsListing = () => {
             handler: ({ item: whiteboard }) => {
                 openMove(whiteboard);
             },
-            requiredPermission: 'whiteboard:update'
+            requiredAccess: writeAccess(TeamArea.Whiteboard)
         },
         delete: {
             variant: 'danger',
@@ -125,7 +127,7 @@ const useWhiteboardsListing = () => {
                 );
             },
             confirm: ({ selectedItems }) => whiteboardsListingResource.getDeleteConfirmationMessage(selectedItems),
-            requiredPermission: 'whiteboard:delete'
+            requiredAccess: writeAccess(TeamArea.Whiteboard)
         }
     }), [deleteWhiteboard, handleRenameWhiteboardOpen, openWhiteboard]);
 

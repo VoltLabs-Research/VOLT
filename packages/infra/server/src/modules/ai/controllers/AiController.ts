@@ -4,7 +4,7 @@ import { Middleware } from '@pollium/readable/http/middleware';
 import { AuthenticatedController } from '@pollium/readable/auth/guards';
 import { CurrentUser } from '@pollium/readable/auth/params';
 import { teamScoped } from '@modules/team/guards/team-scoped';
-import { Resource } from '@core/constants/resources';
+import { TeamArea } from '@volt/contracts/modules/team/access';
 import conversationService, { CONVERSATION_PAGE, MESSAGE_PAGE } from '@modules/ai/services/ConversationService';
 import modelResolver from '@modules/ai/services/ModelResolver';
 import chatCompactionService from '@modules/ai/services/chat/ChatCompactionService';
@@ -13,7 +13,7 @@ import { aiRoutes } from '@volt/contracts/modules/ai/routes';
 import type { CreateAIConversationInput, UpdateAIConversationInput } from '@volt/contracts/modules/ai/http';
 import { AIErrors } from '@volt/contracts/modules/ai/errors';
 
-@Middleware(teamScoped(Resource.AI_CONVERSATION))
+@Middleware(teamScoped(TeamArea.AIConversation))
 export default class AiController extends AuthenticatedController {
     @Route(aiRoutes.listConversations)
     listConversations(

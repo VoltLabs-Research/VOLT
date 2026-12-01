@@ -2,12 +2,10 @@ import useDeleteTrajectory from '@/modules/trajectory/hooks/trajectory/use-delet
 import { trajectoryCopy } from '@/modules/trajectory/i18n/errors';
 import useDownloadTrajectory from '@/modules/trajectory/hooks/trajectory/use-download-trajectory';
 import ContextMenuPopover from '@/shared/ui/components/ContextMenuPopover';
-import { useDashboardSidePanelStore } from '@/modules/dashboard/store/use-side-panel-store';
 import { showPromise } from '@/shared/ui/hooks/toast';
 import type { PromiseToastOptions } from '@/shared/ui/utils/toast-options';
 import { confirm, ConfirmActionTone } from '@/shared/ui/hooks/use-confirm';
-import { useJobsDrawerStore } from '@/modules/dashboard/store/use-jobs-drawer-store';
-import { Crosshair, Download, EllipsisVertical, FolderInput, ListChecks, Trash2 } from 'lucide-react';
+import { Crosshair, Download, EllipsisVertical, FolderInput, Pencil, Trash2 } from 'lucide-react';
 import { useCallback } from 'react';
 import type { MenuOption } from '@/shared/contracts/menu';
 import { useNavigate } from 'react-router-dom';
@@ -16,6 +14,7 @@ interface SimulationCardMenuProps {
     trajectoryId: string;
     name: string;
     isNavigable: boolean;
+    onRename: () => void;
     onMoveToFolder?: () => void;
 }
 
@@ -30,13 +29,12 @@ export default function SimulationCardMenu({
     trajectoryId,
     name,
     isNavigable,
+    onRename,
     onMoveToFolder
 }: SimulationCardMenuProps) {
     const navigate = useNavigate();
     const { deleteTrajectory, isDeleting } = useDeleteTrajectory();
     const { downloadTrajectory, isDownloading: isExporting } = useDownloadTrajectory();
-    const setJobsScope = useJobsDrawerStore((state) => state.setScope);
-    const openSidePanel = useDashboardSidePanelStore((state) => state.open);
 
     const handleViewScene = useCallback(() => {
         if (!isNavigable) {
@@ -44,14 +42,6 @@ export default function SimulationCardMenu({
         }
         navigate(`/canvas/${trajectoryId}`);
     }, [isNavigable, navigate, trajectoryId]);
-
-    const handleOpenComputeJobs = useCallback(() => {
-        setJobsScope({
-            trajectoryId,
-            trajectoryName: name
-        });
-        openSidePanel('jobs');
-    }, [setJobsScope, openSidePanel, trajectoryId, name]);
 
     const handleExport = useCallback(() => {
         void downloadTrajectory({
@@ -83,14 +73,14 @@ export default function SimulationCardMenu({
         icon: Crosshair,
         disabled: !isNavigable
     }, {
-        onClick: handleOpenComputeJobs,
-        label: 'Compute jobs',
-        icon: ListChecks
-    }, {
         onClick: handleExport,
         label: 'Export',
         icon: Download,
         disabled: isExporting
+    }, {
+        onClick: onRename,
+        label: 'Rename',
+        icon: Pencil
     }, ...(onMoveToFolder ? [{
         onClick: onMoveToFolder,
         label: 'Move to folder',

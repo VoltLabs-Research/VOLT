@@ -1,12 +1,12 @@
 import { pageList } from '@pollium/readable-react/pages/meta';
-import type { DashboardNavigationIconKey, DashboardNavigationSection, RoutePermissionMode } from '@/app/page-meta';
+import type { DashboardNavigationIconKey, DashboardNavigationSection } from '@/app/page-meta';
+import type { TeamAccessRequirement } from '@/modules/team/utils/team/team-access';
 
 export interface DashboardNavigationItem {
     label: string;
     path: string;
     icon?: DashboardNavigationIconKey;
-    requiredPermissions?: string[];
-    permissionMode?: RoutePermissionMode;
+    access?: TeamAccessRequirement[];
     disabledReason?: string;
     multiTenantOnly?: boolean;
     requiresMachine?: boolean;
@@ -24,8 +24,7 @@ export const getDashboardNavigationItems = (section: DashboardNavigationSection)
             label: nav.label,
             path: entryPath(path),
             icon: nav.icon,
-            requiredPermissions: meta.permissions,
-            permissionMode: meta.permissionMode,
+            access: meta.access,
             disabledReason: nav.disabledReason,
             multiTenantOnly: meta.multiTenantOnly,
             requiresMachine: meta.requiresMachine

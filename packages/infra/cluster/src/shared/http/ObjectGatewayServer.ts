@@ -5,7 +5,7 @@ import type { AddressInfo } from 'node:net';
 import { singleton } from '@shared/utilities/singleton';
 import { getConfig, type DaemonConfig } from '@core/config/daemon';
 import { getFilesystemObjectStore, type FilesystemObjectStore } from '@shared/storage/FilesystemObjectStore';
-import type { ObjectGatewaySecurity } from '@shared/contracts/types/object-gateway';
+import type { MissingObjectResolver, ObjectGatewaySecurity } from '@shared/contracts/types/object-gateway';
 import { createObjectGatewayHttp } from '@shared/http/object-gateway-http';
 import { logger } from '@shared/logger';
 import { ObjectGatewayErrors } from '@volt/contracts/modules/cluster/daemon-errors';
@@ -33,6 +33,7 @@ const readableLogLevel = (): LogLevel => {
 export class ObjectGatewayServer {
     private application: Application | null = null;
     private exposure: TeamClusterServiceExposure | null = null;
+    private missingObjects: MissingObjectResolver | null = null;
 
     constructor(
         private readonly config: Pick<DaemonConfig, 'port' | 'host' | 'teamClusterId' | 'teamId' | 'objectGatewayPublicBaseUrl'>,
@@ -40,13 +41,22 @@ export class ObjectGatewayServer {
         private readonly security: ObjectGatewaySecurity = {}
     ) {}
 
+    /**
+     * Lets reads and deletes of a missing object first ask whether it can be brought into existence.
+     * Set before start(): the routes are built with the resolver they are given.
+     */
+    resolveMissingObjectsWith(resolver: MissingObjectResolver): void {
+        this.missingObjects = resolver;
+    }
+
     async start(): Promise<void> {
         if (this.application) return;
 
         const { Controller, authorize } = createObjectGatewayHttp({
             objectStore: this.objectStore,
             teamClusterId: this.config.teamClusterId,
-            security: this.security
+            security: this.security,
+            missingObjects: this.missingObjects
         });
 
         // Built without readable(), it configures the process with no Redis (rate limits stay in the

@@ -3,6 +3,7 @@
 import type { tags } from 'typia';
 import type { PageQuery } from '@pollium/readable-contracts/http';
 import type { EnabledModel, TeamInvitationStatus } from './domain';
+import type { TeamRole } from './access';
 
 export interface CreateTeamInput{
     name: string;
@@ -23,27 +24,17 @@ export interface SetDefaultTeamInput{
 }
 
 export interface UpdateTeamMemberInput{
-    role?: string;
-}
-
-export interface CreateTeamRoleInput{
-    name: string;
-    permissions?: string[];
-}
-
-export interface UpdateTeamRoleInput{
-    name?: string;
-    permissions?: string[];
+    role: TeamRole;
 }
 
 export interface SendTeamInvitationInput{
     email: string;
-    roleId?: string;
+    role?: TeamRole;
 }
 
 export interface UpdateTeamInvitationInput{
     status?: TeamInvitationStatus;
-    role?: string;
+    role?: TeamRole;
     email?: string;
 }
 
@@ -52,7 +43,7 @@ export interface TeamInvitationStatusInput{
 }
 
 export interface CreateSecretKeyInput{
-    roleId: string;
+    role: TeamRole;
     name: string;
 }
 

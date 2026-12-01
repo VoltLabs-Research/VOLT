@@ -5,6 +5,7 @@ import { sileo } from 'sileo';
 import type { Copy, ErrorCopy } from '@pollium/readable-react/errors/copy';
 import type { ErrorCode } from '@pollium/readable-contracts/errors';
 import type { RbacErrors, TeamErrors } from '@volt/contracts/modules/team/errors';
+import { isTeamRole, type TeamRole } from '@volt/contracts/modules/team/access';
 import type { ReportErrorOptions, UserFacingError } from '@/shared/contracts/errors';
 
 const DEFAULT_ERROR_TITLE = 'Something went wrong. Please try again.';
@@ -30,7 +31,7 @@ export const isAbortError = (error: unknown): boolean => {
 };
 
 // The refusals that mean the user may not see this at all, which draw an access-denied state.
-// Other 403s (a system role that cannot be deleted, a session that is not yours) are a domain's own
+// Other 403s (a session that is not yours, an invitation sent to another account) are a domain's own
 // refusal of one action, and are described by its copy.
 const PERMISSION_DENIED_CODES: ReadonlySet<string> = new Set<ErrorCode<typeof RbacErrors> | ErrorCode<typeof TeamErrors>>([
     'RBAC::InsufficientPermissions',
@@ -50,6 +51,15 @@ export const isAccessDeniedError = (error: unknown): error is ApiError => {
 /** What the api named after the code, `t-1` in `Trajectory::NotFound:t-1`. */
 export const errorDetail = (error: ApiError): string | undefined => {
     return error.message.startsWith(`${error.code}:`) ? error.message.slice(error.code.length + 1) : undefined;
+};
+
+const INSUFFICIENT_ROLE: ErrorCode<typeof RbacErrors> = 'RBAC::InsufficientPermissions';
+
+/** The lowest team role a refusal needs: the api names it after the code, `RBAC::InsufficientPermissions:admin`. */
+export const requiredRoleOf = (error: unknown): TeamRole | undefined => {
+    if (!isApiError(error) || error.code !== INSUFFICIENT_ROLE) return undefined;
+    const role = errorDetail(error);
+    return isTeamRole(role) ? role : undefined;
 };
 
 export const markApiErrorHandled = (error: unknown): void => {

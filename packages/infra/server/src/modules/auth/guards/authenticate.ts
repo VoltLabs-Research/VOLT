@@ -21,8 +21,7 @@ const signInWithSecretKey = async (token: string): Promise<Principal> => {
         where: {
             keyHash,
             isActive: true
-        },
-        relations: { roleRef: true }
+        }
     });
     if (!secretKey) throw SecretKeyErrors.Invalid();
 
@@ -35,8 +34,7 @@ const signInWithSecretKey = async (token: string): Promise<Principal> => {
         token,
         secretKeyId: secretKey.id,
         secretKeyTeamId: secretKey.team,
-        secretKeyRoleId: secretKey.roleRef?.id || secretKey.role,
-        teamPermissions: secretKey.roleRef?.permissions ?? []
+        teamRole: secretKey.role
     };
 };
 
@@ -63,8 +61,7 @@ const signInWithUserToken = async (token: string, req: FastifyRequest): Promise<
         userId: user.id,
         authType: AuthenticationType.User,
         token,
-        sessionId: session.id,
-        teamPermissions: []
+        sessionId: session.id
     };
 };
 

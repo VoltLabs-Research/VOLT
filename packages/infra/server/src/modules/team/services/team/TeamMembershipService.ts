@@ -1,41 +1,35 @@
 import { eventBus } from '@pollium/readable/events/EventBus';
-import { SystemRoleNames } from '@core/constants/system-roles';
 import Team from '@modules/team/models/Team';
 import TeamMember from '@modules/team/models/TeamMember';
-import TeamRole from '@modules/team/models/TeamRole';
 import { addTeamToUser, removeTeamFromUser } from '@modules/team/services/team/user-team-links';
 import logger from '@shared/logger';
-import { TeamErrors, TeamMemberErrors, TeamRoleErrors } from '@volt/contracts/modules/team/errors';
+import { TeamErrors, TeamMemberErrors } from '@volt/contracts/modules/team/errors';
 import { type ErrorCode } from '@pollium/readable-contracts/errors';
+import { TeamRole } from '@volt/contracts/modules/team/access';
 
 interface RemoveMemberOutcome{
-    warningCode?: ErrorCode<typeof TeamErrors | typeof TeamRoleErrors | typeof TeamMemberErrors>;
+    warningCode?: ErrorCode<typeof TeamErrors | typeof TeamMemberErrors>;
     teamDeleted: boolean;
 }
 
 class TeamMembershipService{
 
-    async addMemberToTeam(userId: string, teamId: string, roleName: string = SystemRoleNames.MEMBER): Promise<void>{
+    async addMemberToTeam(userId: string, teamId: string, role: TeamRole = TeamRole.Member): Promise<void>{
         const existing = await TeamMember.findOneBy({
             team: teamId,
             user: userId
         });
         if(existing) return;
-        const role = await TeamRole.findOneBy({
-            name: roleName,
-            team: teamId
-        });
-        if(!role) throw TeamRoleErrors.NotFound();
-        await this.join(userId, teamId, role.id);
+        await this.join(userId, teamId, role);
     }
 
     // Every way into a team but making it (an invitation, an invite code, the default team) goes
     // through here, so whatever follows a member joining hears it once.
-    async join(userId: string, teamId: string, roleId: string): Promise<void>{
+    async join(userId: string, teamId: string, role: TeamRole): Promise<void>{
         const member = await TeamMember.create({
             team: teamId,
             user: userId,
-            role: roleId,
+            role,
             joinedAt: new Date()
         }).save();
         await addTeamToUser(userId, teamId);
@@ -70,20 +64,10 @@ class TeamMembershipService{
                 return { teamDeleted: true };
             }
 
-            const ownerRole = await manager.findOneBy(TeamRole, {
+            const ownersCount = await manager.countBy(TeamMember, {
                 team: team.id,
-                name: 'Owner',
-                isSystem: true
+                role: TeamRole.Owner
             });
-
-            if(!ownerRole){
-                return {
-                    warningCode: 'TeamRole::NotFound',
-                    teamDeleted: false
-                };
-            }
-
-            const ownersCount = await manager.countBy(TeamMember, { role: ownerRole.id });
             if(ownersCount !== 0){
                 return { teamDeleted: false };
             }
@@ -96,7 +80,7 @@ class TeamMembershipService{
                 };
             }
 
-            await manager.save(Object.assign(randomMember, { role: ownerRole.id }));
+            await manager.save(Object.assign(randomMember, { role: TeamRole.Owner }));
 
             return { teamDeleted: false };
         });

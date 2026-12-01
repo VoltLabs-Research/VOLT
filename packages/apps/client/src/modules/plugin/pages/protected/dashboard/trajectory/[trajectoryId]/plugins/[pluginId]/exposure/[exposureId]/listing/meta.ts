@@ -1,8 +1,8 @@
-import { RoutePermissionMode } from '@/app/page-meta';
+import { TeamArea } from '@volt/contracts/modules/team/access';
+import { readAccess } from '@/modules/team/utils/team/team-access';
 import type { PageMeta } from '@pollium/readable-react/pages/meta';
 
 export const meta: PageMeta = {
     title: 'Plugin Listing',
-    permissions: ['plugin:read', 'trajectory:read'],
-    permissionMode: RoutePermissionMode.All
+    access: [readAccess(TeamArea.Plugin), readAccess(TeamArea.Trajectory)]
 };

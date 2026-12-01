@@ -9,7 +9,6 @@ import { ANALYSIS_LIST_PAGE } from '@modules/trajectory/services/trajectory/Traj
 import { LISTING_PAGE } from '@modules/plugin/services/listing-row/PluginListingQueryService';
 import {
     atomsBinaryResponse,
-    modelStreamResponse,
     previewResponse,
     readAtomsRequest
 } from '@modules/trajectory/services/trajectory/trajectory-responses';
@@ -114,27 +113,15 @@ export default class CanvasController extends BaseController {
     }
 
     @Route(trajectoryRoutes.canvasGlb)
-    async canvasGlb(
+    canvasGlb(
         @IdParam('trajectoryId') trajectoryId: string,
         @Param('timestep') timestep: string,
-        @Header('accept-encoding') acceptEncoding: string | undefined,
         @CurrentPrincipal() principal?: Principal
     ){
-        const output = await publicCanvasService.glb({
+        return publicCanvasService.glb({
             trajectoryId,
             timestep,
-            acceptEncoding,
             userId: viewerOf(principal)
-        });
-
-        return modelStreamResponse({
-            stream: output.stream,
-            contentEncoding: output.contentEncoding,
-            negotiatedContentEncoding: output.negotiatedContentEncoding,
-            contentLength: output.size,
-            objectName: output.objectName,
-            etag: output.etag,
-            lastModified: output.lastModified
         });
     }
 
@@ -205,20 +192,18 @@ export default class CanvasController extends BaseController {
     }
 
     @Route(trajectoryRoutes.canvasColorCodingModel)
-    async canvasColorCodingModel(
+    canvasColorCodingModel(
         @IdParam('trajectoryId') trajectoryId: string,
         @Query() query: ColorCodingModelQuery,
         @CurrentPrincipal() principal?: Principal
     ){
-        const output = await publicCanvasService.coloredModelStream({
+        return publicCanvasService.coloredModelStream({
             ...exposureScope(trajectoryId, viewerOf(principal), query),
             property: query.property,
             startValue: query.startValue,
             endValue: query.endValue,
             gradient: query.gradient
         });
-
-        return modelStreamResponse({ stream: output.stream });
     }
 
     @Route(trajectoryRoutes.canvasParticleFilterProperties)
@@ -253,14 +238,12 @@ export default class CanvasController extends BaseController {
     }
 
     @Route(trajectoryRoutes.canvasParticleFilterModel)
-    async canvasParticleFilterModel(
+    canvasParticleFilterModel(
         @IdParam('trajectoryId') trajectoryId: string,
         @Query() query: ParticleFilterQuery,
         @CurrentPrincipal() principal?: Principal
     ){
-        const output = await publicCanvasService.filteredModelStream(particleFilterInput(trajectoryId, viewerOf(principal), query));
-
-        return modelStreamResponse({ stream: output.stream });
+        return publicCanvasService.filteredModelStream(particleFilterInput(trajectoryId, viewerOf(principal), query));
     }
 
     @Route(trajectoryRoutes.canvasPlugin)
@@ -333,7 +316,6 @@ export default class CanvasController extends BaseController {
         @IdParam('analysisId') analysisId: string,
         @Param('exposureId') exposureId: string,
         @Param('timestep') timestep: string,
-        @Header('accept-encoding') acceptEncoding: string | undefined,
         @CurrentPrincipal() principal?: Principal
     ){
         return publicCanvasService.pluginExposureGLB({
@@ -341,7 +323,6 @@ export default class CanvasController extends BaseController {
             analysisId,
             exposureId,
             timestep,
-            acceptEncoding,
             userId: viewerOf(principal)
         });
     }
