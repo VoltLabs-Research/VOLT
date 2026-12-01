@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import { eventBus } from '@pollium/readable/events/EventBus';
 import { expectError, request } from '@pollium/readable/testing/request';
 import { useVoltApp } from '@tests/app';
 import { addMember, createTeam, createUser } from '@tests/fixtures';
@@ -86,6 +87,31 @@ describe('fixed team roles', () => {
             },
             body: { role: TeamRole.Owner }
         }), 403, 'RBAC::InsufficientPermissions:owner');
+    });
+
+    test('tells the team when a member\'s role changes, so that member\'s tabs ask for it again', async () => {
+        const lab = await newLab();
+        const heard: EventMap['team-member.updated'][] = [];
+        eventBus.subscribe('team-member.updated', (payload) => {
+            heard.push(payload as EventMap['team-member.updated']);
+        });
+
+        await request(ctx.app, teamMemberRoutes.update, {
+            as: lab.members.admin.user,
+            params: {
+                teamId: lab.teamId,
+                teamMemberId: lab.members.viewer.id
+            },
+            body: { role: TeamRole.Member }
+        });
+        await eventBus.settled();
+
+        expect(heard).toContainEqual({
+            teamMemberId: lab.members.viewer.id,
+            teamId: lab.teamId,
+            userId: lab.members.viewer.user,
+            role: TeamRole.Member
+        });
     });
 
     test('a Member changes nobody', async () => {

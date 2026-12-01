@@ -5,7 +5,8 @@ import type {
     TeamCreatedEventPayload,
     TeamDeletedEventPayload,
     TeamMemberCreatedEventPayload,
-    TeamMemberDeletedEventPayload
+    TeamMemberDeletedEventPayload,
+    TeamMemberUpdatedEventPayload
 } from '@modules/team/contracts/events';
 
 declare global {
@@ -14,6 +15,7 @@ declare global {
         'team.deleted': TeamDeletedEventPayload;
         'team-member.created': TeamMemberCreatedEventPayload;
         'team-member.deleted': TeamMemberDeletedEventPayload;
+        'team-member.updated': TeamMemberUpdatedEventPayload;
         'secret-key.created': SecretKeyCreatedEventPayload;
         'secret-key.deleted': SecretKeyDeletedEventPayload;
         'invitation.sent': InvitationSentEventPayload;

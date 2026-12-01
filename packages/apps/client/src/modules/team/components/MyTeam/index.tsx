@@ -19,7 +19,7 @@ import type { DailyActivity } from '@volt/contracts/modules/daily-activity/domai
 import type { TeamMemberStats } from '@volt/contracts/modules/team/domain';
 import { SOCKET_TEAM_MEMBER_EVENTS } from '@/modules/socket/events/team';
 
-const MEMBER_EVENTS = [SOCKET_TEAM_MEMBER_EVENTS.CREATED, SOCKET_TEAM_MEMBER_EVENTS.DELETED];
+const MEMBER_EVENTS = [SOCKET_TEAM_MEMBER_EVENTS.CREATED, SOCKET_TEAM_MEMBER_EVENTS.UPDATED, SOCKET_TEAM_MEMBER_EVENTS.DELETED];
 const MEMBER_RESOURCES = [teamMemberRoutes.list];
 
 const TEAM_ACTIVITY_LOOKBACK_DAYS = 7;

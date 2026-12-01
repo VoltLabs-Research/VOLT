@@ -9,6 +9,7 @@ import { refreshSocketSession } from '@/modules/socket/services/socket-auth-sess
 import socketService from '@/modules/socket/services/socket-service';
 import useTeamActivityHeartbeat from '@/modules/team/hooks/team/use-team-activity-heartbeat';
 import useTeamData from '@/modules/team/hooks/team/use-team-data';
+import useOwnRoleRefresh from '@/modules/team/hooks/team/use-own-role-refresh';
 import useTeamPresenceSocket from '@/modules/team/hooks/team/use-team-presence-socket';
 import useTeamRoomSubscription from '@/modules/team/hooks/team/use-team-room-subscription';
 import { useSession } from '@pollium/readable-react/session/session';
@@ -24,6 +25,7 @@ const RealtimeEffects = () => {
     useTeamPresenceSocket();
     useTeamRoomSubscription();
     useTeamActivityHeartbeat();
+    useOwnRoleRefresh();
     useBrowserToolBridge();
 
     return null;

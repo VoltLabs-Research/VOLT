@@ -1,3 +1,5 @@
+import type { TeamRole } from '@volt/contracts/modules/team/access';
+
 export interface TeamCreatedEventPayload{
     teamId: string;
     ownerId: string;
@@ -17,6 +19,13 @@ export interface TeamMemberCreatedEventPayload{
 export interface TeamMemberDeletedEventPayload{
     teamMemberId: string;
     teamId: string;
+}
+
+export interface TeamMemberUpdatedEventPayload{
+    teamMemberId: string;
+    teamId: string;
+    userId: string;
+    role: TeamRole;
 }
 
 export interface SecretKeyCreatedEventPayload{
