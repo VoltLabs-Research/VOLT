@@ -1,5 +1,5 @@
 import TeamAIIntegrationEntity from '@modules/team/models/TeamAIIntegration';
-import { dedupeEnabledModels, type TeamAIProvider } from '@modules/team/contracts/team-ai-integration';
+import { dedupeEnabledModels, offeredModels, type TeamAIProvider } from '@modules/team/contracts/team-ai-integration';
 import {
     getAllProviderMetadata,
     getProviderMetadata,
@@ -50,8 +50,7 @@ class TeamAIIntegrationService{
 
         for(const integration of integrations){
             const providerMeta = getProviderMetadata(integration.provider);
-            const enabledModels = integration.enabledModels ?? [];
-            const providerModels = enabledModels.map((model) => ({
+            const providerModels = offeredModels(integration.defaultModel, integration.enabledModels).map((model) => ({
                 id: model.id,
                 name: model.name
             }));
@@ -179,7 +178,7 @@ class TeamAIIntegrationService{
             providerName: providerMetadata.name,
             isEnabled: integration.isEnabled,
             defaultModel: integration.defaultModel ?? undefined,
-            enabledModels: integration.enabledModels || [],
+            enabledModels: offeredModels(integration.defaultModel, integration.enabledModels),
             metadata: integration.metadata,
             hasApiKey: true,
             createdBy: integration.createdBy,
