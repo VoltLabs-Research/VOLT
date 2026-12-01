@@ -1,10 +1,7 @@
 import bytePlaneResolver from '@modules/cluster/services/object-gateway/BytePlaneResolver';
 import type { TeamClusterReverseTunnelStream } from '@modules/cluster/services/reverse-channel/TeamClusterReverseTunnelStream';
 import type { TeamClusterReverseWebSocketStream } from '@modules/cluster/services/reverse-channel/TeamClusterReverseWebSocket';
-import teamClusterDaemonConnectionRegistry, {
-    type DaemonConnection,
-    type ReleasedDaemonConnection
-} from '@modules/cluster/services/team-cluster/TeamClusterDaemonConnectionRegistry';
+import teamClusterDaemonConnectionRegistry, { type DaemonConnection } from '@modules/cluster/services/team-cluster/TeamClusterDaemonConnectionRegistry';
 import TeamClusterReverseAttachedSessions from '@modules/cluster/services/reverse-channel/TeamClusterReverseAttachedSessions';
 import TeamClusterReverseTunnelSessions from '@modules/cluster/services/reverse-channel/TeamClusterReverseTunnelSessions';
 import ReverseChannelPendingEntries, {
@@ -84,7 +81,7 @@ class TeamClusterReverseChannelService {
         teamClusterDaemonConnectionRegistry.bind(connection, teamClusterId, plane);
     }
 
-    unregisterDaemonConnection(connection: DaemonConnection): ReleasedDaemonConnection | null {
+    unregisterDaemonConnection(connection: DaemonConnection): void {
         const released = teamClusterDaemonConnectionRegistry.release(connection);
 
         if (released?.wasBound) {
@@ -95,7 +92,6 @@ class TeamClusterReverseChannelService {
         }
 
         this.#pending.rejectConnection(connection, new Error('Team cluster daemon connection was lost'));
-        return released;
     }
 
     hasDaemonConnection(teamClusterId: string, plane: TeamClusterDaemonSocketChannel): boolean {

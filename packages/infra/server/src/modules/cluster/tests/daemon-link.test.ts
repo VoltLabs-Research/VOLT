@@ -28,12 +28,6 @@ import {
 import { DaemonCommand } from '@volt/contracts/modules/cluster/daemon-commands';
 import { TeamClusterStatus } from '@volt/contracts/modules/cluster/domain';
 
-// Read when the gateway loads, so it is set before the app is imported.
-vi.hoisted(() => {
-    process.env.TEAM_CLUSTER_DAEMON_DISCONNECT_GRACE_MS = '400';
-});
-
-const GRACE_MS = 400;
 const CHUNK_BYTES = 64 * 1024;
 
 interface Cluster {
@@ -409,9 +403,9 @@ describe('the cluster daemon link', () => {
 
         // The superseded connection closing leaves the newer one in place.
         older.close();
-        await sleep(GRACE_MS + 200);
+        await sleep(200);
         expect(teamClusterReverseChannelService.hasDaemonConnection(cluster.id, 'control')).toBe(true);
-        expect(await statusOf(cluster)).toBe(TeamClusterStatus.Connected);
+        expect(await teamClusterDaemonClient.command(cluster.id, DaemonCommand.RuntimeQueuesSnapshot)).toBe('newer');
     });
 
     test('waits for a daemon that is reconnecting before it fails a command', async () => {
@@ -427,26 +421,6 @@ describe('the cluster daemon link', () => {
 }));
 
         expect(await command).toBe('late');
-    });
-
-    test('marks a cluster disconnected only once its lifecycle planes stay gone past the grace period', async () => {
-        const cluster = await createCluster();
-        const control = await connect(cluster, 'control');
-        const heartbeat = await connect(cluster, 'heartbeat');
-
-        control.close();
-        heartbeat.close();
-        await sleep(50);
-        expect(await statusOf(cluster)).toBe(TeamClusterStatus.Connected);
-
-        // Back within the grace period: still connected after it ends.
-        await connect(cluster, 'heartbeat');
-        await sleep(GRACE_MS + 200);
-        expect(await statusOf(cluster)).toBe(TeamClusterStatus.Connected);
-
-        for (const link of links.splice(0)) link.close();
-        await sleep(GRACE_MS + 300);
-        expect(await statusOf(cluster)).toBe(TeamClusterStatus.Disconnected);
     });
 
     // Last: it shuts the gateways of the app this file shares.

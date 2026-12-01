@@ -30,7 +30,7 @@ class TeamClusterDaemonEventRouter {
 
     // An event is about the cluster its connection was signed in as; a failure is logged here, since an
     // event has no answer for the daemon to act on.
-    async route(binding: DaemonBinding, event: TeamClusterDaemonEvent, onHeartbeat: (teamClusterId: string) => void): Promise<void> {
+    async route(binding: DaemonBinding, event: TeamClusterDaemonEvent): Promise<void> {
         const { teamClusterId } = binding;
 
         switch (event.type) {
@@ -48,7 +48,6 @@ class TeamClusterDaemonEventRouter {
                 return;
 
             case 'runtime-heartbeat':
-                onHeartbeat(teamClusterId);
                 await clusterDaemonLifecycleService.recordHeartbeat(teamClusterId, event).catch((error: unknown) => {
                     logger.warn(`Failed to record daemon heartbeat teamClusterId=${teamClusterId} ${describe(error)}`);
                 });

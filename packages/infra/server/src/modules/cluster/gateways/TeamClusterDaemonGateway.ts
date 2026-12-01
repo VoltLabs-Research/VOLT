@@ -21,8 +21,6 @@ import teamClusterDaemonConnectionRegistry, {
 } from '@modules/cluster/services/team-cluster/TeamClusterDaemonConnectionRegistry';
 import teamClusterHeartbeatMonitor from '@modules/cluster/services/team-cluster/TeamClusterHeartbeatMonitor';
 import teamClusterLifecycleService from '@modules/cluster/services/team-cluster/TeamClusterLifecycleService';
-import logger from '@shared/logger';
-import { readPositiveIntegerEnv } from '@shared/utilities/env';
 import {
     TEAM_CLUSTER_DAEMON_CHANNEL_PATH,
     TEAM_CLUSTER_DAEMON_LINK,
@@ -45,14 +43,14 @@ interface StreamChunkFrame {
 
 type SessionFrame = Exclude<TeamClusterDaemonOutboundMessage, { type: 'event' }>;
 
-const DISCONNECT_GRACE_MS = readPositiveIntegerEnv('TEAM_CLUSTER_DAEMON_DISCONNECT_GRACE_MS', 60_000);
-
 // A buffer answer carries a whole object body in one frame, so the limit matches what the
 // socket.io link allowed.
 const MAX_DAEMON_FRAME_BYTES = 512 * 1024 * 1024;
 const PING_INTERVAL_MS = 10_000;
 
-// Losing either of these planes is what marks a cluster disconnected.
+// Either of these planes coming up marks a cluster connected. It goes disconnected when its heartbeats
+// stop (TeamClusterHeartbeatMonitor), never on a close: a server restart or another instance would
+// not see a close.
 const LIFECYCLE_PLANES: ReadonlySet<TeamClusterDaemonSocketChannel> = new Set([
     TEAM_CLUSTER_DAEMON_SOCKET_CHANNEL.Control,
     TEAM_CLUSTER_DAEMON_SOCKET_CHANNEL.Heartbeat
@@ -69,8 +67,6 @@ const LIFECYCLE_PLANES: ReadonlySet<TeamClusterDaemonSocketChannel> = new Set([
 })
 @Middleware(DaemonLinkRoute)
 export default class TeamClusterDaemonGateway extends BaseGateway {
-    readonly #disconnectTimers = new Map<string, ReturnType<typeof setTimeout>>();
-
     constructor() {
         super();
         teamClusterHeartbeatMonitor.start();
@@ -82,7 +78,6 @@ export default class TeamClusterDaemonGateway extends BaseGateway {
         Object.assign(connection.data, binding);
 
         if (LIFECYCLE_PLANES.has(binding.plane)) {
-            this.#clearDisconnect(binding.teamClusterId);
             await teamClusterLifecycleService.markDaemonConnected(binding.teamClusterId);
         }
 
@@ -92,18 +87,11 @@ export default class TeamClusterDaemonGateway extends BaseGateway {
 
     @OnDisconnect()
     disconnected(@Connection() connection: DaemonConnection): void {
-        const released = teamClusterReverseChannelService.unregisterDaemonConnection(connection);
-        if (released && LIFECYCLE_PLANES.has(released.plane)) {
-            this.#scheduleDisconnect(released.teamClusterId, released.plane);
-        }
+        teamClusterReverseChannelService.unregisterDaemonConnection(connection);
     }
 
     @OnShutdown()
     shutdown(): void {
-        for (const timer of this.#disconnectTimers.values()) {
-            clearTimeout(timer);
-        }
-        this.#disconnectTimers.clear();
         teamClusterHeartbeatMonitor.stop();
     }
 
@@ -153,7 +141,7 @@ export default class TeamClusterDaemonGateway extends BaseGateway {
             return;
         }
 
-        await teamClusterDaemonEventRouter.route(binding, frame.event, (teamClusterId) => this.#clearDisconnect(teamClusterId));
+        await teamClusterDaemonEventRouter.route(binding, frame.event);
     }
 
     @OnMessage('stream-end')
@@ -202,49 +190,5 @@ export default class TeamClusterDaemonGateway extends BaseGateway {
             throw ClusterDaemonErrors.Unauthorized();
         }
         return binding;
-    }
-
-    #hasLifecycleConnection(teamClusterId: string): boolean {
-        return [...LIFECYCLE_PLANES].some((plane) => teamClusterReverseChannelService.hasDaemonConnection(teamClusterId, plane));
-    }
-
-    #clearDisconnect(teamClusterId: string): void {
-        const timer = this.#disconnectTimers.get(teamClusterId);
-        if (!timer) {
-            return;
-        }
-
-        clearTimeout(timer);
-        this.#disconnectTimers.delete(teamClusterId);
-    }
-
-    // A daemon that drops comes back within seconds as a rule, so the cluster is only marked
-    // disconnected when neither lifecycle plane is back after the grace period.
-    #scheduleDisconnect(teamClusterId: string, plane: TeamClusterDaemonSocketChannel): void {
-        this.#clearDisconnect(teamClusterId);
-        if (this.#hasLifecycleConnection(teamClusterId)) {
-            return;
-        }
-
-        const timer = setTimeout(() => {
-            this.#disconnectTimers.delete(teamClusterId);
-            void this.#finalizeDisconnect(teamClusterId);
-        }, DISCONNECT_GRACE_MS);
-        timer.unref();
-        this.#disconnectTimers.set(teamClusterId, timer);
-
-        logger.warn(`Scheduling team cluster disconnect after daemon ${plane} link close teamClusterId=${teamClusterId} graceMs=${DISCONNECT_GRACE_MS}`);
-    }
-
-    async #finalizeDisconnect(teamClusterId: string): Promise<void> {
-        if (this.#hasLifecycleConnection(teamClusterId)) {
-            return;
-        }
-
-        try {
-            await teamClusterLifecycleService.markDaemonDisconnected(teamClusterId);
-        } catch {
-            logger.warn(`Failed to mark team cluster disconnected after daemon link close teamClusterId=${teamClusterId}`);
-        }
     }
 }
