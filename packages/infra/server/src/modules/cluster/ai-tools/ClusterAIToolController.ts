@@ -2,7 +2,8 @@ import typia from 'typia';
 import AIToolController from '@shared/ai/AIToolController';
 import { AITool, AIToolAccess } from '@shared/ai/tool';
 import type { AIToolScope } from '@shared/contracts/types/AiToolScope';
-import clusterService from '@modules/cluster/services/core/ClusterService';
+import { parsePagination } from '@pollium/readable/http/params';
+import clusterService, { CLUSTER_TRANSFER_JOB_PAGE, TEAM_CLUSTER_PAGE } from '@modules/cluster/services/core/ClusterService';
 import clusterDaemonLifecycleService from '@modules/cluster/services/daemon/ClusterDaemonLifecycleService';
 import clusterRemoteExplorerService from '@modules/cluster/services/remote-explorer/ClusterRemoteExplorerService';
 import clusterRuntimeSettingsService from '@modules/cluster/services/core/ClusterRuntimeSettingsService';
@@ -27,11 +28,10 @@ export default class ClusterAIToolController extends AIToolController {
         area: TeamArea.Cluster
     })
     async listClusters(input: ListClustersInput & AIToolScope) {
-        const { total, data } = await clusterService.listByTeamId({
-            page: 1,
-            limit: 50,
-            ...input
-        });
+        const { total, items: data } = await clusterService.listByTeamId(input.teamId, parsePagination({
+            page: input.page ?? 1,
+            limit: input.limit ?? 50
+        }, TEAM_CLUSTER_PAGE), input.search);
         return {
             summary: `Found ${total} clusters.`,
             data
@@ -128,11 +128,14 @@ export default class ClusterAIToolController extends AIToolController {
         area: TeamArea.Cluster
     })
     async listClusterTransferJobs(input: ListClusterTransferJobsInput & AIToolScope) {
-        const { total, data } = await clusterService.listTransferJobs({
-            page: 1,
-            limit: 50,
-            ...input
-        });
+        const { total, items: data } = await clusterService.listTransferJobs({
+            teamId: input.teamId,
+            teamClusterId: input.teamClusterId,
+            state: input.state
+        }, parsePagination({
+            page: input.page ?? 1,
+            limit: input.limit ?? 50
+        }, CLUSTER_TRANSFER_JOB_PAGE));
         return {
             summary: `Found ${total} transfer jobs.`,
             data

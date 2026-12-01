@@ -1,7 +1,7 @@
 import FormSection from '@/shared/ui/components/FormSection';
-import FormFieldRHF from '@/shared/ui/components/FormFieldRHF';
+import FormField from '@/shared/ui/components/FormField';
 import useNodeReferenceAutocomplete from '@/modules/plugin/hooks/plugin/use-node-reference-autocomplete';
-import useNodeEditorForm from '@/modules/plugin/components/plugin/NodeEditor/hooks/use-node-editor-form';
+import useNodeForm from '@/modules/plugin/components/plugin/NodeEditor/hooks/use-node-form';
 import type { EditorProps } from '@/modules/plugin/contracts/node-editors';
 
 interface SwitchStatementEditorFormValues {
@@ -11,17 +11,16 @@ interface SwitchStatementEditorFormValues {
 const SWITCH_STATEMENT_DEFAULT_VALUES: SwitchStatementEditorFormValues = { expression: '' };
 
 const SwitchStatementEditor = ({ node }: EditorProps) => {
-    const form = useNodeEditorForm<SwitchStatementEditorFormValues>(node, 'switchStatement', SWITCH_STATEMENT_DEFAULT_VALUES);
+    const form = useNodeForm<SwitchStatementEditorFormValues>(node, 'switchStatement', SWITCH_STATEMENT_DEFAULT_VALUES);
     const nodeReferenceOptions = useNodeReferenceAutocomplete(node.id);
 
     return (
         <FormSection title='Evaluation'>
-            <FormFieldRHF<SwitchStatementEditorFormValues>
+            <FormField
                 variant='inline'
                 label='Expression'
                 fieldType='input'
-                name='expression'
-                control={form.control}
+                {...form.field('expression')}
                 placeholder='{{ some-node-id.some-value }}'
                 autocomplete={{ options: nodeReferenceOptions }}
             />

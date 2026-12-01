@@ -1,20 +1,22 @@
-import eventBus from '@shared/events/PostgresEventBus';
-import { ErrorCodes } from '@core/constants/error-codes';
+import { eventBus } from '@pollium/readable/events/EventBus';
 import TeamMember from '@modules/team/models/TeamMember';
 import teamRoomPresenceService from '@modules/team/services/team-member/TeamRoomPresenceService';
 import teamMembershipService from '@modules/team/services/team/TeamMembershipService';
-import ApplicationError from '@shared/errors/ApplicationError';
 import { resolvePublicFileUrl } from '@shared/services/FilesystemStorageService';
 import type { IMemberContentCounter } from '@shared/contracts/types/IMemberContentCounter';
-import { paginate, readPageRequest, skipFor } from '@shared/persistence/paginate';
+import { paginate, type Page } from '@shared/persistence/paginate';
 import analysisMemberContentCounter from '@modules/analysis/services/AnalysisMemberContentCounter';
 import trajectoryMemberContentCounter from '@modules/trajectory/services/TrajectoryMemberContentCounter';
 import whiteboardMemberContentCounter from '@modules/whiteboards/services/WhiteboardMemberContentCounter';
 import type { UpdateTeamMemberInput } from '@volt/contracts/modules/team/http';
+import { TeamErrors, TeamMemberErrors } from '@volt/contracts/modules/team/errors';
 import { TeamRole } from '@volt/contracts/modules/team/access';
 import { assertCanGrantTeamRole, assertCanManageTeamMember } from '@modules/team/services/team/team-role-grants';
 
-const DEFAULT_MEMBER_LIMIT = 100;
+export const TEAM_MEMBER_PAGE = {
+    defaultLimit: 100,
+    maxLimit: 500
+};
 
 const buildContentCounters = (): IMemberContentCounter[] => [
     trajectoryMemberContentCounter,
@@ -25,13 +27,11 @@ const buildContentCounters = (): IMemberContentCounter[] => [
 class TeamMemberService{
     #contentCounters: IMemberContentCounter[] = buildContentCounters();
 
-    async listByTeamId(teamId: string, page?: number, limit?: number){
-        const pageRequest = readPageRequest(page, limit, { defaultLimit: DEFAULT_MEMBER_LIMIT });
-
+    async listByTeamId(teamId: string, page: Page){
         const [members, total] = await TeamMember.findAndCount({
             where: { team: teamId },
-            skip: skipFor(pageRequest),
-            take: pageRequest.limit,
+            skip: page.offset,
+            take: page.limit,
             relations: { userRef: true }
         });
 
@@ -73,41 +73,44 @@ class TeamMemberService{
             };
         });
 
-        return paginate([data, total], pageRequest);
+        return paginate([data, total], page);
     }
 
+    // A member is reached only through the team they belong to.
     async getById(teamId: string, teamMemberId: string): Promise<TeamMember>{
         const member = await TeamMember.findOneBy({
- id: teamMemberId, team: teamId 
-});
+            id: teamMemberId,
+            team: teamId
+        });
         if(!member){
-            throw ApplicationError.notFound(ErrorCodes.TEAM_MEMBER_NOT_FOUND, 'TeamMember not found');
+            throw TeamMemberErrors.NotFound();
         }
         return member;
     }
 
-    async updateById(teamId: string, teamMemberId: string, actorRole: TeamRole | undefined, data: UpdateTeamMemberInput): Promise<TeamMember>{
+    async updateById(teamId: string, teamMemberId: string, actorRole: TeamRole, data: UpdateTeamMemberInput): Promise<TeamMember>{
         const member = await this.getById(teamId, teamMemberId);
         assertCanManageTeamMember(actorRole, member.role);
         assertCanGrantTeamRole(actorRole, data.role);
 
         if(member.role === TeamRole.Owner && data.role !== TeamRole.Owner){
             const owners = await TeamMember.countBy({
- team: teamId, role: TeamRole.Owner 
-});
+                team: teamId,
+                role: TeamRole.Owner
+            });
             if(owners <= 1){
-                throw ApplicationError.badRequest(ErrorCodes.TEAM_LAST_OWNER, 'A team needs at least one Owner');
+                throw TeamErrors.LastOwner();
             }
         }
 
         return Object.assign(member, { role: data.role }).save();
     }
 
-    async deleteById(teamId: string, teamMemberId: string, actorRole: TeamRole | undefined): Promise<void>{
+    async deleteById(teamId: string, teamMemberId: string, actorRole: TeamRole): Promise<void>{
         const teamMember = await this.getById(teamId, teamMemberId);
         assertCanManageTeamMember(actorRole, teamMember.role);
         await teamMembershipService.removeMemberFromTeam(teamMemberId, teamId);
-        await eventBus.emit('team-member.deleted', {
+        eventBus.emit('team-member.deleted', {
             teamMemberId,
             teamId
         });

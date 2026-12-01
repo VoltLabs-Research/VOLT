@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import basicSsl from '@vitejs/plugin-basic-ssl';
 import voltWebRuntime from '@volt/web-runtime/vite';
+import { readableConfig } from '@pollium/readable-react/app/vite';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -15,7 +16,7 @@ export default defineConfig(({ mode }) => {
         ? { cert: fs.readFileSync(path.join(certDir, 'cert.pem')), key: fs.readFileSync(path.join(certDir, 'key.pem')) }
         : null;
 
-    return {
+    return readableConfig({
         base: '/',
         plugins: [react(), tailwindcss(), voltWebRuntime(), ...(devCerts ? [] : [basicSsl()])],
         server: {
@@ -23,39 +24,16 @@ export default defineConfig(({ mode }) => {
             ...(devCerts ? { https: devCerts } : {}),
             allowedHosts: ['5173--main--volt-development--rodyherrera--frda5i519n648.pit-1.try.coder.app'],
             port: 5170,
-            strictPort: true,
-            proxy: {
-                '/api': {
-                    target: backendTarget,
-                    changeOrigin: true,
-                    ws: true
-                },
-                '/socket.io': {
-                    target: backendTarget,
-                    changeOrigin: true,
-                    ws: true
-                }
-            }
+            strictPort: true
         },
         resolve: {
-            alias: [
-                {
-                    find: '@',
-                    replacement: path.resolve(__dirname, './src')
-                }
-            ],
-            dedupe: [
-                'react',
-                'react-dom',
-                'react-router-dom',
-                'lucide-react',
-                'framer-motion',
-                '@floating-ui/react',
-                'recharts'
-            ]
-        },
-        optimizeDeps: {
-            include: ['zod']
+            dedupe: ['lucide-react', 'framer-motion', '@floating-ui/react', 'recharts']
         }
-    };
+    }, {
+        api: backendTarget,
+        // VOLT's routes carry /api, so the proxy sends them as they are, the live channel at
+        // /api/socket included, with its websocket.
+        apiPrefix: '/api',
+        root: __dirname
+    });
 });

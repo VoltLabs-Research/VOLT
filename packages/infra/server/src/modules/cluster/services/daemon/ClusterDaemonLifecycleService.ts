@@ -1,4 +1,3 @@
-import { ErrorCodes } from '@core/constants/error-codes';
 import daemonAnalysisCompletionService from '@modules/cluster/services/daemon/DaemonAnalysisCompletionService';
 import teamClusterInstallManifestService from '@modules/cluster/services/install-manifest/TeamClusterInstallManifestService';
 import teamClusterLifecycleService from '@modules/cluster/services/team-cluster/TeamClusterLifecycleService';
@@ -7,17 +6,16 @@ import type {
     TeamClusterInstallManifestView
 } from '@modules/cluster/services/install-manifest/TeamClusterInstallManifest';
 import type { TeamClusterView } from '@modules/cluster/services/team-cluster/TeamClusterView';
-import type { ProcessDaemonJobCompletionOutput } from '@modules/cluster/contracts/daemon-job-completion';
-import ApplicationError from '@shared/errors/ApplicationError';
-import eventBus from '@shared/events/PostgresEventBus';
+import type { ProcessDaemonJobCompletionOutput, ReportedBy } from '@modules/cluster/contracts/daemon-job-completion';
+import { eventBus } from '@pollium/readable/events/EventBus';
 import { TeamClusterStatus } from '@volt/contracts/modules/cluster/domain';
 import { PLUGIN_PROGRESS_TEXT_MAX_LENGTH } from '@volt/contracts/modules/plugin/progress';
 import type {
-    TeamClusterDaemonDeleteCompletedCommand,
     TeamClusterDaemonHeartbeatCommand,
     TeamClusterDaemonLifecycleCommand
 } from '@voltstack/daemon-cluster-client';
 import type { AnalysisJobProgressEvent, DaemonJobEvent } from '@volt/contracts/modules/cluster/daemon-events';
+import { ClusterDaemonErrors } from '@volt/contracts/modules/cluster/errors';
 
 const TEAM_CLUSTER_STATUSES = new Set<string>(Object.values(TeamClusterStatus));
 
@@ -64,11 +62,10 @@ class ClusterDaemonLifecycleService {
         };
     }
 
-    async recordHeartbeat(input: TeamClusterDaemonHeartbeatCommand): Promise<{ teamCluster: TeamClusterView }> {
+    async recordHeartbeat(teamClusterId: string, input: TeamClusterDaemonHeartbeatCommand): Promise<{ teamCluster: TeamClusterView }> {
         return {
             teamCluster: await teamClusterLifecycleService.recordHeartbeat({
-                teamClusterId: input.teamClusterId,
-                daemonPassword: input.daemonPassword,
+                teamClusterId,
                 installedVersion: input.installedVersion,
                 roleConfig: input.runtime?.roleConfig,
                 metrics: input.metrics,
@@ -77,44 +74,29 @@ class ClusterDaemonLifecycleService {
         };
     }
 
-    async updateLifecycle(input: TeamClusterDaemonLifecycleCommand): Promise<{ teamCluster: TeamClusterView }> {
+    async updateLifecycle(teamClusterId: string, input: TeamClusterDaemonLifecycleCommand): Promise<{ teamCluster: TeamClusterView }> {
         if (!isTeamClusterStatus(input.status)) {
-            throw ApplicationError.badRequest(ErrorCodes.TEAM_CLUSTER_LIFECYCLE_STATUS_INVALID, `Unknown lifecycle status: ${input.status}`);
+            throw ClusterDaemonErrors.LifecycleStatusInvalid(String(input.status));
         }
 
         if (input.status === TeamClusterStatus.Connected) {
-            throw ApplicationError.badRequest(ErrorCodes.TEAM_CLUSTER_SOCKET_LIFECYCLE_ONLY, 'Connected status is managed by daemon socket registration');
+            throw ClusterDaemonErrors.SocketLifecycleOnly();
         }
 
         if (input.status === TeamClusterStatus.WaitingForConnection) {
-            throw ApplicationError.badRequest(ErrorCodes.TEAM_CLUSTER_LIFECYCLE_STATUS_INVALID, 'Waiting-for-connection is managed by the control plane');
+            throw ClusterDaemonErrors.LifecycleStatusInvalid();
         }
 
         return {
             teamCluster: await teamClusterLifecycleService.updateLifecycleStatus(
-                input.teamClusterId,
-                input.daemonPassword,
+                teamClusterId,
                 input.status,
                 input.installedVersion
             )
         };
     }
 
-    async completeDeletion(input: TeamClusterDaemonDeleteCompletedCommand): Promise<{ success: boolean }> {
-        try {
-            await teamClusterLifecycleService.completeDeletion(input.teamClusterId, input.daemonPassword);
-        } catch (error: unknown) {
-            if (!(error instanceof ApplicationError) || error.statusCode !== 404) {
-                throw error;
-            }
-        }
-
-        return { success: true };
-    }
-
-    async processDaemonJobCompletion(input: DaemonJobEvent): Promise<ProcessDaemonJobCompletionOutput> {
-        await teamClusterLifecycleService.authenticateDaemonConnection(input.teamClusterId, input.daemonPassword);
-
+    async processDaemonJobCompletion(input: ReportedBy<DaemonJobEvent>): Promise<ProcessDaemonJobCompletionOutput> {
         switch (input.type) {
             case 'analysis-stage-status':
                 await daemonAnalysisCompletionService.handleAnalysisStageStatus(input);
@@ -145,16 +127,12 @@ class ClusterDaemonLifecycleService {
     }
 
     /*
-     * A plugin's progress comes every second for every running job, so it is not given a password
-     * check and two lookups each time: a socket registered to the reporting cluster is already that
-     * cluster, and the job's snapshot it is merged into is checked to be that cluster's running job.
+     * A plugin's progress comes every second for every running job. The connection it came on was
+     * signed in as the reporting cluster, and the job's snapshot it is merged into is checked to be
+     * that cluster's running job, so it needs no lookup of its own.
      */
-    async processDaemonJobProgress(input: AnalysisJobProgressEvent, fromRegisteredSocket: boolean): Promise<void> {
-        if (!fromRegisteredSocket) {
-            await teamClusterLifecycleService.authenticateDaemonConnection(input.teamClusterId, input.daemonPassword);
-        }
-
-        await eventBus.emit('job.progress.changed', {
+    processDaemonJobProgress(input: ReportedBy<AnalysisJobProgressEvent>): void {
+        eventBus.emit('job.progress.changed', {
             jobId: input.jobId,
             teamId: input.teamId,
             teamClusterId: input.teamClusterId,

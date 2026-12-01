@@ -3,6 +3,7 @@ import { confirmAction } from '@/shared/ui/hooks/use-confirm';
 import { isAbortError, reportError } from '@/shared/errors/core/report-error';
 import { showPromise } from '@/shared/ui/hooks/toast';
 import type { ConfirmActionOptions } from '@/shared/ui/hooks/use-confirm';
+import type { ErrorCopy } from '@pollium/readable-react/errors/copy';
 import type { PromiseToastOptions } from '@/shared/ui/utils/toast-options';
 
 type ActionSource<T> = Promise<T> | (() => Promise<T>);
@@ -13,6 +14,8 @@ interface RunActionOptions<T> {
     toast?: PromiseToastOptions<T>;
     modalId?: string;
     afterSuccess?: (result: T) => void | Promise<void>;
+    // The copy of the domain whose endpoint may refuse, for an action that shows no toast.
+    copy?: ErrorCopy;
 }
 
 const resolveAction = <T,>(action: ActionSource<T>): Promise<T> => {
@@ -24,7 +27,8 @@ export const runAction = async <T,>({
     confirm,
     toast,
     modalId,
-    afterSuccess
+    afterSuccess,
+    copy
 }: RunActionOptions<T>): Promise<T | null> => {
     if (confirm && !(await confirmAction(confirm))) {
         return null;
@@ -37,7 +41,7 @@ export const runAction = async <T,>({
             : await resolveAction(action);
     } catch (error) {
         if (!isAbortError(error)) {
-            reportError(error);
+            reportError(error, { copy: copy ?? toast?.copy });
         }
         return null;
     }

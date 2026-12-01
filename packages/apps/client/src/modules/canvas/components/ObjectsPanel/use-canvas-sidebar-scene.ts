@@ -12,21 +12,20 @@ import {
 } from '../../utils/sidebar-scene-sections';
 import {
     extractTrajectoryTimesteps,
-    getNearestTimestep,
-    getSelectedTimestepsForAnalysis
+    getSelectedTimestepsForAnalysis,
+    resolveTimestepForAnalysis
 } from '../../utils/selected-timestep-analysis';
 import { useEditorStore } from '@/modules/canvas/store/editor';
 import { useScreenshotStore } from '@/modules/canvas/store/use-screenshot-store';
 import useCanvasUrlState from '../../hooks/use-canvas-url-state';
 import { buildPluginScene, resolveExposureSceneRenderMetadata } from '../../utils/plugin-exposure-export';
 
-import { useAnalysesByTrajectoryQuery } from '@/modules/analysis/hooks/queries';
-import { findCachedAnalysisById } from '@/modules/analysis/services/cache';
+import useCanvasTrajectoryAnalyses from '../../hooks/use-canvas-trajectory-analyses';
+import { resolveAnalysisPluginId } from '@/modules/analysis/utils/resolve-plugin-id';
 import usePluginSelectors from '@/modules/plugin/hooks/plugin/use-plugin-selectors';
 import { sileo } from 'sileo';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
-import useAccessDenied from '@/shared/ui/hooks/use-access-denied';
 import { usePendingPluginExecutionsStore } from '../../store/use-pending-plugin-executions-store';
 import { DEFAULT_SCENE } from '@/modules/fractal/utils/scene-utils';
 
@@ -61,8 +60,6 @@ const scrollRightPanelToTop = (): (() => void) => {
 };
 
 const useCanvasSidebarScene = ({ trajectory, trajectoryId: propTrajectoryId }: UseCanvasSidebarSceneProps) => {
-    const { checkAccessDeniedError } = useAccessDenied();
-
     const trajectoryId = propTrajectoryId || trajectory?._id;
 
     const {
@@ -112,44 +109,16 @@ const useCanvasSidebarScene = ({ trajectory, trajectoryId: propTrajectoryId }: U
         if (sceneKeptForAnalysisIdRef.current !== analysisConfigId) sceneKeptForAnalysisIdRef.current = null;
     }, [analysisConfigId]);
 
-    const analysesQuery = useAnalysesByTrajectoryQuery(
-        {
-            trajectoryId: trajectoryId ?? '',
-            page: 1,
-            limit: 100
-        },
-        { enabled: !!trajectoryId }
-    );
-
-    const bootstrapLoading = analysesQuery.isLoading;
-    const analysesData = analysesQuery.data?.data;
-    const analyses = useMemo(() => analysesData ?? [], [analysesData]);
+    // The analysis in the URL is one of the trajectory's: the canvas lists them all.
+    const { analyses: resolvedAnalyses, isLoading: bootstrapLoading } = useCanvasTrajectoryAnalyses(trajectoryId);
 
     const selectedAnalysis = useMemo(() => {
         if (!analysisConfigId) {
             return undefined;
         }
 
-        return findCachedAnalysisById({
-            analysisId: analysisConfigId,
-            trajectoryId,
-            fallbackAnalyses: analyses.length > 0 ? analyses : (trajectory?.analysis ?? [])
-        });
-    }, [analyses, analysisConfigId, trajectory?.analysis, trajectoryId]);
-
-    const resolvedAnalyses = useMemo(() => {
-        if (!selectedAnalysis || analyses.some((analysis) => analysis._id === selectedAnalysis._id)) {
-            return analyses;
-        }
-
-        return [selectedAnalysis, ...analyses];
-    }, [analyses, selectedAnalysis]);
-
-    useEffect(() => {
-        if (analysesQuery.error) {
-            checkAccessDeniedError(analysesQuery.error);
-        }
-    }, [analysesQuery.error, checkAccessDeniedError]);
+        return resolvedAnalyses.find((analysis) => analysis._id === analysisConfigId);
+    }, [resolvedAnalyses, analysisConfigId]);
 
     useEffect(() => {
         resetSectionState();
@@ -190,7 +159,6 @@ const useCanvasSidebarScene = ({ trajectory, trajectoryId: propTrajectoryId }: U
 
     useSidebarSceneSocketSync({
         trajectoryId,
-        trajectoryName: trajectory?.name ?? '',
         analyses: resolvedAnalyses,
         applyDeletedAnalysisLocally,
         announceAnalysisStatus
@@ -232,7 +200,7 @@ const useCanvasSidebarScene = ({ trajectory, trajectoryId: propTrajectoryId }: U
             return;
         }
 
-        const plugin = selectedAnalysis?.plugin ? pluginsById[selectedAnalysis.plugin] : undefined;
+        const plugin = selectedAnalysis ? pluginsById[resolveAnalysisPluginId(selectedAnalysis)] : undefined;
         const buildSceneForExposure = (exposure: RenderableExposure) => buildPluginScene({
             analysisId: exposure.analysisId,
             exposureId: exposure.exposureId,
@@ -301,34 +269,7 @@ const useCanvasSidebarScene = ({ trajectory, trajectoryId: propTrajectoryId }: U
         return activeScenes.some((candidate) => isSameScene(candidate, scene));
     }, [activeScenes]);
 
-    const prevTimestepRef = useRef(currentTimestep);
-    const prevDeselectAnalysisIdRef = useRef(analysisConfigId);
-
-    useEffect(() => {
-        const previousTimestep = prevTimestepRef.current;
-        const previousAnalysisId = prevDeselectAnalysisIdRef.current;
-        prevTimestepRef.current = currentTimestep;
-        prevDeselectAnalysisIdRef.current = analysisConfigId;
-
-        if (currentTimestep === undefined) return;
-        if (!selectedAnalysis) return;
-
-        const scopedTimesteps = getSelectedTimestepsForAnalysis(selectedAnalysis, trajectoryTimesteps);
-        if (!scopedTimesteps || scopedTimesteps.includes(currentTimestep)) return;
-
-        if (previousAnalysisId !== analysisConfigId) {
-            const nextTimestep = getNearestTimestep(currentTimestep, scopedTimesteps);
-            if (nextTimestep !== undefined && nextTimestep !== currentTimestep) {
-                setCurrentTimestep(nextTimestep);
-            }
-            return;
-        }
-
-        if (previousTimestep === currentTimestep) return;
-        if (useScreenshotStore.getState().isFigureBatchActive) return;
-        setActiveScene(DEFAULT_SCENE);
-        setAnalysisId(undefined, { replace: true });
-    }, [currentTimestep, analysisConfigId, selectedAnalysis, trajectoryTimesteps, setActiveScene, setAnalysisId, setCurrentTimestep]);
+    // The canvas page holds the timestep to the frames of the analysis on screen; see the coordinator.
 
     const onSelectScene = useCallback((scene: SceneObjectType, analysis?: Analysis) => {
         clearAutoSelectChain();
@@ -336,18 +277,17 @@ const useCanvasSidebarScene = ({ trajectory, trajectoryId: propTrajectoryId }: U
             manualSelectionRef.current = scene.analysisId;
         }
 
+        // Moved to a frame the analysis covers before it shows, so its model is never asked for
+        // at a frame it lacks; the coordinator holds the same rule from then on.
         if (analysis?._id) {
             // Read here rather than captured, so the handler stays the same across playback frames.
             const { currentTimestep } = useEditorStore.getState();
-            const selectedAnalysisTimesteps = getSelectedTimestepsForAnalysis(analysis, trajectoryTimesteps);
-            const currentTimestepHasData = selectedAnalysisTimesteps === undefined
-                || (currentTimestep !== undefined && selectedAnalysisTimesteps.includes(currentTimestep));
-
-            if (!currentTimestepHasData) {
-                const nextTimestep = getNearestTimestep(currentTimestep, selectedAnalysisTimesteps ?? trajectoryTimesteps);
-                if (nextTimestep !== undefined && nextTimestep !== currentTimestep) {
-                    setCurrentTimestep(nextTimestep);
-                }
+            const nextTimestep = resolveTimestepForAnalysis(
+                getSelectedTimestepsForAnalysis(analysis, trajectoryTimesteps),
+                currentTimestep
+            );
+            if (nextTimestep !== undefined && nextTimestep !== currentTimestep) {
+                setCurrentTimestep(nextTimestep);
             }
         }
 
@@ -355,7 +295,7 @@ const useCanvasSidebarScene = ({ trajectory, trajectoryId: propTrajectoryId }: U
         setAnalysisId(analysis?._id, { replace: true });
     }, [clearAutoSelectChain, setActiveScene, setAnalysisId, setCurrentTimestep, trajectoryTimesteps]);
 
-    // The timestep effect above moves to one the analysis has data for once it is current.
+    // The coordinator moves the timestep to one the analysis has data for once it is current.
     const onSelectAnalysis = useCallback((analysis: Analysis) => {
         clearAutoSelectChain();
         sceneKeptForAnalysisIdRef.current = analysis._id;

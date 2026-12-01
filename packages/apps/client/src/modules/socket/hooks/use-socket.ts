@@ -1,7 +1,6 @@
-import socketService from '../services/socket-service';
-import type { ISocketService } from '@/modules/socket/contracts/socket-service';
+import socketService, { type SocketService } from '../services/socket-service';
 
-const useSocket = (): ISocketService => {
+const useSocket = (): SocketService => {
     return socketService;
 };
 

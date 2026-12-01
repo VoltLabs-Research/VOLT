@@ -1,7 +1,6 @@
 import type { Analysis } from '@volt/contracts/modules/analysis/domain';
 
 export const SOCKET_ANALYSIS_EVENTS = {
-    CREATED: 'analysis.created',
     DELETED: 'analysis.deleted',
     STATUS_CHANGED: 'analysis.status.changed',
     STAGE_CHANGED: 'analysis.stage.changed',
@@ -9,18 +8,6 @@ export const SOCKET_ANALYSIS_EVENTS = {
     LOG_UNSUBSCRIBE: 'unsubscribe_from_analysis_log',
     LOG_CHUNK: 'analysis-log:chunk'
 } as const;
-
-export interface AnalysisCreatedSocketPayload {
-    analysisId: string;
-    trajectoryId: string;
-    pluginId: string;
-    pluginDisplayName: string;
-    config: Analysis['config'];
-    status: Analysis['status'];
-    artifactStatus?: Analysis['artifactStatus'];
-    expectedArtifacts?: Analysis['expectedArtifacts'];
-    createdAt: string;
-}
 
 export interface AnalysisStatusChangedSocketPayload {
     analysisId: string;

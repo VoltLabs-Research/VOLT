@@ -1,32 +1,31 @@
-import Controller, { Middleware } from '@shared/http/Controller';
-import { Route } from '@shared/http/route';
-import { Param, Query, CurrentUser, Req } from '@shared/http/params';
-import { protect } from '@modules/auth/controllers/middleware/authentication';
-import type { AuthenticatedRequest } from '@shared/contracts/types/AuthenticatedRequest';
+import { Route } from '@pollium/readable/http/Controller';
+import { IdParam, Query } from '@pollium/readable/http/params';
+import { AuthenticatedController } from '@pollium/readable/auth/guards';
+import { CurrentUser, Token } from '@pollium/readable/auth/params';
 import sessionService from '@modules/session/services/SessionService';
 import { sessionRoutes } from '@volt/contracts/modules/session/routes';
+import type { LoginActivityQuery } from '@volt/contracts/modules/session/http';
 
-@Middleware(protect)
-export default class SessionController extends Controller {
+export default class SessionController extends AuthenticatedController {
     @Route(sessionRoutes.getActiveSessions)
     getActiveSessions(
         @CurrentUser() userId: string,
-        @Req() req: AuthenticatedRequest
+        @Token() token: string
     ){
-        return sessionService.getActiveSessions(userId, req.token);
+        return sessionService.getActiveSessions(userId, token);
     }
 
     @Route(sessionRoutes.getLoginActivity)
     getLoginActivity(
         @CurrentUser() userId: string,
-        @Query('limit') limit?: string
+        @Query() query: LoginActivityQuery
     ){
-        return sessionService.getLoginActivity(userId, limit ? Number(limit) : undefined);
+        return sessionService.getLoginActivity(userId, query.limit);
     }
 
     @Route(sessionRoutes.revokeSession)
     async revokeSession(
-        @Param('sessionId') sessionId: string,
+        @IdParam('sessionId') sessionId: string,
         @CurrentUser() userId: string
     ){
         await sessionService.revokeSession(sessionId, userId);
@@ -35,8 +34,8 @@ export default class SessionController extends Controller {
     @Route(sessionRoutes.revokeAllSessions)
     revokeAllSessions(
         @CurrentUser() userId: string,
-        @Req() req: AuthenticatedRequest
+        @Token() token: string
     ){
-        return sessionService.revokeAllSessions(userId, req.token ?? '');
+        return sessionService.revokeAllSessions(userId, token);
     }
 }

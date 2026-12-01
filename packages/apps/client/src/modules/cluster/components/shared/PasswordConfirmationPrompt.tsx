@@ -1,4 +1,4 @@
-import FormFieldRHF from '@/shared/ui/components/FormFieldRHF';
+import FormField from '@/shared/ui/components/FormField';
 
 interface PasswordConfirmationPromptProps {
     description: string;
@@ -17,12 +17,12 @@ const PasswordConfirmationPrompt = ({
         <p className='text-sm text-muted'>
             {description}
         </p>
-        <FormFieldRHF
+        <FormField
             label='Password'
             type='password'
             value={password}
-            error={error}
-            onChange={(event) => onPasswordChange(event.target.value)}
+            errorMessage={error}
+            onChange={(value) => onPasswordChange(value)}
         />
     </>
 );

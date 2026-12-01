@@ -18,6 +18,7 @@ import type {
 import type { SessionTransition } from '@modules/system/services/sessions/session-transitions';
 import type { DaemonExposureRegistry } from '@modules/system/services/access/DaemonExposureRegistry';
 import type { VoltCloudConnection } from '@modules/system/socket/connection/VoltCloudConnection';
+import { DaemonSessionErrors } from '@volt/contracts/modules/cluster/daemon-errors';
 
 interface RegisteredReverseChannelCommand {
     commandName: string;
@@ -125,13 +126,10 @@ export class ReverseChannelBridge {
             return this.webSocketSessionManager.attachSession(payload);
         }
 
+        const refusal = DaemonSessionErrors.KindUnsupported(payload.kind);
         return Promise.resolve({
-            status: 400,
-            data: {
-                status: 'error',
-                message: `Unsupported session kind: ${payload.kind}`
-            }
-        });
+ status: refusal.statusCode, error: refusal.message 
+});
     }
 
     cleanup(): void {

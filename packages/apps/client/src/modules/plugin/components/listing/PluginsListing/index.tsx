@@ -1,6 +1,7 @@
 import { Button, Chip } from '@heroui/react';
 import { Ban, Check, Copy, Download, FilePen, Pencil, Upload } from 'lucide-react';
-import { fetchPlugins, PLUGIN_QUERY_KEYS, useClonePluginMutation, useDeletePluginMutation, useImportPluginMutation, useUpdatePluginMutation } from '@/modules/plugin/hooks/plugin/queries';
+import { syncPluginEntityCaches } from '@/modules/plugin/hooks/plugin/catalog-query';
+import { pluginCopy } from '@/modules/plugin/i18n/errors';
 import useExportPlugin from './use-export-plugin';
 import { useSelectedTeam } from '@/modules/team/hooks/team/use-selected-team';
 import useTeamAccess from '@/modules/team/hooks/team/use-team-access';
@@ -8,6 +9,11 @@ import { PluginStatus } from '@volt/contracts/modules/plugin/enums';
 import { SOCKET_PLUGIN_EVENTS } from '@/modules/socket/events/plugin';
 import { runAction } from '@/shared/ui/actions/run-action';
 import DocumentListing from '@/shared/ui/components/DocumentListing';
+import useListingPages from '@/shared/ui/components/DocumentListing/use-listing-pages';
+import useSocketRefresh from '@/shared/ui/hooks/use-socket-refresh';
+import { buildFileFormData } from '@/shared/utils/file';
+import { pluginRoutes } from '@volt/contracts/modules/plugin/routes';
+import { useMutation } from '@pollium/readable-react/query/useMutation';
 import useListingActions from '@/shared/ui/hooks/use-listing-actions';
 import useTip from '@/shared/tips/use-tip';
 import { dateColumn, statusColumn } from '@/shared/ui/utils/column-presets';
@@ -16,17 +22,14 @@ import { createListingDeleteConfirmation } from '@/shared/ui/utils/listing-messa
 import { useCallback, useRef } from 'react';
 import type { ComponentType } from 'react';
 import type { Plugin } from '@volt/contracts/modules/plugin/plugin';
-import type { SocketInvalidationConfig } from '@/shared/ui/components/DocumentListing';
 import type { ColumnConfig } from '@/shared/ui/components/DocumentListingTable';
 import type { MenuIconProps, MenuOption } from '@/shared/contracts/menu';
 import { useNavigate } from 'react-router-dom';
 import { TeamAccess, TeamArea } from '@volt/contracts/modules/team/access';
 import { readAccess, writeAccess } from '@/modules/team/utils/team/team-access';
 
-const SOCKET_INVALIDATION: SocketInvalidationConfig[] = [SOCKET_PLUGIN_EVENTS.CREATED, SOCKET_PLUGIN_EVENTS.DELETED].map((event) => ({
-    event,
-    queryKeys: [PLUGIN_QUERY_KEYS.catalog(), PLUGIN_QUERY_KEYS.all(), PLUGIN_QUERY_KEYS.byId()]
-}));
+const PLUGIN_EVENTS = [SOCKET_PLUGIN_EVENTS.CREATED, SOCKET_PLUGIN_EVENTS.DELETED];
+const PLUGIN_RESOURCES = [pluginRoutes.list];
 
 const CLONE_PLUGIN_TOAST_OPTIONS = createPromiseToastOptions({
     loading: 'Cloning plugin...',
@@ -133,11 +136,15 @@ const PluginsListing = () => {
     const canCreate = can(TeamArea.Plugin, TeamAccess.Write);
     const canUpdate = can(TeamArea.Plugin, TeamAccess.Write);
 
-    const clonePluginMutation = useClonePluginMutation();
-    const updatePluginMutation = useUpdatePluginMutation();
-    const deletePluginMutation = useDeletePluginMutation();
+    const rows = useListingPages(pluginRoutes.list, {}, { copy: pluginCopy });
+    useSocketRefresh(PLUGIN_EVENTS, PLUGIN_RESOURCES);
+
+    // All of them are on the plugins' branch, so their answers refresh the listing and the catalog.
+    const clonePluginMutation = useMutation(pluginRoutes.clone);
+    const updatePluginMutation = useMutation(pluginRoutes.update, { onSuccess: syncPluginEntityCaches });
+    const deletePluginMutation = useMutation(pluginRoutes.remove);
     const exportPlugin = useExportPlugin();
-    const importPluginMutation = useImportPluginMutation();
+    const importPluginMutation = useMutation(pluginRoutes.importPlugin);
 
     const handleImport = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
@@ -145,8 +152,8 @@ const PluginsListing = () => {
 
         try{
             await runAction({
-                action: () => importPluginMutation.mutateAsync({ file }),
-                toast: IMPORT_PLUGIN_TOAST_OPTIONS
+                action: () => importPluginMutation.run({ body: buildFileFormData([{ name: 'file', file }]), timeoutMs: 0 }),
+                toast: { ...IMPORT_PLUGIN_TOAST_OPTIONS, copy: pluginCopy }
             });
         }finally{
             importInputRef.current!.value = '';
@@ -155,15 +162,15 @@ const PluginsListing = () => {
 
     const handleStatusChange = useCallback(async (plugin: Plugin, action: PluginStatusAction) => {
         await runAction({
-            action: () => updatePluginMutation.mutateAsync({
-                pluginId: plugin._id,
-                status: action.status
-            }),
-            toast: createPromiseToastOptions({
-                loading: action.loading,
-                success: action.success,
-                error: 'Failed to update plugin status'
-            })
+            action: () => updatePluginMutation.run({ path: { pluginId: plugin._id }, body: { status: action.status } }),
+            toast: {
+                ...createPromiseToastOptions({
+                    loading: action.loading,
+                    success: action.success,
+                    error: 'Failed to update plugin status'
+                }),
+                copy: pluginCopy
+            }
         });
     }, [updatePluginMutation]);
 
@@ -180,12 +187,9 @@ const PluginsListing = () => {
                 icon: Copy,
                 handler: async ({ item }) => {
                     await runAction({
-                        action: () => clonePluginMutation.mutateAsync({
-                            pluginId: item._id,
-                            teamId: selectedTeam._id
-                        }),
-                        toast: CLONE_PLUGIN_TOAST_OPTIONS,
-                        afterSuccess: (plugin) => navigate(`/plugins/builder?id=${plugin._id}`)
+                        action: () => clonePluginMutation.run({ path: { teamId: selectedTeam._id, pluginId: item._id } }),
+                        toast: { ...CLONE_PLUGIN_TOAST_OPTIONS, copy: pluginCopy },
+                        afterSuccess: ({ plugin }) => navigate(`/plugins/builder?id=${plugin._id}`)
                     });
                 },
                 requiredAccess: writeAccess(TeamArea.Plugin)
@@ -202,8 +206,8 @@ const PluginsListing = () => {
             delete: {
                 handler: async ({ item }) => {
                     await runAction({
-                        action: () => deletePluginMutation.mutateAsync({ pluginId: item._id }),
-                        toast: DELETE_PLUGIN_TOAST_OPTIONS
+                        action: () => deletePluginMutation.run({ path: { pluginId: item._id } }),
+                        toast: { ...DELETE_PLUGIN_TOAST_OPTIONS, copy: pluginCopy }
                     });
                 },
                 confirm: ({ selectedItems }) => createListingDeleteConfirmation<Plugin>({
@@ -244,10 +248,9 @@ const PluginsListing = () => {
         <>
             <DocumentListing<Plugin>
                 title='Plugins'
-                queryKey={PLUGIN_QUERY_KEYS.catalog()}
+                name='plugins'
+                rows={rows}
                 columns={COLUMNS}
-                fetchData={fetchPlugins}
-                defaultLimit={20}
                 getMenuOptions={getMenuOptions}
                 onItemClick={(plugin) => {
                     navigate(`/plugins/builder?id=${plugin._id}`);
@@ -270,15 +273,14 @@ const PluginsListing = () => {
                         <Button
                             variant='ghost'
                             onPress={() => importInputRef.current?.click()}
-                            isDisabled={importPluginMutation.isPending}
-                            isPending={importPluginMutation.isPending}
+                            isDisabled={importPluginMutation.loading}
+                            isPending={importPluginMutation.loading}
                         >
                             <Upload size={18} aria-hidden='true' />
                             Import
                         </Button>
                     </>
                 )}
-                socketInvalidation={SOCKET_INVALIDATION}
             />
         </>
     );

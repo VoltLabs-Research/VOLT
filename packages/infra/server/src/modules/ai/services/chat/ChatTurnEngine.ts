@@ -134,7 +134,8 @@ class ChatTurnEngine {
 
             const grown = (answer.message?.parts.length ?? 0) > spoken;
             spoken = answer.message?.parts.length ?? spoken;
-            const cutShort = await result.finishReason === 'length' && grown && !closed && !signal.aborted;
+            // A stopped turn rejects its finish reason with the abort, so it is not asked for one.
+            const cutShort = grown && !closed && !signal.aborted && await result.finishReason === 'length';
             if (!cutShort) break;
 
             opening = false;

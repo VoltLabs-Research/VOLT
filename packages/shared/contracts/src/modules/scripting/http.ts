@@ -1,6 +1,6 @@
-
-
-import type { ScriptingNotebookContainerResources } from './domain';
+import type { tags } from 'typia';
+import type { PageQuery } from '@pollium/readable-contracts/http';
+import type { ScriptingNotebookContainerResources, ScriptingNotebookScope } from './domain';
 
 export interface CreateScriptingNotebookInput{
     title?: string;
@@ -9,7 +9,8 @@ export interface CreateScriptingNotebookInput{
 }
 
 export interface UpdateScriptingNotebookInput{
-    title?: string;
+    // Trimmed by the server, so a title of only whitespace would be empty.
+    title?: string & tags.Pattern<'\\S'>;
     teamClusterId?: string;
     containerResources?: ScriptingNotebookContainerResources;
 }
@@ -18,4 +19,9 @@ export interface CreateScriptingJupyterSessionInput{
     notebookId?: string;
     trajectoryId?: string;
     teamClusterId?: string;
+}
+
+export interface NotebookListQuery extends PageQuery{
+    trajectoryId?: string;
+    scope?: ScriptingNotebookScope;
 }

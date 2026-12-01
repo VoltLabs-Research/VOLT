@@ -2,8 +2,9 @@ import ReportHero from '@/modules/analysis/components/AnalysisReportPage/ReportH
 import PanelTile from '@/modules/analysis/components/AnalysisReportPage/PanelTile';
 import ReportDataTable from '@/modules/analysis/components/AnalysisReportPage/ReportDataTable';
 import RunTimeline from '@/modules/analysis/components/AnalysisReportPage/RunTimeline';
-import { analysisQuery as analysesQuery, useAnalysisByIdQuery } from '@/modules/analysis/hooks/queries';
 import { useRunAllRows } from '@/modules/analysis/hooks/use-run-listing-rows';
+import { analysisCopy } from '@/modules/analysis/i18n/errors';
+import { removeAnalysisCaches } from '@/modules/analysis/services/cache';
 import useRetryFailedFrames from '@/modules/analysis/hooks/use-retry-failed-frames';
 import { resolveAnalysisPluginId } from '@/modules/analysis/utils/resolve-plugin-id';
 import {
@@ -18,15 +19,23 @@ import {
     toFiniteNumber
 } from '@/modules/analysis/utils/run-results';
 import useDownloadAnalysisListings from '@/modules/canvas/hooks/use-download-analysis-listings';
+import { useTeamClusters } from '@/modules/cluster/hooks/team-cluster/queries';
 import { AnalysisStatus } from '@/modules/fractal/contracts';
 import JobProgressBar from '@/modules/jobs/components/JobProgressBar';
 import { useAnalysisRunProgress } from '@/modules/jobs/hooks/use-job-progress';
 import { formatProgressPercent } from '@/modules/jobs/utils/job-progress';
 import usePluginSelectors from '@/modules/plugin/hooks/plugin/use-plugin-selectors';
 import useTeamAccess from '@/modules/team/hooks/team/use-team-access';
+import { useSelectedTeamId } from '@/modules/team/hooks/team/use-selected-team';
+import { pluginCopy } from '@/modules/plugin/i18n/errors';
+import { resolveErrorTitle } from '@/shared/errors/core/report-error';
 import StatusPill from '@/shared/ui/components/StatusPill';
 import { confirmDelete } from '@/shared/ui/hooks/use-confirm';
 import { showPromise } from '@/shared/ui/hooks/toast';
+import { useMutation } from '@pollium/readable-react/query/useMutation';
+import { useQuery } from '@pollium/readable-react/query/useQuery';
+import { analysisRoutes } from '@volt/contracts/modules/analysis/routes';
+import { trajectoryRoutes } from '@volt/contracts/modules/trajectory/routes';
 import { Button, Skeleton, Tooltip, cn } from '@heroui/react';
 import { ChevronDown, ChevronRight, Download, ExternalLink, RotateCw, Trash2, TriangleAlert } from 'lucide-react';
 import { formatDistanceToNowStrict } from 'date-fns';
@@ -63,15 +72,21 @@ const AnalysisReportPage = () => {
     const retryFailedFrames = useRetryFailedFrames();
     const { download: downloadListings } = useDownloadAnalysisListings();
     const { can } = useTeamAccess();
-    const deleteAnalysisMutation = analysesQuery.useDeleteMutation();
+    const teamId = useSelectedTeamId();
+    // The DELETE refreshes the team's analyses above it; the canvas's pages of them are dropped after.
+    const removeAnalysis = useMutation(analysisRoutes.remove);
 
-    const analysisQuery = useAnalysisByIdQuery(analysisId, {
-        enabled: Boolean(analysisId),
-        refetchInterval: (query) => (query.state.data?.status === AnalysisStatus.Running ? 5000 : false)
+    const analysisQuery = useQuery(analysisRoutes.getById, analysisId ? { path: { analysisId } } : null, {
+        pollMs: (data) => (data?.status === AnalysisStatus.Running ? 5000 : false)
     });
-    const analysis = analysisQuery.data;
+    const analysis = analysisQuery.data ?? undefined;
     const plugin = analysis ? pluginsById[resolveAnalysisPluginId(analysis)] : undefined;
-    const { rows, isLoading: rowsLoading } = useRunAllRows(analysisId || undefined);
+    // A single analysis names its trajectory and clusters by id; their names come from their own answers.
+    const trajectoryId = analysis?.trajectory;
+    const trajectoryQuery = useQuery(trajectoryRoutes.get, trajectoryId ? { path: { trajectoryId } } : null);
+    const trajectoryName = trajectoryQuery.data?._id === trajectoryId ? trajectoryQuery.data?.name : undefined;
+    const { data: teamClusters } = useTeamClusters(analysis?.computeClusterId ? teamId : null);
+    const { rows, isLoading: rowsLoading, error: rowsError, reload: reloadRows } = useRunAllRows(analysisId || undefined);
     const runProgress = useAnalysisRunProgress(
         analysisId,
         analysis?.totalFrames,
@@ -105,16 +120,14 @@ const AnalysisReportPage = () => {
     const tileMetrics = useMemo(() => series?.metrics.slice(0, MAX_TILES) ?? [], [series]);
     const settings = useMemo(() => {
         const list = resolveRunSettings(plugin, analysis);
-        const cluster = analysis?.teamCluster && typeof analysis.teamCluster === 'object' && 'name' in analysis.teamCluster
-            ? String((analysis.teamCluster as { name?: unknown }).name ?? '')
-            : '';
+        const cluster = teamClusters?.items.find((candidate) => candidate._id === analysis?.computeClusterId)?.name;
         if (cluster) list.push({ label: 'Cluster', value: cluster });
         const duration = formatRunDuration(analysis);
         if (duration) list.push({ label: 'Duration', value: duration });
         return list;
-    }, [plugin, analysis]);
+    }, [plugin, analysis, teamClusters]);
 
-    if (analysisQuery.isLoading) {
+    if (analysisQuery.loading && analysisQuery.data === null) {
         return (
             <div className='mx-auto flex w-full max-w-[1010px] flex-col gap-4 px-6 pb-8 pt-3'>
                 <Skeleton className='h-4 w-56 rounded-md' />
@@ -133,7 +146,6 @@ const AnalysisReportPage = () => {
         );
     }
 
-    const trajectoryId = analysis.trajectory?._id;
     const isCompleted = analysis.status === AnalysisStatus.Completed;
     const frameCount = analysis.totalFrames || timesteps.length;
     const when = analysis.finishedAt ?? analysis.createdAt;
@@ -146,14 +158,16 @@ const AnalysisReportPage = () => {
     const runsPath = trajectoryId ? `/dashboard/analysis?trajectory=${trajectoryId}` : '/dashboard/analysis';
 
     const deleteRun = async () => {
-        const confirmed = await confirmDelete(methodName, `Delete this ${methodName} run on ${analysis.trajectory?.name ?? 'this trajectory'}? Its results are removed with it. This action cannot be undone.`);
+        const confirmed = await confirmDelete(methodName, `Delete this ${methodName} run on ${trajectoryName ?? 'this trajectory'}? Its results are removed with it. This action cannot be undone.`);
         if (!confirmed) return;
         try {
-            await showPromise(deleteAnalysisMutation.mutateAsync(analysisId), {
+            await showPromise(removeAnalysis.run({ path: { analysisId } }), {
                 loading: { title: 'Deleting analysis...' },
                 success: { title: 'Analysis deleted' },
-                error: { title: 'Failed to delete analysis' }
+                error: { title: 'Failed to delete analysis' },
+                copy: analysisCopy
             });
+            removeAnalysisCaches(analysisId);
             navigate(runsPath, { replace: true });
         } catch {
             // The toast already reports the failure; the report stays open.
@@ -165,9 +179,9 @@ const AnalysisReportPage = () => {
             <nav aria-label='Breadcrumb' className='flex items-center gap-1.5 text-xs text-muted'>
                 <Link to='/dashboard/analysis' className='hover:text-foreground'>Analysis</Link>
                 <ChevronRight size={12} aria-hidden='true' />
-                {trajectoryId
-                    ? <Link to={runsPath} className='truncate hover:text-foreground'>{analysis.trajectory?.name}</Link>
-                    : <span className='truncate'>{analysis.trajectory?.name}</span>}
+                {trajectoryName
+                    ? <Link to={runsPath} className='truncate hover:text-foreground'>{trajectoryName}</Link>
+                    : trajectoryQuery.loading && <Skeleton className='h-3 w-28 rounded-md' />}
             </nav>
 
             <header className='mt-1.5 flex items-start justify-between gap-5'>
@@ -228,6 +242,11 @@ const AnalysisReportPage = () => {
                     index={frame}
                     onIndexChange={changeFrame}
                 />
+            ) : rowsError ? (
+                <div className='mt-6 flex items-center gap-3 text-sm text-muted'>
+                    <span>{resolveErrorTitle(rowsError, 'The run\'s values could not be loaded.', pluginCopy)}</span>
+                    <Button variant='outline' size='sm' onPress={reloadRows}>Try again</Button>
+                </div>
             ) : (
                 <p className='mt-6 text-sm text-muted'>
                     {isCompleted ? 'This run stored no listing values.' : 'Values appear here as frames finish.'}

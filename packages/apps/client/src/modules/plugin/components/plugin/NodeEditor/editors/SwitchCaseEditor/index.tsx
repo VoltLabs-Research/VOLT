@@ -1,6 +1,6 @@
 import FormSection from '@/shared/ui/components/FormSection';
-import FormFieldRHF from '@/shared/ui/components/FormFieldRHF';
-import useNodeEditorForm from '@/modules/plugin/components/plugin/NodeEditor/hooks/use-node-editor-form';
+import FormField from '@/shared/ui/components/FormField';
+import useNodeForm from '@/modules/plugin/components/plugin/NodeEditor/hooks/use-node-form';
 import type { EditorProps } from '@/modules/plugin/contracts/node-editors';
 
 interface SwitchCaseEditorFormValues {
@@ -14,26 +14,24 @@ const SWITCH_CASE_DEFAULT_VALUES: SwitchCaseEditorFormValues = {
 };
 
 const SwitchCaseEditor = ({ node }: EditorProps) => {
-    const form = useNodeEditorForm<SwitchCaseEditorFormValues>(node, 'switchCase', SWITCH_CASE_DEFAULT_VALUES);
+    const form = useNodeForm<SwitchCaseEditorFormValues>(node, 'switchCase', SWITCH_CASE_DEFAULT_VALUES);
     const isDefaultCase = form.watch('defaultCase') ?? false;
 
     return (
         <FormSection title='Case'>
-            <FormFieldRHF<SwitchCaseEditorFormValues>
+            <FormField
                 variant='inline'
                 label='Value'
                 fieldType='input'
-                name='value'
-                control={form.control}
+                {...form.field('value')}
                 placeholder='expected-value'
                 disabled={isDefaultCase}
             />
-            <FormFieldRHF<SwitchCaseEditorFormValues>
+            <FormField
                 variant='inline'
                 label='Default case'
                 fieldType='checkbox'
-                name='defaultCase'
-                control={form.control}
+                {...form.field('defaultCase')}
             />
         </FormSection>
     );

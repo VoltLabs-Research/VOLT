@@ -1,28 +1,31 @@
-import { ErrorCodes } from '@core/constants/error-codes';
 import Whiteboard from '@modules/whiteboards/models/Whiteboard';
 import {
     EMPTY_WHITEBOARD_SCENE,
     requireWhiteboardPayloadKey,
     requireWhiteboardStorageClusterId
 } from '@modules/whiteboards/contracts/whiteboard';
-import ApplicationError from '@shared/errors/ApplicationError';
 import { resolvePublicFileUrl } from '@shared/services/FilesystemStorageService';
-import eventBus from '@shared/events/PostgresEventBus';
+import { eventBus } from '@pollium/readable/events/EventBus';
 import clusterObjectSignedUrlService from '@modules/cluster/services/object-store/ClusterObjectSignedUrlService';
 import objectGatewayClient from '@modules/cluster/services/object-gateway/TeamClusterObjectGatewayClient';
 import teamClusterSelectionService from '@modules/cluster/services/team-cluster/TeamClusterSelectionService';
 import { CatalogFolderKind } from '@shared/catalog/CatalogFolder';
 import CatalogFolder from '@shared/persistence/models/CatalogFolder';
-import { paginate, readPageRequest, skipFor } from '@shared/persistence/paginate';
+import { findPage, paginate, type Page } from '@shared/persistence/paginate';
 import { IsNull } from 'typeorm';
 import type { FindOptionsWhere } from 'typeorm';
 import { Readable } from 'node:stream';
 import { v4 as uuidv4 } from 'uuid';
 import { TEAM_CLUSTER_OBJECT_STORE_BUCKET } from '@voltstack/daemon-cluster-client';
+import { WhiteboardErrors } from '@volt/contracts/modules/whiteboards/errors';
+import { isNotFound } from '@shared/errors/upstream-error';
 
 const EMPTY_STATE = Buffer.from(JSON.stringify(EMPTY_WHITEBOARD_SCENE));
 
-const DEFAULT_LIST_LIMIT = 500;
+export const WHITEBOARD_PAGE = {
+    defaultLimit: 500,
+    maxLimit: 500
+};
 
 const presentWhiteboard = (whiteboard: Whiteboard) => {
     const editor = whiteboard.lastEditedByRef;
@@ -50,7 +53,7 @@ class WhiteboardService{
 
     async createWhiteboard(teamId: string, userId: string, input: { title: string; folderId?: string | null }){
         if(input.folderId){
-            await this.#requireFolder(teamId, input.folderId);
+            await this.requireFolder(teamId, input.folderId);
         }
 
         const storageClusterId = await teamClusterSelectionService.resolveStorageClusterId(teamId);
@@ -78,7 +81,7 @@ class WhiteboardService{
         whiteboard.payloadKey = payloadKey;
         await whiteboard.save();
 
-        await eventBus.emit('whiteboard.created', {
+        eventBus.emit('whiteboard.created', {
             whiteboardId: whiteboard.id,
             teamId,
             userId,
@@ -88,15 +91,14 @@ class WhiteboardService{
         return presentWhiteboard(whiteboard);
     }
 
-    async listWhiteboards(teamId: string, query: { folderId?: string; page?: number; limit?: number }){
-        const pageRequest = readPageRequest(query.page, query.limit, { defaultLimit: DEFAULT_LIST_LIMIT });
+    async listWhiteboards(teamId: string, query: { folderId?: string }, page: Page){
         const where: FindOptionsWhere<Whiteboard> = { team: teamId };
 
         if(query.folderId){
             where.folder = query.folderId === 'root' ? IsNull() : query.folderId;
         }
 
-        const [whiteboards, total] = await Whiteboard.findAndCount({
+        const [whiteboards, total] = await findPage(Whiteboard.getRepository(), {
             where,
             relations: { lastEditedByRef: true },
             select: {
@@ -108,12 +110,10 @@ class WhiteboardService{
                     avatar: true
                 }
             },
-            order: { updatedAt: 'DESC' },
-            skip: skipFor(pageRequest),
-            take: pageRequest.limit
-        });
+            order: { updatedAt: 'DESC' }
+        }, page);
 
-        return paginate([whiteboards.map(presentWhiteboard), total], pageRequest);
+        return paginate([whiteboards.map(presentWhiteboard), total], page);
     }
 
     async getWhiteboard(teamId: string, whiteboardId: string){
@@ -134,7 +134,10 @@ class WhiteboardService{
     async deleteWhiteboard(teamId: string, whiteboardId: string, userId: string): Promise<void>{
         const whiteboard = await this.#getOwned(teamId, whiteboardId);
 
-        await Whiteboard.delete({ id: whiteboardId });
+        await Whiteboard.delete({
+            id: whiteboard.id,
+            team: teamId
+        });
 
         try{
             await objectGatewayClient.deleteByPrefix(
@@ -145,7 +148,7 @@ class WhiteboardService{
         }catch{
         }
 
-        await eventBus.emit('whiteboard.deleted', {
+        eventBus.emit('whiteboard.deleted', {
             whiteboardId,
             teamId,
             userId,
@@ -157,7 +160,7 @@ class WhiteboardService{
         const whiteboard = await this.#getOwned(teamId, whiteboardId);
 
         if(folderId !== null){
-            await this.#requireFolder(teamId, folderId);
+            await this.requireFolder(teamId, folderId);
         }
 
         whiteboard.folder = folderId;
@@ -222,7 +225,9 @@ class WhiteboardService{
             storageClusterId,
             TEAM_CLUSTER_OBJECT_STORE_BUCKET.Whiteboards,
             `${teamId}/${whiteboardId}/assets/${assetId}`
-        );
+        ).catch((error: unknown) => {
+            throw isNotFound(error) ? WhiteboardErrors.AssetNotFound() : error;
+        });
 
         return {
             stream: response.stream,
@@ -236,7 +241,7 @@ class WhiteboardService{
             team: teamId
         });
         if(!whiteboard){
-            throw ApplicationError.notFound(ErrorCodes.RESOURCE_NOT_FOUND, 'Whiteboard not found');
+            throw WhiteboardErrors.NotFound();
         }
         return whiteboard;
     }
@@ -251,14 +256,14 @@ class WhiteboardService{
         };
     }
 
-    async #requireFolder(teamId: string, folderId: string): Promise<void>{
+    async requireFolder(teamId: string, folderId: string): Promise<void>{
         const exists = await CatalogFolder.existsBy({
             id: folderId,
             team: teamId,
             kind: CatalogFolderKind.Whiteboard
         });
         if(!exists){
-            throw ApplicationError.notFound(ErrorCodes.RESOURCE_NOT_FOUND, 'Target whiteboard folder not found');
+            throw WhiteboardErrors.FolderNotFound();
         }
     }
 }

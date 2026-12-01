@@ -1,15 +1,13 @@
 import { Not } from 'typeorm';
-import { ErrorCodes } from '@core/constants/error-codes';
 import Session from '@modules/session/models/Session';
-import ApplicationError from '@shared/errors/ApplicationError';
 import { parseUserAgent } from '@volt/contracts/modules/session/user-agent';
+import { SessionErrors } from '@volt/contracts/modules/session/errors';
 
 const toSessionView = (entity: Session, currentToken?: string) => {
     const ua = parseUserAgent(entity.userAgent ?? '');
     return {
         _id: entity.id,
         user: entity.user,
-        token: null,
         userAgent: entity.userAgent,
         ip: entity.ip,
         isActive: entity.isActive,
@@ -49,17 +47,22 @@ class SessionService{
     async revokeSession(sessionId: string, userId: string): Promise<void>{
         const session = await Session.findOneBy({ id: sessionId });
         if(!session){
-            throw ApplicationError.notFound(ErrorCodes.SESSION_NOT_FOUND, 'Session not found');
+            throw SessionErrors.NotFound();
         }
 
         if(session.user !== userId){
-            throw ApplicationError.forbidden(
-                ErrorCodes.SESSION_REVOKE_FAILED,
-                'You do not have permission to revoke this session'
-            );
+            throw SessionErrors.RevokeForbidden();
         }
 
         await Object.assign(session, { isActive: false }).save();
+    }
+
+    // A secret key has no session row, so ending its "session" changes nothing.
+    async endSession(token: string): Promise<void>{
+        await Session.update({
+            token,
+            isActive: true
+        }, { isActive: false });
     }
 
     async revokeAllSessions(userId: string, currentToken: string): Promise<{ revokedCount: number }>{

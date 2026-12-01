@@ -881,3 +881,14 @@ html [data-sileo-viewport][data-theme='light'] [data-sileo-description] {
         scroll-behavior: auto !important;
     }
 }
+
+/*
+ * The Chromium 130 bug in scroll-shadow.css turned the whole whiteboard black too: Excalidraw's SVG layer, where laser
+ * trails are drawn, is fixed over the viewport and placed in viewport coordinates, so it can be
+ * neither repositioned nor given a containing block. The editor fills the page and never scrolls,
+ * so the page scroller around it drops its fade mask instead.
+ */
+.scroll-shadow:has(.excalidraw) {
+    mask-image: none;
+    -webkit-mask-image: none;
+}

@@ -112,11 +112,11 @@ export default function TrajectoriesListing() {
 
     return (
         <>
-            <FolderedDocumentListing<TrajectoryListingRow, { folderId: string | null }>
+            <FolderedDocumentListing<TrajectoryListingRow>
+                name='trajectories'
                 title='Trajectories'
                 columns={COLUMNS}
                 listing={listing}
-                defaultLimit={20}
                 createButtonTitle={canCreate ? 'Upload' : undefined}
                 emptyMessage='No trajectories found in this location.'
                 emptyButtonText='Upload'

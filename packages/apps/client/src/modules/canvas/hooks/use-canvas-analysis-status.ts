@@ -1,5 +1,5 @@
-import { useAnalysesByTrajectoryQuery } from '@/modules/analysis/hooks/queries';
-import { teamJobsGroups } from '@/modules/jobs/hooks/queries';
+import useCanvasTrajectoryAnalyses from '@/modules/canvas/hooks/use-canvas-trajectory-analyses';
+import { useTeamJobsGroups } from '@/modules/jobs/hooks/queries';
 import { useCallback, useMemo } from 'react';
 import {
     buildAnalysisStatusMap,
@@ -10,7 +10,6 @@ import {
 } from '../utils/analysis-status-selectors';
 
 import type { FrameJobGroupStatus } from '@volt/contracts/modules/jobs/domain';
-import type { Analysis } from '@volt/contracts/modules/analysis/domain';
 import type { CanvasAnalysisStatus } from '../utils/analysis-status';
 import type { TimelineTickTone } from '../utils/analysis-status-selectors';
 
@@ -23,20 +22,8 @@ const useCanvasAnalysisStatus = ({
     trajectoryId,
     enabled = true
 }: UseCanvasAnalysisStatusProps) => {
-    const analysesQuery = useAnalysesByTrajectoryQuery(
-        {
-            trajectoryId: trajectoryId ?? '',
-            page: 1,
-            limit: 100
-        },
-        { enabled: enabled && !!trajectoryId }
-    );
-
-    const { data: groups = [] } = teamJobsGroups();
-
-    const analyses = useMemo(() => {
-        return (analysesQuery.data as { data?: Analysis[] } | undefined)?.data ?? [];
-    }, [analysesQuery.data]);
+    const { analyses } = useCanvasTrajectoryAnalyses(trajectoryId, { enabled });
+    const groups = useTeamJobsGroups();
 
     const jobsByAnalysisId = useMemo(() => {
         return buildJobsByAnalysisId(groups, trajectoryId);

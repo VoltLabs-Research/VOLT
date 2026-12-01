@@ -1,4 +1,3 @@
-import { ErrorCodes } from '@core/constants/error-codes';
 import systemMetricsRepository from '@modules/system/services/SystemMetricsRepository';
 
 import { toTeamClusterView, type TeamClusterView } from '@modules/cluster/services/team-cluster/TeamClusterView';
@@ -19,16 +18,17 @@ import {
     emitTeamClusterLifecycleUpdate,
     emitTeamClusterMetricsUpdate
 } from '@modules/cluster/services/team-cluster/TeamClusterLifecycleEvents';
-import ApplicationError from '@shared/errors/ApplicationError';
 import daemonCredentialGuard from '@modules/cluster/services/daemon/DaemonCredentialGuard';
 import logger from '@shared/logger';
 import { In, LessThan } from 'typeorm';
 import type { FindOptionsWhere } from 'typeorm';
 import type { TeamClusterDaemonHeartbeatMetrics } from '@voltstack/daemon-cluster-client';
+import { TeamClusterErrors } from '@volt/contracts/modules/cluster/errors';
 
 interface TeamClusterLifecycleUpdatePreconditions {
     allowedCurrentStatuses?: TeamClusterStatus[];
     requireUpdatedBefore?: Date;
+    requireHeartbeatBefore?: Date;
 }
 
 interface TeamClusterLifecycleUpdate {
@@ -43,7 +43,6 @@ interface TeamClusterLifecycleUpdate {
 
 export interface RecordHeartbeatInput {
     teamClusterId: string;
-    daemonPassword: string;
     installedVersion?: string;
     roleConfig?: TeamClusterRuntimeRoleConfig;
     metrics?: TeamClusterDaemonHeartbeatMetrics;
@@ -54,6 +53,10 @@ interface PersistLifecycleUpdateOutcome {
     applied: boolean;
     teamCluster: TeamCluster;
 }
+
+// The statuses a live daemon holds a cluster in; a daemon going quiet in any of them leaves the
+// disconnect evidence that deletion and the web app read.
+const DAEMON_LIVE_STATUSES = [TeamClusterStatus.Connected, ...HEARTBEAT_LOCKED_STATUSES];
 
 const countFinalizedTeamClusters = async (
     teamClusters: TeamCluster[],
@@ -86,11 +89,10 @@ class TeamClusterLifecycleService {
 
     async updateLifecycleStatus(
         teamClusterId: string,
-        daemonPassword: string,
         status: TeamClusterStatus,
         installedVersion?: string
     ): Promise<TeamClusterView> {
-        const teamCluster = await daemonCredentialGuard.requireByDaemonPassword(teamClusterId, daemonPassword);
+        const teamCluster = await this.requireTeamClusterById(teamClusterId);
 
         const updatedTeamCluster = await this.persistLifecycleUpdate(teamCluster, {
             status,
@@ -104,11 +106,16 @@ class TeamClusterLifecycleService {
     }
 
     async recordHeartbeat(input: RecordHeartbeatInput): Promise<TeamClusterView> {
-        const teamCluster = await daemonCredentialGuard.requireByDaemonPassword(input.teamClusterId, input.daemonPassword);
+        const teamCluster = await this.requireTeamClusterById(input.teamClusterId);
+        // A daemon that was only late is alive again: the sweep marked it, its heartbeat takes it back.
+        const nextStatus = teamCluster.props.status === TeamClusterStatus.Disconnected
+            ? TeamClusterStatus.Connected
+            : teamCluster.props.status;
         const updatedTeamCluster = await this.persistLifecycleUpdate(teamCluster, {
-            status: teamCluster.props.status,
+            status: nextStatus,
             installedVersion: input.installedVersion,
             lastHeartbeatAt: new Date(),
+            lastDisconnectAt: nextStatus === teamCluster.props.status ? undefined : null,
             roleConfig: input.roleConfig,
             hostCapabilities: input.hostCapabilities
         }, {
@@ -144,23 +151,36 @@ class TeamClusterLifecycleService {
         return toTeamClusterView(updatedTeamCluster);
     }
 
-    async markDaemonDisconnected(teamClusterId: string): Promise<TeamClusterView> {
-        const teamCluster = await this.requireTeamClusterById(teamClusterId);
-        const nextStatus = teamCluster.props.status === TeamClusterStatus.Connected
-            ? TeamClusterStatus.Disconnected
-            : teamCluster.props.status;
-        const updatedTeamCluster = await this.persistLifecycleUpdate(teamCluster, {
-            status: nextStatus,
-            lastDisconnectAt: new Date()
-        }, {
-            allowedCurrentStatuses: [teamCluster.props.status]
+    // A daemon's heartbeat is the only evidence that it lives, and it is in the database, so any server
+    // instance, or one started after the daemon died, reaches the same answer. Each update is
+    // conditional on the heartbeat still being stale, so a beat that lands meanwhile wins.
+    async markStaleDaemonsDisconnected(cutoff: Date): Promise<number> {
+        const staleEntities = await TeamClusterEntity.findBy({
+            status: In(DAEMON_LIVE_STATUSES),
+            lastHeartbeatAt: LessThan(cutoff)
         });
+        const staleClusters = staleEntities
+            .map(toTeamClusterLike)
+            .filter(({ props }) => props.lastDisconnectAt === null
+                || (props.lastHeartbeatAt !== null && props.lastDisconnectAt < props.lastHeartbeatAt));
 
-        return toTeamClusterView(updatedTeamCluster);
-    }
+        return countFinalizedTeamClusters(staleClusters, async (teamCluster) => {
+            const nextStatus = teamCluster.props.status === TeamClusterStatus.Connected
+                ? TeamClusterStatus.Disconnected
+                : teamCluster.props.status;
+            const outcome = await this.persistLifecycleUpdateOutcome(teamCluster, {
+                status: nextStatus,
+                lastDisconnectAt: new Date()
+            }, {
+                allowedCurrentStatuses: [teamCluster.props.status],
+                requireHeartbeatBefore: cutoff
+            });
 
-    async authenticateDaemonConnection(teamClusterId: string, daemonPassword: string): Promise<void> {
-        await daemonCredentialGuard.requireByDaemonPassword(teamClusterId, daemonPassword);
+            if (outcome.applied) {
+                logger.warn(`Team cluster daemon stopped sending heartbeats teamClusterId=${teamCluster.id} teamId=${teamCluster.props.team} lastHeartbeatAt=${teamCluster.props.lastHeartbeatAt?.toISOString()} status=${nextStatus}`);
+            }
+            return outcome.applied;
+        });
     }
 
     async markDeleting(teamClusterId: string): Promise<TeamClusterView> {
@@ -172,11 +192,6 @@ class TeamClusterLifecycleService {
         });
 
         return toTeamClusterView(updatedTeamCluster);
-    }
-
-    async completeDeletion(teamClusterId: string, daemonPassword: string): Promise<void> {
-        const teamCluster = await daemonCredentialGuard.requireByDaemonPassword(teamClusterId, daemonPassword);
-        await this.deleteTeamCluster(teamCluster);
     }
 
     async finalizeDeletingClustersByEvidence(cutoff: Date): Promise<number> {
@@ -223,7 +238,7 @@ class TeamClusterLifecycleService {
     async deleteTeamCluster(teamCluster: TeamCluster): Promise<void> {
         const deleted = await TeamClusterEntity.delete({ id: teamCluster.id });
         if (!deleted.affected) {
-            throw ApplicationError.notFound(ErrorCodes.TEAM_CLUSTER_NOT_FOUND, 'Team cluster not found');
+            throw TeamClusterErrors.NotFound();
         }
 
         emitTeamClusterLifecycleDeletion(teamCluster);
@@ -236,7 +251,7 @@ class TeamClusterLifecycleService {
     private async requireTeamClusterById(teamClusterId: string): Promise<TeamCluster> {
         const entity = await TeamClusterEntity.findOneBy({ id: teamClusterId });
         if (!entity) {
-            throw ApplicationError.notFound(ErrorCodes.TEAM_CLUSTER_NOT_FOUND, 'Team cluster not found');
+            throw TeamClusterErrors.NotFound();
         }
 
         return toTeamClusterLike(entity);
@@ -272,6 +287,10 @@ class TeamClusterLifecycleService {
 
         if (preconditions.requireUpdatedBefore) {
             where.updatedAt = LessThan(preconditions.requireUpdatedBefore);
+        }
+
+        if (preconditions.requireHeartbeatBefore) {
+            where.lastHeartbeatAt = LessThan(preconditions.requireHeartbeatBefore);
         }
 
         const updateResult = await TeamClusterEntity.update(where, {

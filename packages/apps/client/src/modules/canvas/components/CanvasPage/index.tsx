@@ -153,8 +153,6 @@ const CanvasPage = () => {
 
     useKeyboardShortcuts({
         trajectoryId,
-        availableTimesteps,
-        currentTimestep,
         onImport: canMutateCanvas ? openFilePicker : undefined,
         onDownloadAnalyses: canDownloadTrajectoryAnalyses ? downloadAllTrajectoryAnalyses : undefined,
         onStartGuidedTour: startGuidedTour

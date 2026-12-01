@@ -7,6 +7,7 @@ import useUserSessionActions from '@/modules/auth/hooks/use-user-session-actions
 import { useSingleTenant } from '@/modules/system/hooks/use-single-tenant';
 
 import AccessDenied from '@/shared/ui/components/AccessDenied';
+import RecoveryState from '@/shared/ui/components/RecoveryState';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 const PluginBuilder = lazy(() => import('@/modules/plugin/components/plugin/PluginBuilder'));
 const ReactFlowProvider = lazy(() => import('@xyflow/react').then((module) => ({ default: module.ReactFlowProvider })));
@@ -49,7 +50,7 @@ const PluginBuilderPage = () => {
     const pluginId = searchParams.get('id') ?? undefined;
 
     const clearWorkflow = usePluginBuilderStore((state) => state.clearWorkflow);
-    const { isLoading, accessDenied, accessDeniedMessage } = useLoadPlugin(pluginId);
+    const { isLoading, accessDenied, accessDeniedMessage, loadErrorMessage, reload } = useLoadPlugin(pluginId);
     const { handleSettingsClick, handleSignOut, isSigningOut } = useUserSessionActions();
 
     const handleBack = () => navigate(-1);
@@ -80,6 +81,18 @@ const PluginBuilderPage = () => {
 
     if (accessDenied) {
         return <AccessDenied description={accessDeniedMessage} />;
+    }
+
+    if (loadErrorMessage) {
+        return (
+            <RecoveryState
+                title='The plugin could not be opened'
+                description={loadErrorMessage}
+                retryLabel='Try again'
+                onRetry={reload}
+                showBack
+            />
+        );
     }
 
     if (isLoading) {

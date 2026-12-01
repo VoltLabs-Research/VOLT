@@ -1,5 +1,4 @@
-import { describe, test } from 'node:test';
-import assert from 'node:assert/strict';
+import { describe, expect, test } from 'vitest';
 import { createAnalysisJobProgressTracker } from '@shared/runtime/execution-progress';
 import type { AnalysisJobProgressReport } from '@volt/contracts/modules/cluster/daemon-events';
 
@@ -43,7 +42,7 @@ describe('createAnalysisJobProgressTracker', () => {
             text: 'Meshing'
         });
 
-        assert.deepEqual(reports, [{
+        expect(reports).toStrictEqual([{
             ...JOB,
             progress: 0.4,
             progressText: 'Meshing'
@@ -54,7 +53,7 @@ describe('createAnalysisJobProgressTracker', () => {
         const { tracker, reports } = track(1);
         tracker.beginStep()({ text: 'Indexing neighbours' });
 
-        assert.deepEqual(reports, [{
+        expect(reports).toStrictEqual([{
             ...JOB,
             progressText: 'Indexing neighbours'
         }]);
@@ -68,7 +67,7 @@ describe('createAnalysisJobProgressTracker', () => {
         const second = tracker.beginStep();
         second({ progress: 0.5 });
 
-        assert.deepEqual(progressOf(reports), [0.25, 0.5, 0.75]);
+        expect(progressOf(reports)).toStrictEqual([0.25, 0.5, 0.75]);
     });
 
     test('never goes back, within a step or when more steps run than expected', () => {
@@ -78,7 +77,7 @@ describe('createAnalysisJobProgressTracker', () => {
         first({ progress: 0.3 });
         tracker.beginStep()({ progress: 0.2 });
 
-        assert.deepEqual(progressOf(reports), [0.8]);
+        expect(progressOf(reports)).toStrictEqual([0.8]);
     });
 
     test('a step that ended does not report over the one running now', () => {
@@ -90,7 +89,7 @@ describe('createAnalysisJobProgressTracker', () => {
             text: 'late'
         });
 
-        assert.deepEqual(reports, [{
+        expect(reports).toStrictEqual([{
             ...JOB,
             progress: 0.75
         }]);
@@ -104,7 +103,7 @@ describe('createAnalysisJobProgressTracker', () => {
         });
         tracker.beginStep()({ progress: 0.5 });
 
-        assert.deepEqual(reports.map((report) => report.progressText), ['Nested plugin', undefined]);
+        expect(reports.map((report) => report.progressText)).toStrictEqual(['Nested plugin', undefined]);
     });
 
     test('sends at most one report per interval, ending with the latest value', async () => {
@@ -113,10 +112,10 @@ describe('createAnalysisJobProgressTracker', () => {
         for (let index = 1; index <= 10; index += 1) {
             step({ progress: index / 10 });
         }
-        assert.deepEqual(progressOf(reports), [0.1]);
+        expect(progressOf(reports)).toStrictEqual([0.1]);
 
         await wait(200);
-        assert.deepEqual(progressOf(reports), [0.1, 1]);
+        expect(progressOf(reports)).toStrictEqual([0.1, 1]);
         tracker.close();
     });
 
@@ -129,6 +128,6 @@ describe('createAnalysisJobProgressTracker', () => {
         step({ progress: 1 });
 
         await wait(80);
-        assert.deepEqual(progressOf(reports), [0.1]);
+        expect(progressOf(reports)).toStrictEqual([0.1]);
     });
 });

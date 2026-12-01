@@ -2,7 +2,8 @@ import typia from 'typia';
 import AIToolController from '@shared/ai/AIToolController';
 import { AITool, AIToolAccess, BrowserAITool } from '@shared/ai/tool';
 import type { AIToolScope } from '@shared/contracts/types/AiToolScope';
-import conversationService from '@modules/ai/services/ConversationService';
+import { parsePagination } from '@pollium/readable/http/params';
+import conversationService, { CONVERSATION_PAGE } from '@modules/ai/services/ConversationService';
 import modelResolver from '@modules/ai/services/ModelResolver';
 import chatCompactionService from '@modules/ai/services/chat/ChatCompactionService';
 import chatStreamService from '@modules/ai/services/chat/ChatStreamService';
@@ -44,7 +45,10 @@ export default class AiAIToolController extends AIToolController {
         area: TeamArea.AIConversation
     })
     async listConversations(input: ListConversationsInput & AIToolScope) {
-        const { total, data } = await conversationService.list(input);
+        const { total, items: data } = await conversationService.list(input, parsePagination({
+            page: input.page ?? 1,
+            limit: input.limit ?? CONVERSATION_PAGE.defaultLimit
+        }, CONVERSATION_PAGE));
         return {
             summary: `Found ${total} conversations.`,
             data,
@@ -142,7 +146,8 @@ export default class AiAIToolController extends AIToolController {
 
     @BrowserAITool({
         name: 'open_command_palette',
-        description: 'Open, close, or toggle the command palette so the user can quickly search and run commands.',
+        description: 'Open, close, or toggle the 3D viewer\'s command palette so the user can quickly search and run its commands. '
+            + 'It exists only in the viewer: open a trajectory there first (open_in_viewer).',
         parameters: typia.llm.parameters<OpenCommandPaletteInput>(),
         validate: typia.createValidate<OpenCommandPaletteInput>(),
         access: AIToolAccess.Read,

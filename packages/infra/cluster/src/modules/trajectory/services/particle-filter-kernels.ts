@@ -1,5 +1,4 @@
-import { ErrorCodes } from '@core/constants/error-codes';
-import ApplicationError from '@shared/errors/ApplicationError';
+import { FilterErrors } from '@volt/contracts/modules/cluster/daemon-errors';
 
 export type ComparisonOperator = '==' | '!=' | '>' | '>=' | '<' | '<=';
 
@@ -79,10 +78,7 @@ export const evaluateStringComparison = (
     reference: string
 ): ParticleMaskEvaluation => {
     if (operator !== '==' && operator !== '!=') {
-        throw ApplicationError.badRequest(
-            ErrorCodes.FILTER_STRING_OPERATOR_UNSUPPORTED,
-            'String particle filters support only == and != operators.'
-        );
+        throw FilterErrors.StringOperatorUnsupported(operator);
     }
 
     const length = values.length;

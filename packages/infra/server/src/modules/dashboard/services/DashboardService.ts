@@ -12,9 +12,6 @@ import Workflow from '@modules/plugin/models/plugin/workflow/Workflow';
 import WorkflowProjectionService from '@modules/plugin/services/plugin/WorkflowProjection';
 import teamService from '@modules/team/services/TeamService';
 import { isEntityId } from '@shared/persistence/entity-id';
-import { paginate, skipFor } from '@shared/persistence/paginate';
-import type { PageRequest } from '@shared/persistence/paginate';
-import type { PaginatedResult } from '@shared/persistence/persistence';
 
 interface PluginSearchProps{
     modifier?: { name: string } | null;
@@ -44,7 +41,7 @@ interface FindAnalysesOptions{
     search: string;
     searchPattern: string;
     trajectoryIds: string[];
-    pageRequest: PageRequest;
+    limit: number;
 }
 
 const EMPTY_GLOBAL_SEARCH_RESULTS: GetGlobalSearchResult = {
@@ -131,10 +128,6 @@ class DashboardService{
         const limit = normalizeLimit(input.limit);
         const normalizedLowerCaseQuery = normalizedQuery.toLowerCase();
         const searchPattern = containsPattern(normalizedQuery);
-        const pageRequest: PageRequest = {
-            page: 1,
-            limit
-        };
 
         const [
             trajectoryIds,
@@ -145,23 +138,23 @@ class DashboardService{
         ]);
 
         const [
-            analysesResult,
+            analyses,
             trajectoriesResult,
-            pluginsResult
+            plugins
         ] = await Promise.all([
             this.#findAnalyses({
                 teamId: input.teamId,
                 search: normalizedQuery,
                 searchPattern,
                 trajectoryIds,
-                pageRequest
+                limit
             }),
             this.#searchTrajectories(input.teamId, searchPattern, limit),
-            this.#findPlugins(input.teamId, normalizedLowerCaseQuery, pageRequest)
+            this.#findPlugins(input.teamId, normalizedLowerCaseQuery, limit)
         ]);
 
         return {
-            analyses: analysesResult.data,
+            analyses,
             trajectories: trajectoriesResult,
             teams: teams
                 .filter((team) => matchesNormalizedQuery(
@@ -170,12 +163,12 @@ class DashboardService{
                     team.description
                 ))
                 .slice(0, limit),
-            plugins: pluginsResult.data
+            plugins
         };
     }
 
-    async #findAnalyses(options: FindAnalysesOptions): Promise<PaginatedResult<GetAnalysesByTeamIdItemView>>{
-        const { teamId, search, searchPattern, trajectoryIds, pageRequest } = options;
+    async #findAnalyses(options: FindAnalysesOptions): Promise<GetAnalysesByTeamIdItemView[]>{
+        const { teamId, search, searchPattern, trajectoryIds, limit } = options;
         const where: FindOptionsWhere<Analysis>[] = [{
             team: teamId,
             pluginDisplayName: ILike(searchPattern)
@@ -194,18 +187,17 @@ class DashboardService{
             });
         }
 
-        const [analyses, total] = await Analysis.findAndCount({
+        const analyses = await Analysis.find({
             where,
             order: { createdAt: 'DESC' },
-            take: pageRequest.limit,
-            skip: skipFor(pageRequest),
+            take: limit,
             relations: { trajectoryRef: true }
         });
 
-        return paginate([analyses.map((analysis) => toAnalysisView(analysis)), total], pageRequest);
+        return analyses.map((analysis) => toAnalysisView(analysis));
     }
 
-    async #findPlugins(teamId: string, normalizedLowerCaseQuery: string, pageRequest: PageRequest): Promise<PaginatedResult<PluginSearchRecord>>{
+    async #findPlugins(teamId: string, normalizedLowerCaseQuery: string, limit: number): Promise<PluginSearchRecord[]>{
         const candidates = await Plugin.find({
             where: { team: teamId },
             select: {
@@ -223,16 +215,13 @@ class DashboardService{
             ))
             .sort((left, right) => right.updatedAt.getTime() - left.updatedAt.getTime());
 
-        const skip = skipFor(pageRequest);
-        const pageIds = matches.slice(skip, skip + pageRequest.limit).map((candidate) => candidate.id);
+        const pageIds = matches.slice(0, limit).map((candidate) => candidate.id);
         const plugins = pageIds.length === 0 ? [] : await Plugin.findBy({ id: In(pageIds) });
         const pluginsById = new Map(plugins.map((plugin) => [plugin.id, plugin]));
-        const data = pageIds.flatMap((pluginId) => {
+        return pageIds.flatMap((pluginId) => {
             const plugin = pluginsById.get(pluginId);
             return plugin === undefined ? [] : [toPluginSearchRecord(plugin)];
         });
-
-        return paginate([data, matches.length], pageRequest);
     }
 
     async #searchTrajectoryIdsByTeamAndName(teamId: string, searchPattern: string): Promise<string[]>{

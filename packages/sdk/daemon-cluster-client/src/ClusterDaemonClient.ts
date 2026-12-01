@@ -7,13 +7,10 @@ import type { DaemonCredentials, EnrollmentOptions } from './enrollment/types';
 import type { HeartbeatOptions } from './heartbeat/types';
 import type { SocketOptions } from './socket/types';
 import type { ReverseChannelHandler } from './reverse-channel/ReverseChannelHandler';
-import type { TeamClusterDaemonMessage } from './contracts/reverseChannel';
-
-type NonCommandMessage = Exclude<TeamClusterDaemonMessage, { type: 'command' }>;
+import type { TeamClusterDaemonInboundMessage, TeamClusterDaemonOutboundMessage } from './contracts/reverseChannel';
 
 export interface ClusterDaemonClientOptions {
     serverUrl: string;
-    controlSocketUrl: string;
     credentials: DaemonCredentials;
     enrollment?: EnrollmentOptions;
     heartbeat?: HeartbeatOptions;
@@ -48,7 +45,7 @@ export class ClusterDaemonClient {
         this.bridge.onError((err) => this.notifyError(err));
 
         this.socketManager = new ControlSocketManager(
-            options.controlSocketUrl,
+            options.serverUrl,
             options.socket ?? {},
             {
                 onConnected: () => this.notifyConnected(),
@@ -62,7 +59,15 @@ export class ClusterDaemonClient {
         this.heartbeatManager = new HeartbeatManager(
             options.heartbeat ?? {},
             async (payload) => {
-                await this.socketManager.sendCommand('runtime.heartbeat', payload);
+                this.socketManager.emit({
+                    type: 'event',
+                    event: {
+                        ...payload,
+                        type: 'runtime-heartbeat',
+                        teamClusterId: this.options.credentials.teamClusterId,
+                        daemonPassword: this.daemonPassword
+                    }
+                });
             },
             (error) => this.notifyError(
                 error instanceof DaemonClientError
@@ -106,7 +111,7 @@ export class ClusterDaemonClient {
         );
     }
 
-    emit(message: TeamClusterDaemonMessage): void {
+    emit(message: TeamClusterDaemonOutboundMessage): void {
         this.socketManager.emit(message);
     }
 
@@ -120,7 +125,7 @@ export class ClusterDaemonClient {
         return this;
     }
 
-    onMessage(cb: (message: NonCommandMessage) => void): this {
+    onMessage(cb: (message: TeamClusterDaemonInboundMessage) => void): this {
         this.bridge.onMessage(cb);
         return this;
     }

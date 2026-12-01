@@ -1,9 +1,7 @@
-import { ErrorCodes } from '@core/constants/error-codes';
 import TeamClusterEntity from '@modules/cluster/models/TeamCluster';
 import { toTeamClusterLike } from '@modules/cluster/contracts/team-cluster';
 import objectGatewayClient from '@modules/cluster/services/object-gateway/TeamClusterObjectGatewayClient';
 import daemonCredentialGuard from '@modules/cluster/services/daemon/DaemonCredentialGuard';
-import ApplicationError from '@shared/errors/ApplicationError';
 
 import type {
     TeamClusterObjectGatewayHeadResponse,
@@ -12,6 +10,7 @@ import type {
     TeamClusterObjectGatewayStreamResponse
 } from '@shared/contracts/types/TeamClusterObjectGateway';
 import type { Readable as NodeReadable } from 'node:stream';
+import { ClusterDaemonErrors } from '@volt/contracts/modules/cluster/errors';
 
 interface TeamClusterTeamIdentity {
     props: {
@@ -66,10 +65,7 @@ class TeamClusterObjectStoreProxyService {
         daemonPassword: string | undefined
     ): TeamClusterObjectStoreRequesterCredentials {
         if (!requesterClusterId || !daemonPassword) {
-            throw ApplicationError.unauthorized(
-                ErrorCodes.TEAM_CLUSTER_OBJECT_STORE_PROXY_UNAUTHORIZED,
-                'Daemon authentication headers are required'
-            );
+            throw ClusterDaemonErrors.ObjectStoreUnauthorized();
         }
 
         return Object.freeze({
@@ -90,17 +86,11 @@ class TeamClusterObjectStoreProxyService {
         const ownerCluster = await findOwnerClusterById(ownerClusterId);
 
         if (!ownerCluster) {
-            throw ApplicationError.notFound(
-                ErrorCodes.TEAM_CLUSTER_OBJECT_STORE_PROXY_OWNER_NOT_FOUND,
-                'The requested owner cluster does not exist'
-            );
+            throw ClusterDaemonErrors.ObjectStoreOwnerNotFound();
         }
 
         if (ownerCluster.props.team !== requesterCluster.props.team) {
-            throw ApplicationError.forbidden(
-                ErrorCodes.TEAM_CLUSTER_OBJECT_STORE_PROXY_FORBIDDEN,
-                'The requested owner cluster does not belong to the same team'
-            );
+            throw ClusterDaemonErrors.ObjectStoreForbidden();
         }
 
         return Object.freeze({
@@ -166,17 +156,11 @@ class TeamClusterObjectStoreProxyService {
 
     #requireContentLength(contentLength: number | undefined): number {
         if (contentLength === undefined) {
-            throw ApplicationError.badRequest(
-                ErrorCodes.TEAM_CLUSTER_OBJECT_STORE_PROXY_CONTENT_LENGTH_REQUIRED,
-                'content-length header is required for uploads'
-            );
+            throw ClusterDaemonErrors.ObjectStoreContentLengthRequired();
         }
 
         if (!Number.isInteger(contentLength) || contentLength < 0) {
-            throw ApplicationError.badRequest(
-                ErrorCodes.TEAM_CLUSTER_OBJECT_STORE_PROXY_INVALID_CONTENT_LENGTH,
-                'content-length must be a non-negative integer'
-            );
+            throw ClusterDaemonErrors.ObjectStoreInvalidContentLength();
         }
 
         return contentLength;

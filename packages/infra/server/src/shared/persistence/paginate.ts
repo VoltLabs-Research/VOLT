@@ -1,32 +1,30 @@
-import type { PaginatedResult } from '@shared/persistence/persistence';
+import { Paginated } from '@pollium/readable/http/responses';
+import type { Page } from '@pollium/readable/http/params';
+import type { FindManyOptions, FindOptionsWhere, ObjectLiteral, Repository } from 'typeorm';
 
-export interface PageRequest{
-    page: number;
-    limit: number;
-}
+export type { Page };
 
-interface PageRequestOptions{
-    defaultLimit: number;
-    maxLimit?: number;
-}
+export const paginate = <T, Extra extends object = Record<never, never>>(
+    [items, total]: [T[], number],
+    page: Page,
+    extra?: Extra
+): Paginated<T, Extra> => new Paginated(items, page, total, extra);
 
-export const readPageRequest = (page: number | undefined, limit: number | undefined, { defaultLimit, maxLimit = 500 }: PageRequestOptions): PageRequest => {
-    const requestedPage = Number(page);
-    const requestedLimit = Number(limit);
-
-    return {
-        page: Number.isInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1,
-        limit: Number.isInteger(requestedLimit) && requestedLimit > 0 ? Math.min(requestedLimit, maxLimit) : defaultLimit
-    };
-};
-
-export const skipFor = ({ page, limit }: PageRequest): number => (page - 1) * limit;
-
-export const paginate = <T>([data, total]: [T[], number], { page, limit }: PageRequest, meta?: Record<string, unknown>): PaginatedResult<T> => ({
-    data,
-    total,
-    page,
-    limit,
-    totalPages: Math.ceil(total / limit),
-    ...(meta === undefined ? {} : { _meta: meta })
-});
+/**
+ * A page of a model's rows and how many rows the filter matches. TypeORM 1.x counts a findAndCount that
+ * has a `select` and a page by the distinct concatenation of the selected columns instead of the
+ * primary key, so lists with a selected relation reported a wrong total, 0 once a selected column
+ * was null, and the web app stopped loading more. The count here is the filter's alone.
+ */
+export const findPage = async <Entity extends ObjectLiteral>(
+    repository: Repository<Entity>,
+    options: FindManyOptions<Entity> & { where: FindOptionsWhere<Entity> },
+    page: Page
+): Promise<[Entity[], number]> => Promise.all([
+    repository.find({
+        ...options,
+        skip: page.offset,
+        take: page.limit
+    }),
+    repository.count({ where: options.where })
+]);

@@ -10,7 +10,9 @@ export type QueueJobState = typeof QUEUE_JOB_STATES[number];
 @Index(['queue', 'state', 'runAt'])
 @Index(['state', 'lockedUntil'])
 @Index(['jobKey'])
-@Index(['queue', 'jobKey'], {
+// Named as TypeORM 0.3 named it. TypeORM 1.0 hashes a partial index's name differently, and
+// without the name every existing database would drop and rebuild this index on boot.
+@Index('IDX_7c59f4eb331b344b521824523d', ['queue', 'jobKey'], {
     unique: true,
     where: `state IN ('waiting', 'delayed', 'active')`
 })
@@ -60,6 +62,7 @@ export class QueueJob {
     })
     lockedUntil!: Date | null;
 
+    // `<worker process id>:<slot>` (queue-worker-process.ts).
     @Column('varchar', {
         length: 64,
         nullable: true

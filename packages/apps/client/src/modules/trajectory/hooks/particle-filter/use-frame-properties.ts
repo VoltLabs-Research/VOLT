@@ -1,6 +1,9 @@
-import useAccessDenied from '@/shared/ui/hooks/use-access-denied';
-import { filterPropertiesQuery } from './queries';
-import type { FilterPropertiesData } from '../../api/services/particle-filter-service';
+import useCanvasRoute from '@/modules/trajectory/hooks/canvas-access/use-canvas-route';
+import { particleFilterCopy } from '@/modules/trajectory/i18n/errors';
+import { isAccessDeniedError, resolveErrorTitle } from '@/shared/errors/core/report-error';
+import { useQuery } from '@pollium/readable-react/query/useQuery';
+import { trajectoryRoutes } from '@volt/contracts/modules/trajectory/routes';
+import type { ParticleFilterPropertiesResponse as FilterPropertiesData } from '@volt/contracts/modules/trajectory/domain';
 
 interface UseFramePropertiesParams {
     trajectoryId?: string;
@@ -23,39 +26,21 @@ const INITIAL_PROPERTIES: FilterPropertiesData = {
 
 export default function useFrameProperties(params: UseFramePropertiesParams): UseFramePropertiesResult {
     const { trajectoryId, analysisId, timestep } = params;
-    const { checkAccessDeniedError } = useAccessDenied();
+    const endpoint = useCanvasRoute(trajectoryRoutes.particleFilterProperties, trajectoryRoutes.canvasParticleFilterProperties);
 
-    const shouldFetch = Boolean(trajectoryId) && timestep !== undefined;
-
-    const {
-        data,
-        isLoading,
-        error: queryError
-    } = filterPropertiesQuery(
-        {
-            trajectoryId: trajectoryId || '',
-            analysisId: analysisId || '',
-            timestep: timestep ?? 0
-        },
-        {
-            enabled: shouldFetch,
-            retry: (failureCount, error) => {
-                if (checkAccessDeniedError(error)) {
-                    return false;
-                }
-                return failureCount < 2;
-            }
-        }
+    const enabled = Boolean(trajectoryId) && timestep !== undefined;
+    const query = useQuery(
+        endpoint,
+        enabled && trajectoryId && timestep !== undefined
+            ? { path: { trajectoryId }, query: { timestep, ...(analysisId ? { analysisId } : {}) } }
+            : null,
+        { retry: 2 }
     );
 
-    let errorMessage: string | null = null;
-    if (queryError && !checkAccessDeniedError(queryError)) {
-        errorMessage = queryError.message || 'Failed to fetch properties';
-    }
-
+    const { error } = query;
     return {
-        properties: data ?? INITIAL_PROPERTIES,
-        isLoading,
-        error: errorMessage
+        properties: query.data ?? INITIAL_PROPERTIES,
+        isLoading: enabled && query.data === null && error === undefined,
+        error: error && !isAccessDeniedError(error) ? resolveErrorTitle(error, 'Failed to fetch properties', particleFilterCopy) : null
     };
 }

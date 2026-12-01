@@ -1,6 +1,6 @@
 import FormSection from '@/shared/ui/components/FormSection';
-import FormFieldRHF from '@/shared/ui/components/FormFieldRHF';
-import useNodeEditorForm from '@/modules/plugin/components/plugin/NodeEditor/hooks/use-node-editor-form';
+import FormField from '@/shared/ui/components/FormField';
+import useNodeForm from '@/modules/plugin/components/plugin/NodeEditor/hooks/use-node-form';
 import type { EditorProps } from '@/modules/plugin/contracts/node-editors';
 
 interface ModifierEditorFormValues {
@@ -26,76 +26,68 @@ const MODIFIER_EDITOR_DEFAULT_VALUES = {
 } satisfies ModifierEditorFormValues;
 
 const ModifierEditor = ({ node }: EditorProps) => {
-    const form = useNodeEditorForm<ModifierEditorFormValues>(node, 'modifier', MODIFIER_EDITOR_DEFAULT_VALUES);
+    const form = useNodeForm<ModifierEditorFormValues>(node, 'modifier', MODIFIER_EDITOR_DEFAULT_VALUES);
 
     return (
         <>
             <FormSection title='Plugin Info'>
-                <FormFieldRHF<ModifierEditorFormValues>
+                <FormField
                     variant='inline'
                     label='Name'
                     fieldType='input'
-                    name='name'
-                    control={form.control}
+                    {...form.field('name')}
                     placeholder='My Plugin'
                 />
-                <FormFieldRHF<ModifierEditorFormValues>
+                <FormField
                     variant='inline'
                     label='Key'
                     fieldType='input'
-                    name='key'
-                    control={form.control}
+                    {...form.field('key')}
                     placeholder='my-plugin'
                 />
-                <FormFieldRHF<ModifierEditorFormValues>
+                <FormField
                     variant='inline'
                     label='Version'
                     fieldType='input'
-                    name='version'
-                    control={form.control}
+                    {...form.field('version')}
                     placeholder='1.0.0'
                 />
-                <FormFieldRHF<ModifierEditorFormValues>
+                <FormField
                     variant='inline'
                     label='Description'
                     fieldType='input'
-                    name='description'
-                    control={form.control}
+                    {...form.field('description')}
                     placeholder='Plugin description…'
                 />
-                <FormFieldRHF<ModifierEditorFormValues>
+                <FormField
                     variant='inline'
                     label='Category'
                     fieldType='input'
-                    name='category'
-                    control={form.control}
+                    {...form.field('category')}
                     placeholder='Structure identification'
                 />
             </FormSection>
 
             <FormSection title='Author'>
-                <FormFieldRHF<ModifierEditorFormValues>
+                <FormField
                     variant='inline'
                     label='Name'
                     fieldType='input'
-                    name='author'
-                    control={form.control}
+                    {...form.field('author')}
                     placeholder='Your name'
                 />
-                <FormFieldRHF<ModifierEditorFormValues>
+                <FormField
                     variant='inline'
                     label='License'
                     fieldType='input'
-                    name='license'
-                    control={form.control}
+                    {...form.field('license')}
                     placeholder='MIT'
                 />
-                <FormFieldRHF<ModifierEditorFormValues>
+                <FormField
                     variant='inline'
                     label='Homepage'
                     fieldType='input'
-                    name='homepage'
-                    control={form.control}
+                    {...form.field('homepage')}
                     placeholder='https://…'
                 />
             </FormSection>

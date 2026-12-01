@@ -1,5 +1,4 @@
-import { ErrorCodes } from '@core/constants/error-codes';
-import ApplicationError from '@shared/errors/ApplicationError';
+import { WhiteboardErrors } from '@volt/contracts/modules/whiteboards/errors';
 
 export interface WhiteboardElement{
     id: string;
@@ -37,10 +36,7 @@ export const requireWhiteboardStorageClusterId = (whiteboardId: string, storageC
         return trimmed;
     }
 
-    throw ApplicationError.conflict(
-        ErrorCodes.WHITEBOARD_STORAGE_CLUSTER_REQUIRED,
-        `Whiteboard ${whiteboardId} does not have a storage cluster assigned`
-    );
+    throw WhiteboardErrors.StorageClusterRequired();
 };
 
 export const requireWhiteboardPayloadKey = (whiteboardId: string, payloadKey: string): string => {
@@ -48,8 +44,5 @@ export const requireWhiteboardPayloadKey = (whiteboardId: string, payloadKey: st
         return payloadKey;
     }
 
-    throw ApplicationError.conflict(
-        ErrorCodes.WHITEBOARD_PAYLOAD_KEY_REQUIRED,
-        `Whiteboard ${whiteboardId} does not have a payload key assigned`
-    );
+    throw WhiteboardErrors.PayloadKeyRequired();
 };

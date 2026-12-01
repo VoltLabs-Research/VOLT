@@ -1,13 +1,15 @@
-import { createTrajectoryUploadSessionMutation } from './queries';
+import { refreshTrajectories } from './refresh';
+import { trajectoryModuleCopy } from '@/modules/trajectory/i18n/errors';
 import { ErrorSurface } from '@/shared/contracts/errors';
 import { isApiError, markApiErrorHandled, reportError } from '@/shared/errors/core/report-error';
 import {
     describeSkippedUploadFiles,
     filterUploadableTrajectoryFiles
 } from '@/modules/trajectory/utils/upload-file-filter';
-import trajectoryService from '@/modules/trajectory/api/services/trajectory-service';
+import { call } from '@pollium/readable-react/http/call';
+import { trajectoryRoutes } from '@volt/contracts/modules/trajectory/routes';
 import { uploadClusterObjectParts } from '@/shared/api/cluster-object-upload';
-import { tokenStorage } from '@/shared/auth/token-storage';
+import { session as authSession } from '@pollium/readable-react/session/session';
 import { sileo } from 'sileo';
 import { useCallback, useRef, useState } from 'react';
 import type { CreateTrajectoryUploadSessionResponse } from '@volt/contracts/modules/trajectory/domain';
@@ -21,13 +23,6 @@ const NOTHING_TO_UPLOAD_TITLE = 'Nothing to upload';
 const NOTHING_TO_UPLOAD_DESCRIPTION = 'Every selected file was empty or a system file.';
 const SKIPPED_FILES_TITLE = 'Some files were skipped';
 const COMMIT_RETRY_DELAYS_MS = [1_000, 2_000, 4_000];
-const RETRIABLE_COMMIT_ERROR_CODES = new Set([
-    'Network::Timeout',
-    'Network::ConnectionError',
-    'Http::401',
-    'Authentication::Required',
-    'Authentication::Unauthorized'
-]);
 
 interface UseTrajectoryUploadResult {
     uploadTrajectory: (files: FileWithPath[], folderName: string) => Promise<void>;
@@ -71,18 +66,18 @@ const sleep = (ms: number): Promise<void> => new Promise((resolve) => {
     globalThis.setTimeout(resolve, ms);
 });
 
+// A commit that never arrived, or whose token expired during a long upload, goes again with the
+// token the upload started with.
 const isRetriableCommitError = (error: unknown): boolean => {
-    if (!isApiError(error)) {
-        return false;
-    }
-
-    return RETRIABLE_COMMIT_ERROR_CODES.has(error.code);
+    return isApiError(error) && (error.isNetworkError || error.status === 401);
 };
+
+// The upload's own token, so a commit after a long upload goes with the session it started in.
+const bearer = (token: string | null) => token ? { Authorization: `Bearer ${token}` } : undefined;
 
 export default function useTrajectoryUpload(folderId?: string | null): UseTrajectoryUploadResult {
     const [isUploading, setIsUploading] = useState(false);
     const activeUploadsRef = useRef(0);
-    const createTrajectoryMutation = createTrajectoryUploadSessionMutation();
 
     const uploadTrajectory = useCallback(async (selectedFiles: FileWithPath[], folderName: string) => {
         if (selectedFiles.length === 0) return;
@@ -120,23 +115,28 @@ export default function useTrajectoryUpload(folderId?: string | null): UseTrajec
         });
 
         let session: CreateTrajectoryUploadSessionResponse | null = null;
-        const authTokenSnapshot = tokenStorage.getToken();
+        const authTokenSnapshot = authSession.token;
         let commitStarted = false;
 
         try {
-            session = await createTrajectoryMutation.mutateAsync({
-                name: folderName,
-                ...(folderId ? { folderId } : {}),
-                files: files.map(({ file }) => ({
-                    name: file.name,
-                    size: file.size,
-                    ...(file.type ? { type: file.type } : {})
-                }))
+            session = await call(trajectoryRoutes.createUploadSession, {
+                body: {
+                    name: folderName,
+                    ...(folderId ? { folderId } : {}),
+                    files: files.map(({ file }) => ({
+                        name: file.name,
+                        size: file.size,
+                        ...(file.type ? { type: file.type } : {})
+                    }))
+                }
             });
+            // The new trajectory shows in the listing as it uploads.
+            void refreshTrajectories();
+            const { uploadSession } = session;
             let uploadedBytes = 0;
             let lastReportedPercent = 0;
 
-            await Promise.all(session.uploadSession.files.map(async (sessionFile) => {
+            await Promise.all(uploadSession.files.map(async (sessionFile) => {
                 const sourceFile = files[sessionFile.index]?.file;
                 if (!sourceFile) {
                     throw new Error(`Missing local file for upload index ${sessionFile.index}`);
@@ -171,9 +171,10 @@ export default function useTrajectoryUpload(folderId?: string | null): UseTrajec
 
             for (let attempt = 0; attempt <= COMMIT_RETRY_DELAYS_MS.length; attempt += 1) {
                 try {
-                    await trajectoryService.commitUploadSession({
-                        uploadSessionId: session.uploadSession.id,
-                        ...(authTokenSnapshot ? { authToken: authTokenSnapshot } : {})
+                    await call(trajectoryRoutes.commitUploadSession, {
+                        path: { uploadSessionId: uploadSession.id },
+                        headers: bearer(authTokenSnapshot),
+                        timeoutMs: 0
                     });
                     commitError = undefined;
                     break;
@@ -199,16 +200,17 @@ export default function useTrajectoryUpload(folderId?: string | null): UseTrajec
             });
         } catch (error) {
             if (session && !commitStarted) {
-                await trajectoryService.cancelUploadSession({
-                    uploadSessionId: session.uploadSession.id,
-                    ...(authTokenSnapshot ? { authToken: authTokenSnapshot } : {})
+                await call(trajectoryRoutes.cancelUploadSession, {
+                    path: { uploadSessionId: session.uploadSession.id },
+                    headers: bearer(authTokenSnapshot)
                 }).catch(() => undefined);
             }
 
             const userError = reportError(error, {
                 surface: ErrorSurface.Silent,
                 fallbackTitle: UPLOAD_ERROR_TITLE,
-                fallbackDescription: UPLOAD_ERROR_DESCRIPTION
+                fallbackDescription: UPLOAD_ERROR_DESCRIPTION,
+                copy: trajectoryModuleCopy
             });
             markApiErrorHandled(error);
 
@@ -221,7 +223,7 @@ export default function useTrajectoryUpload(folderId?: string | null): UseTrajec
             activeUploadsRef.current = Math.max(0, activeUploadsRef.current - 1);
             setIsUploading(activeUploadsRef.current > 0);
         }
-    }, [createTrajectoryMutation, folderId]);
+    }, [folderId]);
 
     return {
         uploadTrajectory,

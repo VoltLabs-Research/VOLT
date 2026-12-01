@@ -1,7 +1,8 @@
 import { getListingRelevantExposures } from '@/modules/plugin/utils/listing/listing-exposures';
+import { buildCanvasPath } from '@/modules/canvas/utils/canvas-path';
 import { isTrajectoryNavigable } from '@/modules/trajectory/utils/trajectory-status';
 import { format, isValid } from 'date-fns';
-import type { GlobalSearchSectionKey } from '@/modules/dashboard/api/service';
+import type { GlobalSearchSectionKey } from '@/modules/dashboard/utils/global-search';
 import type { GlobalSearchResponse } from '@volt/contracts/modules/dashboard/domain';
 
 export interface DashboardGlobalSearchItem {
@@ -36,7 +37,7 @@ export const buildGlobalSearchSections = (results: GlobalSearchResponse): Dashbo
                 id: analysis._id,
                 title: analysis.pluginDisplayName,
                 subtitle: formatSearchDate(analysis.createdAt),
-                path: `/canvas/${analysis.trajectory._id}?analysis=${analysis._id}`
+                path: buildCanvasPath(analysis.trajectory._id, { analysisId: analysis._id })
             }))
         },
         {

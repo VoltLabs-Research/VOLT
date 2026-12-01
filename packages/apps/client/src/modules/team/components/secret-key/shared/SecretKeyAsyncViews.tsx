@@ -1,4 +1,6 @@
 import RecoveryState, { RecoveryStateTone } from '@/shared/ui/components/RecoveryState';
+import { secretKeyCopy } from '@/modules/team/i18n/errors';
+import { resolveErrorTitle } from '@/shared/errors/core/report-error';
 import type { ReactNode } from 'react';
 import Scrollable from '@/shared/ui/components/Scrollable';
 
@@ -79,7 +81,7 @@ export const SecretKeyAsyncState = ({
             <SecretKeyRecoveryView
                 header={header}
                 title={errorTitle}
-                description={error instanceof Error ? error.message : errorFallbackDescription}
+                description={resolveErrorTitle(error, errorFallbackDescription, secretKeyCopy)}
                 onRetry={onRetry}
             />
         );

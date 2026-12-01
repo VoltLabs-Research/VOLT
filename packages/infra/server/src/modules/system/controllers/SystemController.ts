@@ -1,27 +1,26 @@
-import Controller, { Middleware } from '@shared/http/Controller';
-import { Route } from '@shared/http/route';
-import { CurrentUser } from '@shared/http/params';
-import { protect } from '@modules/auth/controllers/middleware/authentication';
+import BaseController, { Route } from '@pollium/readable/http/Controller';
+import { Middleware } from '@pollium/readable/http/middleware';
+import { AuthenticatedRoute } from '@pollium/readable/auth/guards';
+import { CurrentUser } from '@pollium/readable/auth/params';
 import systemService from '@modules/system/services/SystemService';
 import systemUpdateService from '@modules/system/services/SystemUpdateService';
 import { systemRoutes } from '@volt/contracts/modules/system/routes';
-import type User from '@modules/auth/models/User';
 
-export default class SystemController extends Controller {
+export default class SystemController extends BaseController {
     @Route(systemRoutes.config)
     getConfig() {
         return systemService.getConfig();
     }
 
     @Route(systemRoutes.update)
-    @Middleware(protect)
-    getUpdate(@CurrentUser() user: User) {
-        return systemUpdateService.status(user.id);
+    @Middleware(AuthenticatedRoute)
+    getUpdate(@CurrentUser() userId: string) {
+        return systemUpdateService.status(userId);
     }
 
     @Route(systemRoutes.applyUpdate)
-    @Middleware(protect)
-    applyUpdate(@CurrentUser() user: User) {
-        return systemUpdateService.apply(user.id);
+    @Middleware(AuthenticatedRoute)
+    applyUpdate(@CurrentUser() userId: string) {
+        return systemUpdateService.apply(userId);
     }
 }

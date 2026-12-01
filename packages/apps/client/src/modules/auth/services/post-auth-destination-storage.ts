@@ -84,13 +84,3 @@ export const getOnboardingRedirectPath = (destination?: string | null): string =
 export const getClusterOnboardingRedirectPath = (destination?: string | null): string => {
     return buildOnboardingRedirectPath(destination, CLUSTER_ONBOARDING_PATH);
 };
-
-export const getPostAuthRedirectPath = (destination: string): string => {
-    const safeDestination = sanitizePostAuthDestination(destination) ?? DEFAULT_POST_AUTH_DESTINATION;
-
-    if (isOnboardingDestination(safeDestination)) {
-        return safeDestination;
-    }
-
-    return buildOnboardingRedirectPath(safeDestination, ONBOARDING_PATH);
-};

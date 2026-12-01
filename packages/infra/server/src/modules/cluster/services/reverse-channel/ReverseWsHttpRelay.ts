@@ -6,9 +6,8 @@ import {
     normalizeWebSocketPayload,
     writeUpgradeError
 } from '@shared/utilities/proxy-relay';
-import httpProxy from 'http-proxy';
-import type { IncomingMessage, ServerResponse } from 'node:http';
 import http from 'node:http';
+import type { IncomingHttpHeaders, IncomingMessage, ServerResponse } from 'node:http';
 import type { Duplex } from 'node:stream';
 import { WebSocket, WebSocketServer } from 'ws';
 import { TEAM_CLUSTER_SERVICE_EXPOSURE, type TeamClusterServiceExposure } from '@voltstack/daemon-cluster-client';
@@ -22,6 +21,35 @@ interface ReverseWsHttpProxyOptions {
     onError: (error: Error) => void;
 }
 
+// Headers that describe one hop's connection, not the message, and stop at the proxy.
+const HOP_HEADERS = new Set([
+    'connection',
+    'keep-alive',
+    'proxy-authenticate',
+    'proxy-authorization',
+    'proxy-connection',
+    'te',
+    'trailer',
+    'transfer-encoding',
+    'upgrade'
+]);
+
+const withoutHopHeaders = (headers: IncomingHttpHeaders): IncomingHttpHeaders => Object.fromEntries(
+    Object.entries(headers).filter(([name]) => !HOP_HEADERS.has(name))
+);
+
+const appended = (previous: string | string[] | undefined, value: string): string =>
+    [previous, value].flat().filter(Boolean).join(', ');
+
+// The target's own Host, as Jupyter checks it, and who asked through which proxy, as X-Forwarded-*.
+const forwardedHeaders = (req: IncomingMessage, host: string): IncomingHttpHeaders => ({
+    ...withoutHopHeaders(req.headers),
+    host,
+    'x-forwarded-for': appended(req.headers['x-forwarded-for'], req.socket.remoteAddress ?? ''),
+    'x-forwarded-host': appended(req.headers['x-forwarded-host'], req.headers.host ?? ''),
+    'x-forwarded-proto': appended(req.headers['x-forwarded-proto'], (req.socket as { encrypted?: boolean }).encrypted ? 'https' : 'http')
+});
+
 interface ReverseWsWebSocketUpgradeOptions {
     teamClusterId: string;
     request: IncomingMessage;
@@ -32,53 +60,48 @@ interface ReverseWsWebSocketUpgradeOptions {
 }
 
 class ReverseWsHttpRelay {
-    // Each request gets its own tunnel to the exposure, closed once the response ends.
+    // Each request gets its own tunnel to the exposure, closed once the response ends. The request
+    // goes upstream as it came, body streamed, under the rewritten path and the target's own host.
     async proxyHttp(options: ReverseWsHttpProxyOptions): Promise<void> {
         const tunnel = await teamClusterReverseChannelService.openTunnel(options.teamClusterId, {
             exposureId: options.exposure.id,
             accessMode: TEAM_CLUSTER_SERVICE_EXPOSURE.AccessMode.Http
         });
-        const agent = new http.Agent({
-            keepAlive: false,
-            maxSockets: 1
-        });
-        agent.createConnection = (): Duplex => tunnel;
-
-        const proxy = httpProxy.createProxyServer();
-        const originalUrl = options.req.url;
+        const { req, res, exposure } = options;
         let settled = false;
 
-        const settle = (): void => {
+        const settle = (error?: Error): void => {
             if (settled) {
                 return;
             }
 
             settled = true;
-            proxy.removeAllListeners();
-            options.req.url = originalUrl;
             tunnel.destroy();
+            if (error) options.onError(error);
         };
 
-        proxy.once('proxyRes', (proxyResponse) => {
-            proxyResponse.once('end', settle);
-            proxyResponse.once('close', settle);
+        const upstream = http.request({
+            host: exposure.targetHost,
+            port: exposure.targetPort,
+            method: req.method,
+            path: options.rewrittenUrl,
+            headers: forwardedHeaders(req, `${exposure.targetHost}:${exposure.targetPort}`),
+            createConnection: () => tunnel
+        }, (upstreamResponse) => {
+            res.writeHead(upstreamResponse.statusCode ?? 502, upstreamResponse.statusMessage, withoutHopHeaders(upstreamResponse.headers));
+            upstreamResponse.pipe(res);
+            upstreamResponse.once('end', () => settle());
+            upstreamResponse.once('error', settle);
         });
 
-        proxy.once('error', (error: Error) => {
+        upstream.once('error', settle);
+        req.once('aborted', () => upstream.destroy());
+        res.once('close', () => {
+            upstream.destroy();
             settle();
-            options.onError(error);
         });
 
-        options.req.once('aborted', settle);
-        options.res.once('close', settle);
-
-        options.req.url = options.rewrittenUrl;
-        proxy.web(options.req, options.res, {
-            target: `http://${options.exposure.targetHost}:${options.exposure.targetPort}`,
-            agent,
-            changeOrigin: true,
-            xfwd: true
-        });
+        req.pipe(upstream);
     }
 
     async proxyWebSocketUpgrade(options: ReverseWsWebSocketUpgradeOptions): Promise<void> {

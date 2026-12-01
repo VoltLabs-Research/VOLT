@@ -1,11 +1,12 @@
 import { Switch } from '@heroui/react';
-import { CANVAS_QUERY_KEYS } from '@/modules/canvas/hooks/queries';
-import { TRAJECTORY_QUERY_KEYS, trajectoryQuery } from '@/modules/trajectory/hooks/trajectory/queries';
+import { trajectoryCopy } from '@/modules/trajectory/i18n/errors';
+import { useMutation } from '@pollium/readable-react/query/useMutation';
+import { trajectoryRoutes } from '@volt/contracts/modules/trajectory/routes';
 import { ErrorSurface } from '@/shared/contracts/errors';
 import { reportError } from '@/shared/errors/core/report-error';
-import queryClient from '@/shared/query/query-client';
 import { sileo } from 'sileo';
 import { useCallback, useState } from 'react';
+import { publicLinkReach } from '@/modules/trajectory/utils/public-link-reach';
 
 interface TrajectoryVisibilityToggleProps {
     trajectoryId: string;
@@ -16,7 +17,11 @@ const TrajectoryVisibilityToggle = ({
     trajectoryId,
     isPublic
 }: TrajectoryVisibilityToggleProps) => {
-    const updateMutation = trajectoryQuery.useUpdateMutation();
+    // The canvas reads the trajectory through its public routes, which sit outside the team's branch.
+    const updateMutation = useMutation(trajectoryRoutes.update, {
+        path: { trajectoryId },
+        invalidates: [trajectoryRoutes.canvasBootstrap, trajectoryRoutes.canvasTrajectory]
+    });
     const [optimisticValue, setOptimisticValue] = useState<boolean | null>(null);
 
     const effectivePublic = optimisticValue ?? isPublic;
@@ -29,22 +34,7 @@ const TrajectoryVisibilityToggle = ({
         setOptimisticValue(nextPressed);
 
         try {
-            await updateMutation.mutateAsync({
-                id: trajectoryId,
-                params: { isPublic: nextPressed }
-            });
-
-            await Promise.all([
-                queryClient.invalidateQueries({
-                    queryKey: CANVAS_QUERY_KEYS.bootstrap({ trajectoryId })
-                }),
-                queryClient.invalidateQueries({
-                    queryKey: CANVAS_QUERY_KEYS.trajectory({ trajectoryId })
-                }),
-                queryClient.invalidateQueries({
-                    queryKey: TRAJECTORY_QUERY_KEYS.trajectory(trajectoryId)
-                })
-            ]);
+            await updateMutation.run({ body: { isPublic: nextPressed } });
 
             sileo.success({
                 title: nextPressed
@@ -54,12 +44,13 @@ const TrajectoryVisibilityToggle = ({
         } catch (error) {
             reportError(error, {
                 surface: ErrorSurface.Toast,
-                fallbackTitle: 'Failed to update visibility'
+                fallbackTitle: 'Failed to update visibility',
+                copy: trajectoryCopy
             });
         } finally {
             setOptimisticValue(null);
         }
-    }, [effectivePublic, trajectoryId, updateMutation]);
+    }, [effectivePublic, updateMutation]);
 
     const labelId = `trajectory-visibility-label-${trajectoryId}`;
     const descriptionId = `trajectory-visibility-description-${trajectoryId}`;
@@ -71,13 +62,13 @@ const TrajectoryVisibilityToggle = ({
                     Public visibility
                 </h4>
                 <p className='text-xs text-muted' id={descriptionId}>
-                    Anyone with the link can view this trajectory.
+                    {publicLinkReach()}
                 </p>
             </div>
             <Switch
                 isSelected={effectivePublic}
                 onChange={handleChange}
-                isDisabled={updateMutation.isPending}
+                isDisabled={updateMutation.loading}
                 aria-labelledby={labelId}
                 aria-describedby={descriptionId}
             >

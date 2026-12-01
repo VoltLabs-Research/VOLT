@@ -1,21 +1,10 @@
 import { RENAME_WHITEBOARD_MODAL_ID } from '@/modules/whiteboards/contracts/modal-ids';
-import {
-    useCreateWhiteboardFolderMutation,
-    useCreateWhiteboardMutation,
-    useDeleteWhiteboardFolderMutation,
-    useDeleteWhiteboardMutation,
-    useMoveWhiteboardMutation,
-    useUpdateWhiteboardMutation,
-    useUpdateWhiteboardFolderMutation,
-    whiteboardFolderQuery,
-    whiteboardFoldersQuery,
-    whiteboardsQuery,
-    whiteboardsQueryKey
-} from '@/modules/whiteboards/hooks/queries';
+import { whiteboardCopy } from '@/modules/whiteboards/i18n/errors';
 import useTeamAccess from '@/modules/team/hooks/team/use-team-access';
-import { useSelectedTeamId } from '@/modules/team/hooks/team/use-selected-team';
-import type { SocketInvalidationConfig } from '@/shared/ui/components/DocumentListing';
 import { SOCKET_WHITEBOARD_EVENTS } from '@/modules/socket/events/whiteboards';
+import useSocketEvent from '@/modules/socket/hooks/use-socket-event';
+import { invalidate, useMutation } from '@pollium/readable-react/query/useMutation';
+import { whiteboardRoutes } from '@volt/contracts/modules/whiteboards/routes';
 import useFolderedResourceListing from '@/shared/ui/hooks/use-foldered-resource-listing';
 import { createFolderedListingResource } from '@/shared/ui/hooks/foldered-resource-listing-helpers';
 import type { ActionConfig } from '@/shared/ui/hooks/use-listing-actions';
@@ -43,31 +32,42 @@ export const whiteboardsListingResource = createFolderedListingResource({
     singularName: 'whiteboard',
     pluralName: 'whiteboards',
     area: TeamArea.Whiteboard,
-    listItems: whiteboardsQuery.fetch,
-    listFolders: whiteboardFoldersQuery.fetch,
-    getFolder: whiteboardFolderQuery.fetch,
-    includeSearch: false
+    routes: {
+        items: whiteboardRoutes.list,
+        folders: {
+            list: whiteboardRoutes.listFolders,
+            get: whiteboardRoutes.getFolder,
+            create: whiteboardRoutes.createFolder,
+            update: whiteboardRoutes.updateFolder,
+            remove: whiteboardRoutes.removeFolder
+        }
+    },
+    includeSearch: false,
+    copy: whiteboardCopy
 });
 
-const SOCKET_INVALIDATION: SocketInvalidationConfig[] = [
-    {
-        event: SOCKET_WHITEBOARD_EVENTS.DELETED,
-        queryKeys: [whiteboardsQueryKey()]
-    }
-];
+const toasts = {
+    create: { ...whiteboardsListingResource.toasts.create, copy: whiteboardCopy },
+    rename: { ...whiteboardsListingResource.toasts.rename, copy: whiteboardCopy },
+    delete: { ...whiteboardsListingResource.toasts.delete, copy: whiteboardCopy }
+};
+
+const refreshWhiteboards = () => {
+    void invalidate(whiteboardRoutes.list);
+};
 
 const useWhiteboardsListing = () => {
     const navigate = useNavigate();
-    const teamId = useSelectedTeamId();
     const { can } = useTeamAccess();
     const canMoveWhiteboards = can(TeamArea.Whiteboard, TeamAccess.Write);
-    const { mutateAsync: deleteWhiteboard } = useDeleteWhiteboardMutation();
-    const { mutateAsync: createWhiteboard } = useCreateWhiteboardMutation();
-    const { mutateAsync: updateWhiteboard } = useUpdateWhiteboardMutation();
-    const { mutateAsync: createWhiteboardFolder } = useCreateWhiteboardFolderMutation();
-    const { mutateAsync: updateWhiteboardFolder } = useUpdateWhiteboardFolderMutation();
-    const { mutateAsync: deleteWhiteboardFolder } = useDeleteWhiteboardFolderMutation();
-    const { mutateAsync: moveWhiteboard } = useMoveWhiteboardMutation();
+    // Each refreshes the team's whiteboards, the branch above its path.
+    const deleteWhiteboard = useMutation(whiteboardRoutes.remove);
+    const createWhiteboard = useMutation(whiteboardRoutes.create);
+    const updateWhiteboard = useMutation(whiteboardRoutes.update);
+    const moveWhiteboard = useMutation(whiteboardRoutes.move);
+
+    // Another member deleting a whiteboard takes it off this list too.
+    useSocketEvent(SOCKET_WHITEBOARD_EVENTS.DELETED, refreshWhiteboards);
 
     const {
         renamingEntity: renamingWhiteboard,
@@ -76,18 +76,18 @@ const useWhiteboardsListing = () => {
         handleRenameSubmit: handleRenameWhiteboardSubmit
     } = useRenameEntityModal({
         modalId: RENAME_WHITEBOARD_MODAL_ID,
-        updateEntity: updateWhiteboard,
+        updateEntity: updateWhiteboard.run,
         getUpdateParams: (whiteboard: Whiteboard, title) => ({
-            whiteboardId: whiteboard._id,
-            title
+            path: { whiteboardId: whiteboard._id },
+            body: { title }
         }),
-        renameToast: whiteboardsListingResource.toasts.rename
+        renameToast: toasts.rename
     });
 
     const moveWhiteboardToFolder = useCallback((whiteboardId: string, folderId: string | null) => {
-        return moveWhiteboard({
-            whiteboardId,
-            folderId
+        return moveWhiteboard.run({
+            path: { whiteboardId },
+            body: { folderId }
         });
     }, [moveWhiteboard]);
 
@@ -122,8 +122,8 @@ const useWhiteboardsListing = () => {
             variant: 'danger',
             handler: async ({ item: whiteboard }) => {
                 await showPromise(
-                    deleteWhiteboard({ whiteboardId: whiteboard._id }),
-                    whiteboardsListingResource.toasts.delete
+                    deleteWhiteboard.run({ path: { whiteboardId: whiteboard._id } }),
+                    toasts.delete
                 );
             },
             confirm: ({ selectedItems }) => whiteboardsListingResource.getDeleteConfirmationMessage(selectedItems),
@@ -132,13 +132,9 @@ const useWhiteboardsListing = () => {
     }), [deleteWhiteboard, handleRenameWhiteboardOpen, openWhiteboard]);
 
     const folderedListing = useFolderedResourceListing({
-        teamId,
         ...whiteboardsListingResource.listingOptions,
         mapFolderRow: createWhiteboardFolderRow,
         mapItemRow: createWhiteboardItemRow,
-        createFolder: createWhiteboardFolder,
-        updateFolder: updateWhiteboardFolder,
-        deleteFolder: deleteWhiteboardFolder,
         canMoveItems: canMoveWhiteboards,
         getDraggableId: getWhiteboardListingDraggableId,
         getDroppableId: getWhiteboardListingDroppableId,
@@ -150,30 +146,25 @@ const useWhiteboardsListing = () => {
     });
 
     const handleCreate = useCallback(async () => {
-        if (!teamId) {
-            return;
-        }
-
         const whiteboard = await showPromise(
-            createWhiteboard({
-                teamId,
-                title: 'Untitled Whiteboard',
-                folderId: folderedListing.currentFolderId
+            createWhiteboard.run({
+                body: {
+                    title: 'Untitled Whiteboard',
+                    folderId: folderedListing.currentFolderId
+                }
             }),
-            whiteboardsListingResource.toasts.create
+            toasts.create
         );
 
         openWhiteboard(whiteboard);
-    }, [folderedListing.currentFolderId, createWhiteboard, openWhiteboard, teamId]);
+    }, [folderedListing.currentFolderId, createWhiteboard, openWhiteboard]);
 
     return {
         ...folderedListing,
         handleCreate,
         handleRenameWhiteboardClose,
         handleRenameWhiteboardSubmit,
-        queryKey: whiteboardsQueryKey(),
-        renamingWhiteboard,
-        socketInvalidation: SOCKET_INVALIDATION
+        renamingWhiteboard
     };
 };
 

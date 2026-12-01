@@ -1,23 +1,12 @@
 import type { HttpClient, HttpMethod, HttpQuery, HttpRequest } from './HttpClient';
-import type { PaginatedResponse, PaginationMeta } from '../pagination/PaginationResponse';
-
-interface RawPaginatedPage<T> {
-    data: T[];
-    total: number;
-    page: number;
-    totalPages: number;
-    limit: number;
-};
+import type { PageMeta, PaginatedResponse } from '../pagination/PaginationResponse';
 
 interface RawPaginatedResponse<T> {
-    status: 'success';
-    data: T[] | RawPaginatedPage<T>;
-    pagination?: PaginationMeta;
-    _meta?: Record<string, unknown>;
+    data?: T[];
+    meta?: PageMeta;
 };
 
 interface ResponseEnvelope<T> {
-    status: string;
     data: T;
 };
 
@@ -29,35 +18,12 @@ export interface VoltClientOptions {
 
 export type RequestArgs = Omit<HttpRequest, 'method' | 'url'>;
 
-function unwrapPaginated<T>(raw: RawPaginatedResponse<T>): PaginatedResponse<T> {
-    if (Array.isArray(raw.data)) {
-        if (!raw.pagination) {
-            throw new Error('VoltClient: paginated response missing pagination metadata');
-        }
-
-        return {
-            status: 'success',
-            data: raw.data,
-            pagination: raw.pagination,
-            _meta: raw._meta
-        };
+function unwrapPaginated<T>(raw: RawPaginatedResponse<T> | undefined): PaginatedResponse<T> {
+    if (!Array.isArray(raw?.data) || typeof raw.meta?.total !== 'number') {
+        throw new Error('VoltClient: a paginated answer is { data: [...], meta: { total, limit, offset } }');
     }
 
-    const inner = raw.data;
-
-    const pagination: PaginationMeta = {
-        page: inner.page,
-        limit: inner.limit,
-        total: inner.total,
-        totalPages: inner.totalPages,
-        hasMore: inner.page < inner.totalPages
-    };
-
-    return {
-        status: 'success',
-        data: inner.data,
-        pagination
-    };
+    return { items: raw.data, meta: raw.meta };
 }
 
 export default class VoltClient {
@@ -74,16 +40,18 @@ export default class VoltClient {
         return `/${path || ''}`;
     }
 
+    // The server scopes a team's routes as /teams/:teamId/<module>/..., so a team's client puts its
+    // base path after the team. A root client has no base path: joining '/' and '/teams' sent '//teams'.
     private buildUrl(path: string): string {
-        const base = this.normalizePath(this.basePath);
+        const base = this.normalizePath(this.basePath).replace(/\/+$/, '');
         const sub = path === '/' ? '' : this.normalizePath(path);
 
-        if (!this.opts.useRBAC) return `${base}${sub}`;
+        if (!this.opts.useRBAC) return `${base}${sub}` || '/';
 
         const teamId = this.opts.getTeamId?.();
         if (!teamId) throw new Error('VoltClient: missing teamId for RBAC');
 
-        return `${base}/${teamId}${sub}`;
+        return `/teams/${teamId}${base}${sub}`;
     }
 
     private buildCacheKey(path: string, query?: HttpQuery): string {
@@ -169,6 +137,7 @@ export default class VoltClient {
         return response.data;
     }
 
+    /** Asks for one page; pass `limit` and `offset` (or build them with `pageQuery(page, limit)`). */
     async getPaginated<T>(path: string, params?: HttpQuery): Promise<PaginatedResponse<T>> {
         const raw = await this.get<RawPaginatedResponse<T>>(path, params);
         return unwrapPaginated(raw);

@@ -1,4 +1,4 @@
-import eventBus from '@shared/events/PostgresEventBus';
+import { eventBus } from '@pollium/readable/events/EventBus';
 import type { Analysis } from '@shared/contracts/types/AnalysisProps';
 import { JobStatus } from '@volt/contracts/modules/jobs/domain';
 import { TrajectoryStatus } from '@shared/contracts/types/Trajectory';
@@ -12,6 +12,7 @@ import daemonJobStatusPublisher, {
     swallow
 } from '@modules/cluster/services/daemon/DaemonJobStatusPublisher';
 import type { ProjectedJobStatusInput } from '@modules/cluster/services/daemon/DaemonJobStatusPublisher';
+import type { ReportedBy } from '@modules/cluster/contracts/daemon-job-completion';
 import type {
     AnalysisJobCompletionEvent,
     AnalysisJobStatusEvent,
@@ -97,7 +98,7 @@ class DaemonAnalysisCompletionService {
         await this.publisher.publishJobStatusChangedBatch(events);
     }
 
-    async handleJobCompletion(input: AnalysisJobCompletionEvent): Promise<void> {
+    async handleJobCompletion(input: ReportedBy<AnalysisJobCompletionEvent>): Promise<void> {
         const { jobId, analysisId, success, error } = input;
         const resolved = await daemonJobOwnershipResolver.resolveAnalysisOwnership(input);
         const teamId = resolved.teamId;
@@ -149,7 +150,7 @@ class DaemonAnalysisCompletionService {
         await this.finalizeAnalysis(analysisId, teamId, drainResult.failedJobs);
     }
 
-    async handleAnalysisJobStatus(input: AnalysisJobStatusEvent): Promise<void> {
+    async handleAnalysisJobStatus(input: ReportedBy<AnalysisJobStatusEvent>): Promise<void> {
         const { jobId, analysisId, status } = input;
         const resolved = await daemonJobOwnershipResolver.resolveAnalysisOwnership(input);
         const teamId = resolved.teamId;
@@ -185,7 +186,7 @@ class DaemonAnalysisCompletionService {
         });
     }
 
-    async handleAnalysisStageStatus(input: AnalysisStageStatusEvent): Promise<void> {
+    async handleAnalysisStageStatus(input: ReportedBy<AnalysisStageStatusEvent>): Promise<void> {
         const resolved = await daemonJobOwnershipResolver.resolveAnalysisOwnership(input);
         const analysis = resolved.analysis;
         const stage = analysisStageProjection.toAnalysisStage(input, resolved.trajectoryContext.timestep);
@@ -226,7 +227,7 @@ class DaemonAnalysisCompletionService {
             }));
     }
 
-    async handleRasterJobStatus(input: RasterJobStatusEvent): Promise<void> {
+    async handleRasterJobStatus(input: ReportedBy<RasterJobStatusEvent>): Promise<void> {
         const resolved = await daemonJobOwnershipResolver.resolveTrajectoryOwnership(input);
 
         await this.publisher.publishJobStatusChanged({
@@ -243,7 +244,7 @@ class DaemonAnalysisCompletionService {
         if (input.status === JobStatus.Completed && resolved.trajectory.props.hasPreview !== true) {
             try {
                 await daemonJobOwnershipResolver.updateTrajectoryById(resolved.trajectory._id, { hasPreview: true });
-                await eventBus.emit('trajectory.updated', {
+                eventBus.emit('trajectory.updated', {
                     trajectoryId: resolved.trajectory._id,
                     teamId: resolved.teamId,
                     updates: { hasPreview: true },
@@ -258,7 +259,7 @@ class DaemonAnalysisCompletionService {
         }
     }
 
-    async handleGlbJobStatus(input: GlbJobStatusEvent): Promise<void> {
+    async handleGlbJobStatus(input: ReportedBy<GlbJobStatusEvent>): Promise<void> {
         const { jobId, status, error } = input;
         const resolved = await daemonJobOwnershipResolver.resolveTrajectoryOwnership(input);
         const teamId = resolved.teamId;
@@ -302,7 +303,7 @@ class DaemonAnalysisCompletionService {
         await this.finalizeGlbSession(trajectoryId, teamId, drainResult.failedJobs);
     }
 
-    async handleArtifactUploadJobStatus(input: ArtifactUploadJobStatusEvent): Promise<void> {
+    async handleArtifactUploadJobStatus(input: ReportedBy<ArtifactUploadJobStatusEvent>): Promise<void> {
         const resolved = await daemonJobOwnershipResolver.resolveAnalysisOwnership(input);
         const updatedAnalysis = await daemonJobOwnershipResolver.updateAnalysisById(input.analysisId, {
             artifactStatus: analysisStageProjection.resolveArtifactStatusForUpload(
@@ -392,7 +393,7 @@ class DaemonAnalysisCompletionService {
 
     private async setTrajectoryStatus(trajectoryId: string, teamId: string, status: TrajectoryStatus): Promise<void> {
         await daemonJobOwnershipResolver.updateTrajectoryById(trajectoryId, { status });
-        await eventBus.emit('trajectory.updated', {
+        eventBus.emit('trajectory.updated', {
             trajectoryId,
             teamId,
             updates: { status },

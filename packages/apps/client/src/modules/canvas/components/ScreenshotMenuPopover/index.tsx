@@ -9,7 +9,7 @@ import {
 } from '@/modules/canvas/utils/screenshot';
 import { Button, Switch } from '@heroui/react';
 import ContextMenuPopover from '@/shared/ui/components/ContextMenuPopover';
-import FormFieldRHF from '@/shared/ui/components/FormFieldRHF';
+import FormField from '@/shared/ui/components/FormField';
 import Scrollable from '@/shared/ui/components/Scrollable';
 import { Camera } from 'lucide-react';
 import { useMemo, useState } from 'react';
@@ -80,12 +80,12 @@ const ScreenshotMenuPanel = ({ close, trajectoryId, figureBatch }: ScreenshotMen
     return (
         <div className='flex min-w-[min(21rem,calc(100vw-3rem))] flex-col gap-3'>
             <div className='flex flex-col gap-2'>
-                <FormFieldRHF
-                    fieldKey='resolutionPreset'
+                <FormField
+                    name='resolutionPreset'
                     fieldType='select'
                     label='Resolution'
-                    fieldValue={draft.resolutionPreset}
-                    onFieldChange={(_, value) => {
+                    value={draft.resolutionPreset}
+                    onChange={(value) => {
                         setDraft((current) => ({
                             ...current,
                             resolutionPreset: String(value) as ScreenshotSettings['resolutionPreset']
@@ -100,33 +100,33 @@ const ScreenshotMenuPanel = ({ close, trajectoryId, figureBatch }: ScreenshotMen
 
                 {draft.resolutionPreset === 'custom' && (
                     <div className='flex flex-row items-center gap-2 [&>*]:min-w-0 [&>*]:flex-1'>
-                        <FormFieldRHF
-                            fieldKey='customWidth'
+                        <FormField
+                            name='customWidth'
                             fieldType='input'
                             label='Width'
-                            fieldValue={customWidthInput}
-                            onFieldChange={(_, value) => setCustomWidthInput(String(value))}
+                            value={customWidthInput}
+                            onChange={(value) => setCustomWidthInput(String(value))}
                             inputProps={{ inputMode: 'numeric' }}
                             variant='canvas'
                         />
-                        <FormFieldRHF
-                            fieldKey='customHeight'
+                        <FormField
+                            name='customHeight'
                             fieldType='input'
                             label='Height'
-                            fieldValue={customHeightInput}
-                            onFieldChange={(_, value) => setCustomHeightInput(String(value))}
+                            value={customHeightInput}
+                            onChange={(value) => setCustomHeightInput(String(value))}
                             inputProps={{ inputMode: 'numeric' }}
                             variant='canvas'
                         />
                     </div>
                 )}
 
-                <FormFieldRHF
-                    fieldKey='anglePreset'
+                <FormField
+                    name='anglePreset'
                     fieldType='select'
                     label='Angle'
-                    fieldValue={draft.anglePreset}
-                    onFieldChange={(_, value) => {
+                    value={draft.anglePreset}
+                    onChange={(value) => {
                         setDraft((current) => ({
                             ...current,
                             anglePreset: String(value) as ScreenshotSettings['anglePreset']

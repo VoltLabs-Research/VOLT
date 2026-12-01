@@ -1,12 +1,8 @@
+import { download } from '@pollium/readable/http/download';
 import { ExportType } from '@shared/persistence/persistence';
 import { toCsvContent } from '@shared/http/responses/ExportFileResponse';
-import { Readable } from 'node:stream';
-
-interface DownloadStreamOutput {
-    stream: Readable;
-    headers: Record<string, string>;
-    prepare?: () => Promise<void>;
-}
+import type { RawResponse } from '@pollium/readable/http/responses';
+import type { Readable } from 'node:stream';
 
 interface StreamResponseParams {
     stream: Readable;
@@ -15,8 +11,6 @@ interface StreamResponseParams {
     disposition?: 'attachment' | 'inline';
     contentLength?: number;
     cacheControl?: string;
-    prepare?: () => Promise<void>;
-
     extraHeaders?: Record<string, string>;
 }
 
@@ -36,6 +30,7 @@ export const sanitizeDownloadName = (value: string, fallback = 'export'): string
     return normalizedValue || fallback;
 };
 
+// A file answer: Content-Disposition only when it has a name, attachment unless said otherwise.
 export const createDownloadStreamResponse = ({
     stream,
     contentType,
@@ -43,64 +38,33 @@ export const createDownloadStreamResponse = ({
     disposition = 'attachment',
     contentLength,
     cacheControl,
-    prepare,
     extraHeaders
-}: StreamResponseParams): DownloadStreamOutput => {
-    const headers: Record<string, string> = {
-        'Content-Type': contentType,
-        'X-Content-Type-Options': 'nosniff'
-    };
-
-    if (filename) {
-        const safeFilename = sanitizeDownloadName(filename);
-        headers['Content-Disposition'] = `${disposition}; filename="${safeFilename}"`;
-    }
-
-    if (contentLength !== undefined) {
-        headers['Content-Length'] = String(contentLength);
-    }
-
-    if (cacheControl) {
-        headers['Cache-Control'] = cacheControl;
-    }
-
-    if (extraHeaders) {
-        for (const [name, value] of Object.entries(extraHeaders)) {
-            headers[name] = value;
-        }
-    }
-
-    const response: DownloadStreamOutput = {
-        stream,
-        headers
-    };
-
-    if (prepare) {
-        response.prepare = prepare;
-    }
-
-    return response;
-};
+}: StreamResponseParams): RawResponse => download(stream, {
+    contentType,
+    ...(filename === undefined ? {} : {
+        filename,
+        disposition
+    }),
+    ...(contentLength === undefined ? {} : { length: contentLength }),
+    ...(cacheControl === undefined ? {} : { cache: cacheControl }),
+    ...(extraHeaders === undefined ? {} : { headers: extraHeaders })
+});
 
 export const createSerializedDownloadResponse = ({
     filename,
     format,
     rows,
     columns
-}: SerializedDownloadResponseParams): DownloadStreamOutput => {
-    let extension = 'json';
-    let contentType = 'application/json; charset=utf-8';
-    let content = JSON.stringify(rows, null, 2);
-
+}: SerializedDownloadResponseParams): RawResponse => {
     if (format === ExportType.Csv) {
-        extension = 'csv';
-        contentType = 'text/csv; charset=utf-8';
-        content = toCsvContent(rows, columns);
+        return download(toCsvContent(rows, columns), {
+            filename: `${filename}.csv`,
+            contentType: 'text/csv; charset=utf-8'
+        });
     }
 
-    return createDownloadStreamResponse({
-        stream: Readable.from([content]),
-        contentType,
-        filename: `${filename}.${extension}`
+    return download(JSON.stringify(rows, null, 2), {
+        filename: `${filename}.json`,
+        contentType: 'application/json; charset=utf-8'
     });
 };

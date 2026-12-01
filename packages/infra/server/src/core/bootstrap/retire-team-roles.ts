@@ -1,11 +1,13 @@
 import type { DataSource, QueryRunner } from 'typeorm';
 import { TEAM_ROLES, TeamRole } from '@volt/contracts/modules/team/access';
+import { qualifiedTable } from '@core/bootstrap/qualified-table';
 import logger from '@shared/logger';
 
 // Until November 2026 a team's roles were editable rows of team_roles, and team_members,
 // secret_keys and team_invitations pointed at one through their role column. Roles are fixed now
 // and that column holds the role key. This rewrites each reference into its key while team_roles
-// still exists, before synchronize runs, so it must not need the foreign keys synchronize drops.
+// still exists, before dropRetiredTables drops it. Synchronize has usually dropped the foreign keys
+// by then, but with DATABASE_SYNCHRONIZE=false they are still there, so it never relies on either.
 // It does nothing once team_roles is gone.
 
 const LEGACY_TABLE = 'team_roles';
@@ -61,15 +63,16 @@ const placeholders = (runner: QueryRunner, count: number, offset = 0): string[] 
     Array.from({ length: count }, (_, index) => runner.connection.options.type === 'postgres' ? `$${offset + index + 1}` : '?');
 
 const rewriteReferences = async (runner: QueryRunner, table: string, keys: Map<string, TeamRole>): Promise<void> => {
+    const target = qualifiedTable(runner.connection, table);
     for (const [roleId, key] of keys) {
         const [value, id] = placeholders(runner, 2);
-        await runner.query(`UPDATE "${table}" SET "role" = ${value} WHERE "role" = ${id}`, [key, roleId]);
+        await runner.query(`UPDATE ${target} SET "role" = ${value} WHERE "role" = ${id}`, [key, roleId]);
     }
 
     // A reference to a role that no longer existed gets the least access.
     const [fallback, ...known] = placeholders(runner, 1 + TEAM_ROLES.length);
     await runner.query(
-        `UPDATE "${table}" SET "role" = ${fallback} WHERE "role" NOT IN (${known.join(', ')})`,
+        `UPDATE ${target} SET "role" = ${fallback} WHERE "role" NOT IN (${known.join(', ')})`,
         [TeamRole.Viewer, ...TEAM_ROLES]
     );
 };
@@ -92,11 +95,11 @@ export const retireTeamRoles = async (dataSource: DataSource): Promise<void> => 
     try{
         if(!await runner.hasTable(LEGACY_TABLE)) return;
 
-        const rows: LegacyRoleRow[] = await runner.query(`SELECT "id", "name", "permissions", "isSystem" FROM "${LEGACY_TABLE}"`);
+        const rows: LegacyRoleRow[] = await runner.query(`SELECT "id", "name", "permissions", "isSystem" FROM ${qualifiedTable(dataSource, LEGACY_TABLE)}`);
         const keys = new Map(rows.map((row) => [row.id, keyOf(row)]));
 
-        // SQLite checks every write against its foreign keys and can drop one only by rebuilding
-        // the table, which synchronize does next anyway; Postgres drops them in place.
+        // SQLite checks every write against its foreign keys and can drop one only by rebuilding the
+        // table, which synchronize does; Postgres drops them in place.
         if(sqlite) await runner.query('PRAGMA foreign_keys = OFF');
         try{
             for(const table of REFERRING_TABLES){

@@ -1,9 +1,23 @@
-import { ErrorCodes } from '@core/constants/error-codes';
+import type { RuntimeError } from '@pollium/readable/app/errors';
 import { getRegistryUrl } from '@core/config/registry';
-import ApplicationError from '@shared/errors/ApplicationError';
-import type { SearchRegistryResponse } from '@volt/contracts/modules/plugin/registry';
+import { paginate, type Page } from '@shared/persistence/paginate';
+import type { Paginated } from '@pollium/readable/http/responses';
+import type { RegistryPackageSummary } from '@volt/contracts/modules/plugin/registry';
+import { RegistryErrors } from '@volt/contracts/modules/plugin/errors';
+import logger from '@shared/logger';
 
-export type RegistrySearchResult = SearchRegistryResponse;
+// What the registry answers a search with; it pages by page number.
+interface RegistrySearchAnswer {
+    items: RegistryPackageSummary[];
+    page: number;
+    pageSize: number;
+    total: number;
+}
+
+export const REGISTRY_SEARCH_PAGE = {
+    defaultLimit: 20,
+    maxLimit: 100
+};
 
 interface ResolvedRegistryTarball {
     downloadUrl: string;
@@ -20,10 +34,7 @@ interface ParsedPackageName {
 const parsePackageName = (fullName: string): ParsedPackageName => {
     const match = /^@([a-z0-9][a-z0-9-]*)\/([a-z0-9][a-z0-9._-]*)$/.exec(fullName.trim().toLowerCase());
     if (!match) {
-        throw ApplicationError.badRequest(
-            ErrorCodes.REGISTRY_INVALID_PACKAGE_NAME,
-            'Registry package name must be @username/name'
-        );
+        throw RegistryErrors.InvalidPackageName();
     }
 
     return {
@@ -32,22 +43,18 @@ const parsePackageName = (fullName: string): ParsedPackageName => {
     };
 };
 
-export interface SearchRegistryPluginsInput {
-    teamId: string;
-    q?: string;
-    page?: number;
-    limit?: number;
-}
-
 class RegistryGateway {
     private readonly baseUrl = getRegistryUrl();
 
-    async search(q = '', page = 1, pageSize = 20): Promise<RegistrySearchResult> {
+    // A page asked for by offset is read from the registry page it falls in, and the answer says the
+    // offset its rows start at.
+    async search(q = '', page: Page): Promise<Paginated<RegistryPackageSummary>> {
+        const registryPage = Math.floor(page.offset / page.limit) + 1;
         const query = new URLSearchParams({
             q,
             kind: 'workflow',
-            page: String(page),
-            pageSize: String(pageSize)
+            page: String(registryPage),
+            pageSize: String(page.limit)
         });
 
         const response = await this.fetch(`/-/search?${query.toString()}`);
@@ -55,7 +62,12 @@ class RegistryGateway {
             throw this.unavailable(`search failed with status ${response.status}`);
         }
 
-        return (await response.json()) as RegistrySearchResult;
+        const answer = (await response.json()) as RegistrySearchAnswer;
+
+        return paginate([answer.items, answer.total], {
+            limit: page.limit,
+            offset: (registryPage - 1) * page.limit
+        });
     }
 
     // The daemon downloads the tarball from the registry: a native one is redirected to the storage
@@ -70,10 +82,7 @@ class RegistryGateway {
         const response = await this.fetch(path, { headers: { accept: 'application/json' } });
         if (response.status === 404) {
             // The version exists (its packument named it), but it was published without a build for this platform.
-            throw ApplicationError.unprocessableEntity(
-                ErrorCodes.REGISTRY_PLATFORM_BUILD_MISSING,
-                `${fullName}@${resolvedVersion} has no ${platform} build in the registry`
-            );
+            throw RegistryErrors.PlatformBuildMissing(platform);
         }
         if (!response.ok) {
             throw this.unavailable(`tarball resolution failed with status ${response.status}`);
@@ -94,7 +103,7 @@ class RegistryGateway {
     private async resolveLatestVersion(username: string, name: string): Promise<string> {
         const response = await this.fetch(`/packages/${encodeURIComponent(username)}/${encodeURIComponent(name)}`);
         if (response.status === 404) {
-            throw ApplicationError.notFound(ErrorCodes.REGISTRY_PACKAGE_NOT_FOUND, `Package @${username}/${name} not found`);
+            throw RegistryErrors.PackageNotFound(`@${username}/${name}`);
         }
         if (!response.ok) {
             throw this.unavailable(`packument lookup failed with status ${response.status}`);
@@ -115,11 +124,9 @@ class RegistryGateway {
         });
     }
 
-    private unavailable(message: string, cause?: unknown): ApplicationError {
-        return new ApplicationError(ErrorCodes.REGISTRY_UNAVAILABLE, `Plugin registry unavailable: ${message}`, {
-            statusCode: 502,
-            cause
-        });
+    private unavailable(message: string, cause?: unknown): RuntimeError {
+        logger.warn({ err: cause }, `@registry: ${message}`);
+        return RegistryErrors.Unavailable();
     }
 }
 

@@ -1,9 +1,6 @@
-import { Theme, resolveEffectiveTheme } from '@/shared/ui/hooks/use-theme';
-import { writeStoredString } from '@/shared/utils/local-storage';
+import { Theme, resolveEffectiveTheme, setThemePreference } from '@/shared/ui/hooks/use-theme';
 import type { ClientToolHandler, ClientToolResult } from '@/modules/ai/contracts/tools';
 import type { SetThemeInput } from '@volt/contracts/modules/ai/ai-tools';
-
-const THEME_STORAGE_KEY = 'theme';
 
 const setTheme: ClientToolHandler<SetThemeInput> = {
     name: 'set_theme',
@@ -11,10 +8,8 @@ const setTheme: ClientToolHandler<SetThemeInput> = {
     run(input): ClientToolResult {
         const preference = input.theme as Theme;
 
-        writeStoredString(THEME_STORAGE_KEY, preference);
-
+        setThemePreference(preference);
         const effective = resolveEffectiveTheme(preference);
-        document.documentElement.setAttribute('data-theme', effective);
 
         return {
             ok: true,

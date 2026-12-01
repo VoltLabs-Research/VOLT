@@ -1,5 +1,6 @@
 import { BaseEntity, Column, Entity, Index, PrimaryGeneratedColumn } from 'typeorm';
-import { AUTO_INCREMENT_COLUMN_TYPE, JSON_COLUMN_TYPE, TIMESTAMP_COLUMN_TYPE } from '@shared/persistence/column-types';
+import { JsonColumn } from '@pollium/readable/database/models';
+import { AUTO_INCREMENT_COLUMN_TYPE, TIMESTAMP_COLUMN_TYPE } from '@shared/persistence/column-types';
 
 @Entity('cluster_metric_samples')
 @Index(['clusterId', 'recordedAt'])
@@ -14,6 +15,6 @@ export default class ClusterMetricSample extends BaseEntity {
     @Column({ type: TIMESTAMP_COLUMN_TYPE })
     recordedAt!: Date;
 
-    @Column({ type: JSON_COLUMN_TYPE })
+    @JsonColumn()
     payload!: Record<string, unknown>;
 }

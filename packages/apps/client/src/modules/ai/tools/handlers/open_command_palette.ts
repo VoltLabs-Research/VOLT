@@ -4,6 +4,8 @@ import type { OpenCommandPaletteInput } from '@volt/contracts/modules/ai/ai-tool
 
 const openCommandPalette: ClientToolHandler<OpenCommandPaletteInput> = {
     name: 'open_command_palette',
+    // The palette lives in the 3D viewer; anywhere else opening it changed nothing on screen.
+    needsViewer: true,
 
     run(input): ClientToolResult {
         const { action } = input;

@@ -1,20 +1,18 @@
-import { ErrorCodes } from '@core/constants/error-codes';
+import { RuntimeError } from '@pollium/readable/app/errors';
 import AnalysisEntity from '@modules/analysis/models/Analysis';
 import pluginExposureExportService from '@modules/plugin/services/exposure/PluginExposureExportService';
 import PluginEntity from '@modules/plugin/models/Plugin';
 import { toPluginLike } from '@modules/plugin/services/plugin/PluginQueries';
 import SceneArtifactEntity from '@modules/trajectory/models/SceneArtifact';
 import TrajectoryEntity from '@modules/trajectory/models/Trajectory';
-import ApplicationError from '@shared/errors/ApplicationError';
 import { getModelStream } from '@shared/utilities/model-stream';
-import type { DownloadStreamOutput } from '@shared/contracts/types/DownloadStream';
+import type { RawResponse } from '@pollium/readable/http/responses';
 import type { GetPluginExposureExportInput } from '@shared/contracts/operations/GetPluginExposureExport';
 import type {
     GetPluginExposureGLBInput,
     GetPluginExposureGLBOutput
 } from '@shared/contracts/operations/GetPluginExposureGLB';
 import type { SceneArtifactParams } from '@volt/contracts/modules/trajectory/domain';
-import { HttpStatus } from '@shared/http/constants/HttpStatus';
 import { createDownloadStreamResponse } from '@shared/http/responses/download-response';
 import logger from '@shared/logger';
 import type {
@@ -23,6 +21,10 @@ import type {
     ResolvedPanelBlock
 } from '@volt/contracts/modules/plugin/panel';
 import objectGatewayClient from '@modules/cluster/services/object-gateway/TeamClusterObjectGatewayClient';
+import { SceneArtifactErrors } from '@volt/contracts/modules/trajectory/errors';
+import { PluginErrors } from '@volt/contracts/modules/plugin/errors';
+import { AnalysisErrors } from '@volt/contracts/modules/analysis/errors';
+import { isNotFound } from '@shared/errors/upstream-error';
 
 export interface GetPluginExposurePanelsInput {
     teamId: string;
@@ -68,52 +70,41 @@ class PluginExposureArtifactService {
             matchesExposureParams(candidate.params, input.exposureId));
 
         if (!artifact) {
-            throw ApplicationError.notFound(
-                ErrorCodes.COLOR_CODING_DUMP_NOT_FOUND,
-                ErrorCodes.COLOR_CODING_DUMP_NOT_FOUND
-            );
+            throw SceneArtifactErrors.NotFound();
         }
 
         try {
             return await getModelStream(objectGatewayClient, artifact.storageClusterId, artifact.objectName);
         } catch (error) {
-            if (error instanceof ApplicationError && error.statusCode === 404) {
-                throw ApplicationError.notFound(
-                    ErrorCodes.COLOR_CODING_DUMP_NOT_FOUND,
-                    ErrorCodes.COLOR_CODING_DUMP_NOT_FOUND
-                );
+            if (isNotFound(error)) {
+                throw SceneArtifactErrors.NotFound();
             }
 
-            if (error instanceof ApplicationError && error.statusCode < HttpStatus.InternalServerError) {
+            if (error instanceof RuntimeError) {
                 throw error;
             }
 
             logger.error(error, `Unexpected failure reading plugin exposure GLB teamClusterId=${artifact.storageClusterId} objectName=${artifact.objectName}`);
 
-            throw ApplicationError.internalServerError(
-                'Failed to read plugin exposure GLB from team cluster daemon'
-            );
+            throw new Error('Failed to read plugin exposure GLB from team cluster daemon');
         }
     }
 
-    async getExposureChart(input: GetPluginExposureChartInput): Promise<DownloadStreamOutput> {
+    async getExposureChart(input: GetPluginExposureChartInput): Promise<RawResponse> {
         const artifact = await SceneArtifactEntity.findOneBy({ id: input.artifactId });
         if (!artifact || artifact.sourceType !== 'plugin-exposure') {
-            throw ApplicationError.notFound(ErrorCodes.FILE_NOT_FOUND, 'File not found');
+            throw SceneArtifactErrors.NotFound();
         }
 
         const trajectory = await TrajectoryEntity.findOneBy({ id: artifact.trajectory });
         if (!trajectory || trajectory.team !== input.teamId) {
-            throw ApplicationError.notFound(ErrorCodes.FILE_NOT_FOUND, 'File not found');
+            throw SceneArtifactErrors.NotFound();
         }
 
         const isChart = artifact.objectName.endsWith('.png')
             && (artifact.metadata.exporter === 'ChartExporter' || artifact.metadata.exportType === 'chart-png');
         if (!isChart) {
-            throw ApplicationError.badRequest(
-                ErrorCodes.PLUGIN_EXPOSURE_CHART_UNSUPPORTED_ARTIFACT,
-                'Scene artifact is not a plugin chart'
-            );
+            throw PluginErrors.ExposureChartUnsupportedArtifact();
         }
 
         try {
@@ -132,17 +123,15 @@ class PluginExposureArtifactService {
                 cacheControl: IMMUTABLE_CACHE_CONTROL
             });
         } catch (error) {
-            if (error instanceof ApplicationError && error.statusCode === 404) {
-                throw ApplicationError.notFound(ErrorCodes.FILE_NOT_FOUND, 'File not found');
+            if (isNotFound(error)) {
+                throw SceneArtifactErrors.NotFound();
             }
 
-            throw ApplicationError.internalServerError(
-                'Failed to read plugin chart from team cluster daemon'
-            );
+            throw new Error('Failed to read plugin chart from team cluster daemon');
         }
     }
 
-    async getExposureExport(input: GetPluginExposureExportInput): Promise<DownloadStreamOutput> {
+    async getExposureExport(input: GetPluginExposureExportInput): Promise<RawResponse> {
         const analysis = await this.#requireTeamAnalysis(input.analysisId, input.teamId);
         const pluginEntity = await PluginEntity.findOneBy({ id: analysis.plugin });
         const pluginName = pluginEntity
@@ -207,7 +196,7 @@ class PluginExposureArtifactService {
                 logger.warn(`Panel document unreadable analysisId=${analysis.id} exposureId=${exposureId}: ${String(error)}`);
                 unreadable.push({
                     exposureId,
-                    reason: error instanceof ApplicationError ? error.message : 'The panel document could not be read'
+                    reason: error instanceof RuntimeError ? error.message : 'The panel document could not be read'
                 });
             }
         }
@@ -224,17 +213,11 @@ class PluginExposureArtifactService {
         const parsed = JSON.parse(buffer.toString('utf8')) as Partial<PanelDocument>;
 
         if(parsed.version !== SUPPORTED_PANEL_DOCUMENT_VERSION){
-            throw ApplicationError.badRequest(
-                ErrorCodes.PLUGIN_EXPOSURE_PANEL_UNSUPPORTED_VERSION,
-                `Panel document version ${String(parsed.version)} is not supported`
-            );
+            throw PluginErrors.ExposurePanelUnsupportedVersion(String(parsed.version));
         }
 
         if(!Array.isArray(parsed.blocks)){
-            throw ApplicationError.badRequest(
-                ErrorCodes.PLUGIN_EXPOSURE_PANEL_UNSUPPORTED_VERSION,
-                'Panel document declares no blocks'
-            );
+            throw PluginErrors.ExposurePanelUnsupportedVersion();
         }
 
         const blocks = parsed.blocks.filter((block): block is ResolvedPanelBlock => {
@@ -255,7 +238,7 @@ class PluginExposureArtifactService {
         const analysis = await AnalysisEntity.findOneBy({ id: analysisId });
 
         if (!analysis || analysis.team !== teamId) {
-            throw ApplicationError.notFound(ErrorCodes.ANALYSIS_NOT_FOUND, 'Analysis not found');
+            throw AnalysisErrors.NotFound();
         }
 
         return analysis;

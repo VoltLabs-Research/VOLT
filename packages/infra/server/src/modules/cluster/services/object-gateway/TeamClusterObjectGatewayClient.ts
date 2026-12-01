@@ -1,4 +1,4 @@
-import { ErrorCodes, toErrorCode } from '@core/constants/error-codes';
+import { RuntimeError } from '@pollium/readable/app/errors';
 
 import bytePlaneResolver from '@modules/cluster/services/object-gateway/BytePlaneResolver';
 import objectGatewayAccessTokenProvider from '@modules/cluster/services/object-gateway/object-gateway-access-token';
@@ -18,7 +18,6 @@ import {
     parseHeadResponse,
     parseListEntry
 } from '@modules/cluster/services/object-gateway/object-gateway-responses';
-import ApplicationError from '@shared/errors/ApplicationError';
 import { buffer } from 'node:stream/consumers';
 import type {
     ObjectGatewayOperationName,
@@ -37,10 +36,13 @@ import type {
     TeamClusterObjectGatewayComposeRequest
 } from '@shared/contracts/types/TeamClusterObjectGateway';
 import {
-    type TeamClusterObjectGatewayJsonError,
     type TeamClusterObjectGatewayJsonListResponse,
     TEAM_CLUSTER_DIRECT_ACCESS_TOKEN_HEADER
 } from '@voltstack/daemon-cluster-client';
+import type { ApiError, ApiResponse } from '@pollium/readable-contracts/http';
+import logger from '@shared/logger';
+import { UpstreamError, isNotFound } from '@shared/errors/upstream-error';
+import { ClusterObjectErrors } from '@volt/contracts/modules/cluster/errors';
 
 const DEFAULT_LIST_LIMIT = 100;
 
@@ -124,7 +126,7 @@ class TeamClusterObjectGatewayClient {
             await this.head(teamClusterId, bucket, objectKey);
             return true;
         } catch (error) {
-            if (error instanceof ApplicationError && error.statusCode === 404) {
+            if (isNotFound(error)) {
                 return false;
             }
 
@@ -222,7 +224,7 @@ class TeamClusterObjectGatewayClient {
         operation: ObjectGatewayOperationName
     ): Promise<T> {
         const response = await this.fetch(teamClusterId, options, operation);
-        return JSON.parse((await buffer(response.stream)).toString('utf8')) as T;
+        return (JSON.parse((await buffer(response.stream)).toString('utf8')) as ApiResponse<T>).data;
     }
 
     private async fetch(
@@ -318,22 +320,21 @@ class TeamClusterObjectGatewayClient {
     private async toGatewayError(
         response: RawHttpResponse,
         operation: ObjectGatewayOperationName
-    ): Promise<ApplicationError> {
+    ): Promise<RuntimeError> {
         const payloadBuffer = await buffer(response.stream);
 
-        let payload: TeamClusterObjectGatewayJsonError | undefined;
+        // A HEAD refusal has no body, and a proxy in between may answer with anything.
+        let code: string | undefined;
         try {
-            payload = JSON.parse(payloadBuffer.toString('utf8')) as TeamClusterObjectGatewayJsonError;
+            const { error } = JSON.parse(payloadBuffer.toString('utf8')) as Partial<ApiError>;
+            code = typeof error === 'string' ? error : undefined;
         } catch {
-            payload = undefined;
+            code = undefined;
         }
 
-        return new ApplicationError(
-            toErrorCode(payload?.code, ErrorCodes.CLUSTER_OBJECT_GATEWAY_FAILED),
-            payload?.message
-                ?? `Object gateway ${operation} failed with status ${response.statusCode}`,
-            response.statusCode >= 400 ? response.statusCode : 500
-        );
+        logger.warn(`@object-gateway: ${operation} failed status=${response.statusCode} code=${code}`);
+
+        return new UpstreamError(ClusterObjectErrors.GatewayFailed(code), response.statusCode);
     }
 }
 

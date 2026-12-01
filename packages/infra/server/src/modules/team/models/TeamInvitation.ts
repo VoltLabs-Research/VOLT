@@ -1,9 +1,10 @@
 import { Column, Entity, Index, JoinColumn, ManyToOne } from 'typeorm';
 import BaseModel from '@shared/persistence/BaseModel';
+import { Hidden } from '@shared/persistence/Hidden';
 import { ReferenceColumn } from '@shared/persistence/ReferenceColumn';
 import User from '@modules/auth/models/User';
 import Team from '@modules/team/models/Team';
-import { TeamRoleColumn } from '@modules/team/models/team-role-column';
+import { TeamRoleColumn } from '@modules/team/contracts/team-role-column';
 import type { TeamRole } from '@volt/contracts/modules/team/access';
 import { TeamInvitationStatus } from '@volt/contracts/modules/team/domain';
 
@@ -37,6 +38,8 @@ export default class TeamInvitation extends BaseModel{
     @Column('varchar')
     email!: string;
 
+    // Nothing reads it back, and the public invitation page would hand it to anyone with the id.
+    @Hidden()
     @Column({
         type: 'varchar',
         unique: true

@@ -1,7 +1,5 @@
 import { create } from 'zustand';
-import { useMemo } from 'react';
 import { DEFAULT_CANVAS_ACCESS_STATE, type CanvasAccessState } from '@/modules/canvas/contracts/data-access';
-import { buildCanvasDataAccess, type CanvasDataAccess } from './build-canvas-data-access';
 
 interface CanvasAccessStoreActions {
     setAccess: (state: Partial<CanvasAccessState>) => void;
@@ -19,26 +17,7 @@ export const useCanvasAccessStore = create<CanvasAccessStore>((set) => ({
 export const useCanvasAccessMode = () => useCanvasAccessStore((state) => state.mode);
 export const useCanvasCanCollaborate = () => useCanvasAccessStore((state) => state.canCollaborate);
 
-export const useCanvasDataAccess = (): CanvasDataAccess => {
-    const mode = useCanvasAccessMode();
-    return useMemo(() => buildCanvasDataAccess({
-        ...DEFAULT_CANVAS_ACCESS_STATE,
-        mode
-    }), [mode]);
+// The route a canvas reads outside React: the public twin when the canvas was opened from a public link.
+export const canvasRoute = <T,>(team: T, publicRoute: T): T => {
+    return useCanvasAccessStore.getState().mode === 'public' ? publicRoute : team;
 };
-
-export const withAccessMode = <TKey extends readonly unknown[]>(
-    mode: CanvasAccessState['mode'],
-    key: TKey
-) => {
-    return ['canvas-access', mode, ...key] as const;
-};
-
-export const currentCanvasDataAccess = (): CanvasDataAccess =>
-    buildCanvasDataAccess({
-        ...DEFAULT_CANVAS_ACCESS_STATE,
-        mode: useCanvasAccessStore.getState().mode
-    });
-
-export const currentAccessKey = <TKey extends readonly unknown[]>(key: TKey) =>
-    withAccessMode(useCanvasAccessStore.getState().mode, key);

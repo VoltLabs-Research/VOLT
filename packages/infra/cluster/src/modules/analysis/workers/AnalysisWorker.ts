@@ -7,7 +7,6 @@ import { getDaemonJobReporter } from '@modules/jobs/services/DaemonJobReporter';
 import { getWorkflowRuntime } from '@modules/analysis/services/workflow/WorkflowRuntime';
 import { getAnalysisQueueAdmissionController } from '@modules/analysis/services/AnalysisQueueAdmissionController';
 import { getAnalysisProvenanceCollector } from '@modules/analysis/services/AnalysisProvenanceCollector';
-import type { QueueJobHandle } from '@shared/queues/queue-job-handle';
 
 import { BaseWorker } from '@shared/queues/BaseWorker';
 import { QueueService, getQueueService } from '@shared/queues/QueueService';
@@ -20,7 +19,8 @@ import type { AnalysisQueueJobPayload } from '@shared/contracts/types/http-analy
 import type { AnalysisDataStore } from '@modules/analysis/services/AnalysisDataStore';
 import type { ArtifactUploadQueue } from '@modules/plugin/services/artifacts/ArtifactUploadQueue';
 import type { DaemonJobReporter } from '@modules/jobs/services/DaemonJobReporter';
-import { processAnalysisJob } from '@modules/analysis/workers/process-analysis-job';
+import { analysisJobReportOf, processAnalysisJob } from '@modules/analysis/workers/process-analysis-job';
+import { logAndSwallow } from '@shared/utilities/error-message';
 import type { AnalysisProvenanceCollector } from '@modules/analysis/services/AnalysisProvenanceCollector';
 
 export class AnalysisWorker extends BaseWorker<AnalysisQueueJobPayload> {
@@ -44,16 +44,34 @@ export class AnalysisWorker extends BaseWorker<AnalysisQueueJobPayload> {
         });
     }
 
-    protected async process(payload: AnalysisQueueJobPayload, job: QueueJobHandle<AnalysisQueueJobPayload>): Promise<void> {
+    protected async process(payload: AnalysisQueueJobPayload): Promise<void> {
         await processAnalysisJob(payload, {
             analysisDataStore: this.analysisDataStore,
             analysisEnvironment: this.analysisEnvironment,
             artifactUploadQueue: this.artifactUploadQueue,
             daemonJobReporter: this.daemonJobReporter,
             workflowRuntime: this.workflowRuntime,
-            analysisQueueAdmissionController: this.analysisQueueAdmissionController,
             analysisProvenanceCollector: this.analysisProvenanceCollector
         });
+        await this.admitNextFrame(payload);
+    }
+
+    protected async failed(payload: AnalysisQueueJobPayload, reason: string): Promise<void> {
+        await this.daemonJobReporter.reportAnalysisFailed({
+            ...analysisJobReportOf(payload),
+            error: reason
+        });
+        await this.admitNextFrame(payload);
+    }
+
+    // The frames past the admission window wait their turn, and each frame that is done lets one in.
+    private async admitNextFrame(payload: AnalysisQueueJobPayload): Promise<void> {
+        await this.analysisQueueAdmissionController.enqueueNextDeferredJob(payload.analysisId).catch(
+            logAndSwallow('error', {
+                jobId: payload.jobId,
+                analysisId: payload.analysisId
+            }, 'Deferred analysis admission failed; remaining deferred frames will not run')
+        );
     }
 }
 

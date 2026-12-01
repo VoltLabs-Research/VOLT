@@ -1,5 +1,5 @@
 import { useCurrentUser } from '@/modules/auth/hooks/use-current-user';
-import { useAuthStore } from '@/modules/auth/store/use-auth-store';
+import { useSession } from '@pollium/readable-react/session/session';
 import { useLocation } from 'react-router-dom';
 
 import type { Analysis } from '@volt/contracts/modules/analysis/domain';
@@ -17,11 +17,10 @@ const useAnalysisDiscoveryTourGate = ({
 }: AnalysisDiscoveryTourGateParams) => {
     const location = useLocation();
     const currentUser = useCurrentUser();
-    const isAuthInitialized = useAuthStore((state) => state.isInitialized);
-    const hasAuthToken = useAuthStore((state) => state.hasToken);
+    const signedIn = useSession() !== null;
 
     const cameFromDiscoverTeam = (location.state as { entry?: string } | null)?.entry === 'discover-team';
-    const isIdentityReady = isAuthInitialized && (!hasAuthToken || Boolean(currentUser?._id));
+    const isIdentityReady = !signedIn || Boolean(currentUser?._id);
 
     return {
         enabled: isSceneInteractive

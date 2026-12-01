@@ -1,35 +1,34 @@
-import { describe, test } from 'node:test';
-import assert from 'node:assert/strict';
+import { describe, expect, test } from 'vitest';
 import { parsePluginProgressLine } from '@volt/contracts/modules/plugin/progress';
 import { PluginStderrDemuxer } from '@modules/plugin/services/runtime/plugin-stderr-demuxer';
 import type { PluginProgressDirective } from '@volt/contracts/modules/plugin/progress';
 
 describe('parsePluginProgressLine', () => {
     test('reads a fraction, a percentage and done/total', () => {
-        assert.deepEqual(parsePluginProgressLine('@volt:progress 0.42'), { progress: 0.42 });
-        assert.deepEqual(parsePluginProgressLine('@volt:progress .5'), { progress: 0.5 });
-        assert.deepEqual(parsePluginProgressLine('@volt:progress 42%'), { progress: 0.42 });
-        assert.deepEqual(parsePluginProgressLine('@volt:progress 340/1000 Meshing cells'), {
+        expect(parsePluginProgressLine('@volt:progress 0.42')).toStrictEqual({ progress: 0.42 });
+        expect(parsePluginProgressLine('@volt:progress .5')).toStrictEqual({ progress: 0.5 });
+        expect(parsePluginProgressLine('@volt:progress 42%')).toStrictEqual({ progress: 0.42 });
+        expect(parsePluginProgressLine('@volt:progress 340/1000 Meshing cells')).toStrictEqual({
             progress: 0.34,
             text: 'Meshing cells'
         });
     });
 
     test('clamps values outside 0..1', () => {
-        assert.deepEqual(parsePluginProgressLine('@volt:progress 1.7'), { progress: 1 });
-        assert.deepEqual(parsePluginProgressLine('@volt:progress 12/10'), { progress: 1 });
-        assert.deepEqual(parsePluginProgressLine('@volt:progress 250%'), { progress: 1 });
+        expect(parsePluginProgressLine('@volt:progress 1.7')).toStrictEqual({ progress: 1 });
+        expect(parsePluginProgressLine('@volt:progress 12/10')).toStrictEqual({ progress: 1 });
+        expect(parsePluginProgressLine('@volt:progress 250%')).toStrictEqual({ progress: 1 });
     });
 
     test('reads a status, and drops the carriage return of a CRLF line', () => {
-        assert.deepEqual(parsePluginProgressLine('@volt:status Indexing neighbours\r'), { text: 'Indexing neighbours' });
-        assert.deepEqual(parsePluginProgressLine('@volt:progress 0.5\r'), { progress: 0.5 });
+        expect(parsePluginProgressLine('@volt:status Indexing neighbours\r')).toStrictEqual({ text: 'Indexing neighbours' });
+        expect(parsePluginProgressLine('@volt:progress 0.5\r')).toStrictEqual({ progress: 0.5 });
     });
 
     test('cuts a long text', () => {
         const directive = parsePluginProgressLine(`@volt:status ${'x'.repeat(500)}`);
-        assert.equal(directive?.text?.length, 160);
-        assert.ok(directive?.text?.endsWith('…'));
+        expect(directive?.text?.length).toBe(160);
+        expect(directive?.text?.endsWith('…')).toBe(true);
     });
 
     test('leaves what is not a directive it understands', () => {
@@ -45,7 +44,7 @@ describe('parsePluginProgressLine', () => {
             'done @volt:progress 0.5',
             '@volt:unknown 0.5'
         ]) {
-            assert.equal(parsePluginProgressLine(line), null, line);
+            expect(parsePluginProgressLine(line), line).toBeNull();
         }
     });
 });
@@ -70,8 +69,8 @@ describe('PluginStderrDemuxer', () => {
         demuxer.push(Buffer.from('starting\n@volt:progress 0.25 Meshing\nmidway\n@volt:status Writing\ndone\n'));
         demuxer.end();
 
-        assert.deepEqual(texts, ['starting\n', 'midway\n', 'done\n']);
-        assert.deepEqual(directives, [
+        expect(texts).toStrictEqual(['starting\n', 'midway\n', 'done\n']);
+        expect(directives).toStrictEqual([
             {
                 progress: 0.25,
                 text: 'Meshing'
@@ -87,16 +86,16 @@ describe('PluginStderrDemuxer', () => {
         demuxer.push(Buffer.from('ess 3/4\nafter\n'));
         demuxer.end();
 
-        assert.deepEqual(directives, [{ progress: 0.75 }]);
-        assert.deepEqual(texts, ['after\n']);
+        expect(directives).toStrictEqual([{ progress: 0.75 }]);
+        expect(texts).toStrictEqual(['after\n']);
     });
 
     test('sends plain text on before its line ends, so the log stays live', () => {
         const { demuxer, texts } = collect();
         demuxer.push(Buffer.from('compiling the'));
-        assert.deepEqual(texts, ['compiling the']);
+        expect(texts).toStrictEqual(['compiling the']);
         demuxer.push(Buffer.from(' kernels @volt:progress 0.5\n'));
-        assert.deepEqual(texts, ['compiling the', ' kernels @volt:progress 0.5\n']);
+        expect(texts).toStrictEqual(['compiling the', ' kernels @volt:progress 0.5\n']);
     });
 
     test('keeps a directive that does not parse in the log', () => {
@@ -104,18 +103,18 @@ describe('PluginStderrDemuxer', () => {
         demuxer.push(Buffer.from('@volt:progress soon\n'));
         demuxer.end();
 
-        assert.deepEqual(texts, ['@volt:progress soon\n']);
-        assert.deepEqual(directives, []);
+        expect(texts).toStrictEqual(['@volt:progress soon\n']);
+        expect(directives).toStrictEqual([]);
     });
 
     test('reads a last directive without its line break when the stream ends', () => {
         const { demuxer, texts, directives } = collect();
         demuxer.push(Buffer.from('@volt:progress 100%'));
-        assert.deepEqual(directives, []);
+        expect(directives).toStrictEqual([]);
         demuxer.end();
 
-        assert.deepEqual(directives, [{ progress: 1 }]);
-        assert.deepEqual(texts, []);
+        expect(directives).toStrictEqual([{ progress: 1 }]);
+        expect(texts).toStrictEqual([]);
     });
 
     test('decodes a character split across chunks', () => {
@@ -126,6 +125,6 @@ describe('PluginStderrDemuxer', () => {
         demuxer.push(line.subarray(splitAt));
         demuxer.end();
 
-        assert.deepEqual(directives, [{ text: 'Construyendo la malla · paso ñ' }]);
+        expect(directives).toStrictEqual([{ text: 'Construyendo la malla · paso ñ' }]);
     });
 });

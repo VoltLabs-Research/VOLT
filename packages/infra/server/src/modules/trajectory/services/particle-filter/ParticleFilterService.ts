@@ -1,6 +1,5 @@
 import teamClusterSelectionService from '@modules/cluster/services/team-cluster/TeamClusterSelectionService';
 import {
-    buildClusterRequiredError,
     recordSceneArtifact,
     resolveSceneArtifactExecutionContext
 } from '@modules/trajectory/services/SceneArtifactService';
@@ -36,7 +35,8 @@ import type {
 
 export { ParticleFilterCombinator };
 import { buildParticleFilterRequest } from '@modules/trajectory/services/particle-filter/ParticleFilterRequest';
-import type { DownloadStreamOutput } from '@shared/contracts/types/DownloadStream';
+import { TrajectoryErrors } from '@volt/contracts/modules/trajectory/errors';
+import type { RawResponse } from '@pollium/readable/http/responses';
 
 interface ParticleFilterResult {
     mask: Uint8Array;
@@ -57,7 +57,7 @@ class ParticleFilterService {
         const clusterContext = await resolveTrajectoryNativeClusterContext(trajectoryId);
 
         if (!clusterContext) {
-            throw buildClusterRequiredError();
+            throw TrajectoryErrors.StorageClusterRequired();
         }
 
         const metadata = await trajectoryNativeDaemonService.getTrajectoryMetadata({
@@ -118,7 +118,7 @@ class ParticleFilterService {
         }
 
         if (!clusterContext) {
-            throw buildClusterRequiredError();
+            throw TrajectoryErrors.StorageClusterRequired();
         }
 
         return {
@@ -142,7 +142,7 @@ class ParticleFilterService {
         const trajectory = await Trajectory.findOneBy({ id: trajectoryId });
 
         if (!trajectory) {
-            throw buildClusterRequiredError();
+            throw TrajectoryErrors.StorageClusterRequired();
         }
 
         const storageClusterId = trajectory.storageClusterId;
@@ -234,14 +234,14 @@ class ParticleFilterService {
         };
     }
 
-    async getModelStreamResponse(input: GetFilteredModelStreamInput): Promise<DownloadStreamOutput> {
+    async getModelStreamResponse(input: GetFilteredModelStreamInput): Promise<RawResponse> {
         const { trajectoryId, action, analysisId } = input;
         const timestep = requireTimestep(input.timestep);
         const request = buildParticleFilterRequest(input);
         const trajectory = await Trajectory.findOneBy({ id: trajectoryId });
 
         if (!trajectory) {
-            throw buildClusterRequiredError();
+            throw TrajectoryErrors.StorageClusterRequired();
         }
 
         const objectName = buildParticleFilterObjectName(

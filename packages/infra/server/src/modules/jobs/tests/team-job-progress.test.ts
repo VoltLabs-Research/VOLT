@@ -1,6 +1,10 @@
-import { after, before, describe, test } from 'node:test';
+import { describe, test, vi } from 'vitest';
 import assert from 'node:assert/strict';
-import { connectDatabase, disconnectDatabase } from '@core/bootstrap/connect-database';
+import { eventBus } from '@pollium/readable/events/EventBus';
+import { useVoltApp } from '@tests/app';
+import teamClusterDaemonEventRouter from '@modules/cluster/services/daemon/TeamClusterDaemonEventRouter';
+import { browserRealtime } from '@shared/realtime/browser-channel';
+import { PLUGIN_PROGRESS_TEXT_MAX_LENGTH } from '@volt/contracts/modules/plugin/progress';
 import teamJobProjectionService from '@modules/jobs/services/TeamJobProjectionService';
 import { JobStatus } from '@volt/contracts/modules/jobs/domain';
 import { generateEntityId } from '@shared/persistence/entity-id';
@@ -40,16 +44,7 @@ const report = (job: JobIdentity, progress?: number, progressText?: string) => t
 });
 
 describe('TeamJobProjectionService progress', () => {
-    before(async () => {
-        if (process.env.DATABASE_URL?.startsWith('sqlite:') !== true) {
-            throw new Error('Run these tests with DATABASE_URL=sqlite::memory: (pnpm test does).');
-        }
-        await connectDatabase();
-    });
-
-    after(async () => {
-        await disconnectDatabase();
-    });
+    useVoltApp();
 
     test('puts a running job\'s progress on its snapshot, under a new revision', async () => {
         const job = await startJob();
@@ -115,5 +110,51 @@ describe('TeamJobProjectionService progress', () => {
 
         assert.equal(running?.status, JobStatus.Running);
         assert.equal(running?.progress, undefined);
+    });
+
+    test('a daemon\'s report reaches the team as the job\'s snapshot, cut to what a status line holds', async () => {
+        const job = await startJob();
+        const sent = vi.spyOn(browserRealtime, 'toRoom').mockResolvedValue();
+
+        await teamClusterDaemonEventRouter.route({
+            teamClusterId: job.teamClusterId,
+            plane: 'events'
+        }, {
+            type: 'analysis-job-progress',
+            jobId: job.jobId,
+            teamId: job.teamId,
+            analysisId: job.analysisId,
+            name: 'Polyhedral Template Matching',
+            progress: 1.5,
+            progressText: 'x'.repeat(PLUGIN_PROGRESS_TEXT_MAX_LENGTH + 40)
+        });
+        await eventBus.settled();
+
+        assert.equal(sent.mock.calls.length, 1);
+        const [room, type, snapshot] = sent.mock.calls[0];
+        assert.equal(room, `team:${job.teamId}`);
+        assert.equal(type, 'team.job.updated');
+        assert.equal((snapshot as { progress?: number }).progress, undefined);
+        assert.equal((snapshot as { progressText?: string }).progressText?.length, PLUGIN_PROGRESS_TEXT_MAX_LENGTH);
+    });
+
+    test('a report through another cluster\'s connection changes nothing', async () => {
+        const job = await startJob();
+        const sent = vi.spyOn(browserRealtime, 'toRoom').mockResolvedValue();
+
+        await teamClusterDaemonEventRouter.route({
+            teamClusterId: 'other-cluster',
+            plane: 'events'
+        }, {
+            type: 'analysis-job-progress',
+            jobId: job.jobId,
+            teamId: job.teamId,
+            analysisId: job.analysisId,
+            name: 'Polyhedral Template Matching',
+            progress: 0.5
+        });
+        await eventBus.settled();
+
+        assert.equal(sent.mock.calls.length, 0);
     });
 });

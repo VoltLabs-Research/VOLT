@@ -1,5 +1,4 @@
 import type { NavigateFunction } from 'react-router-dom';
-import type { QueryClient } from '@tanstack/react-query';
 import type { BrowserToolResult } from '@volt/contracts/modules/ai/socket';
 
 export interface CanvasBridgeSnapshot {
@@ -20,7 +19,6 @@ export interface ClientToolContext {
         teamId: string;
     };
     navigate: NavigateFunction;
-    queryClient: QueryClient;
 
     getCanvasBridge: () => CanvasBridgeSnapshot;
 

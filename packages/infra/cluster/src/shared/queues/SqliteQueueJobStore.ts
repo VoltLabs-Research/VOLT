@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { getDaemonDataSource } from '@shared/persistence/DataSource';
 import { chunked } from '@shared/persistence/sqlite-sql';
 import { fromSqliteDateTime, sqliteDateTimeFromNow, sqliteNow, toSqliteDateTime } from '@shared/persistence/sqlite-time';
-import { TERMINAL_JOB_RETENTION_MS, emptyQueueJobCounts } from '@shared/queues/queue-job-store-contract';
+import { TERMINAL_JOB_RETENTION_MS, WORKER_STOPPED, emptyQueueJobCounts } from '@shared/queues/queue-job-store-contract';
 import type {
     EnqueueRequest,
     LiveQueueJobRef,
@@ -25,6 +25,12 @@ interface SqliteQueueJobRow extends Omit<QueueJob, 'payload' | 'runAt' | 'locked
     updatedAt: string;
 }
 
+interface ReclaimedRow {
+    queue: string;
+    payload: string;
+    state: QueueJobState;
+}
+
 interface FailureContext {
     attemptsMade: number;
     maxAttempts: number;
@@ -33,6 +39,29 @@ interface FailureContext {
 }
 
 const manager = () => getDaemonDataSource().manager;
+
+// A job taken back from a worker that stopped holding it runs again once; one that is taken back a
+// second time is what killed its worker, and fails. Its one parameter is the update time.
+const RECLAIM_ASSIGNMENTS = `state = CASE WHEN "stalledCount" >= 1 THEN 'failed' ELSE 'waiting' END,
+                 "stalledCount" = "stalledCount" + 1,
+                 "failedReason" = CASE
+                     WHEN "stalledCount" >= 1 THEN '${WORKER_STOPPED}'
+                     ELSE "failedReason"
+                 END,
+                 "lockedUntil" = NULL,
+                 "lockedBy" = NULL,
+                 "updatedAt" = ?`;
+
+const RECLAIMED_COLUMNS = 'queue, payload, state';
+
+const toReclaimedJobs = (rows: ReclaimedRow[]): ReclaimedJobs => ({
+    requeued: rows.filter((row) => row.state === 'waiting').length,
+    failed: rows.filter((row) => row.state === 'failed').map((row) => ({
+        queue: row.queue,
+        payload: JSON.parse(row.payload),
+        reason: WORKER_STOPPED
+    }))
+});
 
 const toQueueJob = (row: SqliteQueueJobRow): QueueJob => ({
     ...row,
@@ -222,27 +251,30 @@ export class SqliteQueueJobStore implements QueueJobStore {
 
     async reclaimStalledJobs(): Promise<ReclaimedJobs> {
         const now = sqliteNow();
-        const rows = await manager().query<{ state: QueueJobState }[]>(
+        return toReclaimedJobs(await manager().query<ReclaimedRow[]>(
             `UPDATE queue_jobs
-             SET state = CASE WHEN "stalledCount" >= 1 THEN 'failed' ELSE 'waiting' END,
-                 "stalledCount" = "stalledCount" + 1,
-                 "failedReason" = CASE
-                     WHEN "stalledCount" >= 1 THEN 'Job stalled repeatedly and was not retried'
-                     ELSE "failedReason"
-                 END,
-                 "lockedUntil" = NULL,
-                 "lockedBy" = NULL,
-                 "updatedAt" = ?
+             SET ${RECLAIM_ASSIGNMENTS}
              WHERE state = 'active' AND "lockedUntil" IS NOT NULL AND "lockedUntil" <= ?
-             RETURNING state`,
+             RETURNING ${RECLAIMED_COLUMNS}`,
             [now, now]
-        );
-
-        return {
-            requeued: rows.filter((row) => row.state === 'waiting').length,
-            failed: rows.filter((row) => row.state === 'failed').length
-        };
+        ));
     }
+
+    // The daemon's SQLite file is its own, and one process opens it: a lease that is not this
+    // process's belongs to one that is gone.
+    async reclaimOrphanedJobs(processId: string): Promise<ReclaimedJobs> {
+        return toReclaimedJobs(await manager().query<ReclaimedRow[]>(
+            `UPDATE queue_jobs
+             SET ${RECLAIM_ASSIGNMENTS}
+             WHERE state = 'active' AND ("lockedBy" IS NULL OR "lockedBy" NOT LIKE ?)
+             RETURNING ${RECLAIMED_COLUMNS}`,
+            [sqliteNow(), `${processId}:%`]
+        ));
+    }
+
+    async holdWorkerPresence(): Promise<void> {}
+
+    async releaseWorkerPresence(): Promise<void> {}
 
     async purgeExpiredTerminalJobs(): Promise<number> {
         const rows = await manager().query<{ id: string }[]>(

@@ -1,3 +1,5 @@
+import type { tags } from 'typia';
+import type { PageQuery } from '@pollium/readable-contracts/http';
 import type { IWorkflow } from './workflow';
 import type { PluginStatus } from './enums';
 
@@ -16,7 +18,7 @@ export interface UpdatePluginInput{
 }
 
 export interface InstallRegistryPluginInput{
-    name: string;
+    name: string & tags.MinLength<1>;
     version?: string;
 }
 
@@ -53,5 +55,30 @@ export interface ExecutePipelineInput{
     teamClusterId?: string;
     selectedTimesteps?: number[];
     timestep?: number;
-    stages: ExecutePipelineStageInput[];
+    stages: ExecutePipelineStageInput[] & tags.MinItems<1>;
+}
+
+// Which exposure's rows a plugin listing reads.
+export interface PluginListingFilter{
+    exposureId?: string;
+    exposureName?: string;
+    analysisId?: string;
+}
+
+// The canvas's public listing; its trajectory is in the path.
+export interface CanvasPluginListingQuery extends PluginListingFilter, PageQuery{}
+
+export interface PluginListingQuery extends CanvasPluginListingQuery{
+    trajectoryId?: string;
+}
+
+export type ListingExportFormat = 'json' | 'csv';
+
+export interface PluginListingExportQuery extends PluginListingFilter{
+    trajectoryId?: string;
+    format?: ListingExportFormat;
+}
+
+export interface RegistrySearchQuery extends PageQuery{
+    q?: string;
 }

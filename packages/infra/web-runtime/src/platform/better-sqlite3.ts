@@ -55,6 +55,44 @@ const toBindingSpec = (params: unknown[]): BindingSpec | undefined => {
     return params.flat().map(toBinding);
 };
 
+// better-sqlite3's error: SQLite's extended result code by name (`SQLITE_CONSTRAINT_UNIQUE`) in `code`,
+// which is what TypeORM's callers match on. SQLite's WASM build throws its own error with the number
+// in `resultCode` and the name folded into the message.
+export class SqliteError extends Error {
+    readonly code: string;
+
+    constructor(message: string, code: string){
+        super(message);
+        this.name = 'SqliteError';
+        this.code = code;
+    }
+}
+
+const WASM_MESSAGE_PREFIX = /^SQLITE_\w+: sqlite3 result code \d+: /;
+
+const nodeError = (error: unknown): unknown => {
+    if(!(error instanceof (sqlite as Sqlite3Static).SQLite3Error)){
+        return error;
+    }
+    return new SqliteError(error.message.replace(WASM_MESSAGE_PREFIX, ''), (sqlite as Sqlite3Static).capi.sqlite3_js_rc_str(error.resultCode));
+};
+
+const translated = <T>(run: () => T): T => {
+    try{
+        return run();
+    }catch(error){
+        throw nodeError(error);
+    }
+};
+
+type UserFunction = (...args: unknown[]) => unknown;
+
+interface FunctionOptions {
+    varargs?: boolean;
+    deterministic?: boolean;
+    directOnly?: boolean;
+}
+
 interface RunResult {
     changes: number;
     lastInsertRowid: number | bigint;
@@ -75,14 +113,24 @@ class Statement {
 
     private execute<T>(params: unknown[], consume: (statement: PreparedStatement) => T): T {
         const spec = toBindingSpec(params);
+        let result: T;
         try{
             if(spec !== undefined){
                 this.statement.bind(spec);
             }
-            return consume(this.statement);
-        }finally{
-            this.statement.reset(true);
+            result = consume(this.statement);
+        }catch(error){
+            // reset() reports the failed step's code again, as a raw SQLite3Error; the step's own
+            // error is the one to throw.
+            try{
+                this.statement.reset(true);
+            }catch{
+                // Already thrown below.
+            }
+            throw nodeError(error);
         }
+        this.statement.reset(true);
+        return result;
     }
 
     private readRow(statement: PreparedStatement): Record<string, unknown> {
@@ -156,11 +204,11 @@ class Database {
     }
 
     prepare(source: string): Statement {
-        return new Statement(this, this.native.prepare(source), source);
+        return new Statement(this, translated(() => this.native.prepare(source)), source);
     }
 
     exec(source: string): this {
-        this.native.exec(source);
+        translated(() => this.native.exec(source));
         return this;
     }
 
@@ -190,8 +238,20 @@ class Database {
         }) as T;
     }
 
-    function(): this {
-        throw new Error('better-sqlite3: user-defined functions are not supported in the browser');
+    // A scalar SQL function (Readable's `uuidv7()` default): better-sqlite3's arity is the function's
+    // own unless it takes varargs.
+    function(name: string, optionsOrFn: FunctionOptions | UserFunction, maybeFn?: UserFunction): this {
+        const fn = typeof optionsOrFn === 'function' ? optionsOrFn : maybeFn;
+        const options = typeof optionsOrFn === 'function' ? {} : optionsOrFn;
+        if(typeof fn !== 'function'){
+            throw new TypeError('Expected a function as the last argument');
+        }
+        this.native.createFunction(name, (_context: number, ...args: SqlValue[]) => toBinding(fn(...args.map(toNodeValue))), {
+            arity: options.varargs ? -1 : fn.length,
+            deterministic: Boolean(options.deterministic),
+            directOnly: Boolean(options.directOnly)
+        });
+        return this;
     }
 
     close(): this {
@@ -201,4 +261,4 @@ class Database {
     }
 }
 
-export default Database;
+export default Object.assign(Database, { SqliteError });

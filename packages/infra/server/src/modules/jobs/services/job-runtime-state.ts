@@ -1,5 +1,5 @@
 import { getKeyValueStore } from '@shared/keyvalue/KeyValueStore';
-import type { TeamJobSummary } from '@modules/team/socket/team/TeamJobsService';
+import type { TeamJobSummary } from '@modules/team/services/team-jobs/TeamJobsService';
 import {
     analysisFailedKey,
     analysisRemainingKey,

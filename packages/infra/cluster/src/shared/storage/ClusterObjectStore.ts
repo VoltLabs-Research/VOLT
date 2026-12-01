@@ -9,8 +9,7 @@ import type { DaemonConfig } from '@core/config/daemon';
 import type {
     ClusterObjectHeadResponse,
     ClusterObjectStore,
-    LocalClusterObjectStat,
-    ScopedClusterObjectStore
+    LocalClusterObjectStat
 } from '@shared/contracts/types/cluster-object-store';
 
 const S3_METADATA_PREFIX = 'x-amz-meta-';
@@ -189,15 +188,3 @@ const createClusterObjectStore = (
 
 export const getObjectStore = singleton((): ClusterObjectStore =>
     createClusterObjectStore(getConfig(), getFilesystemObjectStore(), getRemoteClient()));
-
-export const createScopedClusterObjectStore = (
-    objectStore: ClusterObjectStore,
-    ownerClusterId: string
-): ScopedClusterObjectStore => ({
-    putObject: (input) => objectStore.putObject({
- ...input, ownerClusterId 
-}),
-    putObjectStream: (input) => objectStore.putObjectStream({
- ...input, ownerClusterId 
-})
-});

@@ -1,4 +1,4 @@
-import { teamJobsGroups } from '@/modules/jobs/hooks/queries';
+import { useTeamJobsGroups } from '@/modules/jobs/hooks/queries';
 import {
     computeAnalysisRunProgress,
     readJobProgress,
@@ -9,7 +9,7 @@ import { useMemo } from 'react';
 
 // What the plugin running one frame of an analysis last reported; null while it reported nothing.
 export const useFrameJobProgress = (analysisId?: string, timestep?: number): ReportedJobProgress | null => {
-    const { data: groups = [] } = teamJobsGroups();
+    const groups = useTeamJobsGroups();
 
     return useMemo(() => {
         if (!analysisId || timestep === undefined) return null;
@@ -30,7 +30,7 @@ export const useAnalysisRunProgress = (
     totalFrames: number | undefined,
     enabled: boolean
 ): AnalysisRunProgress | null => {
-    const { data: groups = [] } = teamJobsGroups();
+    const groups = useTeamJobsGroups();
 
     return useMemo(
         () => (enabled ? computeAnalysisRunProgress(groups, analysisId, totalFrames) : null),

@@ -11,7 +11,7 @@ import { resolveFrameDelayMs } from '@/modules/canvas/store/editor/playback-slic
 import { resolveRangedTimesteps } from '@/modules/canvas/utils/timeline-range';
 import { toAnalysisFrameActivityStatus } from '@/modules/canvas/utils/analysis-status-selectors';
 
-import { memo, useEffect, useMemo } from 'react';
+import { memo, useMemo } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import type { ReactNode } from 'react';
 import type { FractalSceneRef } from '@/modules/fractal/contracts/scene-ref';
@@ -71,20 +71,7 @@ const Timeline = ({
         targetFps: state.targetFps
     })));
 
-    useEffect(() => {
-        if (!availableTimesteps.length) {
-            setRangeStart(undefined);
-            setRangeEnd(undefined);
-            return;
-        }
-        if (rangeStart === undefined || !availableTimesteps.includes(rangeStart)) {
-            setRangeStart(availableTimesteps[0]);
-        }
-        if (rangeEnd === undefined || !availableTimesteps.includes(rangeEnd)) {
-            setRangeEnd(availableTimesteps[availableTimesteps.length - 1]);
-        }
-    }, [availableTimesteps, rangeStart, rangeEnd, setRangeStart, setRangeEnd]);
-
+    // The store keeps the range on timesteps the trajectory has; unset ends span all of it.
     const rangedTimesteps = useMemo(() => {
         return resolveRangedTimesteps(availableTimesteps, rangeStart, rangeEnd);
     }, [availableTimesteps, rangeStart, rangeEnd]);

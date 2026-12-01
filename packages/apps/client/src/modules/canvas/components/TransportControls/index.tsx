@@ -1,5 +1,4 @@
 import { useEditorStore } from '@/modules/canvas/store/editor';
-import { resolveRangedTimesteps } from '@/modules/canvas/utils/timeline-range';
 
 import { SkipBack, ChevronLeft, Play, ChevronRight, SkipForward, Pause, Square } from 'lucide-react';
 import { memo, useCallback, useLayoutEffect, useMemo, useRef } from 'react';
@@ -11,8 +10,6 @@ import type { RefObject } from 'react';
 
 interface TransportControlsProps {
     trajectoryId?: string;
-    currentTimestep: number | undefined;
-    availableTimesteps: number[];
 }
 
 const ICON_STYLE = { width: 13, height: 13 };
@@ -46,63 +43,30 @@ const TransportButton = memo(({ action, Icon, label, onPress, glyphRef }: Transp
     </Tooltip>
 ));
 
-const TransportControls = ({ trajectoryId, currentTimestep, availableTimesteps }: TransportControlsProps) => {
+const TransportControls = ({ trajectoryId }: TransportControlsProps) => {
     const {
         isPlaying,
         isPreloading,
         togglePlay,
-        setCurrentTimestep,
-        rangeStart,
-        rangeEnd
+        stepTimestep,
+        seekTimestep
     } = useEditorStore(useShallow((state) => ({
         isPlaying: state.isPlaying,
         isPreloading: Boolean(state.isPreloading),
         togglePlay: state.togglePlay,
-        setCurrentTimestep: state.setCurrentTimestep,
-        rangeStart: state.rangeStart,
-        rangeEnd: state.rangeEnd
+        stepTimestep: state.stepTimestep,
+        seekTimestep: state.seekTimestep
     })));
 
-    const timesteps = useMemo(() => {
-        return resolveRangedTimesteps(availableTimesteps, rangeStart, rangeEnd);
-    }, [availableTimesteps, rangeStart, rangeEnd]);
-    const currentIndex = currentTimestep !== undefined ? timesteps.indexOf(currentTimestep) : -1;
-    // Read when a step is pressed rather than captured, so the step handlers stay the same across frames.
-    const currentIndexRef = useRef(currentIndex);
-    useLayoutEffect(() => {
-        currentIndexRef.current = currentIndex;
-    }, [currentIndex]);
-
-    const jumpToStart = useCallback(() => {
-        if (timesteps.length === 0) return;
-        setCurrentTimestep(timesteps[0]);
-    }, [timesteps, setCurrentTimestep]);
-
-    const jumpToEnd = useCallback(() => {
-        if (timesteps.length === 0) return;
-        setCurrentTimestep(timesteps[timesteps.length - 1]);
-    }, [timesteps, setCurrentTimestep]);
-
-    const prevTimestep = useCallback(() => {
-        if (timesteps.length === 0) return;
-        const currentIndex = currentIndexRef.current;
-        const nextIndex = currentIndex <= 0 ? 0 : currentIndex - 1;
-        setCurrentTimestep(timesteps[nextIndex]);
-    }, [timesteps, setCurrentTimestep]);
-
-    const nextTimestep = useCallback(() => {
-        if (timesteps.length === 0) return;
-        const currentIndex = currentIndexRef.current;
-        const nextIndex = currentIndex === -1 ? 0 : Math.min(currentIndex + 1, timesteps.length - 1);
-        setCurrentTimestep(timesteps[nextIndex]);
-    }, [timesteps, setCurrentTimestep]);
+    // The store steps through the frames playback goes through, as the keyboard and timeline do.
+    const jumpToStart = useCallback(() => seekTimestep('first'), [seekTimestep]);
+    const jumpToEnd = useCallback(() => seekTimestep('last'), [seekTimestep]);
+    const prevTimestep = useCallback(() => stepTimestep(-1), [stepTimestep]);
+    const nextTimestep = useCallback(() => stepTimestep(1), [stepTimestep]);
 
     const handleTogglePlay = useCallback(() => {
-        togglePlay({
-            trajectoryId,
-            timesteps: availableTimesteps
-        });
-    }, [togglePlay, trajectoryId, availableTimesteps]);
+        togglePlay({ trajectoryId });
+    }, [togglePlay, trajectoryId]);
 
     const buttons = useMemo(() => ([
         {

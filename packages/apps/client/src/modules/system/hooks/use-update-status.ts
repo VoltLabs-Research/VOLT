@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
+import { call } from '@pollium/readable-react/http/call';
+import { setData } from '@pollium/readable-react/query/data';
+import { useQuery } from '@pollium/readable-react/query/useQuery';
+import { systemRoutes } from '@volt/contracts/modules/system/routes';
 import { localStackMode } from '@/modules/local-stack/services/local-stack-mode';
-import { updateStatusQuery } from '@/modules/system/hooks/queries';
 import type { DesktopUpdateState, SystemUpdateStatus } from '@volt/contracts/modules/system/domain';
 
 interface DesktopUpdateBridge{
@@ -44,16 +47,10 @@ export const useDesktopUpdate = (): { state: DesktopUpdateState; apply: () => Pr
 export const useServerUpdate = (): SystemUpdateStatus | null => {
     const enabled = !localStackMode.isEnabled();
     const appliedFrom = useRef<string | null>(null);
-    const { data } = updateStatusQuery(undefined, {
+    const { data } = useQuery(systemRoutes.update, undefined, {
         enabled,
-        retry: false,
-        refetchOnWindowFocus: false,
-        refetchInterval: (query) => {
-            const status = query.state.data;
-            // Keep asking while the server is down for its update, until it answers on the new release.
-            if (status?.applying || appliedFrom.current) return APPLYING_INTERVAL_MS;
-            return STATUS_INTERVAL_MS;
-        }
+        // Keep asking while the server is down for its update, until it answers on the new release.
+        pollMs: (status) => status?.applying || appliedFrom.current !== null ? APPLYING_INTERVAL_MS : STATUS_INTERVAL_MS
     });
 
     useEffect(() => {
@@ -66,5 +63,12 @@ export const useServerUpdate = (): SystemUpdateStatus | null => {
         }
     }, [data]);
 
-    return enabled ? data ?? null : null;
+    return enabled ? data : null;
+};
+
+// Starts the server's update, and shows it as running from the answer on.
+export const startServerUpdate = async (): Promise<SystemUpdateStatus> => {
+    const next = await call(systemRoutes.applyUpdate);
+    setData(systemRoutes.update, {}, next);
+    return next;
 };

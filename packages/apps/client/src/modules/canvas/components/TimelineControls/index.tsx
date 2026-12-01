@@ -28,11 +28,7 @@ const TimelineControls = ({
     return (
         <div className='flex flex-none flex-col items-center gap-0.5 max-md:pointer-events-auto max-md:w-full max-md:flex-row max-md:justify-between max-md:gap-1'>
             <div className='flex flex-row items-center max-md:contents'>
-                <TransportControls
-                    trajectoryId={trajectoryId}
-                    currentTimestep={currentTimestep}
-                    availableTimesteps={playback.availableTimesteps}
-                />
+                <TransportControls trajectoryId={trajectoryId} />
             </div>
             <div className='flex flex-row items-center gap-1'>
                 <TimestepField value={currentTimestep} timesteps={rangedTimesteps} onChange={setCurrentTimestep} />

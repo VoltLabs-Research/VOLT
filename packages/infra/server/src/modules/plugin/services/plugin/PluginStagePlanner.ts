@@ -1,4 +1,3 @@
-import { ErrorCodes } from '@core/constants/error-codes';
 import AnalysisEntity from '@modules/analysis/models/Analysis';
 import { AnalysisArtifactStatus, AnalysisStatus } from '@modules/analysis/contracts/analysis';
 import { toAnalysisLike } from '@modules/analysis/services/AnalysisQueries';
@@ -6,7 +5,6 @@ import { requirePlugin } from '@modules/plugin/services/plugin/PluginQueries';
 import type { PipelineStageExecutionInput } from '@modules/plugin/services/plugin/PluginExecutionRouter';
 import { resolveExpectedArtifacts } from '@modules/plugin/services/plugin/expected-analysis-artifacts';
 import {
-    cannotExecute,
     resolveExecutionClosure
 } from '@modules/plugin/services/plugin/plugin-execution-closure';
 import {
@@ -15,13 +13,13 @@ import {
 } from '@modules/plugin/services/plugin/WorkflowProjection';
 import workflowValidatorService, { WorkflowValidationMode } from '@modules/plugin/services/plugin/WorkflowValidatorService';
 import storagePlacementService from '@modules/cluster/services/storage/StoragePlacementService';
-import ApplicationError from '@shared/errors/ApplicationError';
 import type { Analysis } from '@shared/contracts/types/AnalysisProps';
 import { PluginStatus } from '@volt/contracts/modules/plugin/enums';
 import type { ExecutePipelineStageInput } from '@volt/contracts/modules/plugin/http';
 import { sanitizeVisibleArgumentConfig } from '@volt/contracts/modules/plugin/arguments';
 import type { TrajectoryFrame } from '@volt/contracts/modules/analysis/daemon';
 import type { RoutePluginExecutionInput } from '@modules/plugin/services/plugin/plugin-dispatch-payload';
+import { PluginErrors } from '@volt/contracts/modules/plugin/errors';
 
 export interface PlannedStage {
     stageHash: string;
@@ -68,12 +66,12 @@ class PluginStagePlanner {
         stageIndex
     }: PlanPluginStageParams): Promise<PlannedStage> {
         if (!stage.pluginId) {
-            throw ApplicationError.badRequest(ErrorCodes.PLUGIN_NOT_FOUND, 'Pipeline plugin stage is missing a pluginId');
+            throw PluginErrors.PipelineStagePluginRequired();
         }
 
-        const plugin = await requirePlugin(stage.pluginId);
+        const plugin = await requirePlugin(stage.pluginId, teamId);
         if (plugin.props.status !== PluginStatus.PUBLISHED) {
-            throw ApplicationError.badRequest(ErrorCodes.PLUGIN_NOT_FOUND, `Plugin ${stage.pluginId} is not published`);
+            throw PluginErrors.NotPublished(stage.pluginId);
         }
 
         const { isValid, errors } = await workflowValidatorService.validate(
@@ -83,12 +81,12 @@ class PluginStagePlanner {
         );
         if (!isValid) {
             const detail = errors?.length ? `: ${errors.join('; ')}` : '';
-            throw cannotExecute(`Plugin workflow is invalid${detail}`);
+            throw PluginErrors.NotValidCannotExecute();
         }
 
         const pluginDisplayName = resolvePluginDisplayName(plugin.props.workflow);
         if (!pluginDisplayName) {
-            throw cannotExecute('Modifier node must define a non-empty name');
+            throw PluginErrors.NotValidCannotExecute();
         }
 
         const config = sanitizeVisibleArgumentConfig(plugin.props.arguments ?? [], stage.config);

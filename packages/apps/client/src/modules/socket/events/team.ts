@@ -11,16 +11,9 @@ export const SOCKET_TEAM_EVENTS = {
     DELETED: 'team.deleted'
 } as const;
 
-export const SOCKET_TEAM_AI_INTEGRATION_EVENTS = {
-    CREATED: 'team-ai-integration.created',
-    UPDATED: 'team-ai-integration.updated',
-    DELETED: 'team-ai-integration.deleted'
-} as const;
-
 export const SOCKET_TEAM_MEMBER_EVENTS = {
     CREATED: 'team-member.created',
-    DELETED: 'team-member.deleted',
-    LEFT: 'team-member.left'
+    DELETED: 'team-member.deleted'
 } as const;
 
 export const SOCKET_SECRET_KEY_EVENTS = {

@@ -13,6 +13,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createHash } from 'node:crypto';
 import { cp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { buildNativeAddon, isNativeAddon } from './native-addons.mjs';
+import { LOWERED_ASYNC } from './lowered-async.mjs';
 import { buildWheel } from './wheel.mjs';
 
 const require = createRequire(import.meta.url);
@@ -33,13 +34,17 @@ const BACKENDS = [
         name: 'server',
         root: packageRoot('volt-server'),
         mountPoint: '/app/server',
-        entry: 'dist/infra/server/src/server.js',
+        // Its Vite build: one ES module, with Readable and the dependencies only Readable declares inside.
+        entry: 'dist/server.js',
         vendor: [],
         globalPackages: [],
-        // Files it reads next to its modules, which its build leaves in src/, and the sample
-        // simulations it serves from static/ (STATIC_ROOT resolves to /app/server/static).
+        // Packages whose browser build lacks what the backend uses: Fastify takes pino's Node logger,
+        // and TypeORM's has no SQLite or Postgres driver.
+        nodeBuilds: ['pino', 'typeorm'],
+        // Its package.json, which Readable names the app from, and the sample simulations it serves
+        // from static/ (STATIC_ROOT resolves to /app/server/static).
         assets: [
-            { source: 'src/modules/scripting/services/templates', installed: 'dist/infra/server/src/modules/scripting/services/templates' },
+            { source: 'package.json' },
             { source: 'static/default/simulations' }
         ],
         python: false,
@@ -54,6 +59,9 @@ const BACKENDS = [
         vendor: ['volt-dump-transform', 'zstd'],
         // The analysis plugins it runs keep their tables in DuckDB.
         globalPackages: ['@duckdb/duckdb-wasm'],
+        // Like the server's: its object gateway is a Readable app, so Fastify takes pino's Node logger,
+        // and its database opens through Readable's data source, which needs TypeORM's drivers.
+        nodeBuilds: ['pino', 'typeorm'],
         assets: [
             { source: 'dist/infra/cluster/src/modules/plugin/services/python' },
             { source: 'dist/infra/cluster/src/modules/trajectory/services/parsing/ase_export_bridge.py' }
@@ -88,7 +96,9 @@ const PLATFORM_MODULES = {
     perf_hooks: platform('perf-hooks.ts'),
     zlib: platform('zlib.cjs'),
     http2: platform('http2.cjs'),
-    timers: platform('timers.cjs')
+    timers: platform('timers.cjs'),
+    diagnostics_channel: platform('diagnostics-channel.cjs'),
+    module: platform('module.ts')
 };
 
 const PACKAGE_MODULES = {
@@ -114,20 +124,48 @@ const builtinAliases = () => {
     return { ...aliases, ...PACKAGE_MODULES };
 };
 
-// __dirname/__filename of every bundled file, as its path in the installed backend: code that
-// locates its own files (plane scripts, static assets) finds them where an installed backend has them.
-// A native addon's glue is installed where node-gyp-build finds the addon it replaces.
+// The packages a backend runs as Node runs them rather than through their "browser" field.
+const nodeBuildAliases = (backend) => {
+    const resolve = createRequire(path.join(backend.root, 'package.json')).resolve;
+    return Object.fromEntries((backend.nodeBuilds ?? []).map((name) => [name, resolve(name)]));
+};
+
+// A Vite build for Node calls the CommonJS it bundles requires through `createRequire(import.meta.url)`,
+// as `__require("<name>")`, which only Node resolves. As require() calls they resolve here, to the
+// platform's built-ins and the backend's packages, like every other require of the bundle.
+const ROLLDOWN_REQUIRE = /\b__require\(("[^"]+")\)/g;
+
+const isInside = (directory, file) => !path.relative(directory, file).startsWith('..');
+
+// __dirname/__filename of every bundled file, and import.meta.url of the backend's own build, as its
+// path in the installed backend: code that locates its own files (plane scripts, static assets) finds
+// them where an installed backend has them. Packages keep the worker's URL as import.meta.url, which
+// the WebAssembly builds the platform runs on (sqlite-wasm) load their binaries next to. A native
+// addon's glue is installed where node-gyp-build finds the addon it replaces.
 const moduleLocationPlugin = (backend) => ({
     name: 'module-location',
     setup(build){
         build.onLoad({ filter: /\.(c|m)?js$/ }, async (args) => {
-            const contents = await readFile(args.path, 'utf8');
-            if(!/\b__(dirname|filename)\b/.test(contents)){
+            let contents = await readFile(args.path, 'utf8');
+            const usesDirname = /\b__(dirname|filename)\b/.test(contents);
+            const isBackendBuild = isInside(backend.root, args.path) && !args.path.split(path.sep).includes('node_modules');
+            const usesImportMeta = isBackendBuild && /\bimport\.meta\.(url|dirname|filename)\b/.test(contents);
+            const usesRuntimeRequire = isBackendBuild && contents.search(ROLLDOWN_REQUIRE) !== -1;
+            if(!usesDirname && !usesImportMeta && !usesRuntimeRequire){
                 return null;
             }
             const installed = backend.addons.find((addon) => addon.glue === args.path)?.installed
                 ?? path.posix.join(backend.mountPoint, path.relative(backend.root, args.path).split(path.sep).join('/'));
-            const prelude = `var __filename = ${JSON.stringify(installed)}, __dirname = ${JSON.stringify(path.posix.dirname(installed))};\n`;
+            if(usesImportMeta){
+                contents = contents
+                    .replace(/\bimport\.meta\.url\b/g, JSON.stringify(pathToFileURL(installed).href))
+                    .replace(/\bimport\.meta\.dirname\b/g, JSON.stringify(path.posix.dirname(installed)))
+                    .replace(/\bimport\.meta\.filename\b/g, JSON.stringify(installed));
+            }
+            if(usesRuntimeRequire){
+                contents = contents.replace(ROLLDOWN_REQUIRE, 'require($1)');
+            }
+            const prelude = usesDirname ? `var __filename = ${JSON.stringify(installed)}, __dirname = ${JSON.stringify(path.posix.dirname(installed))};\n` : '';
             return { contents: prelude + contents, loader: 'js' };
         });
     }
@@ -194,11 +232,12 @@ const buildProgram = async (backend, program, installs = []) => {
         format: 'esm',
         platform: 'browser',
         target: 'es2022',
+        supported: LOWERED_ASYNC,
         mainFields: ['browser', 'module', 'main'],
         // esbuild adds 'import' or 'require' itself, matching how each module is loaded.
         conditions: ['browser', 'module'],
         nodePaths: [path.join(backend.root, 'node_modules'), path.join(packageDir, 'node_modules')],
-        alias: { ...builtinAliases(), ...backend.aliases, 'volt-backend-entry': program.source },
+        alias: { ...builtinAliases(), ...nodeBuildAliases(backend), 'volt-backend-entry': program.source },
         inject: [platform('globals.ts')],
         define: {
             // esbuild would otherwise inline its own NODE_ENV for browser builds; the backends read the booted env.
@@ -225,7 +264,11 @@ const requested = process.argv.slice(2);
 const selected = requested.length > 0 ? BACKENDS.filter((backend) => requested.includes(backend.name)) : BACKENDS;
 
 await mkdir(outDir, { recursive: true });
-await cp(require.resolve('@sqlite.org/sqlite-wasm/sqlite3.wasm'), path.join(outDir, 'sqlite3.wasm'));
+const sqliteWasm = require.resolve('@sqlite.org/sqlite-wasm/sqlite3.wasm');
+await cp(sqliteWasm, path.join(outDir, 'sqlite3.wasm'));
+// sqlite-wasm installs its "opfs" VFS at start, from a worker it loads next to the bundle; the
+// databases here use opfs-sahpool, but without it every backend reports the install as an error.
+await cp(path.join(path.dirname(sqliteWasm), 'sqlite3-opfs-async-proxy.js'), path.join(outDir, 'sqlite3-opfs-async-proxy.js'));
 // What a backend's machine has installed besides it (src/platform/installs.ts): directories of dist,
 // each with the install.json that says where it goes and what it holds.
 const writeInstall = async (source, target) => {
@@ -401,8 +444,7 @@ const PYTHON = {
     mountPoint: '/usr/local/lib/python-runtime',
     entry: 'src/python/python.ts',
     programs: [],
-    addons: [],
-    aliases: { module: path.join(packageDir, 'src', 'python', 'node-module.ts'), 'node:module': path.join(packageDir, 'src', 'python', 'node-module.ts') }
+    addons: []
 };
 await buildProgram(PYTHON, { source: path.join(packageDir, PYTHON.entry), installed: path.posix.join(PYTHON.mountPoint, PYTHON.entry), workerFile: 'python.worker.js' }, [pyodideInstall, voltSdkInstall]);
 

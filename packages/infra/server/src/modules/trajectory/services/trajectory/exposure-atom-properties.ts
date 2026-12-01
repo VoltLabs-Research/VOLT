@@ -1,15 +1,16 @@
-import { ErrorCodes } from '@core/constants/error-codes';
 import AnalysisEntity from '@modules/analysis/models/Analysis';
 import PluginEntity from '@modules/plugin/models/Plugin';
 import teamClusterDaemonClient from '@modules/cluster/services/team-cluster/TeamClusterDaemonClient';
 import { toAnalysisLike } from '@modules/analysis/services/AnalysisQueries';
 import { toPluginLike } from '@modules/plugin/services/plugin/PluginQueries';
-import ApplicationError from '@shared/errors/ApplicationError';
 
 import type { Analysis } from '@shared/contracts/types/AnalysisProps';
 import type { PluginLike, WorkflowNodeLike } from '@shared/contracts/types/Plugin';
 import { NodeType } from '@volt/contracts/modules/plugin/enums';
 import { DaemonCommand } from '@volt/contracts/modules/cluster/daemon-commands';
+import { TeamClusterErrors } from '@volt/contracts/modules/cluster/errors';
+import { AnalysisErrors } from '@volt/contracts/modules/analysis/errors';
+import { PluginErrors } from '@volt/contracts/modules/plugin/errors';
 
 const SHARED_ONLY_RESULTS_SUFFIX = 'neighbor_lattice.parquet';
 
@@ -41,10 +42,7 @@ export interface AnalysisExposureContext extends AnalysisClusterContext {
 const requireAnalysisStorageClusterId = (analysis: Analysis): string => {
     const ownerClusterId = analysis.props.storageClusterId;
     if (!ownerClusterId) {
-        throw ApplicationError.notFound(
-            ErrorCodes.TEAM_CLUSTER_NOT_FOUND,
-            `Analysis ${analysis._id} is missing its canonical storage cluster`
-        );
+        throw TeamClusterErrors.NotFound();
     }
 
     return ownerClusterId;
@@ -52,11 +50,11 @@ const requireAnalysisStorageClusterId = (analysis: Analysis): string => {
 
 export const resolveAnalysisClusterContext = async (analysisId: string): Promise<AnalysisClusterContext> => {
     const analysisEntity = await AnalysisEntity.findOneBy({ id: analysisId });
-    if (!analysisEntity) throw ApplicationError.notFound(ErrorCodes.ANALYSIS_NOT_FOUND, 'Analysis not found');
+    if (!analysisEntity) throw AnalysisErrors.NotFound();
     const analysis = toAnalysisLike(analysisEntity);
 
     const pluginEntity = await PluginEntity.findOneBy({ id: analysis.props.plugin });
-    if (!pluginEntity) throw ApplicationError.notFound(ErrorCodes.PLUGIN_NOT_FOUND, 'Plugin not found');
+    if (!pluginEntity) throw PluginErrors.NotFound();
 
     return {
         plugin: toPluginLike(pluginEntity),
@@ -70,7 +68,7 @@ export const requireAnalysisExposureContext = async (analysisId: string): Promis
     const context = await resolveAnalysisClusterContext(analysisId);
     const { teamClusterId } = context;
     if (!teamClusterId) {
-        throw ApplicationError.notFound(ErrorCodes.TEAM_CLUSTER_NOT_FOUND, 'Cluster not found');
+        throw TeamClusterErrors.NotFound();
     }
 
     return {
@@ -88,7 +86,7 @@ export const getExposureNodes = (plugin: PluginLike): WorkflowNodeLike[] => (
 
 export const requireExposureNode = (plugin: PluginLike, exposureId: string): WorkflowNodeLike => {
     const exposureNode = getExposureNodes(plugin).find((node) => node.id === exposureId);
-    if (!exposureNode) throw ApplicationError.notFound(ErrorCodes.PLUGIN_NODE_NOT_FOUND, 'Plugin node not found');
+    if (!exposureNode) throw PluginErrors.NodeNotFound();
 
     return exposureNode;
 };

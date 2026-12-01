@@ -3,6 +3,7 @@ import { JobStatus } from '@volt/contracts/modules/jobs/domain';
 import JobProgressBar from '@/modules/jobs/components/JobProgressBar';
 import { formatProgressPercent, readJobProgress } from '@/modules/jobs/utils/job-progress';
 import useRetryJobAnalysis from './use-retry-job-analysis';
+import { describeJobError } from '@/modules/jobs/i18n/errors';
 import { formatDistanceToNow } from 'date-fns';
 import { sileo } from 'sileo';
 import { Redo2 } from 'lucide-react';
@@ -108,7 +109,7 @@ const JobQueue = ({ job, isChild }: JobQueueProps) => {
                     )}
                 </div>
                 {job.error && (
-                    <p className='text-xs text-danger leading-[1.3] mt-1'>{job.error}</p>
+                    <p className='text-xs text-danger leading-[1.3] mt-1'>{describeJobError(job.error)}</p>
                 )}
                 {progress && (
                     <div className='mt-0.5 flex flex-col gap-1'>

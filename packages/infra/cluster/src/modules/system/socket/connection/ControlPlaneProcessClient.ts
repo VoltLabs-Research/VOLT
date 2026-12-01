@@ -3,32 +3,29 @@ import { randomUUID } from 'node:crypto';
 import { PlaneProcessSupervisor } from '@shared/planes/PlaneProcessSupervisor';
 import type { ChildProcess } from 'node:child_process';
 import type { DaemonConfig } from '@core/config/daemon';
-import type {
-    CommandResult,
-    HandlerContext,
-    ReverseChannelHandler
+import { DaemonCommandErrors } from '@volt/contracts/modules/cluster/daemon-errors';
+import {
+    REVERSE_CHANNEL,
+    type CommandResult,
+    type HandlerContext,
+    type ReverseChannelHandler
 } from '@voltstack/daemon-cluster-client';
 import type {
     ReverseChannelInboundMessage,
     ReverseChannelOutboundMessage
 } from '@shared/contracts/channel/binary-messages';
+import type {
+    ControlPlaneChildMessage,
+    ControlPlaneParentMessage
+} from '@shared/contracts/channel/control-plane-ipc';
 
 interface PendingSendCommand {
     resolve: (value: unknown) => void;
     reject: (error: Error) => void;
 }
 
-interface ChildMessage {
-    type: string;
-    ipcRequestId?: string;
-    requestId?: string;
-    command?: string;
-    payload?: unknown;
-    message?: unknown;
-    reason?: string;
-    ok?: boolean;
-    data?: unknown;
-}
+type InboundCommand = Extract<ControlPlaneChildMessage, { type: 'inbound-command' }>;
+type CommandResponse = Extract<ControlPlaneParentMessage, { type: 'command-response' }>;
 
 const CONTROL_PROCESS_RESTART_DELAY_MS = 2_000;
 const CONTROL_CONNECT_TIMEOUT_MS = 30_000;
@@ -42,6 +39,7 @@ export class ControlPlaneProcessClient extends PlaneProcessSupervisor {
     private readonly disconnectedListeners: Array<(reason: string) => void> = [];
     private readonly errorListeners: Array<(error: Error) => void> = [];
     private readonly pendingSendCommands = new Map<string, PendingSendCommand>();
+    private readonly streamReaders = new Map<string, ReadableStreamDefaultReader<Uint8Array>>();
 
     constructor(private readonly config: DaemonConfig) {
         super({
@@ -99,7 +97,7 @@ export class ControlPlaneProcessClient extends PlaneProcessSupervisor {
                 resolve: (value) => resolve(value as T | undefined),
                 reject
             });
-            child.send({
+            this.sendToChild({
                 type: 'send-command',
                 ipcRequestId,
                 command,
@@ -114,7 +112,7 @@ export class ControlPlaneProcessClient extends PlaneProcessSupervisor {
         if (!child || !child.connected || !this.ready) {
             throw new Error('Control socket is not ready');
         }
-        child.send({
+        this.sendToChild({
             type: 'emit',
             message
         });
@@ -149,17 +147,9 @@ export class ControlPlaneProcessClient extends PlaneProcessSupervisor {
         return this;
     }
 
-    getTeamClusterId(): string {
-        return this.config.teamClusterId;
-    }
-
-    getDaemonPassword(): string {
-        return this.config.daemonPassword;
-    }
-
     protected override onProcessSpawned(child: ChildProcess): void {
         child.on('message', (message) => {
-            void this.handleChildMessage(message as ChildMessage);
+            void this.handleChildMessage(message as ControlPlaneChildMessage);
         });
     }
 
@@ -171,131 +161,177 @@ export class ControlPlaneProcessClient extends PlaneProcessSupervisor {
         this.setDisconnected(`exit:${signal ?? code ?? 'unknown'}`);
     }
 
-    private async handleChildMessage(message: ChildMessage): Promise<void> {
-        if (message.type === 'connected') {
-            this.ready = true;
-            for (const waiter of this.connectWaiters.splice(0)) {
-                waiter.resolve();
+    private async handleChildMessage(message: ControlPlaneChildMessage): Promise<void> {
+        switch (message.type) {
+            case 'connected':
+                this.ready = true;
+                for (const waiter of this.connectWaiters.splice(0)) {
+                    waiter.resolve();
+                }
+                for (const listener of this.connectedListeners) {
+                    listener();
+                }
+                return;
+
+            case 'disconnected':
+                this.setDisconnected(message.reason);
+                return;
+
+            // The server refused the daemon's credentials; the link does not retry them.
+            case 'refused': {
+                const error = new Error(`VoltCloud refused the daemon credentials: ${message.message}`);
+                for (const waiter of this.connectWaiters.splice(0)) {
+                    waiter.reject(error);
+                }
+                this.notifyError(error);
+                return;
             }
-            for (const listener of this.connectedListeners) {
-                listener();
+
+            case 'error':
+                this.notifyError(new Error(message.message));
+                return;
+
+            case 'inbound-message':
+                for (const listener of this.messageListeners) {
+                    listener(message.message as ReverseChannelInboundMessage);
+                }
+                return;
+
+            case 'send-command-result': {
+                const pending = this.pendingSendCommands.get(message.ipcRequestId);
+                if (!pending) return;
+                this.pendingSendCommands.delete(message.ipcRequestId);
+                if (message.ok) {
+                    pending.resolve(message.data);
+                } else {
+                    pending.reject(new Error(message.message ?? 'Control command failed'));
+                }
+                return;
             }
-            return;
-        }
 
-        if (message.type === 'disconnected') {
-            this.setDisconnected(message.reason ?? 'disconnect');
-            return;
-        }
+            case 'inbound-command':
+                await this.handleInboundCommand(message);
+                return;
 
-        if (message.type === 'error') {
-            this.notifyError(new Error(String(message.message ?? 'Control plane error')));
-            return;
-        }
+            case 'stream-pull':
+                await this.pullStream(message.streamId);
+                return;
 
-        if (message.type === 'inbound-message') {
-            for (const listener of this.messageListeners) {
-                listener(message.message as ReverseChannelInboundMessage);
-            }
-            return;
-        }
-
-        if (message.type === 'send-command-result') {
-            const ipcRequestId = message.ipcRequestId;
-            const pending = ipcRequestId ? this.pendingSendCommands.get(ipcRequestId) : undefined;
-            if (!pending || !ipcRequestId) return;
-            this.pendingSendCommands.delete(ipcRequestId);
-            if (message.ok) {
-                pending.resolve(message.data);
-            } else {
-                pending.reject(new Error(String(message.message ?? 'Control command failed')));
-            }
-            return;
-        }
-
-        if (message.type === 'inbound-command') {
-            await this.handleInboundCommand(message);
+            case 'stream-cancel':
+                await this.streamReaders.get(message.streamId)?.cancel(message.message).catch(() => undefined);
+                this.streamReaders.delete(message.streamId);
+                return;
         }
     }
 
-    private async handleInboundCommand(message: ChildMessage): Promise<void> {
-        const ipcRequestId = message.ipcRequestId;
-        const command = message.command;
-        if (!ipcRequestId || !command) return;
+    private async handleInboundCommand(message: InboundCommand): Promise<void> {
+        const { ipcRequestId, command } = message;
 
         const handler = this.handlers.get(command);
         if (!handler) {
             this.sendCommandResponse(ipcRequestId, {
-                type: 'response',
-                requestId: String(message.requestId),
-                ok: false,
-                status: 404,
-                message: `Unknown daemon command: ${command}`
+                ok: false, status: 404, error: DaemonCommandErrors.Unknown(command).message
             });
             return;
         }
 
         try {
-            const result = await handler.handle(message.payload, {
-                command,
-                requestId: String(message.requestId)
-            } satisfies HandlerContext);
-
-            this.sendCommandResponse(ipcRequestId, this.toSocketResponse(String(message.requestId), result));
+            const result = await handler.handle(message.payload, { command } satisfies HandlerContext);
+            this.respond(message, result);
         } catch (error) {
             const messageText = errorMessage(error);
             this.notifyError(new Error(`Handler error for command ${command}: ${messageText}`));
             this.sendCommandResponse(ipcRequestId, {
-                type: 'response',
-                requestId: String(message.requestId),
-                ok: false,
-                status: 500,
-                message: messageText
-            });
+ ok: false, status: 500, error: 'Server::Internal' 
+});
         }
     }
 
-    private toSocketResponse(requestId: string, result: CommandResult): object {
+    private respond(message: InboundCommand, result: CommandResult): void {
+        if (result.error) {
+            this.sendCommandResponse(message.ipcRequestId, {
+ ok: false, status: result.status ?? 500, error: result.error 
+});
+            return;
+        }
+
+        const status = result.status ?? 200;
+        const headers = result.headers;
+
         if (result.stream) {
-            return {
-                type: 'response',
-                requestId,
-                ok: false,
-                status: 501,
-                message: 'Streaming command responses are not supported by the isolated control plane'
-            };
+            if (message.responseType !== REVERSE_CHANNEL.ResponseType.Stream || !message.streamId) {
+                void result.stream.cancel().catch(() => undefined);
+                const refusal = DaemonCommandErrors.StreamNotRequested(message.command);
+                this.sendCommandResponse(message.ipcRequestId, {
+ ok: false, status: refusal.statusCode, error: refusal.message 
+});
+                return;
+            }
+
+            this.streamReaders.set(message.streamId, result.stream.getReader());
+            this.sendCommandResponse(message.ipcRequestId, {
+ ok: true, status, headers 
+}, { streamId: message.streamId });
+            return;
         }
 
         if (result.body) {
-            return {
-                type: 'response',
-                requestId,
-                ok: true,
-                status: result.status ?? 200,
-                headers: result.headers,
-                bodyBase64: result.body.toString('base64')
-            };
+            this.sendCommandResponse(message.ipcRequestId, {
+ ok: true, status, headers 
+}, { body: result.body });
+            return;
         }
 
-        return {
-            type: 'response',
-            requestId,
-            ok: true,
-            status: result.status ?? 200,
-            headers: result.headers,
-            data: {
-                status: 'success',
-                data: result.data
-            }
-        };
+        this.sendCommandResponse(message.ipcRequestId, {
+            ok: true, status, headers, data: result.data
+        });
     }
 
-    private sendCommandResponse(ipcRequestId: string, response: object): void {
-        this.child?.send({
+    // The child asks for each chunk once the server has room for it.
+    private async pullStream(streamId: string): Promise<void> {
+        const reader = this.streamReaders.get(streamId);
+        if (!reader) {
+            this.sendToChild({
+ type: 'stream-end', streamId, error: 'Stream is gone' 
+});
+            return;
+        }
+
+        try {
+            const { done, value } = await reader.read();
+            if (done) {
+                this.streamReaders.delete(streamId);
+                this.sendToChild({
+ type: 'stream-end', streamId 
+});
+                return;
+            }
+            this.sendToChild({
+ type: 'stream-chunk', streamId, chunk: value 
+});
+        } catch (error) {
+            this.streamReaders.delete(streamId);
+            this.sendToChild({
+ type: 'stream-end', streamId, error: errorMessage(error) 
+});
+        }
+    }
+
+    private sendCommandResponse(
+        ipcRequestId: string,
+        answer: CommandResponse['answer'],
+        extra: Pick<CommandResponse, 'body' | 'streamId'> = {}
+    ): void {
+        this.sendToChild({
             type: 'command-response',
             ipcRequestId,
-            response
+            answer,
+            ...extra
         });
+    }
+
+    private sendToChild(message: ControlPlaneParentMessage): void {
+        this.child?.send(message);
     }
 
     private setDisconnected(reason: string): void {
@@ -309,6 +345,10 @@ export class ControlPlaneProcessClient extends PlaneProcessSupervisor {
             pending.reject(new Error(`Control plane disconnected: ${reason}`));
         }
         this.pendingSendCommands.clear();
+        for (const reader of this.streamReaders.values()) {
+            void reader.cancel(reason).catch(() => undefined);
+        }
+        this.streamReaders.clear();
         for (const listener of this.disconnectedListeners) {
             listener(reason);
         }

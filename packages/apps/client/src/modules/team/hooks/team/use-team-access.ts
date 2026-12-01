@@ -9,13 +9,11 @@ import { canAccessTeamArea, type TeamAccess, type TeamArea, type TeamRole } from
 // selected team has loaded, the role is null and nothing is allowed.
 export default function useTeamAccess() {
     const selectedTeamId = useSelectedTeamId();
+    const roleQuery = useTeamRoleQuery(selectedTeamId);
 
-    const roleQuery = useTeamRoleQuery(selectedTeamId ?? '', {
-        enabled: !!selectedTeamId
-    });
-
-    const isScopeReady = !!selectedTeamId && roleQuery.data !== undefined;
-    const role: TeamRole | null = isScopeReady ? roleQuery.data ?? null : null;
+    // A query keeps each team's answer under its own path, so the data is the selected team's.
+    const isScopeReady = !!selectedTeamId && roleQuery.data !== null;
+    const role: TeamRole | null = isScopeReady ? roleQuery.data : null;
 
     const can = useCallback(
         (area: TeamArea, access: TeamAccess): boolean => canAccessTeamArea(role, area, access),
@@ -29,7 +27,9 @@ export default function useTeamAccess() {
 
     return {
         role,
-        isLoading: roleQuery.isLoading || roleQuery.isFetching,
+        isLoading: roleQuery.loading,
+        error: roleQuery.error,
+        reload: roleQuery.reload,
         isScopeReady,
         can,
         meets

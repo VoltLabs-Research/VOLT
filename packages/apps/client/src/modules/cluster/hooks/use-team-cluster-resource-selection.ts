@@ -1,4 +1,4 @@
-import { useClusterResourceLimitsQuery, useTeamClustersQuery } from '@/modules/cluster/hooks/team-cluster/queries';
+import { useClusterResourceLimits, useTeamClusters } from '@/modules/cluster/hooks/team-cluster/queries';
 import { useEffect, useMemo } from 'react';
 import type { TeamCluster } from '@volt/contracts/modules/cluster/domain';
 
@@ -15,11 +15,11 @@ const useTeamClusterResourceSelection = ({
     onSelectedTeamClusterIdChange,
     includeResourceLimits = true
 }: UseTeamClusterResourceSelectionInput) => {
-    const teamClustersQuery = useTeamClustersQuery(teamId ?? '');
+    const teamClustersQuery = useTeamClusters(teamId);
 
     const teamClusters = useMemo<TeamCluster[]>(() => {
-        return teamClustersQuery.data?.data ?? [];
-    }, [teamClustersQuery.data?.data]);
+        return teamClustersQuery.data?.items ?? [];
+    }, [teamClustersQuery.data?.items]);
 
     useEffect(() => {
         if (!teamId) {
@@ -41,21 +41,13 @@ const useTeamClusterResourceSelection = ({
         teamId
     ]);
 
-    const clusterResourceLimitsQuery = useClusterResourceLimitsQuery(
-        {
-            teamId: teamId ?? '',
-            teamClusterId: selectedTeamClusterId ?? ''
-        },
-        {
-            enabled: includeResourceLimits && Boolean(teamId) && Boolean(selectedTeamClusterId)
-        }
-    );
+    const clusterResourceLimitsQuery = useClusterResourceLimits(teamId, selectedTeamClusterId, includeResourceLimits);
 
     return {
         teamClusters,
-        isLoadingTeamClusters: teamClustersQuery.isLoading,
+        isLoadingTeamClusters: teamClustersQuery.loading && teamClustersQuery.data === null,
         clusterResourceLimits: includeResourceLimits ? (clusterResourceLimitsQuery.data ?? null) : null,
-        isLoadingResourceLimits: includeResourceLimits ? clusterResourceLimitsQuery.isLoading : false
+        isLoadingResourceLimits: includeResourceLimits ? clusterResourceLimitsQuery.loading && clusterResourceLimitsQuery.data === null : false
     };
 };
 

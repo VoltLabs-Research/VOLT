@@ -1,5 +1,6 @@
 
-import type { ExportType, PaginatedResult } from '@shared/persistence/persistence';
+import type { ExportType } from '@shared/persistence/persistence';
+import type { Paginated } from '@pollium/readable/http/responses';
 import type { ListingRowData } from '@volt/contracts/modules/plugin/listing';
 
 export interface GetPluginListingDocumentsInput {
@@ -9,9 +10,6 @@ export interface GetPluginListingDocumentsInput {
     teamId: string;
     trajectoryId?: string;
     analysisId?: string;
-    page?: number;
-    limit?: number;
-    sortAsc?: boolean;
 }
 
 export interface ExportPluginListingDocumentsInput {
@@ -21,7 +19,6 @@ export interface ExportPluginListingDocumentsInput {
     trajectoryId?: string;
     analysisId?: string;
     exposureName?: string;
-    sortAsc?: boolean;
     format?: ExportType;
 }
 
@@ -33,7 +30,7 @@ export interface ColumnDef {
     width?: number;
 }
 
-interface PluginListingDocumentsMeta extends Record<string, unknown> {
+export interface PluginListingDocumentsMeta {
     pluginId: string;
     exposureName: string;
     exposureId: string;
@@ -41,6 +38,4 @@ interface PluginListingDocumentsMeta extends Record<string, unknown> {
     subListingNames: string[];
 }
 
-export interface GetPluginListingDocumentsOutput extends PaginatedResult<ListingRowData> {
-    _meta: PluginListingDocumentsMeta;
-}
+export type GetPluginListingDocumentsOutput = Paginated<ListingRowData, PluginListingDocumentsMeta>;

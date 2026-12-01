@@ -1,5 +1,4 @@
-import type { BaseEntity, Ref } from '../../shared/base';
-import type { User } from '../auth/domain';
+import type { BaseEntity } from '../../shared/base';
 import type { PipelineStageKind } from './http';
 
 export interface PipelineRunStage{
@@ -14,12 +13,12 @@ export interface PipelineRunStage{
 }
 
 export interface PipelineRun extends BaseEntity{
-    name?: string | null;
+    name: string | null;
     trajectory: string;
     team: string;
-    createdBy?: Ref<User>;
-    computeClusterId?: string | null;
-    storageClusterId?: string | null;
+    createdBy: string | null;
+    computeClusterId: string | null;
+    storageClusterId: string | null;
     selectedTimesteps: number[];
     stages: PipelineRunStage[];
 }

@@ -1,6 +1,7 @@
 import CopyableField from '@/shared/ui/components/CopyableField';
 import TrajectoryVisibilityToggle from '@/modules/trajectory/components/TrajectoryVisibilityToggle';
 import { CloseButton } from '@heroui/react';
+import { publicLinkReach } from '@/modules/trajectory/utils/public-link-reach';
 
 interface TrajectorySharePanelProps {
     trajectoryId: string;
@@ -42,7 +43,7 @@ const TrajectorySharePanel = ({
                         </p>
                         <p className='text-xs text-muted'>
                             {isPublic
-                                ? 'Anyone with the link can view this trajectory.'
+                                ? publicLinkReach()
                                 : 'Only team members can view this trajectory.'}
                         </p>
                     </div>

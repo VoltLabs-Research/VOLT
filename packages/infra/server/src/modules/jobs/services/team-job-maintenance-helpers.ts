@@ -1,4 +1,4 @@
-import type { TeamJobSummary } from '@modules/team/socket/team/TeamJobsService';
+import type { TeamJobSummary } from '@modules/team/services/team-jobs/TeamJobsService';
 
 interface PartitionedJobs {
     daemonJobs: TeamJobSummary[];

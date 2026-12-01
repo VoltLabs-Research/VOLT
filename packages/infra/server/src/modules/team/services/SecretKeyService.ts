@@ -1,5 +1,4 @@
-import eventBus from '@shared/events/PostgresEventBus';
-import { ErrorCodes } from '@core/constants/error-codes';
+import { eventBus } from '@pollium/readable/events/EventBus';
 import SecretKey from '@modules/team/models/SecretKey';
 import { assertCanGrantTeamRole } from '@modules/team/services/team/team-role-grants';
 import {
@@ -7,22 +6,24 @@ import {
     getKeyUsageAnalytics
 } from '@modules/team/services/secret-key/SecretKeyUsageAnalyticsQueries';
 import { toKeyMetrics, toTeamMetrics } from '@modules/team/services/secret-key/SecretKeyUsageMetricsMapper';
-import ApplicationError from '@shared/errors/ApplicationError';
 import { resolvePublicFileUrl } from '@shared/services/FilesystemStorageService';
-import { paginate, readPageRequest, skipFor } from '@shared/persistence/paginate';
-import type { PaginatedResult } from '@shared/persistence/persistence';
+import { paginate, type Page } from '@shared/persistence/paginate';
+import type { Paginated } from '@pollium/readable/http/responses';
 import crypto from 'node:crypto';
 import type { CreateSecretKeyInput } from '@volt/contracts/modules/team/http';
+import { SecretKeyErrors } from '@volt/contracts/modules/team/errors';
 import type { TeamRole } from '@volt/contracts/modules/team/access';
 
 const MAX_KEYS_PER_TEAM = 500;
-const DEFAULT_SECRET_KEY_LIMIT = 50;
-const MAX_SECRET_KEY_LIMIT = 200;
+export const SECRET_KEY_PAGE = {
+    defaultLimit: 50,
+    maxLimit: 200
+};
 const DEFAULT_METRICS_DAYS = 30;
 
 class SecretKeyService{
     // A key acts with the role it is given, so it gets no role above its creator's.
-    async create(teamId: string, userId: string, actorRole: TeamRole | undefined, input: CreateSecretKeyInput): Promise<{
+    async create(teamId: string, userId: string, actorRole: TeamRole, input: CreateSecretKeyInput): Promise<{
         secretKeyId: string;
         teamId: string;
         role: TeamRole;
@@ -46,7 +47,7 @@ class SecretKeyService{
             isActive: true
         }).save();
 
-        await eventBus.emit('secret-key.created', {
+        eventBus.emit('secret-key.created', {
             secretKeyId: created.id,
             teamId,
             name: created.name,
@@ -67,28 +68,23 @@ class SecretKeyService{
 
     async current(authType: string | undefined, secretKeyId: string | undefined): Promise<Record<string, unknown>>{
         if(authType !== 'secret-key' || !secretKeyId){
-            throw ApplicationError.unauthorized(ErrorCodes.AUTHENTICATION_REQUIRED, 'Secret key authentication required');
+            throw SecretKeyErrors.Required();
         }
 
         const secretKey = await SecretKey.findOneBy({ id: secretKeyId });
         if(!secretKey){
-            throw ApplicationError.notFound(ErrorCodes.SECRET_KEY_INVALID, 'Secret key not found');
+            throw SecretKeyErrors.NotFound();
         }
 
         return secretKey.toJSON();
     }
 
-    async listByTeamId(teamId: string, page?: number, limit?: number): Promise<PaginatedResult<Record<string, unknown>>>{
-        const pageRequest = readPageRequest(page, limit, {
-            defaultLimit: DEFAULT_SECRET_KEY_LIMIT,
-            maxLimit: MAX_SECRET_KEY_LIMIT
-        });
-
+    async listByTeamId(teamId: string, page: Page): Promise<Paginated<Record<string, unknown>>>{
         const [secretKeys, total] = await SecretKey.findAndCount({
             where: { team: teamId },
             order: { createdAt: 'DESC' },
-            skip: skipFor(pageRequest),
-            take: pageRequest.limit,
+            skip: page.offset,
+            take: page.limit,
             relations: { createdByRef: true }
         });
 
@@ -113,13 +109,13 @@ class SecretKeyService{
             updatedAt: secretKey.updatedAt
         }));
 
-        return paginate([data, total], pageRequest);
+        return paginate([data, total], page);
     }
 
     async revokeById(teamId: string, secretKeyId: string): Promise<{ _id: string; teamId: string; isActive: boolean; updatedAt: Date }>{
         const key = await SecretKey.findOneBy({ id: secretKeyId });
         if(!key || key.team !== teamId){
-            throw ApplicationError.notFound(ErrorCodes.SECRET_KEY_NOT_FOUND, 'Secret key not found');
+            throw SecretKeyErrors.NotFound();
         }
 
         const updated = await Object.assign(key, { isActive: false }).save();
@@ -135,7 +131,7 @@ class SecretKeyService{
     async deleteById(teamId: string, secretKeyId: string, userId: string): Promise<void>{
         const key = await SecretKey.findOneBy({ id: secretKeyId });
         if(!key || key.team !== teamId){
-            throw ApplicationError.notFound(ErrorCodes.SECRET_KEY_NOT_FOUND, 'Secret key not found');
+            throw SecretKeyErrors.NotFound();
         }
 
         const deletedKeyId = key.id;
@@ -143,7 +139,7 @@ class SecretKeyService{
 
         await key.remove();
 
-        await eventBus.emit('secret-key.deleted', {
+        eventBus.emit('secret-key.deleted', {
             secretKeyId: deletedKeyId,
             teamId,
             userId,
@@ -191,7 +187,7 @@ class SecretKeyService{
     async keyUsage(teamId: string, secretKeyId: string, days?: number): Promise<Record<string, unknown>>{
         const secretKey = await SecretKey.findOneBy({ id: secretKeyId });
         if(!secretKey || secretKey.team !== teamId){
-            throw ApplicationError.notFound(ErrorCodes.SECRET_KEY_NOT_FOUND, 'Secret key not found');
+            throw SecretKeyErrors.NotFound();
         }
 
         return {

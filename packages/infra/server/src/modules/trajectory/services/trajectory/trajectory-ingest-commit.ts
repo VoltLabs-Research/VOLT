@@ -6,13 +6,16 @@ import daemonAnalysisCompletionService from '@modules/cluster/services/daemon/Da
 import teamClusterDaemonClient from '@modules/cluster/services/team-cluster/TeamClusterDaemonClient';
 import { insertSimulationCells } from '@modules/simulation-cell/services/SimulationCellService';
 
-import eventBus from '@shared/events/PostgresEventBus';
+import { eventBus } from '@pollium/readable/events/EventBus';
 import logger from '@shared/logger';
+import { upstreamCodeOf } from '@shared/errors/upstream-error';
 
 import type { SimulationCellProps } from '@shared/contracts/types/SimulationCell';
 import type { TrajectoryFrame } from '@shared/contracts/types/Trajectory';
 import type { TrajectoryUploadSessionRequest } from '@modules/trajectory/services/TrajectoryServiceTypes';
 import { DaemonCommand } from '@volt/contracts/modules/cluster/daemon-commands';
+import type { DaemonTrajectoryErrors } from '@volt/contracts/modules/cluster/daemon-errors';
+import type { ErrorCode } from '@pollium/readable-contracts/errors';
 
 const GLB_QUEUE_TYPE = 'trajectory_glb_conversion';
 const GLB_JOB_NAME = 'Preprocess trajectory frame';
@@ -29,13 +32,13 @@ export interface TrajectoryIngestResult {
     };
 }
 
-export const isNoValidFramesError = (error: unknown): boolean => (
-    /no valid trajectory frames/i.test(error instanceof Error ? error.message : '')
-);
+const NO_VALID_FRAMES: ErrorCode<typeof DaemonTrajectoryErrors> = 'DaemonTrajectory::NoValidFrames';
+const STAGED_OBJECT_UNREADABLE: ErrorCode<typeof DaemonTrajectoryErrors> = 'DaemonTrajectory::StagedObjectUnreadable';
 
-export const isUnreadableStagedObjectError = (error: unknown): boolean => (
-    /unreadable staged object/i.test(error instanceof Error ? error.message : '')
-);
+// The daemon's code crosses the link; its message stays in the daemon's log.
+export const isNoValidFramesError = (error: unknown): boolean => upstreamCodeOf(error) === NO_VALID_FRAMES;
+
+export const isUnreadableStagedObjectError = (error: unknown): boolean => upstreamCodeOf(error) === STAGED_OBJECT_UNREADABLE;
 
 export const requestTrajectoryIngest = (
     session: TrajectoryUploadSession,
@@ -124,7 +127,7 @@ export const discardFailedCommit = async (
         logger.warn(deleteError, `[TrajectoryUploadSessionService] Failed to delete orphaned trajectory ${trajectoryId}`);
     });
 
-    await eventBus.emit('trajectory.deleted', {
+    eventBus.emit('trajectory.deleted', {
         trajectoryId,
         teamId: input.teamId,
         storageClusterId: trajectory?.storageClusterId,
@@ -132,5 +135,5 @@ export const discardFailedCommit = async (
         trajectoryName: trajectory?.name ?? 'Trajectory',
         analysisIds: [],
         analysisComputeClusterIds: []
-    }).catch(() => {});
+    });
 };

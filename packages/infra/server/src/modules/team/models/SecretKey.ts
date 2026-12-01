@@ -4,7 +4,7 @@ import { Hidden } from '@shared/persistence/Hidden';
 import { ReferenceColumn } from '@shared/persistence/ReferenceColumn';
 import User from '@modules/auth/models/User';
 import Team from '@modules/team/models/Team';
-import { TeamRoleColumn } from '@modules/team/models/team-role-column';
+import { TeamRoleColumn } from '@modules/team/contracts/team-role-column';
 import type { TeamRole } from '@volt/contracts/modules/team/access';
 
 @Entity('secret_keys')

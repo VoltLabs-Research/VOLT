@@ -13,15 +13,15 @@ import { createReadStream, createWriteStream } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
-import type { QueueJobHandle } from '@shared/queues/queue-job-handle';
 import { logger } from '@shared/logger';
 import { BaseWorker } from '@shared/queues/BaseWorker';
 import { createLifecycleStatusReporter } from '@shared/queues/create-status-reporter';
 import type { QueueService } from '@shared/queues/QueueService';
 import type { QueueScopeKey, QueueScopeLimitsRegistry } from '@shared/queues/QueueScopeLimitsRegistry';
-import { isFinalAttempt, withJobLifecycle } from '@shared/queues/with-job-lifecycle';
+import { withJobLifecycle } from '@shared/queues/with-job-lifecycle';
 import { getQueueJobStore } from '@shared/queues/queue-job-store';
-import { throwIfAborted } from '@shared/queues/job-cancellation';
+import { isTrajectoryPurged, throwIfAborted } from '@shared/queues/job-cancellation';
+import type { QueueJobHandle } from '@shared/queues/queue-job-handle';
 import {
     TRAJECTORY_FRAME_PROCESSING_QUEUE_NAME,
     toTrajectoryFrameJobKey,
@@ -69,7 +69,7 @@ export class TrajectoryFrameProcessingWorker extends BaseWorker<FrameProcessingQ
         private readonly trajectoryRasterQueue: TrajectoryRasterQueue,
         private readonly trajectoryFrameStore: TrajectoryFrameStore,
         private readonly stateStore: DaemonStateStore,
-        daemonJobReporter: DaemonJobReporter
+        private readonly daemonJobReporter: DaemonJobReporter
     ) {
         super({
             queueService,
@@ -78,36 +78,35 @@ export class TrajectoryFrameProcessingWorker extends BaseWorker<FrameProcessingQ
         this.buildStatusReporter = createLifecycleStatusReporter<FrameProcessingQueueJobPayload>(
             {
                 started: daemonJobReporter.reportGlbStarted,
-                completed: daemonJobReporter.reportGlbCompleted,
-                failed: daemonJobReporter.reportGlbFailed
+                completed: daemonJobReporter.reportGlbCompleted
             },
             'trajectory frame processing'
         );
     }
 
     protected async process(payload: FrameProcessingQueueJobPayload, job: QueueJobHandle<FrameProcessingQueueJobPayload>): Promise<void> {
-        try {
-            await withJobLifecycle(
-                {
-                    reportStatus: this.buildStatusReporter(payload),
-                    shouldReportTerminal: () => isFinalAttempt(job)
-                },
-                () => this.processFrame(payload, job)
-            );
-        } catch (error) {
-            if (isFinalAttempt(job) && !job.signal.aborted) {
-                await this.drainWhenFramesSettled(payload, job.signal, { selfAbandoned: true }).catch((drainError: unknown) => {
-                    logger.error(
-                        `@trajectory-frame-processing: drain check after terminal failure failed trajectoryId=${payload.trajectoryId}: ${String(drainError)}`
-                    );
-                });
-            }
-
-            throw error;
-        }
+        await withJobLifecycle(
+            { reportStatus: this.buildStatusReporter(payload) },
+            () => this.processFrame(payload, job.signal)
+        );
     }
 
-    private async processFrame(payload: FrameProcessingQueueJobPayload, job: QueueJobHandle<FrameProcessingQueueJobPayload>): Promise<void> {
+    // No attempt will bring this frame, so the trajectory's frames may now all have settled.
+    protected async failed(payload: FrameProcessingQueueJobPayload, reason: string): Promise<void> {
+        await this.daemonJobReporter.reportGlbFailed({
+            ...payload,
+            error: reason
+        });
+        // A deleted trajectory's frames are never ingested: its storage is going.
+        if (isTrajectoryPurged(payload.trajectoryId)) return;
+        await this.drainWhenFramesSettled(payload, undefined, { selfAbandoned: true }).catch((drainError: unknown) => {
+            logger.error(
+                `@trajectory-frame-processing: drain check after terminal failure failed trajectoryId=${payload.trajectoryId}: ${String(drainError)}`
+            );
+        });
+    }
+
+    private async processFrame(payload: FrameProcessingQueueJobPayload, signal: AbortSignal): Promise<void> {
         const { trajectoryId, timestep, stagingObjectKey, ownerClusterId } = payload;
         const bucket = TEAM_CLUSTER_OBJECT_STORE_BUCKET.Dumps;
 
@@ -139,7 +138,7 @@ export class TrajectoryFrameProcessingWorker extends BaseWorker<FrameProcessingQ
                 logger.debug(`@trajectory-frame-processing: staging cleanup failed ${stagingObjectKey}: ${String(err)}`);
             });
 
-            throwIfAborted(job.signal);
+            throwIfAborted(signal);
             try {
                 await this.trajectoryRasterQueue.queueRasterizationJobs({
                     trajectoryId,
@@ -157,12 +156,12 @@ export class TrajectoryFrameProcessingWorker extends BaseWorker<FrameProcessingQ
             }
         });
 
-        await this.drainWhenFramesSettled(payload, job.signal);
+        await this.drainWhenFramesSettled(payload, signal);
     }
 
     private async drainWhenFramesSettled(
         payload: FrameProcessingQueueJobPayload,
-        signal: AbortSignal,
+        signal: AbortSignal | undefined,
         { selfAbandoned = false }: { selfAbandoned?: boolean } = {}
     ): Promise<void> {
         throwIfAborted(signal);
@@ -211,7 +210,7 @@ export class TrajectoryFrameProcessingWorker extends BaseWorker<FrameProcessingQ
             logger.info(`@trajectory-frame-processing: parquet ingest complete trajectoryId=${trajectoryId} frameCount=${dumps.length}`);
         } catch (error) {
             await this.stateStore.deleteKey(toParquetDrainClaimKey(trajectoryId)).catch(() => {});
-            if (signal.aborted) {
+            if (signal?.aborted) {
                 throw error;
             }
             logger.error(`@trajectory-frame-processing: parquet ingest failed trajectoryId=${trajectoryId}: ${String(error)}`);

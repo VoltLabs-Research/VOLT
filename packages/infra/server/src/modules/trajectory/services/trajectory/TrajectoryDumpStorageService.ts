@@ -1,10 +1,9 @@
-import { ErrorCodes } from '@core/constants/error-codes';
 import objectGatewayClient from '@modules/cluster/services/object-gateway/TeamClusterObjectGatewayClient';
 import Trajectory from '@modules/trajectory/models/Trajectory';
 import { buildTrajectoryDumpObjectName } from '@modules/trajectory/services/trajectory/TrajectoryStoragePaths';
-import ApplicationError from '@shared/errors/ApplicationError';
 import { type Readable } from 'node:stream';
 import { TEAM_CLUSTER_OBJECT_STORE_BUCKET } from '@voltstack/daemon-cluster-client';
+import { TrajectoryErrors } from '@volt/contracts/modules/trajectory/errors';
 
 interface TrajectoryDumpStreamResponse {
     stream: Readable;
@@ -18,10 +17,7 @@ export class TrajectoryDumpStorageService {
         const trajectory = await Trajectory.findOneBy({ id: trajectoryId });
 
         if (!trajectory) {
-            throw ApplicationError.conflict(
-                ErrorCodes.TRAJECTORY_STORAGE_CLUSTER_REQUIRED,
-                `Trajectory ${trajectoryId} does not have a storage cluster assigned`
-            );
+            throw TrajectoryErrors.StorageClusterRequired();
         }
 
         return trajectory.storageClusterId;

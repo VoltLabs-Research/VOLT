@@ -1,9 +1,10 @@
+import type { IncomingHttpHeaders } from 'node:http';
 import type { LocalClusterObjectStat } from '@shared/contracts/types/cluster-object-store';
 import type { ObjectByteRange } from '@shared/http/object-gateway-range';
-import type { Request, Response } from 'express';
 import { TEAM_CLUSTER_OBJECT_STORE_METADATA_HEADER_PREFIX } from '@voltstack/daemon-cluster-client';
 
 const S3_METADATA_HEADER_PREFIX = 'x-amz-meta-';
+const DEFAULT_CONTENT_TYPE = 'application/octet-stream';
 
 const readObjectMetadata = (stat: LocalClusterObjectStat): Record<string, string> => {
     const metadata: Record<string, string> = {};
@@ -13,67 +14,52 @@ const readObjectMetadata = (stat: LocalClusterObjectStat): Record<string, string
     return metadata;
 };
 
-const writeEntityHeaders = (
-    response: Response,
-    stat: LocalClusterObjectStat,
-    metadata: Record<string, string>
-): void => {
-    const contentType = metadata['content-type'];
-    const contentEncoding = metadata['content-encoding'];
+const entityHeaders = (stat: LocalClusterObjectStat, metadata: Record<string, string>): Record<string, string> => ({
+    ...(metadata['content-encoding'] ? { 'content-encoding': metadata['content-encoding'] } : {}),
+    ...(stat.etag ? { etag: stat.etag } : {}),
+    ...(stat.lastModified ? { 'last-modified': stat.lastModified.toUTCString() } : {})
+});
 
-    if (contentType) {
-        response.setHeader('content-type', contentType);
-    }
+export const objectContentType = (stat: LocalClusterObjectStat | null): string => (
+    (stat && readObjectMetadata(stat)['content-type']) || DEFAULT_CONTENT_TYPE
+);
 
-    if (contentEncoding) {
-        response.setHeader('content-encoding', contentEncoding);
-    }
-
-    if (stat.etag) {
-        response.setHeader('etag', stat.etag);
-    }
-
-    if (stat.lastModified) {
-        response.setHeader('last-modified', stat.lastModified.toUTCString());
-    }
-};
-
-export const writeObjectHeaders = (response: Response, stat: LocalClusterObjectStat): void => {
+export const objectHeaders = (stat: LocalClusterObjectStat): Record<string, string> => {
     const metadata = readObjectMetadata(stat);
-    writeEntityHeaders(response, stat, metadata);
-    response.setHeader('content-length', stat.size);
+    const headers: Record<string, string> = {
+        ...entityHeaders(stat, metadata),
+        'content-length': String(stat.size)
+    };
 
     for (const [metadataKey, metadataValue] of Object.entries(metadata)) {
         if (metadataKey.startsWith(S3_METADATA_HEADER_PREFIX)) {
-            response.setHeader(
-                `${TEAM_CLUSTER_OBJECT_STORE_METADATA_HEADER_PREFIX}${metadataKey.slice(S3_METADATA_HEADER_PREFIX.length)}`,
-                metadataValue
-            );
+            headers[`${TEAM_CLUSTER_OBJECT_STORE_METADATA_HEADER_PREFIX}${metadataKey.slice(S3_METADATA_HEADER_PREFIX.length)}`] = metadataValue;
         }
     }
+
+    return headers;
 };
 
-export const writePartialObjectHeaders = (
-    response: Response,
+// A range read with the metadata skipped still names the entity, so a resumed download can check it.
+export const partialObjectHeaders = (
     stat: LocalClusterObjectStat,
     range: ObjectByteRange,
     includeMetadata: boolean
-): void => {
-    if (includeMetadata) {
-        writeObjectHeaders(response, stat);
-    } else {
-        writeEntityHeaders(response, stat, readObjectMetadata(stat));
-    }
+): Record<string, string> => ({
+    ...(includeMetadata ? objectHeaders(stat) : entityHeaders(stat, readObjectMetadata(stat))),
+    'accept-ranges': 'bytes',
+    'content-length': String(range.length),
+    'content-range': `bytes ${range.start}-${range.end}/${stat.size}`
+});
 
-    response.setHeader('accept-ranges', 'bytes');
-    response.setHeader('content-length', String(range.length));
-    response.setHeader('content-range', `bytes ${range.start}-${range.end}/${stat.size}`);
-};
+const firstOf = (value: string | string[] | undefined): string | undefined => (
+    Array.isArray(value) ? value[0] : value
+);
 
-export const readUploadMetadata = (request: Pick<Request, 'get' | 'headers'>): Record<string, string> | undefined => {
+export const readUploadMetadata = (headers: IncomingHttpHeaders): Record<string, string> | undefined => {
     const metadata: Record<string, string> = {};
-    const contentType = request.get('content-type');
-    const contentEncoding = request.get('content-encoding');
+    const contentType = firstOf(headers['content-type']);
+    const contentEncoding = firstOf(headers['content-encoding']);
 
     if (contentType) {
         metadata['Content-Type'] = contentType;
@@ -83,15 +69,16 @@ export const readUploadMetadata = (request: Pick<Request, 'get' | 'headers'>): R
         metadata['Content-Encoding'] = contentEncoding;
     }
 
-    for (const headerName of Object.keys(request.headers)) {
-        if (!headerName.toLowerCase().startsWith(TEAM_CLUSTER_OBJECT_STORE_METADATA_HEADER_PREFIX)) {
+    for (const [headerName, headerValue] of Object.entries(headers)) {
+        if (!headerName.startsWith(TEAM_CLUSTER_OBJECT_STORE_METADATA_HEADER_PREFIX)) {
             continue;
         }
 
         const headerSuffix = headerName.slice(TEAM_CLUSTER_OBJECT_STORE_METADATA_HEADER_PREFIX.length);
-        const singleValue = request.get(headerName);
+        const singleValue = firstOf(headerValue);
         if (headerSuffix && singleValue) {
-            metadata[`${S3_METADATA_HEADER_PREFIX}${headerSuffix}`] = singleValue;
+            // The store prefixes custom keys itself; prefixing here stored them twice-prefixed.
+            metadata[headerSuffix] = singleValue;
         }
     }
 

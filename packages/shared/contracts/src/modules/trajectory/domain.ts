@@ -2,7 +2,6 @@ import type { BaseEntity, Ref } from '../../shared/base';
 import type { User } from '../auth/domain';
 import type { Team } from '../team/domain';
 import type { TeamCluster } from '../cluster/domain';
-import type { Analysis } from '../analysis/domain';
 import type { SimulationCell } from '../simulation-cell/domain';
 
 export interface BoxBounds{
@@ -14,12 +13,15 @@ export interface BoxBounds{
     zhi: number;
 }
 
+// A frame names its cell's trajectory by id; the simulation-cell endpoints send { _id, name }.
+export interface TrajectoryFrameSimulationCell extends Omit<SimulationCell, 'trajectory'>{
+    trajectory: string;
+}
+
 export interface TimestepInfo{
     timestep: number;
     natoms: number;
-    fileId?: string;
-    simulationCell?: SimulationCell;
-    boxBounds?: BoxBounds;
+    simulationCell?: TrajectoryFrameSimulationCell;
 }
 
 export interface TrajectoryStats{
@@ -34,23 +36,38 @@ export type TrajectoryStatus =
     | 'completed'
     | 'failed';
 
+// Only a single trajectory (get) sends frames; the listings send framesCount, atoms and
+// firstTimestep instead.
 export interface Trajectory extends BaseEntity{
     name: string;
     team: Ref<Team>;
     folder: string | null;
-    analysis: Analysis[];
-    frames: TimestepInfo[];
+    status: TrajectoryStatus;
+    isPublic: boolean;
+    hasPreview: boolean;
+    stats: TrajectoryStats;
+    createdBy: Ref<User>;
+    storageClusterId: Ref<TeamCluster>;
+    frames?: TimestepInfo[];
     framesCount?: number;
     atoms?: number;
     firstTimestep?: number;
-    stats: TrajectoryStats;
-    hasPreview?: boolean;
-    preview?: string;
-    isPublic?: boolean;
-    status?: TrajectoryStatus;
-    users: Ref<User>[];
-    createdBy?: Ref<User>;
-    storageClusterId?: Ref<TeamCluster> | null;
+}
+
+export interface TrajectoryWithFrames extends Trajectory{
+    frames: TimestepInfo[];
+}
+
+// A row of the public team listing, which selects no folder, creator or storage cluster.
+export type PublicTrajectory = Omit<Trajectory, 'folder' | 'createdBy' | 'storageClusterId'>;
+
+export interface DiscoverTeam{
+    _id: string;
+    name: string;
+}
+
+export interface DiscoverTrajectoriesMeta{
+    team: DiscoverTeam;
 }
 
 export interface TrajectoryFolder extends BaseEntity{
@@ -93,24 +110,16 @@ export interface SceneArtifactParams{
 
 export interface SceneArtifactTrajectory{
     _id: string;
-    name?: string;
-    storageClusterId?: Ref<TeamCluster> | null;
+    name: string;
+    storageClusterId: Ref<TeamCluster>;
 }
 
-export interface SceneArtifactAnalysis{
-    _id: string;
-}
-
-export interface SceneArtifactPlugin{
-    _id: string;
-    name?: string;
-}
-
+// The team listing joins the trajectory and the storage clusters; the trajectory listings send ids.
 export interface SceneArtifact extends BaseEntity{
     trajectory: Ref<SceneArtifactTrajectory>;
-    analysis?: Ref<SceneArtifactAnalysis>;
-    plugin?: Ref<SceneArtifactPlugin>;
-    storageClusterId?: Ref<TeamCluster> | null;
+    analysis: string | null;
+    plugin: string | null;
+    storageClusterId: Ref<TeamCluster>;
     sourceType: SceneArtifactSourceType;
     timestep: number;
     objectName: string;
@@ -118,12 +127,56 @@ export interface SceneArtifact extends BaseEntity{
     params: SceneArtifactParams;
     displayName: string;
     status: SceneArtifactStatus;
-    metadata?: Record<string, unknown>;
+    metadata: Record<string, unknown>;
 }
 
-export type SampleSimulation = Record<string, unknown>;
+// A plugin-exposure artifact as the exposure it renders, sent for projection=renderable-exposures.
+export interface RenderableSceneExposure{
+    pluginId: string;
+    analysisId?: string;
+    exposureId: string;
+    name: string;
+    results: 'glb';
+    canvas: true;
+    raster: false;
+    export: {
+        exporter: string;
+        type?: string;
+        options: Record<string, unknown>;
+    };
+}
 
-export type TeamMetricsResponse = Record<string, unknown>;
+export type TeamMetricsBucket = 'day' | 'week';
+
+export interface TeamMetricsChange{
+    current: number;
+    previous: number;
+    changePercent: number;
+}
+
+export interface TeamMetricsRange{
+    from: string;
+    to: string;
+    bucket: TeamMetricsBucket;
+    days: number;
+}
+
+export interface TeamMetricsResponse{
+    totals: {
+        trajectories: number;
+        analysis: number;
+    };
+    lastMonth: {
+        trajectories: TeamMetricsChange;
+        analysis: TeamMetricsChange;
+    };
+    series: {
+        labels: string[];
+        trajectories: number[];
+        analysis: number[];
+    };
+    range: TeamMetricsRange;
+}
 
 export interface TrajectoryUploadPart{
     partNumber: number;
@@ -144,6 +197,7 @@ export interface TrajectoryUploadSessionFile{
 
 export interface TrajectoryUploadSession{
     id: string;
+    chunkSize: number;
     expiresAt: string;
     files: TrajectoryUploadSessionFile[];
 }
@@ -164,25 +218,69 @@ export interface CloneTrajectoryResponse{
     destinationClusterId: string;
 }
 
+// A PNG data URL.
 export type TrajectoryPreviewResponse = string;
 
-export type ColorCodingPropertiesResponse = unknown;
-export type ColorCodingStatsResponse = unknown;
-export type CreateColoredModelResponse = null;
+export type AtomPropertyType = 'number' | 'string';
 
-export type ParticleFilterPropertiesResponse = unknown;
-export type ParticleFilterUniqueValuesResponse = unknown;
-export type ParticleFilterPreviewResponse = unknown;
+export interface ColorCodingPropertiesResponse{
+    base: string[];
+    modifiers: Record<string, string[]>;
+    modifierTypes: Record<string, Record<string, AtomPropertyType>>;
+}
+
+export interface ColorCodingStatsResponse{
+    min: number;
+    max: number;
+}
+
+export interface ParticleFilterPropertiesResponse{
+    dump: string[];
+    perAtom: Record<string, string[]>;
+    perAtomTypes: Record<string, Record<string, AtomPropertyType>>;
+    exposureNames: Record<string, string>;
+}
+
+export interface ParticleFilterUniqueValuesResponse{
+    values: Array<number | string>;
+}
+
+export interface ParticleFilterPreviewResponse{
+    matchCount: number;
+    totalAtoms: number;
+}
 
 export interface ApplyParticleFilterActionResponse{
     fileId: string;
     atomsResult: number;
-    action: string;
+    action: 'delete' | 'highlight';
 }
 
-export type CanvasBootstrapResponse = unknown;
-export type CanvasTrajectoryResponse = unknown;
-export type CanvasSimulationCellResponse = unknown;
-export type CanvasPluginResponse = unknown;
-export type CanvasSubListingResponse = unknown;
-export type CanvasFrameLogResponse = unknown;
+export interface CanvasAccess{
+    mode: 'read-only';
+    isGuest: boolean;
+    isPublic: boolean;
+    hasTeamMembership: boolean;
+}
+
+export interface CanvasBootstrapFrame{
+    timestep: number;
+    natoms: number;
+    // The frame's simulation cell id, or '' when it has none.
+    simulationCell: string;
+}
+
+export interface CanvasBootstrapTrajectory{
+    _id: string;
+    name: string;
+    status: TrajectoryStatus;
+    isPublic: boolean;
+    teamId: string;
+    analysisIds: string[];
+    frames: CanvasBootstrapFrame[];
+}
+
+export interface CanvasBootstrapResponse{
+    access: CanvasAccess;
+    trajectory: CanvasBootstrapTrajectory;
+}

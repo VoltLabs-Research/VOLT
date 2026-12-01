@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { v4 as uuidv4 } from 'uuid';
 import type { PipelineStageKind } from '@volt/contracts/modules/plugin/http';
+import type { ColorCodingScene } from '@/modules/fractal/contracts/scene';
 
 export type StageType =
     | 'slice-plane'
@@ -22,7 +23,14 @@ export interface ColorCodingStageConfig {
     propertyType?: 'number' | 'string';
     exposureId?: string;
     gradient: string;
+    // The range the user typed; left out, each bake takes the property's own range.
     manualRange?: { min: number; max: number };
+    // The model the stage last baked, and the timestep it belongs to: what turning the stage off
+    // takes out of the viewer and turning it back on returns.
+    appliedScene?: {
+        timestep: number;
+        scene: ColorCodingScene;
+    };
 }
 
 export type ExpressionSelectAction = 'color' | 'delete';

@@ -55,11 +55,6 @@ export interface LocalClusterObjectComposeInput {
     metadata?: Record<string, string>;
 }
 
-export interface ScopedClusterObjectStore {
-    putObject(input: ScopedClusterObjectPutInput): Promise<void>;
-    putObjectStream(input: ScopedClusterObjectPutStreamInput): Promise<void>;
-}
-
 export interface ClusterObjectListRequest {
     bucket: string;
     prefix: string;

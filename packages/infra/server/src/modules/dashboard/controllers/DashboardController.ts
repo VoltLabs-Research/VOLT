@@ -1,25 +1,26 @@
-import Controller, { Middleware } from '@shared/http/Controller';
-import { Route } from '@shared/http/route';
-import { Param, Query, CurrentUser } from '@shared/http/params';
-import { protect } from '@modules/auth/controllers/middleware/authentication';
-import { checkTeamMembership } from '@modules/team/controllers/middleware/check-team-membership';
+import { Route } from '@pollium/readable/http/Controller';
+import { IdParam, Query } from '@pollium/readable/http/params';
+import { Middleware } from '@pollium/readable/http/middleware';
+import { AuthenticatedController } from '@pollium/readable/auth/guards';
+import { CurrentUser } from '@pollium/readable/auth/params';
+import { teamMember } from '@modules/team/guards/team-scoped';
 import dashboardService from '@modules/dashboard/services/DashboardService';
 import { dashboardRoutes } from '@volt/contracts/modules/dashboard/routes';
+import type { GlobalSearchQuery } from '@volt/contracts/modules/dashboard/http';
 
-@Middleware(protect, checkTeamMembership)
-export default class DashboardController extends Controller {
+@Middleware(teamMember)
+export default class DashboardController extends AuthenticatedController {
     @Route(dashboardRoutes.getGlobalSearch)
     getGlobalSearch(
-        @Param('teamId') teamId: string,
+        @IdParam('teamId') teamId: string,
         @CurrentUser() userId: string,
-        @Query('query') query?: string,
-        @Query('limit') limit?: string
+        @Query() search: GlobalSearchQuery
     ) {
         return dashboardService.getGlobalSearch({
             teamId,
             userId,
-            query,
-            limit: limit !== undefined ? Number(limit) : undefined
+            query: search.query,
+            limit: search.limit
         });
     }
 }

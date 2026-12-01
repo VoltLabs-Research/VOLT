@@ -18,7 +18,7 @@ const startOfToday = (): Date => {
 
 const toActivityUser = (user: User | null | undefined) => {
     if(!user){
-        return String(user);
+        return null;
     }
 
     return {

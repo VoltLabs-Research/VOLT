@@ -6,8 +6,7 @@ import { getDaemonArtifactReporter } from '@modules/analysis/services/DaemonArti
 import { getDaemonJobReporter } from '@modules/jobs/services/DaemonJobReporter';
 import { createReadStream } from 'node:fs';
 import fs from 'node:fs/promises';
-import { DeferJobError } from '@shared/queues/queue-job-handle';
-import { throwIfAborted } from '@shared/queues/job-cancellation';
+import { JobCancelledError, throwIfAborted } from '@shared/queues/job-cancellation';
 import type { QueueJobHandle } from '@shared/queues/queue-job-handle';
 
 import { BaseWorker } from '@shared/queues/BaseWorker';
@@ -27,6 +26,7 @@ import { mapLimited } from '@shared/utilities/map-limited';
 import { createAnalysisStageReporter } from '@modules/analysis/services/workflow/AnalysisStageReporter';
 import type { DaemonJobReporter } from '@modules/jobs/services/DaemonJobReporter';
 import type { SceneArtifactUpsertItem } from '@volt/contracts/modules/cluster/daemon-events';
+import type { AnalysisStageReportInput, AnalysisStageReporter } from '@shared/contracts/types/analysis-stage-reporter';
 
 const DEFAULT_PER_JOB_UPLOAD_CONCURRENCY = 4;
 
@@ -56,8 +56,7 @@ export class ArtifactUploadWorker extends BaseWorker<ArtifactUploadBatchJobPaylo
         this.buildStatusReporter = createLifecycleStatusReporter<BaseArtifactUploadEventData>(
             {
                 started: daemonJobReporter.reportArtifactUploadStarted,
-                completed: daemonJobReporter.reportArtifactUploadCompleted,
-                failed: daemonJobReporter.reportArtifactUploadFailed
+                completed: daemonJobReporter.reportArtifactUploadCompleted
             },
             'artifact upload'
         );
@@ -68,16 +67,71 @@ export class ArtifactUploadWorker extends BaseWorker<ArtifactUploadBatchJobPaylo
     }
 
     protected async process(payload: ArtifactUploadBatchJobPayload, job: QueueJobHandle<ArtifactUploadBatchJobPayload>): Promise<void> {
-        const statusPayload: BaseArtifactUploadEventData = {
+        const reportStatus = this.buildStatusReporter(this.statusPayloadOf(payload));
+        const stageReporter = this.stageReporterOf(payload);
+
+        try {
+            await withJobLifecycle(
+                {
+                    reportStatus: (status) => {
+                        reportStatus(status);
+                        void stageReporter.report({
+                            ...this.uploadStageOf(payload),
+                            stageStatus: status === 'started' ? 'running' : 'completed'
+                        });
+                    }
+                },
+                () => mapLimited(payload.uploads, DEFAULT_PER_JOB_UPLOAD_CONCURRENCY, (upload) => this.uploadOne(upload, job.signal))
+            );
+        } catch (error) {
+            // A cancelled batch is dropped, neither retried nor failed, so nothing reads its files again;
+            // what it uploaded belongs to an analysis or trajectory being deleted and is not reported.
+            if (error instanceof JobCancelledError || job.signal.aborted) {
+                await this.cleanupBatchDirectory(payload.batchDirectory);
+            }
+            throw error;
+        }
+        await this.settleBatch(payload);
+    }
+
+    protected async failed(payload: ArtifactUploadBatchJobPayload, reason: string): Promise<void> {
+        await this.daemonJobReporter.reportArtifactUploadFailed({
+            ...this.statusPayloadOf(payload),
+            error: reason
+        });
+        await this.stageReporterOf(payload).report({
+            ...this.uploadStageOf(payload),
+            stageStatus: 'failed',
+            detail: reason
+        });
+        await this.settleBatch(payload);
+    }
+
+    // The artifacts the batch did upload are reported, and its files go: no attempt will read them.
+    private async settleBatch(payload: ArtifactUploadBatchJobPayload): Promise<void> {
+        await this.daemonArtifactReporter.flushPendingArtifacts().catch(
+            logAndSwallow('error',
+                {
+                    jobId: payload.jobId,
+                    trajectoryId: payload.trajectoryId
+                },
+                'Failed to flush pending artifacts')
+        );
+        await this.cleanupBatchDirectory(payload.batchDirectory);
+    }
+
+    private statusPayloadOf(payload: ArtifactUploadBatchJobPayload): BaseArtifactUploadEventData {
+        return {
             jobId: payload.jobId,
             analysisId: payload.analysisId,
             teamId: payload.teamId,
             trajectoryId: payload.trajectoryId,
             timestep: payload.timestep
         };
-        const maxAttempts = job.opts.attempts ?? 1;
-        const isFinalAttempt = () => job.attemptsMade + 1 >= maxAttempts;
-        const stageReporter = createAnalysisStageReporter(this.daemonJobReporter, {
+    }
+
+    private stageReporterOf(payload: ArtifactUploadBatchJobPayload): AnalysisStageReporter {
+        return createAnalysisStageReporter(this.daemonJobReporter, {
             jobId: payload.analysisJobId,
             name: 'Artifact Upload',
             analysisId: payload.analysisId,
@@ -85,47 +139,14 @@ export class ArtifactUploadWorker extends BaseWorker<ArtifactUploadBatchJobPaylo
             trajectoryId: payload.trajectoryId,
             timestep: payload.timestep
         });
-        const stageKey = `${payload.jobId}:artifact-upload`;
+    }
 
-        await withJobLifecycle(
-            {
-                reportStatus: (status, error) => {
-                    this.buildStatusReporter(statusPayload)(status, error);
-                    void stageReporter.report({
-                        stageKey,
-                        label: 'Upload artifacts',
-                        stageType: 'artifact-upload',
-                        stageStatus: status === 'started'
-                            ? 'running'
-                            : status === 'completed'
-                                ? 'completed'
-                                : 'failed',
-                        detail: error
-                    });
-                },
-                shouldReportTerminal: (err) => !(err instanceof DeferJobError) && isFinalAttempt(),
-                cleanup: async ({ error }) => {
-                    if (error instanceof DeferJobError) {
-                        return;
-                    }
-                    if (error === null || isFinalAttempt()) {
-                        await this.daemonArtifactReporter.flushPendingArtifacts().catch(
-                            logAndSwallow('error',
-                                {
-                                    jobId: payload.jobId,
-                                    trajectoryId: payload.trajectoryId
-                                },
-                                'Failed to flush pending artifacts')
-                        );
-                        await this.cleanupBatchDirectory(payload.batchDirectory);
-                    }
-                }
-            },
-            async () => {
-                await mapLimited(payload.uploads, DEFAULT_PER_JOB_UPLOAD_CONCURRENCY, (upload) =>
-                    this.uploadOne(upload, job.signal));
-            }
-        );
+    private uploadStageOf(payload: ArtifactUploadBatchJobPayload): Omit<AnalysisStageReportInput, 'stageStatus'> {
+        return {
+            stageKey: `${payload.jobId}:artifact-upload`,
+            label: 'Upload artifacts',
+            stageType: 'artifact-upload'
+        };
     }
 
     private async uploadOne(upload: ArtifactUploadBatchJobPayload['uploads'][number], signal: AbortSignal): Promise<void> {

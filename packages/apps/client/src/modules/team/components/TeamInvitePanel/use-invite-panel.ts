@@ -1,25 +1,18 @@
 import useTeamInvitationData from './use-team-invitation-data';
-import { useCancelInvitationMutation, useSendInvitationMutation } from '@/modules/team/hooks/invitation/queries';
+import { teamInvitationCopy } from '@/modules/team/i18n/errors';
 import type { InviteButtonState } from '@/modules/team/contracts/invite';
 import { ErrorSurface } from '@/shared/contracts/errors';
-import { isAccessDeniedError, reportError, resolveErrorTitle } from '@/shared/errors/core/report-error';
+import { isAccessDeniedError, reportError } from '@/shared/errors/core/report-error';
+import { fieldChecks } from '@/shared/forms/field-checks';
 import { runAction } from '@/shared/ui/actions/run-action';
 import { createPromiseToastOptions } from '@/shared/ui/utils/toast-options';
-import type { ChangeEvent } from 'react';
+import { teamInvitationRoutes } from '@volt/contracts/modules/team/routes';
+import { useForm } from '@pollium/readable-react/forms/useForm';
+import { useMutation } from '@pollium/readable-react/query/useMutation';
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { useForm } from 'react-hook-form';
 import { sileo } from 'sileo';
 
-interface TeamInviteForm {
-    email: string;
-}
-
-interface EmailFieldBind {
-    value: string;
-    onChange: (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => void;
-    onBlur: () => void;
-    error?: string;
-}
+const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const CANCEL_INVITATION_TOAST_OPTIONS = createPromiseToastOptions({
     loading: 'Cancelling invitation...',
@@ -34,14 +27,9 @@ export default function useInvitePanel() {
 
     const { invitations, isLoading: loadingInvitations, teamId } = useTeamInvitationData();
 
-    const sendInvitation = useSendInvitationMutation();
-    const cancelInvitation = useCancelInvitationMutation();
-
-    const form = useForm<TeamInviteForm>({
-        defaultValues: {
-            email: ''
-        }
-    });
+    // Both are on the invitations' branch, so their answers refresh the pending list.
+    const sendInvitation = useMutation(teamInvitationRoutes.send);
+    const cancelInvitation = useMutation(teamInvitationRoutes.remove);
 
     const clearButtonResetTimeout = useCallback(() => {
         if (buttonResetTimeoutReference.current === null) {
@@ -66,54 +54,40 @@ export default function useInvitePanel() {
         };
     }, [clearButtonResetTimeout]);
 
-    const handleFormSubmit = useCallback(async () => {
-        const isValid = await form.trigger();
-        if (!isValid) return;
+    const flashButton = useCallback((state: InviteButtonState, delayInMilliseconds: number) => {
+        setButtonState(state);
+        scheduleButtonReset(delayInMilliseconds);
+    }, [scheduleButtonReset]);
 
-        const failWith = (message: string) => {
-            form.setError('email', { message });
-            setButtonState('error');
-            scheduleButtonReset(2000);
-        };
-
-        const email = form.getValues().email.trim().toLowerCase();
-        if (invitations.some((invitation) => invitation.email.toLowerCase() === email)) {
-            failWith('Invitation already exists');
-            return;
-        }
-
-        if (!teamId) {
-            failWith('No team selected');
-            return;
-        }
-
-        try {
-            await runAction({
-                action: () => sendInvitation.mutateAsync({
-                    teamId,
-                    email
-                }),
-                afterSuccess: () => {
-                    sileo.success({
-                        title: 'Invitation sent',
-                        description: `Invitation sent to ${email}`
-                    });
-                    form.reset();
-                    setButtonState('success');
-                    scheduleButtonReset(2500);
-                }
+    const form = useForm({
+        initial: { email: '' },
+        copy: teamInvitationCopy,
+        validate: ({ email }) => {
+            const normalized = email.trim().toLowerCase();
+            return fieldChecks({
+                email: (!normalized && 'Enter an email address')
+                    || (!EMAIL_SHAPE.test(normalized) && 'Enter a valid email address')
+                    || (invitations.some((invitation) => invitation.email.toLowerCase() === normalized) && 'Invitation already exists')
             });
-        } catch (error: unknown) {
+        },
+        submit: ({ email }) => sendInvitation.run({ path: { teamId: teamId ?? undefined }, body: { email: email.trim().toLowerCase() } }),
+        onDone: (invitation) => {
+            sileo.success({ title: 'Invitation sent', description: `Invitation sent to ${invitation.email}` });
+            form.reset();
+            flashButton('success', 2500);
+        },
+        onFail: (error) => {
             if (isAccessDeniedError(error)) {
                 reportError(error, {
                     surface: ErrorSurface.Toast,
-                    fallbackTitle: 'You do not have permission to send invitations'
+                    fallbackTitle: 'You do not have permission to send invitations',
+                    copy: teamInvitationCopy
                 });
             }
 
-            failWith(resolveErrorTitle(error, 'Failed to send invitation'));
+            flashButton('error', 2000);
         }
-    }, [form, invitations, sendInvitation, scheduleButtonReset, teamId]);
+    });
 
     const handleCancelInvitation = useCallback(async (invitationId: string) => {
         if (!teamId) {
@@ -123,32 +97,18 @@ export default function useInvitePanel() {
         setCancelingId(invitationId);
         try {
             await runAction({
-                action: () => cancelInvitation.mutateAsync({
-                    teamId,
-                    invitationId
-                }),
-                toast: CANCEL_INVITATION_TOAST_OPTIONS
+                action: () => cancelInvitation.run({ path: { teamId, invitationId } }),
+                toast: { ...CANCEL_INVITATION_TOAST_OPTIONS, copy: teamInvitationCopy }
             });
         } finally {
             setCancelingId(null);
         }
     }, [cancelInvitation, teamId]);
 
-    const emailField: EmailFieldBind = {
-        value: form.watch('email'),
-        onChange: (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
-            form.setValue('email', event.target.value, { shouldValidate: true });
-        },
-        onBlur: () => {
-            form.trigger('email');
-        },
-        error: form.formState.errors.email?.message
-    };
-
     return {
-        emailField,
-        handleSubmit: handleFormSubmit,
-        isSubmitting: form.formState.isSubmitting,
+        emailField: form.field('email'),
+        handleSubmit: form.handleSubmit,
+        isSubmitting: form.submitting,
         buttonState,
         pendingInvitations: invitations,
         loadingInvitations,

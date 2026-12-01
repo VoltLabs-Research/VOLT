@@ -1,48 +1,18 @@
 {
-  "ts-node": {
-    "compiler": "ts-patch/compiler",
-    "files": true
-  },
+  "extends": "@pollium/readable/tsconfig.json",
   "compilerOptions": {
-    "target": "ES6",
-    "module": "commonjs",
-    "strict": true,
-    "esModuleInterop": true,
-    "skipLibCheck": true,
-    "forceConsistentCasingInFileNames": true,
-    "resolveJsonModule": true,
-    "outDir": "./dist",
-    "baseUrl": "./",
-    "verbatimModuleSyntax": false,
-    "experimentalDecorators": true,
-    "plugins": [
-      {
-        "transform": "typia/lib/transform"
-      }
-    ],
+    // Every column names its type and no handler reads parameter types, so the metadata would only
+    // make each decorated class reference the models its properties name the moment it is defined,
+    // which an import cycle between two models turns into a read before initialization.
+    "emitDecoratorMetadata": false,
+    "types": ["node", "vite/client"],
     "paths": {
-      "@core/*": [
-        "src/core/*"
-      ],
-      "@modules/*": [
-        "src/modules/*"
-      ],
-      "@shared/*": [
-        "src/shared/*"
-      ],
-      "@volt/contracts/*": [
-        "../../shared/contracts/src/*"
-      ],
-      "typia": [
-        "node_modules/typia"
-      ]
+      "@/*": ["./src/*"],
+      "@core/*": ["./src/core/*"],
+      "@modules/*": ["./src/modules/*"],
+      "@shared/*": ["./src/shared/*"],
+      "@tests/*": ["./tests/*"],
+      "@volt/contracts/*": ["../../shared/contracts/src/*"]
     }
-  },
-  "include": [
-    "**/*.ts",
-    "**/*.d.ts"
-  ],
-  "exclude": [
-    "node_modules"
-  ]
+  }
 }

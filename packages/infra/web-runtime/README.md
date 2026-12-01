@@ -13,6 +13,12 @@ They run unmodified in module workers, on a Node platform implemented over brows
   a program's blocking reads work.
 - **Native addons.** The backends' native Node addons are compiled to WebAssembly from their own
   `binding.gyp` with Emscripten and emnapi.
+- **Async context.** An `AsyncLocalStorage` store follows awaits, promise callbacks, timers and
+  events, as in Node; the server's request tracing and Readable's SQLite transactions rely on it.
+  Browsers have no async context yet, so the workers carry their own (`src/platform/async-context.ts`),
+  and the bundles are built with async functions lowered to generators, so that every await resumes
+  through a promise callback the worker can follow. A program the node runner loads from the file
+  system is not built, so its own awaits do not carry it.
 
 Plugins are Node programs too. Their `wasm-wasm32` builds (CoreToolkit's `volt_wasm_program`) run as
 `bin/<name>` and query the DuckDB installed on the machine. A machine reporting `wasm32` asks the
@@ -106,7 +112,7 @@ VOLT_WASM_TOOLS_DIR=packages/coretoolkit/install-wasm pnpm --filter @volt/web-ru
 
 ```bash
 pnpm --filter @volt/web-runtime smoke page       # the Node platform in a worker
-pnpm --filter @volt/web-runtime smoke programs   # Node programs spawned with binary stdio
+pnpm --filter @volt/web-runtime smoke programs   # Node programs spawned with binary stdio, async context
 pnpm --filter @volt/web-runtime smoke stack      # the whole stack provisioned, as the client does
 pnpm --filter @volt/web-runtime smoke python     # python3: venv, pip, stdio and exit codes
 pnpm --filter @volt/web-runtime smoke notebook   # notebook kernels in the page

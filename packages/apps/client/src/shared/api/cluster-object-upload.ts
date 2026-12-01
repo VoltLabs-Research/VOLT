@@ -1,4 +1,4 @@
-import { buildBackendUrl } from '@/app/core/http/utils/backend-origin';
+import { buildBackendUrl } from '@/app/backend/backend-origin';
 
 interface ClusterObjectUploadPart {
     url: string;

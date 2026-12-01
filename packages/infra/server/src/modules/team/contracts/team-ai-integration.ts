@@ -16,3 +16,15 @@ export const dedupeEnabledModels = (models: EnabledModel[] = []): EnabledModel[]
 
     return [...byId.values()];
 };
+
+// The default model is one the integration offers even when its enabled list leaves it out (an
+// integration made over the API with only a default): the AI page would otherwise find no model
+// and say no provider is configured. Listed first, under its id, unless the list names it.
+export const offeredModels = (defaultModel: string | null, enabledModels: EnabledModel[] = []): EnabledModel[] => (
+    defaultModel && !enabledModels.some((model) => model.id === defaultModel)
+        ? [{
+            id: defaultModel,
+            name: defaultModel
+        }, ...enabledModels]
+        : enabledModels
+);

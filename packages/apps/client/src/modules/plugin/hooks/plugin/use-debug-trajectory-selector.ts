@@ -1,6 +1,7 @@
-import { useTrajectoryByIdQuery } from '@/modules/trajectory/hooks/trajectory/queries';
 import { isTrajectoryCompleted } from '@/modules/trajectory/utils/trajectory-status';
 import { isApiError } from '@/shared/errors/core/report-error';
+import { useQuery } from '@pollium/readable-react/query/useQuery';
+import { trajectoryRoutes } from '@volt/contracts/modules/trajectory/routes';
 import { applySearchParamUpdates } from '@/shared/ui/hooks/use-search-params';
 import { useCallback, useEffect, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
@@ -34,9 +35,10 @@ const useDebugTrajectorySelector = () => {
     const selectedTimestep = readSelectedTimestep(selectedTimestepParam);
 
     // The listing has no frames, so the selected trajectory and its frames come from its detail.
-    const trajectoryDetailQuery = useTrajectoryByIdQuery(selectedTrajectoryId ?? '', {
-        enabled: Boolean(selectedTrajectoryId)
-    });
+    const trajectoryDetailQuery = useQuery(
+        trajectoryRoutes.get,
+        selectedTrajectoryId ? { path: { trajectoryId: selectedTrajectoryId } } : null
+    );
 
     const updateSearchParams = useCallback((updates: Record<string, string | number | boolean | null | undefined>, replace = false) => {
         setSearchParams((prev) => applySearchParamUpdates(prev, updates), { replace });
@@ -106,7 +108,7 @@ const useDebugTrajectorySelector = () => {
         selectedTimestep,
         setSelectedTrajectory,
         setSelectedTimestep,
-        areFramesLoading: trajectoryDetailQuery.isLoading
+        areFramesLoading: trajectoryDetailQuery.loading && !isDetailOfSelected
     };
 };
 

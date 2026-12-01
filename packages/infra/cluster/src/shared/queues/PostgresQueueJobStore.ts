@@ -1,5 +1,5 @@
 import { getDaemonDataSource } from '@shared/persistence/DataSource';
-import { TERMINAL_JOB_RETENTION_MS, emptyQueueJobCounts } from '@shared/queues/queue-job-store-contract';
+import { TERMINAL_JOB_RETENTION_MS, WORKER_STOPPED, emptyQueueJobCounts } from '@shared/queues/queue-job-store-contract';
 import type {
     EnqueueRequest,
     LiveQueueJobRef,
@@ -8,10 +8,44 @@ import type {
     ReclaimedJobs
 } from '@shared/queues/queue-job-store-contract';
 import type { QueueJob, QueueJobState } from '@shared/queues/queue-job-model';
+import type { JsonObject } from '@shared/contracts/types/json';
+import type { QueryRunner } from 'typeorm';
 
 const manager = () => getDaemonDataSource().manager;
 
+// The first key of every worker presence lock; the second is the hash of the process id.
+const PRESENCE_LOCK_CLASS = `hashtext('volt.queue-worker')`;
+
+// A job taken back from a worker that stopped holding it runs again once; one that is taken back a
+// second time is what killed its worker, and fails.
+const RECLAIM_ASSIGNMENTS = `state = CASE WHEN "stalledCount" >= 1 THEN 'failed' ELSE 'waiting' END,
+                 "stalledCount" = "stalledCount" + 1,
+                 "failedReason" = CASE
+                     WHEN "stalledCount" >= 1 THEN '${WORKER_STOPPED}'
+                     ELSE "failedReason"
+                 END,
+                 "lockedUntil" = NULL,
+                 "lockedBy" = NULL,
+                 "updatedAt" = now()`;
+
+interface ReclaimedRow {
+    queue: string;
+    payload: JsonObject;
+    state: QueueJobState;
+}
+
+const toReclaimedJobs = (rows: ReclaimedRow[]): ReclaimedJobs => ({
+    requeued: rows.filter((row) => row.state === 'waiting').length,
+    failed: rows.filter((row) => row.state === 'failed').map((row) => ({
+        queue: row.queue,
+        payload: row.payload,
+        reason: WORKER_STOPPED
+    }))
+});
+
 export class PostgresQueueJobStore implements QueueJobStore {
+    #presence: QueryRunner | null = null;
+
     async insertJob(request: EnqueueRequest): Promise<boolean> {
         const rows = await manager().query<{ id: string }[]>(
             `INSERT INTO queue_jobs
@@ -171,27 +205,75 @@ export class PostgresQueueJobStore implements QueueJobStore {
     }
 
     async reclaimStalledJobs(): Promise<ReclaimedJobs> {
-        const rows = await manager().query<{ state: QueueJobState }[]>(
+        return toReclaimedJobs(await manager().query<ReclaimedRow[]>(
             `WITH reclaimed AS (
              UPDATE queue_jobs
-             SET state = CASE WHEN "stalledCount" >= 1 THEN 'failed' ELSE 'waiting' END,
-                 "stalledCount" = "stalledCount" + 1,
-                 "failedReason" = CASE
-                     WHEN "stalledCount" >= 1 THEN 'Job stalled repeatedly and was not retried'
-                     ELSE "failedReason"
-                 END,
-                 "lockedUntil" = NULL,
-                 "lockedBy" = NULL,
-                 "updatedAt" = now()
+             SET ${RECLAIM_ASSIGNMENTS}
              WHERE state = 'active' AND "lockedUntil" IS NOT NULL AND "lockedUntil" <= now()
-             RETURNING state
-             ) SELECT state FROM reclaimed`
-        );
+             RETURNING queue, payload, state
+             ) SELECT * FROM reclaimed`
+        ));
+    }
 
-        return {
-            requeued: rows.filter((row) => row.state === 'waiting').length,
-            failed: rows.filter((row) => row.state === 'failed').length
-        };
+    // Several daemons may work one queue here. A process holds its presence lock on its own
+    // connection for as long as it lives, and Postgres lets go of it the moment that connection
+    // ends, so a lock this transaction can take names a process that is gone. A live peer's lock is
+    // never free, so its leases are left alone; a hash that collides only leaves a dead lease to
+    // its expiry.
+    async reclaimOrphanedJobs(processId: string): Promise<ReclaimedJobs> {
+        return toReclaimedJobs(await manager().query<ReclaimedRow[]>(
+            `WITH orphaned AS (
+                 SELECT id FROM queue_jobs
+                 WHERE state = 'active'
+                   AND "lockedBy" IS NOT NULL
+                   AND split_part("lockedBy", ':', 1) <> $1
+                   AND pg_try_advisory_xact_lock(${PRESENCE_LOCK_CLASS}, hashtext(split_part("lockedBy", ':', 1)))
+                 FOR UPDATE SKIP LOCKED
+             ), reclaimed AS (
+                 UPDATE queue_jobs AS job
+                 SET ${RECLAIM_ASSIGNMENTS}
+                 FROM orphaned
+                 WHERE job.id = orphaned.id
+                 RETURNING job.queue, job.payload, job.state
+             ) SELECT * FROM reclaimed`,
+            [processId]
+        ));
+    }
+
+    // Checked on every call, so a presence whose connection dropped is taken again by the next
+    // maintenance pass.
+    async holdWorkerPresence(processId: string): Promise<void> {
+        if (this.#presence && !this.#presence.isReleased) {
+            try {
+                await this.#presence.query('SELECT 1');
+                return;
+            } catch {
+                await this.#presence.release().catch(() => undefined);
+            }
+        }
+
+        const runner = getDaemonDataSource().createQueryRunner();
+        await runner.connect();
+        try {
+            await runner.query(`SELECT pg_advisory_lock(${PRESENCE_LOCK_CLASS}, hashtext($1))`, [processId]);
+        } catch (error) {
+            await runner.release().catch(() => undefined);
+            throw error;
+        }
+        this.#presence = runner;
+    }
+
+    // The connection goes back to the pool and stays open, so the lock is let go of by hand.
+    async releaseWorkerPresence(): Promise<void> {
+        const runner = this.#presence;
+        if (!runner) return;
+
+        this.#presence = null;
+        try {
+            await runner.query('SELECT pg_advisory_unlock_all()');
+        } finally {
+            await runner.release();
+        }
     }
 
     async purgeExpiredTerminalJobs(): Promise<number> {

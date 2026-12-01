@@ -1,7 +1,7 @@
 import typia from 'typia';
 import { AI_CHAT_EVENTS } from '@volt/contracts/modules/ai/socket';
 import type { BrowserToolInvocation, BrowserToolResult } from '@volt/contracts/modules/ai/socket';
-import { socketIOEmitter } from '@modules/socket/services/SocketIOEmitter';
+import { browserRealtime } from '@shared/realtime/browser-channel';
 import chatPresence from '@modules/ai/services/chat/ChatPresence';
 import type { ChatToolContext } from '@modules/ai/contracts/chat';
 import logger from '@shared/logger';
@@ -69,13 +69,13 @@ class BrowserToolBridge {
         return Promise.race([this.#ask(target, invocation), whenAborted(signal)]);
     }
 
-    async #ask(socketId: string, invocation: BrowserToolInvocation): Promise<BrowserToolResult> {
+    async #ask(connectionId: string, invocation: BrowserToolInvocation): Promise<BrowserToolResult> {
         try {
-            const answer = await socketIOEmitter.emitWithAckToSocket(socketId, AI_CHAT_EVENTS.toolInvoke, invocation, INVOKE_TIMEOUT_MS);
+            const answer = await browserRealtime.request(connectionId, AI_CHAT_EVENTS.toolInvoke, invocation, { timeoutMs: INVOKE_TIMEOUT_MS });
 
             return this.#accepted(answer);
         } catch (error: unknown) {
-            logger.warn(`@ai-browser-tools: ${invocation.toolName} got no answer from socket ${socketId}: ${error instanceof Error ? error.message : String(error)}`);
+            logger.warn(`@ai-browser-tools: ${invocation.toolName} got no answer from connection ${connectionId}: ${error instanceof Error ? error.message : String(error)}`);
             return NO_ANSWER;
         }
     }

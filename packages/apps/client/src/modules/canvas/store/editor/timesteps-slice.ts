@@ -2,6 +2,8 @@ import { preloadFractalSceneAsset } from '@/modules/fractal/services/preload-sce
 import { useCanvasAccessStore } from '@/modules/canvas/api/access/use-canvas-access-store';
 import { useTeamStore } from '@/modules/team/store/team/use-team-store';
 import { isAbortError, reportError } from '@/shared/errors/core/report-error';
+import { getRenderableScenes } from '@/modules/fractal/utils/scene-utils';
+import { isTimestepScopedScene } from '@/modules/canvas/utils/scene-identity';
 
 import type { EditorStore } from './types';
 import type { TimestepStore } from '@/modules/fractal/contracts/editor/scene-types';
@@ -16,50 +18,47 @@ const getAnalysisIdFromScene = (scene: SceneObjectType): string => {
 };
 
 export const createTimestepSlice: StateCreator<EditorStore, [], [], TimestepStore> = (_set, get) => ({
-    loadModels: async ({ trajectoryId, timesteps, onProgress, maxFramesToPreload, currentFrameIndex, signal }) => {
+    // Caches each of `timesteps` for every scene the viewer shows, the frames playback is about to play.
+    loadModels: async ({ trajectoryId, timesteps, onProgress, signal }) => {
         if (!timesteps.length) {
             return {};
         }
 
         const teamId = useTeamStore.getState().selectedTeamId;
-        const activeScene = get().activeScene;
-        const analysisId = getAnalysisIdFromScene(activeScene);
+        // A color coding or particle filter belongs to one timestep and leaves when the frame changes.
+        const scenes = getRenderableScenes(get().activeScenes, false)
+            .filter((scene) => !isTimestepScopedScene(scene));
 
-        if (!teamId) {
+        if (!teamId || !scenes.length) {
             return {};
         }
 
-        const startIndex = currentFrameIndex ?? 0;
-        const limit = maxFramesToPreload || timesteps.length;
-        const endIndex = Math.min(startIndex + limit, timesteps.length);
+        const total = timesteps.length;
 
-        const targetTimesteps = timesteps.slice(startIndex, endIndex);
-        const total = targetTimesteps.length;
-
-        if (!total || signal?.aborted) {
+        if (signal?.aborted) {
             return {};
         }
 
         let loadedCount = 0;
         let failedCount = 0;
 
-        const promises = targetTimesteps.map(async (timestep: number) => {
+        const preloadScene = (scene: SceneObjectType, timestep: number) => preloadFractalSceneAsset({
+            teamId,
+            trajectoryId,
+            currentTimestep: timestep,
+            analysisId: getAnalysisIdFromScene(scene),
+            activeScene: scene,
+            mode: useCanvasAccessStore.getState().mode
+        }, { signal });
+
+        const promises = timesteps.map(async (timestep: number) => {
             if (signal?.aborted) {
                 return;
             }
 
-            const assetParams = {
-                teamId,
-                trajectoryId,
-                currentTimestep: timestep,
-                analysisId,
-                activeScene: activeScene as SceneObjectType,
-                mode: useCanvasAccessStore.getState().mode
-            };
-
             let failed = false;
             try {
-                await preloadFractalSceneAsset(assetParams, { signal });
+                await Promise.all(scenes.map((scene) => preloadScene(scene, timestep)));
             } catch (error) {
                 if (isAbortError(error)) return;
                 failed = true;

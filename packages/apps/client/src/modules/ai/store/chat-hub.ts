@@ -3,7 +3,6 @@ import { isToolUIPart } from 'ai';
 import type { ChatTransport } from 'ai';
 import { create } from 'zustand';
 import socketService from '@/modules/socket/services/socket-service';
-import type { SocketAck } from '@/modules/socket/contracts/socket-service';
 import { createEntityId, mergeMessages, toUIMessage } from '@/modules/ai/utils/transcript';
 import { AI_CHAT_EVENTS } from '@volt/contracts/modules/ai/socket';
 import type { ChatChunkFrame, ChatJoined, ChatSavedFrame, ChatTurnPayload, ToolApprovalDecision } from '@volt/contracts/modules/ai/socket';
@@ -218,13 +217,7 @@ const transportFor = (conversationId: string): ChatTransport<ChatUIMessage> => (
         const stream = opened(conversationId).pipeThrough(ownToolsOnly(lastOf(messages)));
 
         try {
-            const ack = await socketService.emit<SocketAck>(AI_CHAT_EVENTS.send, payloadOf(conversationId, messages, trigger, body as TurnBody | undefined));
-            if (!ack.ok) {
-                interrupt(conversationId, {
-                    type: 'error',
-                    errorText: ack.error ?? 'Internal::Server::Error'
-                });
-            }
+            await socketService.emit(AI_CHAT_EVENTS.send, payloadOf(conversationId, messages, trigger, body as TurnBody | undefined));
         } catch (error: unknown) {
             interrupt(conversationId, {
                 type: 'error',
@@ -251,22 +244,15 @@ const reconcile = (conversationId: string): void => {
 };
 
 const join = async (conversationId: string): Promise<void> => {
-    if (!socketService.canReach(AI_CHAT_EVENTS.join)) return;
-
     try {
-        const ack = await socketService.emit<SocketAck<ChatJoined>>(AI_CHAT_EVENTS.join, { conversationId });
+        const joined = await socketService.emit<ChatJoined>(AI_CHAT_EVENTS.join, { conversationId });
         if (!attached.has(conversationId)) return;
-
-        if (!ack.ok || ack.data === undefined) {
-            setJoined(conversationId, false, ack.error ?? 'Internal::Server::Error');
-            return;
-        }
 
         setJoined(conversationId, true);
         if (joinedOnce.has(conversationId)) reconcile(conversationId);
         joinedOnce.add(conversationId);
 
-        if (!ack.data.live) return;
+        if (!joined.live) return;
 
         live.add(conversationId);
         resume(conversationId);
@@ -312,8 +298,8 @@ const listen = (): void => {
 
     offs = [
         socketService.onConnectionChange(onConnection),
-        socketService.on<[ChatChunkFrame]>(AI_CHAT_EVENTS.chunk, onChunk),
-        socketService.on<[ChatSavedFrame]>(AI_CHAT_EVENTS.saved, onSaved)
+        socketService.on<ChatChunkFrame>(AI_CHAT_EVENTS.chunk, onChunk),
+        socketService.on<ChatSavedFrame>(AI_CHAT_EVENTS.saved, onSaved)
     ];
     useChatHub.setState({ connected: socketService.isConnected() });
 };
@@ -348,9 +334,11 @@ export const chatHub = {
         attached.set(conversationId, holders + 1);
 
         listen();
+        // Joined now when the socket is open, and by onConnection once it opens otherwise: joining twice
+        // would replay the live turn's chunks twice.
         if (holders === 0) {
-            socketService.connect().catch(() => undefined);
-            void join(conversationId);
+            if (socketService.isConnected()) void join(conversationId);
+            else socketService.connect().catch(() => undefined);
         }
 
         return () => {

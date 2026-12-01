@@ -1,4 +1,3 @@
-import { ErrorCodes } from '@core/constants/error-codes';
 import Trajectory from '@modules/trajectory/models/Trajectory';
 import TrajectoryCloneJob from '@modules/trajectory/models/TrajectoryCloneJob';
 import TeamCluster from '@modules/cluster/models/TeamCluster';
@@ -11,17 +10,20 @@ import trajectoryCloneRunner from '@modules/trajectory/services/trajectory/Traje
 import trajectoryAccessGuard from '@modules/trajectory/services/trajectory/TrajectoryAccessGuard';
 import { getTrajectoryFrames } from '@modules/trajectory/services/trajectory/TrajectoryReader';
 import { replaceTrajectoryFrames } from '@modules/trajectory/services/trajectory/TrajectoryFrameStore';
+import SimulationCell from '@modules/simulation-cell/models/SimulationCell';
+import { insertSimulationCells } from '@modules/simulation-cell/services/SimulationCellService';
 
-import ApplicationError from '@shared/errors/ApplicationError';
-import eventBus from '@shared/events/PostgresEventBus';
+import { eventBus } from '@pollium/readable/events/EventBus';
 import { resolveEffectiveCapabilitiesFromRoleConfig } from '@shared/utilities/cluster-capabilities';
 import { TeamClusterStatus } from '@volt/contracts/modules/cluster/domain';
 import { TrajectoryStatus } from '@shared/contracts/types/Trajectory';
 
+import type { TrajectoryFrame } from '@shared/contracts/types/Trajectory';
 import type {
     CloneTrajectoryInput,
     CloneTrajectoryOutput
 } from '@modules/trajectory/services/TrajectoryServiceTypes';
+import { TeamClusterErrors } from '@volt/contracts/modules/cluster/errors';
 
 const resolveDestinationStorageClusterId = async (teamId: string, requestedClusterId?: string): Promise<string> => {
     if (!requestedClusterId) {
@@ -30,14 +32,11 @@ const resolveDestinationStorageClusterId = async (teamId: string, requestedClust
 
     const requestedCluster = await TeamCluster.findOneBy({ id: requestedClusterId });
     if (!requestedCluster || requestedCluster.team !== teamId) {
-        throw ApplicationError.notFound(ErrorCodes.TEAM_CLUSTER_NOT_FOUND, 'Team cluster not found for the requested team');
+        throw TeamClusterErrors.NotFound();
     }
 
     if (requestedCluster.status !== TeamClusterStatus.Connected) {
-        throw ApplicationError.conflict(
-            ErrorCodes.TEAM_CLUSTER_STORAGE_CLUSTER_REQUIRED,
-            'A connected storage-capable team cluster is required for this operation'
-        );
+        throw TeamClusterErrors.StorageClusterRequired();
     }
 
     if (resolveEffectiveCapabilitiesFromRoleConfig(requestedCluster.roleConfig).acceptsStorageWrites) {
@@ -45,6 +44,37 @@ const resolveDestinationStorageClusterId = async (teamId: string, requestedClust
     }
 
     return teamClusterSelectionService.resolveStorageClusterId(teamId, undefined, requestedCluster.id);
+};
+
+// A frame's simulation cell is a row of its trajectory's, so the clone gets its own copies: pointing at
+// the source's left the clone without a cell (read by trajectory) and with one the source could delete.
+const withClonedSimulationCells = async (
+    sourceTrajectoryId: string,
+    destination: Trajectory,
+    frames: TrajectoryFrame[]
+): Promise<TrajectoryFrame[]> => {
+    const sourceCells = await SimulationCell.findBy({ trajectory: sourceTrajectoryId });
+    if (sourceCells.length === 0) return frames;
+
+    const copies = await insertSimulationCells(sourceCells.map((cell) => ({
+        boundingBox: cell.boundingBox ?? undefined,
+        geometry: cell.geometry ?? undefined,
+        team: destination.team,
+        trajectory: destination.id,
+        timestep: cell.timestep
+    })));
+    const copyOf = new Map(sourceCells.map((cell, index) => [cell.id, copies[index]._id]));
+    const cellIdOf = (cell: TrajectoryFrame['simulationCell']): string | undefined => (
+        typeof cell === 'string' ? cell : cell?._id
+    );
+
+    return frames.map((frame) => {
+        const cellId = cellIdOf(frame.simulationCell);
+        return {
+            ...frame,
+            simulationCell: cellId ? copyOf.get(cellId) : undefined
+        };
+    });
 };
 
 export const cloneTrajectory = async (input: CloneTrajectoryInput): Promise<CloneTrajectoryOutput> => {
@@ -62,13 +92,14 @@ export const cloneTrajectory = async (input: CloneTrajectoryInput): Promise<Clon
         status: TrajectoryStatus.Processing,
         stats: { ...source.stats },
         hasPreview: false,
-        isPublic: true,
+        // A private trajectory's copy stays private.
+        isPublic: source.isPublic,
         updatedAt: now,
         createdAt: now
     }).save();
 
     if (sourceFrames.length > 0) {
-        await replaceTrajectoryFrames(destinationTrajectory.id, sourceFrames);
+        await replaceTrajectoryFrames(destinationTrajectory.id, await withClonedSimulationCells(source.id, destinationTrajectory, sourceFrames));
     }
 
     await storagePlacementService.ensurePlacement('trajectory', destinationTrajectory.id);
@@ -86,7 +117,7 @@ export const cloneTrajectory = async (input: CloneTrajectoryInput): Promise<Clon
     await trajectoryCloneCoordinator.publishJobProjection(job);
     trajectoryCloneRunner.kick(1);
 
-    await eventBus.emit('trajectory.created', {
+    eventBus.emit('trajectory.created', {
         trajectoryId: destinationTrajectory.id,
         trajectoryName: destinationTrajectory.name,
         teamId: input.teamId,

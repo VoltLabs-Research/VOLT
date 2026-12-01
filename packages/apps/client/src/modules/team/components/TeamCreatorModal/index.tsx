@@ -1,20 +1,15 @@
-import { useCreateTeamMutation } from '@/modules/team/hooks/team/queries';
+import { upsertLoadedTeam } from '@/modules/team/hooks/team/queries';
+import { teamCopy } from '@/modules/team/i18n/errors';
 import { useTeamStore } from '@/modules/team/store/team/use-team-store';
-import { ErrorSurface } from '@/shared/contracts/errors';
-import { reportError } from '@/shared/errors/core/report-error';
-import { runAction } from '@/shared/ui/actions/run-action';
-import FormFieldRHF from '@/shared/ui/components/FormFieldRHF';
+import FormField from '@/shared/ui/components/FormField';
 import ModalFooterActions from '@/shared/ui/components/ModalFooterActions';
+import { showPromise } from '@/shared/ui/hooks/toast';
 import { Modal } from '@/shared/ui/modal/Modal';
 import { resetModal } from '@/shared/ui/modal/use-modal-store';
 import { createPromiseToastOptions } from '@/shared/ui/utils/toast-options';
-import { useState } from 'react';
-import { useForm } from 'react-hook-form';
-
-interface TeamCreatorForm {
-    name: string;
-    description: string;
-}
+import { teamRoutes } from '@volt/contracts/modules/team/routes';
+import { useForm } from '@pollium/readable-react/forms/useForm';
+import { useMutation } from '@pollium/readable-react/query/useMutation';
 
 const MODAL_ID = 'team-creator-modal';
 const TEAM_CREATOR_FORM_ID = 'team-creator-form';
@@ -32,47 +27,26 @@ const TEAM_CREATOR_TOAST_OPTIONS = createPromiseToastOptions({
 export const TeamCreatorModal = ({
     isRequired = false
 }: TeamCreatorModalProps) => {
-    const [apiError, setApiError] = useState<string | null>(null);
-
-    const createTeamMutation = useCreateTeamMutation();
+    const createTeam = useMutation(teamRoutes.create);
     const setSelectedTeamId = useTeamStore((state) => state.setSelectedTeamId);
 
-    const form = useForm<TeamCreatorForm>({
-        defaultValues: {
-            name: '',
-            description: ''
+    // The names are trimmed before they are sent, so the form submits through the mutation.
+    const form = useForm({
+        initial: { name: '', description: '' },
+        copy: teamCopy,
+        submit: ({ name, description }) => showPromise(
+            createTeam.run({ body: { name: name.trim(), description: description.trim() } }),
+            { ...TEAM_CREATOR_TOAST_OPTIONS, copy: teamCopy }
+        ),
+        onDone: (team) => {
+            upsertLoadedTeam(team);
+            setSelectedTeamId(team._id);
+            closeTeamCreatorModal();
         }
     });
 
-    const nameValue = form.watch('name');
-
     const closeTeamCreatorModal = () => {
-        resetModal(MODAL_ID, () => {
-            form.reset();
-            setApiError(null);
-        });
-    };
-
-    const onSubmit = async (data: TeamCreatorForm) => {
-        setApiError(null);
-        try {
-            await runAction({
-                action: () => createTeamMutation.mutateAsync({
-                    name: data.name.trim(),
-                    description: data.description?.trim() || ''
-                }),
-                toast: TEAM_CREATOR_TOAST_OPTIONS,
-                afterSuccess: (team) => {
-                    setSelectedTeamId(team._id);
-                    closeTeamCreatorModal();
-                }
-            });
-        } catch (error: unknown) {
-            setApiError(reportError(error, {
-                surface: ErrorSurface.Silent,
-                fallbackTitle: 'Failed to create team'
-            }).title);
-        }
+        resetModal(MODAL_ID, () => form.reset());
     };
 
     const handleClose = () => {
@@ -91,39 +65,37 @@ export const TeamCreatorModal = ({
                     secondary={!isRequired ? {
                         label: 'Cancel',
                         onPress: handleClose,
-                        isDisabled: form.formState.isSubmitting
+                        isDisabled: form.submitting
                     } : undefined}
                     primary={{
                         label: 'Create Team',
                         type: 'submit',
                         form: TEAM_CREATOR_FORM_ID,
-                        isPending: form.formState.isSubmitting,
-                        isDisabled: !nameValue.trim() || form.formState.isSubmitting
+                        isPending: form.submitting,
+                        isDisabled: !form.values.name.trim() || form.submitting
                     }}
                 />
             )}
         >
-            <form id={TEAM_CREATOR_FORM_ID} onSubmit={form.handleSubmit(onSubmit)} className='flex flex-col gap-5'>
-                <FormFieldRHF
-                    name='name'
-                    control={form.control}
+            <form id={TEAM_CREATOR_FORM_ID} onSubmit={form.handleSubmit} noValidate className='flex flex-col gap-5'>
+                <FormField
+                    {...form.field('name')}
                     label='Team Name'
                     placeholder='Ex. My Research Group'
-                    disabled={form.formState.isSubmitting}
+                    disabled={form.submitting}
                     autoFocus
                 />
 
-                <FormFieldRHF
-                    name='description'
-                    control={form.control}
+                <FormField
+                    {...form.field('description')}
                     label='Description (Optional)'
                     placeholder='What is this team for?'
-                    disabled={form.formState.isSubmitting}
+                    disabled={form.submitting}
                 />
 
-                {apiError && (
+                {form.submitError && (
                     <p className='rounded-xl bg-danger-soft px-4 py-3 text-sm text-danger-soft-foreground' role='alert'>
-                        {apiError}
+                        {form.submitError}
                     </p>
                 )}
             </form>

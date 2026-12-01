@@ -1,4 +1,3 @@
-import { ErrorCodes } from '@core/constants/error-codes';
 import TeamClusterEntity from '@modules/cluster/models/TeamCluster';
 import ClusterTransferJobEntity from '@modules/cluster/models/ClusterTransferJob';
 import { toTeamClusterLike } from '@modules/cluster/contracts/team-cluster';
@@ -38,14 +37,15 @@ import {
 } from '@modules/cluster/contracts/cluster-transfer-job';
 import type { ClusterTransferJobState } from '@volt/contracts/modules/cluster/domain';
 import type { StoragePlacement } from '@modules/cluster/contracts/storage-placement';
-import ApplicationError from '@shared/errors/ApplicationError';
-import type { PaginatedResult } from '@shared/persistence/persistence';
-import { paginate, readPageRequest, skipFor } from '@shared/persistence/paginate';
+import { paginate, type Page } from '@shared/persistence/paginate';
+import type { Paginated } from '@pollium/readable/http/responses';
 import { TeamClusterStatus } from '@volt/contracts/modules/cluster/domain';
 import logger from '@shared/logger';
 import { ILike, In } from 'typeorm';
 import type { FindOptionsWhere } from 'typeorm';
 import { DaemonCommand } from '@volt/contracts/modules/cluster/daemon-commands';
+import { RuntimeError } from '@pollium/readable/app/errors';
+import { ClusterTransferErrors, TeamClusterErrors } from '@volt/contracts/modules/cluster/errors';
 
 const OPEN_TRANSFER_JOB_STATES: ClusterTransferJobStateColumn[] = [
     ClusterTransferJobStateColumn.Queued,
@@ -65,15 +65,22 @@ const TOKEN_REGENERATION_STATUSES = new Set<TeamClusterStatus>([
 
 const escapeLikePattern = (value: string): string => value.replace(/[\\%_]/g, '\\$&');
 
+export const TEAM_CLUSTER_PAGE = {
+    defaultLimit: 100,
+    maxLimit: 500
+};
+
+export const CLUSTER_TRANSFER_JOB_PAGE = {
+    defaultLimit: 100,
+    maxLimit: 500
+};
+
 class ClusterService {
     async create(input: { teamId: string; userId: string; name: string }): Promise<{
         teamCluster: TeamClusterView;
         enrollmentToken: string;
     }> {
-        const name = input.name?.trim();
-        if (!name) {
-            throw ApplicationError.badRequest(ErrorCodes.TEAM_CLUSTER_NAME_REQUIRED, 'Cluster name is required');
-        }
+        const name = input.name.trim();
 
         const enrollmentToken = createEnrollmentToken();
         const teamClusterProps = buildTeamClusterProps({
@@ -91,10 +98,10 @@ class ClusterService {
         try {
             created = await insertTeamCluster(teamClusterProps);
         } catch (error: unknown) {
-            if (error instanceof ApplicationError) {
+            if (error instanceof RuntimeError) {
                 throw error;
             }
-            throw ApplicationError.internalServerError('Failed to create team cluster');
+            throw new Error('Failed to create team cluster');
         }
 
         logger.info(`Team cluster created teamClusterId=${created.id} teamId=${input.teamId} userId=${input.userId}`);
@@ -105,47 +112,41 @@ class ClusterService {
         };
     }
 
-    async listByTeamId(input: {
-        teamId: string;
-        page?: number;
-        limit?: number;
-        search?: string;
-    }): Promise<PaginatedResult<TeamClusterView>> {
-        const search = input.search?.trim();
+    async listByTeamId(teamId: string, page: Page, searchText?: string): Promise<Paginated<TeamClusterView>> {
+        const search = searchText?.trim();
         const containsSearch = search ? ILike(`%${escapeLikePattern(search)}%`) : undefined;
         const where: FindOptionsWhere<TeamClusterEntity> | FindOptionsWhere<TeamClusterEntity>[] = containsSearch
             ? [
                 {
-                    team: input.teamId,
+                    team: teamId,
                     name: containsSearch
                 },
                 {
-                    team: input.teamId,
+                    team: teamId,
                     installedVersion: containsSearch
                 },
                 {
-                    team: input.teamId,
+                    team: teamId,
                     id: containsSearch
                 }
             ]
-            : { team: input.teamId };
+            : { team: teamId };
 
-        const pageRequest = readPageRequest(input.page, input.limit, { defaultLimit: 100 });
         const [entities, total] = await TeamClusterEntity.findAndCount({
             where,
             order: { createdAt: 'DESC' },
-            skip: skipFor(pageRequest),
-            take: pageRequest.limit
+            skip: page.offset,
+            take: page.limit
         });
         const activeTransfersByClusterId = await this.#findActiveTransfersByClusterId(
-            input.teamId,
+            teamId,
             entities.map((entity) => entity.id)
         );
         const data = entities.map((entity) => toTeamClusterViewFromEntity(entity, {
             activeTransfers: activeTransfersByClusterId.get(entity.id) ?? []
         }));
 
-        return paginate([data, total], pageRequest);
+        return paginate([data, total], page);
     }
 
     async getById(input: { teamId: string; teamClusterId: string }): Promise<{ teamCluster: TeamClusterView }> {
@@ -155,15 +156,12 @@ class ClusterService {
     async listTransferJobs(input: {
         teamId: string;
         teamClusterId: string;
-        page?: number;
-        limit?: number;
         state?: ClusterTransferJobState;
-    }): Promise<PaginatedResult<ClusterTransferJobView>> {
+    }, page: Page): Promise<Paginated<ClusterTransferJobView>> {
         const teamCluster = await requireOwnedTeamCluster(input.teamClusterId, input.teamId);
         const stateFilter = input.state === undefined
             ? {}
             : { state: input.state as ClusterTransferJobStateColumn };
-        const pageRequest = readPageRequest(input.page, input.limit, { defaultLimit: 100 });
 
         const [entities, total] = await ClusterTransferJobEntity.findAndCount({
             where: [
@@ -182,11 +180,11 @@ class ClusterService {
                 createdAt: 'DESC',
                 updatedAt: 'DESC'
             },
-            skip: skipFor(pageRequest),
-            take: pageRequest.limit
+            skip: page.offset,
+            take: page.limit
         });
 
-        return paginate([entities.map(toClusterTransferJobViewFromEntity), total], pageRequest);
+        return paginate([entities.map(toClusterTransferJobViewFromEntity), total], page);
     }
 
     async createTransferRequest(input: {
@@ -195,7 +193,6 @@ class ClusterService {
         destinationClusterId: string;
         authenticatedUserId: string;
     }): Promise<{
-        message: string;
         sourceClusterId: string;
         destinationClusterId: string;
         requestedJobs: ClusterTransferJobView[];
@@ -204,15 +201,15 @@ class ClusterService {
         const destinationCluster = await requireOwnedTeamCluster(input.destinationClusterId, input.teamId);
 
         if (sourceCluster.id === destinationCluster.id) {
-            throw ApplicationError.conflict(ErrorCodes.CLUSTER_TRANSFER_DESTINATION_MUST_DIFFER, 'Destination cluster must be different from the source cluster');
+            throw ClusterTransferErrors.DestinationMustDiffer();
         }
 
         if (sourceCluster.status !== TeamClusterStatus.Connected || !sourceCluster.effectiveCapabilities.servesStorageReads) {
-            throw ApplicationError.conflict(ErrorCodes.CLUSTER_TRANSFER_SOURCE_CLUSTER_UNAVAILABLE, 'Source cluster must be connected and able to serve authoritative storage reads');
+            throw ClusterTransferErrors.SourceClusterUnavailable();
         }
 
         if (destinationCluster.status !== TeamClusterStatus.Connected || !destinationCluster.effectiveCapabilities.acceptsStorageWrites) {
-            throw ApplicationError.conflict(ErrorCodes.CLUSTER_TRANSFER_DESTINATION_CLUSTER_UNAVAILABLE, 'Destination cluster must be connected and able to accept storage writes');
+            throw ClusterTransferErrors.DestinationClusterUnavailable();
         }
 
         const placements: StoragePlacement[] = await storagePlacementService.resolveTransferPlacementsForCluster(
@@ -220,7 +217,7 @@ class ClusterService {
             sourceCluster.id
         );
         if (!placements.length) {
-            throw ApplicationError.conflict(ErrorCodes.CLUSTER_TRANSFER_NO_PLACEMENTS, 'This cluster has no authoritative storage placements to transfer');
+            throw ClusterTransferErrors.NoPlacements();
         }
 
         const requestedJobs: ClusterTransferJob[] = [];
@@ -237,9 +234,6 @@ class ClusterService {
         clusterTransferRunner.kick(Math.min(Math.max(requestedJobs.length, 1), 10));
 
         return {
-            message: requestedJobs.length === 1
-                ? 'Queued 1 transfer job for this cluster.'
-                : `Queued ${requestedJobs.length} transfer jobs for this cluster.`,
             sourceClusterId: sourceCluster.id,
             destinationClusterId: destinationCluster.id,
             requestedJobs: requestedJobs.map(toClusterTransferJobViewFromDomain)
@@ -254,7 +248,7 @@ class ClusterService {
         const entity = await requireOwnedTeamCluster(input.teamClusterId, input.teamId);
 
         if (!TOKEN_REGENERATION_STATUSES.has(entity.status)) {
-            throw ApplicationError.conflict(ErrorCodes.TEAM_CLUSTER_INVALID_STATUS_FOR_TOKEN_REGENERATION, 'Enrollment token can only be regenerated for clusters in a waiting or disconnected state');
+            throw TeamClusterErrors.InvalidStatusForTokenRegeneration();
         }
 
         const enrollmentToken = createEnrollmentToken();
@@ -289,10 +283,8 @@ class ClusterService {
         userId: string;
         password: string;
     }): Promise<{
-        success: boolean;
         deleted: boolean;
         manualUninstallRequired: boolean;
-        message: string;
         manualUninstallCommand?: string;
         teamCluster?: TeamClusterView;
     }> {
@@ -300,15 +292,13 @@ class ClusterService {
         await requireConfirmedPassword(input.userId, input.password);
 
         if (entity.status === TeamClusterStatus.Deleting) {
-            throw ApplicationError.conflict(ErrorCodes.TEAM_CLUSTER_DELETION_ALREADY_IN_PROGRESS, 'Team cluster deletion is already in progress');
+            throw TeamClusterErrors.DeletionAlreadyInProgress();
         }
 
         if (entity.status === TeamClusterStatus.Connected) {
             return {
-                success: true,
                 deleted: false,
                 manualUninstallRequired: false,
-                message: 'Remote uninstall requested. Volt will remove the cluster after the daemon confirms cleanup or the connection times out.',
                 teamCluster: await this.#requestRemoteUninstall(input)
             };
         }
@@ -320,12 +310,8 @@ class ClusterService {
         logger.info(`Team cluster deleted without remote uninstall confirmation teamClusterId=${input.teamClusterId} teamId=${input.teamId} userId=${input.userId} manualUninstallRequired=${manualUninstallRequired}`);
 
         return {
-            success: true,
             deleted: true,
             manualUninstallRequired,
-            message: manualUninstallRequired
-                ? 'Volt removed the cluster from the control plane. Remote uninstall could not be confirmed, so run the manual uninstall command on the host if the stack is still installed.'
-                : 'Team cluster deleted from the control plane.',
             ...(manualUninstallRequired
                 ? { manualUninstallCommand: buildManualTeamClusterUninstallCommand(entity.id, entity.installRoot) }
                 : {})
@@ -349,7 +335,7 @@ class ClusterService {
         } catch {
             logger.warn(`Failed to request remote team cluster uninstall teamClusterId=${input.teamClusterId} teamId=${input.teamId} userId=${input.userId}`);
 
-            throw ApplicationError.conflict(ErrorCodes.TEAM_CLUSTER_REMOTE_UNINSTALL_REQUEST_FAILED, 'Failed to request uninstall from the connected cluster daemon');
+            throw TeamClusterErrors.RemoteUninstallRequestFailed();
         }
 
         if (!result.accepted) {
@@ -360,7 +346,7 @@ class ClusterService {
 
             logger.warn(`Cluster daemon rejected runtime.uninstall command teamClusterId=${input.teamClusterId} teamId=${input.teamId} userId=${input.userId} reason=${rejectionReason}`);
 
-            throw ApplicationError.conflict(ErrorCodes.TEAM_CLUSTER_REMOTE_UNINSTALL_REJECTED, rejectionReason);
+            throw TeamClusterErrors.RemoteUninstallRejected();
         }
 
         const updatedTeamCluster = await teamClusterLifecycleService.markDeleting(input.teamClusterId);

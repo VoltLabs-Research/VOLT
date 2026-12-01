@@ -1,44 +1,39 @@
-import Controller, { Middleware } from '@shared/http/Controller';
-import { Route, Status } from '@shared/http/route';
-import { Param, Query, CurrentUser } from '@shared/http/params';
-import { teamScoped } from '@modules/team/controllers/middleware/team-scoped';
-import { protect } from '@modules/auth/controllers/middleware/authentication';
+import { Route, Status } from '@pollium/readable/http/Controller';
+import { IdParam, Param, Query, parsePagination } from '@pollium/readable/http/params';
+import { Middleware } from '@pollium/readable/http/middleware';
+import { AuthenticatedController } from '@pollium/readable/auth/guards';
+import { CurrentUser } from '@pollium/readable/auth/params';
+import { teamScoped } from '@modules/team/guards/team-scoped';
 import { TeamArea } from '@volt/contracts/modules/team/access';
-import analysisService from '@modules/analysis/services/AnalysisService';
+import analysisService, { ANALYSIS_PAGE, ANALYSIS_SEARCH_PAGE } from '@modules/analysis/services/AnalysisService';
 import { analysisRoutes } from '@volt/contracts/modules/analysis/routes';
+import type { AnalysisListQuery } from '@volt/contracts/modules/analysis/http';
 
-@Middleware(protect, teamScoped(TeamArea.Analysis))
-export default class AnalysisController extends Controller {
+@Middleware(teamScoped(TeamArea.Analysis))
+export default class AnalysisController extends AuthenticatedController {
+    // A search pages by its own, shorter, default; the page is read once the query says which it is.
     @Route(analysisRoutes.listByTeamId)
     listByTeamId(
-        @Param('teamId') teamId: string,
-        @Query('trajectoryId') trajectoryId?: string,
-        @Query('page') page?: string,
-        @Query('limit') limit?: string,
-        @Query('search') search?: string
+        @IdParam('teamId') teamId: string,
+        @Query() query: AnalysisListQuery
     ) {
-        const pageNumber = page !== undefined ? Number(page) : undefined;
-        const pageLimit = limit !== undefined ? Number(limit) : undefined;
-        if (trajectoryId !== undefined) {
+        if (query.trajectoryId !== undefined) {
             return analysisService.getAnalysesByTrajectoryId({
                 teamId,
-                trajectoryId,
-                page: pageNumber,
-                limit: pageLimit
-            });
+                trajectoryId: query.trajectoryId
+            }, parsePagination(query, ANALYSIS_PAGE));
         }
+
         return analysisService.getAnalysesByTeamId({
             teamId,
-            page: pageNumber,
-            limit: pageLimit,
-            search
-        });
+            search: query.search
+        }, parsePagination(query, query.search?.trim() ? ANALYSIS_SEARCH_PAGE : ANALYSIS_PAGE));
     }
 
     @Route(analysisRoutes.getFrameLog)
     getFrameLog(
-        @Param('teamId') teamId: string,
-        @Param('analysisId') analysisId: string,
+        @IdParam('teamId') teamId: string,
+        @IdParam('analysisId') analysisId: string,
         @Param('timestep') timestep: string,
         @Query('afterCursor') afterCursor?: string
     ) {
@@ -52,8 +47,8 @@ export default class AnalysisController extends Controller {
 
     @Route(analysisRoutes.retryFailedFrames)
     retryFailedFrames(
-        @Param('teamId') teamId: string,
-        @Param('analysisId') analysisId: string,
+        @IdParam('teamId') teamId: string,
+        @IdParam('analysisId') analysisId: string,
         @CurrentUser() userId: string
     ) {
         return analysisService.retryFailedFrames({
@@ -65,8 +60,8 @@ export default class AnalysisController extends Controller {
 
     @Route(analysisRoutes.getById)
     getById(
-        @Param('teamId') teamId: string,
-        @Param('analysisId') analysisId: string
+        @IdParam('teamId') teamId: string,
+        @IdParam('analysisId') analysisId: string
     ){
         return analysisService.getAnalysisById({
             teamId,
@@ -77,8 +72,8 @@ export default class AnalysisController extends Controller {
     @Route(analysisRoutes.remove)
     @Status(204)
     async deleteById(
-        @Param('teamId') teamId: string,
-        @Param('analysisId') analysisId: string,
+        @IdParam('teamId') teamId: string,
+        @IdParam('analysisId') analysisId: string,
         @CurrentUser() userId: string
     ) {
         await analysisService.deleteAnalysisById({

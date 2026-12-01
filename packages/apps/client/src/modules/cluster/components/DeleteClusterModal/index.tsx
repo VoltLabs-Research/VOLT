@@ -1,3 +1,4 @@
+import { deleteClusterDescription } from '@/modules/cluster/utils/delete-cluster-description';
 import { DELETE_CLUSTER_MODAL_ID } from '@/modules/cluster/contracts/modal-ids';
 import ModalFooterActions from '@/shared/ui/components/ModalFooterActions';
 import { Modal } from '@/shared/ui/modal/Modal';
@@ -8,6 +9,12 @@ import { TeamClusterStatus } from '@volt/contracts/modules/cluster/domain';
 import type { DeleteTeamClusterResponse } from '@volt/contracts/modules/cluster/domain';
 import type { TeamCluster } from '@volt/contracts/modules/cluster/domain';
 import Scrollable from '@/shared/ui/components/Scrollable';
+import { authCopy } from '@/modules/auth/i18n/errors';
+import { isApiError, resolveErrorTitle } from '@/shared/errors/core/report-error';
+import type { AuthErrors } from '@volt/contracts/modules/auth/errors';
+import type { ErrorCode } from '@pollium/readable-contracts/errors';
+
+const PASSWORD_INCORRECT: ErrorCode<typeof AuthErrors> = 'Auth::PasswordIncorrect';
 
 
 interface DeleteClusterModalProps {
@@ -47,6 +54,11 @@ const DeleteClusterModal = ({ teamCluster, onDelete }: DeleteClusterModalProps) 
             }
 
             handleClose();
+        } catch (failure: unknown) {
+            // The toast already said it failed; a wrong password is the field's to say.
+            if (isApiError(failure) && failure.code === PASSWORD_INCORRECT) {
+                setError(resolveErrorTitle(failure, 'That password is not right', authCopy));
+            }
         } finally {
             setIsSubmitting(false);
         }
@@ -94,7 +106,7 @@ const DeleteClusterModal = ({ teamCluster, onDelete }: DeleteClusterModalProps) 
                 {result?.manualUninstallRequired && (
                     <>
                         <p className='text-sm text-muted'>
-                            {result.message}
+                            {deleteClusterDescription(result)}
                         </p>
                         {result.manualUninstallCommand && (
                             <Scrollable className='p-4 rounded-xl bg-foreground/4 font-mono text-xs'>

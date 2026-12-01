@@ -1,5 +1,8 @@
 import { Button } from '@heroui/react';
 import WhiteboardEditorLoader from './WhiteboardEditorLoader';
+import RecoveryState from '@/shared/ui/components/RecoveryState';
+import { resolveErrorTitle } from '@/shared/errors/core/report-error';
+import { whiteboardCopy } from '@/modules/whiteboards/i18n/errors';
 import useWhiteboardCanvasBridge from './use-whiteboard-canvas-bridge';
 import useWhiteboardImageInsertion from './use-whiteboard-image-insertion';
 import useWhiteboardPresence from './use-whiteboard-presence';
@@ -35,6 +38,8 @@ const WhiteboardEditorPage = () => {
     const {
         whiteboard,
         isLoading,
+        loadError,
+        reload,
         excalidrawApiRef,
         excalidrawInitialData,
         generateIdForFile,
@@ -65,7 +70,7 @@ const WhiteboardEditorPage = () => {
     });
 
     useTip('whiteboard-collaboration', {
-        enabled: Boolean(resolvedWhiteboardId) && !isLoading
+        enabled: Boolean(resolvedWhiteboardId) && !isLoading && !loadError
     });
 
     const handleBack = useCallback(() => navigate('/dashboard/whiteboards'), [navigate]);
@@ -132,6 +137,18 @@ const WhiteboardEditorPage = () => {
 
     if (!whiteboardId) {
         return null;
+    }
+
+    if (loadError) {
+        return (
+            <RecoveryState
+                title='The whiteboard could not be opened'
+                description={resolveErrorTitle(loadError, 'It may have been deleted, or the server did not answer.', whiteboardCopy)}
+                retryLabel='Try again'
+                onRetry={reload}
+                showBack
+            />
+        );
     }
 
     return (

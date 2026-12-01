@@ -1,5 +1,4 @@
-import { after, before, describe, test } from 'node:test';
-import assert from 'node:assert/strict';
+import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -60,11 +59,11 @@ const recordingSink = (): RecordingSink => {
 
 const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, STDERR_SETTLE_MS));
 
-describe('volt_plugin_stub', { skip: !hasPython && 'python3 is not available' }, () => {
+describe.skipIf(!hasPython)('volt_plugin_stub', () => {
     let pluginRoot: string;
     let channel: PluginProcessChannel;
 
-    before(async () => {
+    beforeAll(async () => {
         pluginRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'volt-stub-test-'));
         await fs.writeFile(path.join(pluginRoot, 'main.py'), PLUGIN_SOURCE);
         channel = new PluginProcessChannel({
@@ -77,7 +76,7 @@ describe('volt_plugin_stub', { skip: !hasPython && 'python3 is not available' },
         await channel.waitUntilReady();
     });
 
-    after(async () => {
+    afterAll(async () => {
         await channel.destroy();
         await fs.rm(pluginRoot, {
             recursive: true,
@@ -96,18 +95,18 @@ describe('volt_plugin_stub', { skip: !hasPython && 'python3 is not available' },
             config: { n: 2 }
         }, { logSink: sink });
 
-        assert.deepEqual(first, {
+        expect(first).toStrictEqual({
             ok: true,
             result: { n: 1 }
         });
-        assert.deepEqual(second, {
+        expect(second).toStrictEqual({
             ok: true,
             result: { n: 2 }
         });
         await settle();
-        assert.match(sink.text(), /hello from process/);
-        assert.match(sink.text(), /raw write to fd 1/);
-        assert.match(sink.text(), /child output/);
+        expect(sink.text()).toMatch(/hello from process/);
+        expect(sink.text()).toMatch(/raw write to fd 1/);
+        expect(sink.text()).toMatch(/child output/);
     });
 
     test('a process() that yields reports its progress and returns its result', async () => {
@@ -117,13 +116,13 @@ describe('volt_plugin_stub', { skip: !hasPython && 'python3 is not available' },
             config: { mode: 'generator' }
         }, { logSink: sink });
 
-        assert.deepEqual(response, {
+        expect(response).toStrictEqual({
             ok: true,
             result: { cells: 4 }
         });
         await settle();
-        assert.deepEqual(sink.directives[0], { text: 'Meshing' });
-        assert.deepEqual(sink.directives.at(-1), { progress: 1 });
-        assert.doesNotMatch(sink.text(), /@volt:/);
+        expect(sink.directives[0]).toStrictEqual({ text: 'Meshing' });
+        expect(sink.directives.at(-1)).toStrictEqual({ progress: 1 });
+        expect(sink.text()).not.toMatch(/@volt:/);
     });
 });

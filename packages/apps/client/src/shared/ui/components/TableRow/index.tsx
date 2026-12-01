@@ -6,7 +6,7 @@ import { GripVertical } from 'lucide-react';
 import type { ColumnConfig } from '@/shared/ui/components/DocumentListingTable/column-config';
 import type { Identifiable } from '@/shared/contracts/entity';
 import type { MenuOption } from '@/shared/contracts/menu';
-import { formatUnknownValue } from '@/shared/utils/format';
+import { formatExactValue, formatUnknownValue } from '@/shared/utils/format';
 import type { CSSProperties, KeyboardEvent, MouseEvent } from 'react';
 
 interface TableRowProps<T extends Identifiable> {
@@ -168,7 +168,7 @@ const TableRow = <T extends Identifiable>({
             {columns.map((col, colIdx) => {
                 const columnKey = getColumnKey(col);
                 const cellValue = itemRecord?.[columnKey];
-                const title = formatUnknownValue(cellValue);
+                const title = formatExactValue(cellValue);
                 const columnTitle = getColumnTitle(col);
 
                 return (

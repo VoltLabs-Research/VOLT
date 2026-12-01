@@ -5,6 +5,7 @@ export interface CreateAIConversationInput{
 }
 
 export interface UpdateAIConversationInput{
-    title?: string & tags.MinLength<1> & tags.MaxLength<160>;
+    // The server trims the title: one of only whitespace would be saved empty.
+    title?: string & tags.Pattern<'\\S'> & tags.MaxLength<160>;
     isArchived?: boolean;
 }

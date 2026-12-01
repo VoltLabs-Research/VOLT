@@ -4,7 +4,9 @@ import { Hidden } from '@shared/persistence/Hidden';
 import { OAuthProvider, UserRole } from '@modules/auth/contracts/user';
 
 @Entity('users')
-@Index(['oauthProvider', 'oauthId'], {
+// Named as TypeORM 0.3 named it. TypeORM 1.0 hashes a partial index's name differently, and
+// without the name every existing database would drop and rebuild this index on boot.
+@Index('IDX_e46865158aeb5284607ded5136', ['oauthProvider', 'oauthId'], {
     unique: true,
     where: '"oauthProvider" IS NOT NULL'
 })
@@ -75,6 +77,8 @@ export default class User extends BaseModel{
     })
     oauthProvider!: OAuthProvider | null;
 
+    // The account's id at the provider is VOLT's own business.
+    @Hidden()
     @Column({
         type: 'varchar',
         nullable: true

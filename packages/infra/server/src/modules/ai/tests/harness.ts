@@ -1,5 +1,7 @@
+import { simulateReadableStream } from 'ai';
 import { convertArrayToReadableStream, MockLanguageModelV4 } from 'ai/test';
-import { connectDatabase, disconnectDatabase } from '@core/bootstrap/connect-database';
+import { createTestApp } from '@pollium/readable/testing/harness';
+import { createApp } from '@/app';
 import User from '@modules/auth/models/User';
 import Team from '@modules/team/models/Team';
 import teamService from '@modules/team/services/TeamService';
@@ -83,6 +85,16 @@ export const scriptedModel = (steps: LanguageModelV4StreamPart[][]): MockLanguag
     doStream: steps.map((parts) => ({ stream: convertArrayToReadableStream(parts) }))
 });
 
+// A model whose parts arrive apart, so a turn can be stopped while its stream is still open.
+export const pacedModel = (steps: LanguageModelV4StreamPart[][], chunkDelayInMs = 20): MockLanguageModelV4 => new MockLanguageModelV4({
+    doStream: steps.map((chunks) => ({
+        stream: simulateReadableStream({
+            chunks,
+            chunkDelayInMs
+        })
+    }))
+});
+
 export interface Harness {
     userId: string;
     teamId: string;
@@ -94,12 +106,11 @@ export interface Harness {
 }
 
 export const startHarness = async (): Promise<Harness> => {
-    // Models pick their column types from DATABASE_URL when they load, so it is set by the test command.
-    if (process.env.DATABASE_URL?.startsWith('sqlite:') !== true) {
-        throw new Error('Run these tests with DATABASE_URL=sqlite::memory: (pnpm test does).');
-    }
-
-    await connectDatabase();
+    // One app for the whole file: the tests share the user, the team and the conversations they make.
+    const app = await createTestApp({
+        createApp: () => createApp(),
+        schema: process.env.DATABASE_SCHEMA
+    });
 
     const user = await User.create({
         email: `${generateEntityId()}@example.test`,
@@ -133,7 +144,7 @@ export const startHarness = async (): Promise<Harness> => {
 
             return frames;
         },
-        close: () => disconnectDatabase()
+        close: () => app.close()
     };
 
     teamService.roleOf = async () => harness.role;

@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { SlicePlaneNormalAxis } from '@/modules/fractal/contracts/scene';
 import type { SlicePlaneStageConfig } from '@/modules/canvas/store/canvas-pipeline';
 
-type FieldChangeHandler = (fieldKey: string, value: string | number | boolean) => void;
+type FieldChangeHandler = (value: string | number | boolean) => void;
 
 const syncNumericDraft = (draft: string, value: number): string => (
     parseNumericInput(draft) === value ? draft : String(value)
@@ -51,7 +51,7 @@ const useSlicePlane = (stageId: string, trajectoryId?: string) => {
         });
     }, [normal.x, normal.y, normal.z]);
 
-    const handleDistanceChange: FieldChangeHandler = (_fieldKey, value) => {
+    const handleDistanceChange: FieldChangeHandler = (value) => {
         const nextValue = resolveNumericInputDraft(String(value));
         if (nextValue === null) return;
 
@@ -63,7 +63,7 @@ const useSlicePlane = (stageId: string, trajectoryId?: string) => {
     };
 
     const handleNormalChange = (axis: SlicePlaneNormalAxis): FieldChangeHandler => {
-        return (_fieldKey, value) => {
+        return (value) => {
             const nextValue = resolveNumericInputDraft(String(value));
             if (nextValue === null) return;
 
@@ -90,10 +90,10 @@ const useSlicePlane = (stageId: string, trajectoryId?: string) => {
         visualizePlane: config?.visualizePlane ?? false,
         handleDistanceChange,
         handleNormalChange,
-        handleReverseOrientationChange: ((_fieldKey, value) => {
+        handleReverseOrientationChange: ((value) => {
             patch({ reverseOrientation: Boolean(value) });
         }) satisfies FieldChangeHandler,
-        handleVisualizePlaneChange: ((_fieldKey, value) => {
+        handleVisualizePlaneChange: ((value) => {
             patch({ visualizePlane: Boolean(value) });
         }) satisfies FieldChangeHandler
     };

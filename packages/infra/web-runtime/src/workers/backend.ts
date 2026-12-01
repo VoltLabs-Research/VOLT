@@ -16,7 +16,7 @@ import { ownBytes } from '../platform/bytes';
 import { deliverToParentPort, enterThread } from '../platform/worker-threads';
 import { existsSync, mkdirSync, writeFileSync } from '../platform/fs';
 import path from 'path';
-import { homedir, tmpdir } from '../platform/os';
+import { homedir, setMachineMemory, tmpdir } from '../platform/os';
 import type { BackendBootMessage, BackendWorkerMessage, ParentToChildMessage } from './protocol';
 
 // Defined by scripts/build.mjs for each bundle.
@@ -88,6 +88,7 @@ const attachToParent = ({ serialization }: NonNullable<BackendBootMessage['child
 };
 
 const boot = async (message: BackendBootMessage): Promise<void> => {
+    setMachineMemory(message.machineMemory);
     Object.assign(browserProcess.env, message.env);
     browserProcess.env.PATH ??= DEFAULT_PATH;
     browserProcess.argv = ['/usr/local/bin/node', message.script ?? VOLT_PROGRAM_PATH, ...message.argv];

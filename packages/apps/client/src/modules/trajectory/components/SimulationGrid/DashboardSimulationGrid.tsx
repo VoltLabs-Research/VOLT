@@ -36,9 +36,7 @@ const DashboardSimulationGrid = () => {
     const {
         breadcrumbs,
         canManageFolders,
-        context,
         currentFolderId,
-        fetchData,
         fileInputRef,
         getMenuOptions,
         handleCreate,
@@ -48,10 +46,9 @@ const DashboardSimulationGrid = () => {
         isUploading,
         navigateToFolder,
         openFolder,
-        queryKey,
+        rows,
         renameFolder,
-        dragAndDrop,
-        socketInvalidation
+        dragAndDrop
     } = listing;
     const simulationDragAndDrop = useMemo(() => dragAndDrop ? ({
         ...dragAndDrop,
@@ -150,12 +147,11 @@ const DashboardSimulationGrid = () => {
                 hidden
                 onChange={handlePickerChange}
             />
-            <DocumentListing<TrajectoryListingRow, { folderId: string | null }>
+            <DocumentListing<TrajectoryListingRow>
+                name='trajectories-grid'
+                rows={rows}
                 title='Trajectories'
-                queryKey={queryKey}
                 view='grid'
-                fetchData={fetchData}
-                context={context}
                 renderGridItem={renderGridItem}
                 gridLeadingContent={folderDraftId !== null ? (
                     <SimulationFolderDraftCard
@@ -183,7 +179,6 @@ const DashboardSimulationGrid = () => {
                 emptyButtonText={emptyState.buttonText}
                 emptyButtonIsLoading={emptyState.buttonIsLoading}
                 onEmptyButtonClick={emptyState.onButtonClick}
-                socketInvalidation={socketInvalidation}
             />
             <FolderedListingModals resource={trajectoriesListingResource} listing={listing} />
         </>

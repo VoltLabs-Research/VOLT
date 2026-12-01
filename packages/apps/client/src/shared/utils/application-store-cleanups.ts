@@ -10,7 +10,7 @@ import { useEditorStore } from '@/modules/canvas/store/editor';
 import { usePluginBuilderStore } from '@/modules/plugin/store/plugin/use-plugin-builder-store';
 import { usePluginDebugStore } from '@/modules/plugin/store/plugin/use-plugin-debug-store';
 import { useScreenshotStore } from '@/modules/canvas/store/use-screenshot-store';
-import queryClient from '@/shared/query/query-client';
+import { clearData } from '@pollium/readable-react/query/data';
 
 type StoreResetter = () => void;
 
@@ -51,11 +51,7 @@ export const ensureApplicationStoreCleanupsRegistered = (): void => {
 
     allStoreResetters.forEach(registerStoreCleanup);
 
-    registerErrorRecoveryCleanup(() => {
-        queryClient.clear();
-    });
-
-    registerManualAppCleanup(() => {
-        queryClient.clear();
-    });
+    // Recovering from a crash, or a reset, starts every answer over.
+    registerErrorRecoveryCleanup(clearData);
+    registerManualAppCleanup(clearData);
 };

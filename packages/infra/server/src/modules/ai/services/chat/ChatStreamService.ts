@@ -12,9 +12,9 @@ import teamService from '@modules/team/services/TeamService';
 import { AIMessageRole } from '@volt/contracts/modules/ai/domain';
 import type { ChatUIMessageChunk } from '@volt/contracts/modules/ai/chat';
 import type { ChatTurnPayload } from '@volt/contracts/modules/ai/socket';
-import ApplicationError from '@shared/errors/ApplicationError';
-import { ErrorCodes } from '@core/constants/error-codes';
-import { TeamAccess, TeamArea, canAccessTeamArea, type TeamRole } from '@volt/contracts/modules/team/access';
+import { RbacErrors } from '@volt/contracts/modules/team/errors';
+import { AIErrors } from '@volt/contracts/modules/ai/errors';
+import { TeamAccess, TeamArea, canAccessTeamArea, requiredTeamRole, type TeamRole } from '@volt/contracts/modules/team/access';
 
 const APPROVED = 'The user just approved the card on screen, so the tool behind it has run and its result is the last thing in this conversation. Say what it means in a sentence or two and carry on with the work; never end the turn without saying anything.';
 
@@ -48,7 +48,7 @@ class ChatStreamService {
         const conversation = await conversationService.ownedBy(userId, payload.conversationId);
         const role = await this.roleOf(conversation);
         if (!role || !canAccessTeamArea(role, TeamArea.AIConversation, TeamAccess.Write)) {
-            throw ApplicationError.forbidden(ErrorCodes.RBAC_INSUFFICIENT_PERMISSIONS, 'Talking to Volt AI needs the Member role or higher');
+            throw RbacErrors.InsufficientPermissions(requiredTeamRole(TeamArea.AIConversation, TeamAccess.Write));
         }
 
         const choice = payload.model ?? (conversation.provider !== null && conversation.model !== null
@@ -60,7 +60,7 @@ class ChatStreamService {
         const resolved = await modelResolver.resolve(conversation.teamId, choice?.provider, choice?.model);
 
         if (this.#turns.has(conversation.id)) {
-            throw ApplicationError.conflict(ErrorCodes.AI_TURN_IN_PROGRESS, 'Volt AI is still answering in this conversation');
+            throw AIErrors.TurnInProgress();
         }
 
         const turn: LiveTurn = {

@@ -1,4 +1,3 @@
-import { ErrorCodes } from '@core/constants/error-codes';
 
 import Trajectory from '@modules/trajectory/models/Trajectory';
 import TrajectoryUploadSession from '@modules/trajectory/models/TrajectoryUploadSession';
@@ -29,8 +28,7 @@ import {
     signUploadFiles
 } from '@modules/trajectory/services/trajectory/trajectory-upload-plan';
 
-import ApplicationError from '@shared/errors/ApplicationError';
-import eventBus from '@shared/events/PostgresEventBus';
+import { eventBus } from '@pollium/readable/events/EventBus';
 import logger from '@shared/logger';
 import { TrajectoryStatus } from '@shared/contracts/types/Trajectory';
 
@@ -41,6 +39,8 @@ import type {
 } from '@modules/trajectory/services/TrajectoryServiceTypes';
 import path from 'node:path';
 import { TEAM_CLUSTER_OBJECT_STORE_BUCKET } from '@voltstack/daemon-cluster-client';
+import { ValidationError } from '@pollium/readable/app/errors';
+import { TrajectoryErrors, TrajectoryUploadSessionErrors } from '@volt/contracts/modules/trajectory/errors';
 
 class TrajectoryUploadSessionService {
     async create(input: CreateTrajectoryUploadSessionInput): Promise<CreateTrajectoryUploadSessionOutput> {
@@ -48,20 +48,14 @@ class TrajectoryUploadSessionService {
 
         const oversized = files.find((file) => file.size > MAX_UPLOAD_FILE_SIZE);
         if (oversized) {
-            throw ApplicationError.badRequest(
-                ErrorCodes.VALIDATION_INVALID_INPUT,
-                `Uploaded file "${oversized.name}" declares a size of ${oversized.size} bytes; it must not exceed ${MAX_UPLOAD_FILE_SIZE} bytes`
-            );
+            throw new ValidationError({ files: `At most ${MAX_UPLOAD_FILE_SIZE} bytes per file` });
         }
 
         const uploadableFiles = selectUploadableFiles(files);
         const name = resolveTrajectoryName(input.name, uploadableFiles.map(({ file }) => file));
 
         if (!name || uploadableFiles.length === 0) {
-            throw ApplicationError.badRequest(
-                ErrorCodes.VALIDATION_INVALID_INPUT,
-                'At least one uploaded trajectory file with content is required'
-            );
+            throw new ValidationError({ files: 'No trajectory file to upload' });
         }
 
         if (uploadableFiles.length < files.length) {
@@ -77,7 +71,7 @@ class TrajectoryUploadSessionService {
                 kind: CatalogFolderKind.Trajectory
             });
             if (!folder) {
-                throw ApplicationError.notFound(ErrorCodes.RESOURCE_NOT_FOUND, 'Target trajectory folder not found');
+                throw TrajectoryErrors.FolderNotFound();
             }
         }
 
@@ -118,7 +112,7 @@ class TrajectoryUploadSessionService {
             expiresAt
         }).save();
 
-        await eventBus.emit('trajectory.created', {
+        eventBus.emit('trajectory.created', {
             trajectoryId: trajectory.id,
             trajectoryName: name,
             teamId,
@@ -179,7 +173,7 @@ class TrajectoryUploadSessionService {
                 status: TrajectoryUploadSessionStatus.Committed
             }).save();
 
-            await eventBus.emit('trajectory.updated', {
+            eventBus.emit('trajectory.updated', {
                 trajectoryId,
                 teamId: input.teamId,
                 updates: {
@@ -195,17 +189,11 @@ class TrajectoryUploadSessionService {
             await discardFailedCommit(session.id, trajectoryId, input);
 
             if (isUnreadableStagedObjectError(error)) {
-                throw ApplicationError.unprocessableEntity(
-                    ErrorCodes.TRAJECTORY_CREATION_STAGED_OBJECT_UNREADABLE,
-                    'The upload reached the storage cluster but one of its files could not be read back for ingestion. This is a problem on our side, not with the file — retry the upload, and if it keeps failing the cluster logs carry the reason.'
-                );
+                throw TrajectoryErrors.CreationStagedObjectUnreadable();
             }
 
             if (isNoValidFramesError(error)) {
-                throw ApplicationError.unprocessableEntity(
-                    ErrorCodes.TRAJECTORY_CREATION_NO_VALID_FILES,
-                    'None of the uploaded files contain readable trajectory frames. Upload a supported trajectory dump (e.g. a LAMMPS dump, XYZ, or a ZIP of frames).'
-                );
+                throw TrajectoryErrors.CreationNoValidFiles();
             }
 
             throw error;
@@ -216,10 +204,7 @@ class TrajectoryUploadSessionService {
         const session = await this.#requireOwnedSession(input);
 
         if (session.status === TrajectoryUploadSessionStatus.Committed) {
-            throw ApplicationError.conflict(
-                ErrorCodes.TRAJECTORY_UPLOAD_SESSION_ALREADY_COMMITTED,
-                'Committed upload sessions cannot be cancelled'
-            );
+            throw TrajectoryUploadSessionErrors.AlreadyCommitted();
         }
 
         const ownerClusterId = session.ownerClusterId;
@@ -241,13 +226,10 @@ class TrajectoryUploadSessionService {
     async #requireOwnedSession(input: TrajectoryUploadSessionRequest): Promise<TrajectoryUploadSession> {
         const session = await TrajectoryUploadSession.findOneBy({ id: input.uploadSessionId });
         if (!session) {
-            throw ApplicationError.notFound(ErrorCodes.TRAJECTORY_UPLOAD_SESSION_NOT_FOUND, 'Upload session not found');
+            throw TrajectoryUploadSessionErrors.NotFound();
         }
         if (session.team !== input.teamId || session.user !== input.userId) {
-            throw ApplicationError.forbidden(
-                ErrorCodes.TRAJECTORY_UPLOAD_SESSION_FORBIDDEN,
-                'Upload session does not belong to this user and team'
-            );
+            throw TrajectoryUploadSessionErrors.Forbidden();
         }
 
         return session;
@@ -255,16 +237,13 @@ class TrajectoryUploadSessionService {
 
     #assertCommittable(session: TrajectoryUploadSession): void {
         if (session.status !== TrajectoryUploadSessionStatus.Pending) {
-            throw ApplicationError.conflict(ErrorCodes.TRAJECTORY_UPLOAD_SESSION_NOT_PENDING, 'Upload session is not pending');
+            throw TrajectoryUploadSessionErrors.NotPending();
         }
         if (session.expiresAt.getTime() <= Date.now()) {
-            throw ApplicationError.badRequest(ErrorCodes.TRAJECTORY_UPLOAD_SESSION_EXPIRED, 'Upload session has expired');
+            throw TrajectoryUploadSessionErrors.Expired();
         }
         if (session.resourceKind !== 'trajectory') {
-            throw ApplicationError.badRequest(
-                ErrorCodes.TRAJECTORY_UPLOAD_SESSION_UNSUPPORTED_RESOURCE,
-                'Upload session is not a trajectory upload'
-            );
+            throw TrajectoryUploadSessionErrors.UnsupportedResource();
         }
     }
 }

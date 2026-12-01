@@ -11,7 +11,10 @@ export const BIG_INTEGER_COLUMN_TYPE: ColumnType = dialect === 'sqlite' ? 'integ
 
 export const AUTO_INCREMENT_COLUMN_TYPE: 'integer' | 'bigint' = dialect === 'sqlite' ? 'integer' : 'bigint';
 
-export const jsonColumnDefault = (literal: string): (() => string) =>
+// On Postgres the default is the value itself. TypeORM 1.x compares a jsonb default as JSON when it
+// is a value, but compares a function's SQL ('{}'::jsonb) with the stored default after stripping
+// its cast ('{}'), so a function default never matched and was set again on every boot.
+export const jsonColumnDefault = (literal: string): (() => string) | object =>
     dialect === 'sqlite'
         ? () => `'${literal}'`
-        : () => `'${literal}'::jsonb`;
+        : JSON.parse(literal) as object;

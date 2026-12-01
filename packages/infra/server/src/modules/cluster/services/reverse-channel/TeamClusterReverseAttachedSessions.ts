@@ -1,45 +1,41 @@
 import {
-    clearPendingTimeout,
-    unwrapEnvelopeBuffer
+    bufferOf,
+    sendToDaemon,
+    type TeamClusterDaemonCommandResult
 } from '@modules/cluster/services/reverse-channel/reverse-channel-protocol';
 import {
-    encodeStreamChunk,
     REVERSE_CHANNEL,
+    type TeamClusterDaemonCommandRequest,
     type TeamClusterDaemonSessionAttachPayload,
     type TeamClusterDaemonSessionAttachResult,
     type TeamClusterDaemonSessionDataPayload,
-    type TeamClusterDaemonSessionEndPayload,
-    type TeamClusterDaemonSocketResponsePayload
+    type TeamClusterDaemonSessionEndPayload
 } from '@voltstack/daemon-cluster-client';
-import {
-    SESSION_ATTACH_TIMEOUT_MS,
-    type PendingWebSocketEntry
-} from '@modules/cluster/services/reverse-channel/reverse-channel-pending';
+import type { PendingWebSocketEntry } from '@modules/cluster/services/reverse-channel/reverse-channel-pending';
 import type ReverseChannelPendingEntries from '@modules/cluster/services/reverse-channel/reverse-channel-pending';
 import { TeamClusterReverseWebSocketStream } from '@modules/cluster/services/reverse-channel/TeamClusterReverseWebSocket';
-import type { TeamClusterDaemonMessage } from '@modules/cluster/socket/TeamClusterSocketProtocol';
+import type { DaemonConnection } from '@modules/cluster/services/team-cluster/TeamClusterDaemonConnectionRegistry';
 import { randomUUID } from 'node:crypto';
-
-type AttachedSessionEntry = PendingWebSocketEntry;
+import { UpstreamError } from '@shared/errors/upstream-error';
+import { TeamClusterErrors } from '@volt/contracts/modules/cluster/errors';
 
 interface TeamClusterReverseAttachedSessionsOptions {
     pending: ReverseChannelPendingEntries;
-    requireSocketId: (teamClusterId: string) => Promise<string>;
-    emitToDaemon: (socketId: string, payload: TeamClusterDaemonMessage) => void;
-    emitCommand: (socketId: string, requestId: string, command: string, payload: unknown) => void;
+    requireConnection: (teamClusterId: string) => Promise<DaemonConnection>;
+    askDaemon: (connection: DaemonConnection, request: TeamClusterDaemonCommandRequest) => Promise<TeamClusterDaemonCommandResult>;
 }
+
+const SESSION_ATTACH_COMMAND = 'session.attach';
 
 export default class TeamClusterReverseAttachedSessions {
     readonly #pending: ReverseChannelPendingEntries;
-    readonly #requireSocketId: TeamClusterReverseAttachedSessionsOptions['requireSocketId'];
-    readonly #emitToDaemon: TeamClusterReverseAttachedSessionsOptions['emitToDaemon'];
-    readonly #emitCommand: TeamClusterReverseAttachedSessionsOptions['emitCommand'];
+    readonly #requireConnection: TeamClusterReverseAttachedSessionsOptions['requireConnection'];
+    readonly #askDaemon: TeamClusterReverseAttachedSessionsOptions['askDaemon'];
 
     constructor(options: TeamClusterReverseAttachedSessionsOptions) {
         this.#pending = options.pending;
-        this.#requireSocketId = options.requireSocketId;
-        this.#emitToDaemon = options.emitToDaemon;
-        this.#emitCommand = options.emitCommand;
+        this.#requireConnection = options.requireConnection;
+        this.#askDaemon = options.askDaemon;
     }
 
     async attachWebSocket(
@@ -47,59 +43,50 @@ export default class TeamClusterReverseAttachedSessions {
         targetUrl: string,
         protocols?: string[]
     ): Promise<TeamClusterReverseWebSocketStream> {
-        const socketId = await this.#requireSocketId(teamClusterId);
+        const connection = await this.#requireConnection(teamClusterId);
         const sessionId = randomUUID();
         const stream = new TeamClusterReverseWebSocketStream((message) => {
-            this.#emitInput(socketId, sessionId, message.data, message.isBinary);
+            sendToDaemon(connection, {
+                type: 'session-input',
+                sessionId,
+                chunk: message.data,
+                isBinary: message.isBinary
+            });
         }, () => {
             this.detach(sessionId);
         });
 
-        return this.#pending.create({
-            correlationId: sessionId,
-            entryType: 'websocket',
-            timeoutMs: SESSION_ATTACH_TIMEOUT_MS,
-            timeoutMessage: 'Timed out waiting for daemon websocket attachment',
-            createEntry: (resolve, reject, timeout) => ({
-                type: 'websocket',
-                socketId,
-                timeout,
-                stream,
-                resolve,
-                reject
-            }),
-            emitMessage: () => {
-                this.#emitAttach(socketId, sessionId, {
-                    sessionId,
-                    kind: REVERSE_CHANNEL.SessionKind.WebSocket,
-                    targetUrl,
-                    ...(protocols?.length ? { protocols } : {})
-                });
+        // Held before the daemon is asked: its first data may arrive before its answer.
+        this.#pending.set(sessionId, {
+ type: 'websocket', connection, timeout: null, stream 
+});
+
+        const attach: TeamClusterDaemonSessionAttachPayload = {
+            sessionId,
+            kind: REVERSE_CHANNEL.SessionKind.WebSocket,
+            targetUrl,
+            ...(protocols?.length ? { protocols } : {})
+        };
+
+        try {
+            const { answer } = await this.#askDaemon(connection, {
+                command: SESSION_ATTACH_COMMAND,
+                responseType: REVERSE_CHANNEL.ResponseType.Json,
+                payload: attach
+            });
+            if (!answer.ok) {
+                throw new UpstreamError(TeamClusterErrors.DaemonRequestFailed(answer.error), answer.status);
             }
-        });
-    }
 
-    handleAttachResponse(payload: TeamClusterDaemonSocketResponsePayload, entry: AttachedSessionEntry): void {
-        if (!entry.timeout) {
-            return;
+            const attachResult = answer.data as TeamClusterDaemonSessionAttachResult | undefined;
+            stream.protocol = attachResult?.selectedProtocol;
+            this.#pending.touch(sessionId);
+            return stream;
+        } catch (error: unknown) {
+            this.#pending.delete(sessionId);
+            stream.destroy();
+            throw error;
         }
-
-        if (!payload.ok) {
-            this.#pending.reject(
-                payload.requestId,
-                entry,
-                new Error(payload.message || 'Daemon session attach failed')
-            );
-            return;
-        }
-
-        clearPendingTimeout(entry.timeout);
-        entry.timeout = null;
-        this.#pending.touch(payload.requestId);
-
-        const attachResult = payload.data?.data as TeamClusterDaemonSessionAttachResult | undefined;
-        entry.stream.protocol = attachResult?.selectedProtocol;
-        entry.resolve(entry.stream);
     }
 
     handleData(payload: TeamClusterDaemonSessionDataPayload): void {
@@ -109,10 +96,8 @@ export default class TeamClusterReverseAttachedSessions {
         }
 
         this.#pending.touch(payload.sessionId);
-        const chunk = unwrapEnvelopeBuffer(payload.chunk);
-
         entry.stream.emitData({
-            data: chunk,
+            data: bufferOf(payload.chunk),
             isBinary: payload.isBinary
         });
     }
@@ -123,19 +108,8 @@ export default class TeamClusterReverseAttachedSessions {
             return;
         }
 
-        const error = payload.error ? new Error(payload.error) : undefined;
-
-        if (entry.timeout) {
-            this.#pending.reject(
-                payload.sessionId,
-                entry,
-                error || new Error(payload.message || `Daemon ${entry.type} session ended before attachment completed`)
-            );
-            return;
-        }
-
-        if (error) {
-            entry.stream.emitError(error);
+        if (payload.error) {
+            entry.stream.emitError(new Error(payload.error));
         } else {
             entry.stream.emitEnd({
                 code: payload.code,
@@ -152,28 +126,15 @@ export default class TeamClusterReverseAttachedSessions {
             return;
         }
 
-        this.#emitToDaemon(entry.socketId, {
+        sendToDaemon(entry.connection, {
             type: 'session-detach',
             sessionId
         });
         this.#pending.delete(sessionId);
     }
 
-    #entryFor(sessionId: string): AttachedSessionEntry | null {
+    #entryFor(sessionId: string): PendingWebSocketEntry | null {
         const entry = this.#pending.get(sessionId);
         return entry?.type === 'websocket' ? entry : null;
-    }
-
-    #emitAttach(socketId: string, sessionId: string, payload: TeamClusterDaemonSessionAttachPayload): void {
-        this.#emitCommand(socketId, sessionId, 'session.attach', payload);
-    }
-
-    #emitInput(socketId: string, sessionId: string, chunk: Buffer, isBinary: boolean): void {
-        this.#emitToDaemon(socketId, {
-            type: 'session-input',
-            sessionId,
-            chunk: encodeStreamChunk(chunk),
-            isBinary
-        });
     }
 }

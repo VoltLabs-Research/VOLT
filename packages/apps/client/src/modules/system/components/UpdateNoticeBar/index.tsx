@@ -5,8 +5,8 @@ import type { LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { runAction } from '@/shared/ui/actions/run-action';
 import { readStoredString, writeStoredString } from '@/shared/utils/local-storage';
-import { applySystemUpdate } from '@/modules/system/hooks/queries';
-import { useDesktopUpdate, useServerUpdate } from '@/modules/system/hooks/use-update-status';
+import { startServerUpdate, useDesktopUpdate, useServerUpdate } from '@/modules/system/hooks/use-update-status';
+import { systemCopy } from '@/modules/system/i18n/errors';
 import type { SystemUpdateStatus } from '@volt/contracts/modules/system/domain';
 
 const DISMISSED_KEY = 'volt:update-notice:dismissed';
@@ -102,7 +102,8 @@ const applyServerUpdate = async (status: SystemUpdateStatus): Promise<void> => {
             description: 'This server restarts on the new release, and so do the clusters installed on other machines. Running jobs stop. It takes a few minutes; the page reloads when it is back.',
             confirmText: 'Update now'
         },
-        action: applySystemUpdate
+        action: startServerUpdate,
+        copy: systemCopy
     });
 };
 

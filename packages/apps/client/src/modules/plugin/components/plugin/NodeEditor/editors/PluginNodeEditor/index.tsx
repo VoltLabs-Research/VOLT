@@ -11,13 +11,13 @@ import {
 import useDebugTrajectorySelector from '@/modules/plugin/hooks/plugin/use-debug-trajectory-selector';
 import useNodeReferenceAutocomplete from '@/modules/plugin/hooks/plugin/use-node-reference-autocomplete';
 import usePluginSelectors, { toPluginSelectOption } from '@/modules/plugin/hooks/plugin/use-plugin-selectors';
-import { usePluginTeamClustersQuery } from '@/modules/plugin/hooks/plugin/queries';
+import { useTeamClusters } from '@/modules/cluster/hooks/team-cluster/queries';
 import { usePluginExecutionClusterOptions } from '@/modules/plugin/hooks/plugin/use-plugin-execution-cluster-options';
 import { usePluginBuilderStore } from '@/modules/plugin/store/plugin/use-plugin-builder-store';
 import { getUserConfigurableArguments } from '@/modules/plugin/utils/plugin/argument-values';
 import { useSelectedTeamId } from '@/modules/team/hooks/team/use-selected-team';
 import FormSection from '@/shared/ui/components/FormSection';
-import FormFieldRHF from '@/shared/ui/components/FormFieldRHF';
+import FormField from '@/shared/ui/components/FormField';
 import type { SelectOption } from '@/modules/plugin/contracts/select-option';
 import { normalizeSelectedTimesteps } from '@/modules/canvas/utils/selected-timestep-analysis';
 import { resolvePluginExecutionClusterId } from '@/modules/plugin/utils/plugin-team-clusters';
@@ -51,17 +51,11 @@ const PluginNodeEditor = ({ node }: EditorProps) => {
     const nodeReferenceOptions = useNodeReferenceAutocomplete(node.id);
     const { frames } = useDebugTrajectorySelector();
     const { publishedPlugins, publishedPluginsById, getPluginArguments } = usePluginSelectors();
-    const { data: teamClustersResponse } = usePluginTeamClustersQuery({
-        teamId: selectedTeamId ?? '',
-        page: 1,
-        limit: 100
-    }, {
-        enabled: Boolean(selectedTeamId)
-    });
+    const { data: teamClustersResponse } = useTeamClusters(selectedTeamId);
     const {
         executionTeamClusters,
         teamClusterOptions
-    } = usePluginExecutionClusterOptions(teamClustersResponse?.data);
+    } = usePluginExecutionClusterOptions(teamClustersResponse?.items);
 
     const pluginNodeData: IPluginNodeData = node.data.pluginNode ?? {};
     const executionMode = pluginNodeData.executionMode ?? PluginNodeExecutionMode.MANUAL;
@@ -89,7 +83,7 @@ const PluginNodeEditor = ({ node }: EditorProps) => {
     const referencedPluginIds = resolveReferencedPluginIds(selectedArgumentCandidate, selectablePlugins);
 
     const selectedTeamClusterId = resolvePluginExecutionClusterId(
-        pluginNodeData.selectedTeamClusterId ?? selectedPlugin?.teamCluster,
+        pluginNodeData.selectedTeamClusterId,
         executionTeamClusters
     );
     const normalizedSelectedTimesteps = normalizeSelectedTimesteps(pluginNodeData.selectedTimesteps, availableTimesteps);
@@ -135,14 +129,14 @@ const PluginNodeEditor = ({ node }: EditorProps) => {
     return (
         <>
             <FormSection title='Plugin Reference'>
-                <FormFieldRHF
+                <FormField
                     variant='inline'
                     label='Mode'
                     fieldType='select'
-                    fieldKey={`plugin-node-mode-${node.id}`}
-                    fieldValue={executionMode}
+                    name={`plugin-node-mode-${node.id}`}
+                    value={executionMode}
                     options={EXECUTION_MODE_OPTIONS}
-                    onFieldChange={(_, value) => patchPluginNodeData({
+                    onChange={(value) => patchPluginNodeData({
                         executionMode: value === PluginNodeExecutionMode.ARGUMENT_REFERENCE
                             ? PluginNodeExecutionMode.ARGUMENT_REFERENCE
                             : PluginNodeExecutionMode.MANUAL
@@ -151,14 +145,14 @@ const PluginNodeEditor = ({ node }: EditorProps) => {
 
                 {executionMode === PluginNodeExecutionMode.MANUAL ? (
                     <>
-                        <FormFieldRHF
+                        <FormField
                             variant='inline'
                             label='Published Plugin'
                             fieldType='select'
-                            fieldKey={`plugin-node-plugin-${node.id}`}
-                            fieldValue={selectedPluginId}
+                            name={`plugin-node-plugin-${node.id}`}
+                            value={selectedPluginId}
                             options={pluginOptions}
-                            onFieldChange={(_, value) => patchPluginNodeData({
+                            onChange={(value) => patchPluginNodeData({
                                 pluginId: String(value),
                                 config: {}
                             })}
@@ -171,17 +165,17 @@ const PluginNodeEditor = ({ node }: EditorProps) => {
                     </>
                 ) : (
                     <>
-                        <FormFieldRHF
+                        <FormField
                             variant='inline'
                             label='Argument'
                             fieldType='select'
-                            fieldKey={`plugin-node-argument-${node.id}`}
-                            fieldValue={selectedArgumentReference}
+                            name={`plugin-node-argument-${node.id}`}
+                            value={selectedArgumentReference}
                             options={argumentReferenceCandidates.map((candidate) => ({
                                 value: candidate.argument.argument,
                                 title: candidate.argument.label?.trim() || candidate.argument.argument
                             }))}
-                            onFieldChange={(_, value) => patchPluginNodeData({
+                            onChange={(value) => patchPluginNodeData({
                                 argumentReference: String(value)
                             })}
                         />
@@ -194,14 +188,14 @@ const PluginNodeEditor = ({ node }: EditorProps) => {
                         )}
                     </>
                 )}
-                <FormFieldRHF
+                <FormField
                     variant='inline'
                     label='Output'
                     fieldType='select'
-                    fieldKey={`plugin-node-output-${node.id}`}
-                    fieldValue={outputPathMode}
+                    name={`plugin-node-output-${node.id}`}
+                    value={outputPathMode}
                     options={OUTPUT_PATH_MODE_OPTIONS}
-                    onFieldChange={(_, value) => patchPluginNodeData({
+                    onChange={(value) => patchPluginNodeData({
                         outputPathMode: value === PluginNodeOutputPathMode.PARENT
                             ? PluginNodeOutputPathMode.PARENT
                             : PluginNodeOutputPathMode.ISOLATED

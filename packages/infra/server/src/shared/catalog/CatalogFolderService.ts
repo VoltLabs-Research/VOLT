@@ -1,11 +1,9 @@
-import { ErrorCodes } from '@core/constants/error-codes';
 import CatalogFolder from '@shared/persistence/models/CatalogFolder';
 import { type CatalogFolderKind } from '@shared/catalog/CatalogFolder';
-import ApplicationError from '@shared/errors/ApplicationError';
-import { paginate, readPageRequest, skipFor } from '@shared/persistence/paginate';
-
-import type { PaginatedResult } from '@shared/persistence/persistence';
+import { paginate, type Page } from '@shared/persistence/paginate';
+import type { Paginated } from '@pollium/readable/http/responses';
 import { IsNull } from 'typeorm';
+import { TrajectoryErrors } from '@volt/contracts/modules/trajectory/errors';
 
 interface CatalogFolderView{
     _id: string;
@@ -17,11 +15,13 @@ interface CatalogFolderView{
 
 interface CatalogFolderQuery{
     parentId?: string | null;
-    page?: number;
-    limit?: number;
 }
 
-const DEFAULT_FOLDER_LIMIT = 500;
+// A folder picker shows a team's folders in one page.
+export const CATALOG_FOLDER_PAGE = {
+    defaultLimit: 500,
+    maxLimit: 500
+};
 
 const toCatalogFolderView = (folder: CatalogFolder): CatalogFolderView => ({
     _id: folder.id,
@@ -38,9 +38,7 @@ export default class CatalogFolderService{
         this.#kind = kind;
     }
 
-    async list(teamId: string, query: CatalogFolderQuery = {}): Promise<PaginatedResult<CatalogFolderView>>{
-        const pageRequest = readPageRequest(query.page, query.limit, { defaultLimit: DEFAULT_FOLDER_LIMIT });
-
+    async list(teamId: string, query: CatalogFolderQuery, page: Page): Promise<Paginated<CatalogFolderView>>{
         const [folders, total] = await CatalogFolder.findAndCount({
             where: {
                 team: teamId,
@@ -48,11 +46,11 @@ export default class CatalogFolderService{
                 parent: query.parentId ?? IsNull()
             },
             order: { createdAt: 'DESC' },
-            skip: skipFor(pageRequest),
-            take: pageRequest.limit
+            skip: page.offset,
+            take: page.limit
         });
 
-        return paginate([folders.map(toCatalogFolderView), total], pageRequest);
+        return paginate([folders.map(toCatalogFolderView), total], page);
     }
 
     async require(teamId: string, folderId: string, message = 'Folder not found'): Promise<CatalogFolder>{
@@ -61,7 +59,7 @@ export default class CatalogFolderService{
             team: teamId,
             kind: this.#kind
         });
-        if(!folder) throw ApplicationError.notFound(ErrorCodes.RESOURCE_NOT_FOUND, message);
+        if(!folder) throw TrajectoryErrors.FolderNotFound();
         return folder;
     }
 

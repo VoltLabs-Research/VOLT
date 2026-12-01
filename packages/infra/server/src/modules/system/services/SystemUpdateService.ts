@@ -5,8 +5,7 @@ import User from '@modules/auth/models/User';
 import clusterUpdateService from '@modules/cluster/services/updates/ClusterUpdateService';
 import releaseCheckService from '@modules/system/services/ReleaseCheckService';
 import { getServerVersion } from '@core/config/server-version';
-import ApplicationError from '@shared/errors/ApplicationError';
-import { ErrorCodes } from '@core/constants/error-codes';
+import { SystemErrors } from '@volt/contracts/modules/system/errors';
 import logger from '@shared/logger';
 import { isNewerVersion } from '@volt/contracts/modules/system/releases';
 import type { SystemUpdateStatus } from '@volt/contracts/modules/system/domain';
@@ -90,18 +89,19 @@ class SystemUpdateService{
 
     async apply(userId: string): Promise<SystemUpdateStatus>{
         if(!await this.#isServerOwner(userId)){
-            throw ApplicationError.forbidden(ErrorCodes.SYSTEM_UPDATE_FORBIDDEN, 'Only the account that deployed this server can update it.');
+            throw SystemErrors.UpdateForbidden();
         }
 
         const host = hostDeployment();
         if(!host){
-            throw ApplicationError.conflict(ErrorCodes.SYSTEM_UPDATE_UNAVAILABLE, 'This server was not deployed with deploy.sh, so it cannot update itself. Update it the way it was deployed.');
+            // It was not deployed with deploy.sh, so it updates the way it was deployed.
+            throw SystemErrors.UpdateUnavailable('not-deployed');
         }
 
         const status = await this.status(userId);
         if(status.applying) return status;
         if(!status.updateAvailable || !status.latest){
-            throw ApplicationError.conflict(ErrorCodes.SYSTEM_UPDATE_UNAVAILABLE, 'This server already runs the latest release.');
+            throw SystemErrors.UpdateUnavailable('up-to-date');
         }
 
         const version = status.latest.version;
@@ -115,7 +115,7 @@ class SystemUpdateService{
             this.#run = null;
             this.#error = `The update could not start: ${describe(error)}`;
             logger.error(`[updates] ${this.#error}`);
-            throw ApplicationError.internalServerError(this.#error);
+            throw new Error(this.#error, { cause: error });
         }
 
         logger.info(`[updates] updating this server from ${status.currentVersion} to ${version} (container ${this.#run.containerName})`);

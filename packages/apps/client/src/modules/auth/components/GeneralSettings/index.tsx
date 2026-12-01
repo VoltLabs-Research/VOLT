@@ -1,6 +1,4 @@
 import { useCurrentUser } from '@/modules/auth/hooks/use-current-user';
-import { useDeleteMeMutation, useUpdateMeMutation } from '@/modules/auth/hooks/queries';
-import { useAuthStore } from '@/modules/auth/store/use-auth-store';
 import { useSingleTenant } from '@/modules/system/hooks/use-single-tenant';
 import { runAction } from '@/shared/ui/actions/run-action';
 import AvatarUpload from '@/modules/auth/components/AvatarUpload';
@@ -13,9 +11,12 @@ import SettingsRow from '@/modules/auth/components/SettingsRow';
 import { createPromiseToastOptions } from '@/shared/ui/utils/toast-options';
 import { Monitor, Moon, Sun, Trash2 } from 'lucide-react';
 import { getInitialsFromUser, resolveAvatarUrl } from '@/shared/utils/user';
+import { buildFileFormData } from '@/shared/utils/file';
+import { authRoutes } from '@volt/contracts/modules/auth/routes';
+import { useMutation } from '@pollium/readable-react/query/useMutation';
+import { session } from '@pollium/readable-react/session/session';
 import { useMemo, useState } from 'react';
 import type { Key } from 'react';
-import type { ProfileForm as ProfileFormType } from '@/modules/auth/components/ProfileForm/validation-schema';
 
 const AVATAR_TOAST_OPTIONS = createPromiseToastOptions({
     loading: 'Uploading avatar...',
@@ -38,9 +39,8 @@ const DELETE_ACCOUNT_TOAST_OPTIONS = createPromiseToastOptions({
 const GeneralSettings = () => {
     const user = useCurrentUser();
     const singleTenant = useSingleTenant();
-    const signOut = useAuthStore((state) => state.signOut);
-    const updateMe = useUpdateMeMutation();
-    const deleteMe = useDeleteMeMutation();
+    const updateAccount = useMutation(authRoutes.updateMyAccount);
+    const deleteAccount = useMutation(authRoutes.deleteMyAccount);
     const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
     const { preference, setTheme } = useTheme();
 
@@ -54,19 +54,12 @@ const GeneralSettings = () => {
 
         try{
             await runAction({
-                action: () => updateMe.mutateAsync({ avatar: file }),
+                action: () => updateAccount.run({ body: buildFileFormData([{ name: 'avatar', file }]) }),
                 toast: AVATAR_TOAST_OPTIONS
             });
         }finally{
             setIsUploadingAvatar(false);
         }
-    };
-
-    const handleProfileUpdate = async (data: ProfileFormType) => {
-        await updateMe.mutateAsync({
-            fullName: data.fullName,
-            email: data.email
-        });
     };
 
     const profileInitialValues = useMemo(() => ({
@@ -76,7 +69,7 @@ const GeneralSettings = () => {
 
     const handleDeleteAccount = async () => {
         await runAction({
-            action: () => deleteMe.mutateAsync(),
+            action: () => deleteAccount.run(),
             confirm: {
                 title: 'Delete your account?',
                 description: 'This action cannot be undone.',
@@ -84,7 +77,7 @@ const GeneralSettings = () => {
             },
             toast: DELETE_ACCOUNT_TOAST_OPTIONS,
             afterSuccess: () => {
-                signOut();
+                session.end();
             }
         });
     };
@@ -102,9 +95,7 @@ const GeneralSettings = () => {
                         isUploading={isUploadingAvatar}
                         onUpload={handleAvatarUpload} />
                     <div className='rounded-2xl bg-foreground/4 p-5'>
-                        <ProfileForm
-                            initialValues={profileInitialValues}
-                            onUpdate={handleProfileUpdate} />
+                        <ProfileForm initialValues={profileInitialValues} />
                     </div>
                 </div>
             )}

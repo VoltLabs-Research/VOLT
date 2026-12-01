@@ -1,4 +1,5 @@
 import pino from 'pino';
+import { traceId } from '@pollium/readable/app/trace';
 
 const LOG_LEVELS: pino.LevelWithSilent[] = ['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'];
 
@@ -29,6 +30,11 @@ const logger = pino(
         timestamp: pino.stdTimeFunctions.isoTime,
         formatters: {
             bindings: () => ({}),
+        },
+        // Every line logged while a request runs names the request, as Readable's own lines do.
+        mixin: () => {
+            const id = traceId();
+            return id === undefined ? {} : { traceId: id };
         },
     },
     isProd

@@ -1,5 +1,5 @@
 import { Button } from '@heroui/react';
-import FormFieldRHF from '@/shared/ui/components/FormFieldRHF';
+import FormField from '@/shared/ui/components/FormField';
 import { X } from 'lucide-react';
 import { useState } from 'react';
 import type { KeyboardEvent } from 'react';
@@ -47,18 +47,18 @@ const IntegrationModelList = ({
                 Models
             </p>
             <div className='flex flex-row items-end gap-2 [&>*:nth-child(-n+2)]:flex-1 [&>*:nth-child(-n+2)]:min-w-0'>
-                <FormFieldRHF
+                <FormField
                     label='Model ID'
                     placeholder='Model ID (e.g. gpt-4o)'
                     value={newModelId}
-                    onChange={(event) => setNewModelId(event.target.value)}
+                    onChange={(value) => setNewModelId(value)}
                     inputProps={{ onKeyDown: handleKeyDown }}
                 />
-                <FormFieldRHF
+                <FormField
                     label='Display name'
                     placeholder='Display name'
                     value={newModelName}
-                    onChange={(event) => setNewModelName(event.target.value)}
+                    onChange={(value) => setNewModelName(value)}
                     inputProps={{ onKeyDown: handleKeyDown }}
                 />
                 <Button

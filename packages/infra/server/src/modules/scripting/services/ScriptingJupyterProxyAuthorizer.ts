@@ -1,4 +1,3 @@
-import { ErrorCodes } from '@core/constants/error-codes';
 import ScriptingNotebook from '@modules/scripting/models/ScriptingNotebook';
 import { ScriptingJupyterAccessTokenService } from '@modules/scripting/services/ScriptingJupyterAccessTokenService';
 import {
@@ -8,10 +7,12 @@ import {
     PROXY_URL_ORIGIN
 } from '@modules/scripting/services/ScriptingJupyterProxySupport';
 import { requireTeamMembership } from '@modules/team/services/team/team-membership-guard';
-import ApplicationError from '@shared/errors/ApplicationError';
 import logger from '@shared/logger';
 import { parse as parseCookie } from 'cookie';
-import { TeamAccess, TeamArea, canAccessTeamArea } from '@volt/contracts/modules/team/access';
+import { RbacErrors, TeamErrors } from '@volt/contracts/modules/team/errors';
+import { ScriptingErrors } from '@volt/contracts/modules/scripting/errors';
+import { AuthErrors } from '@volt/contracts/modules/auth/errors';
+import { TeamAccess, TeamArea, canAccessTeamArea, requiredTeamRole } from '@volt/contracts/modules/team/access';
 
 export interface AuthorizedProxyContext {
     teamId: string;
@@ -46,7 +47,7 @@ const resolveAuthorizedProxyContext = async (
 
     // Jupyter runs code with the key of whoever launched the kernel, so reaching it is a write.
     if (!canAccessTeamArea(member.role, TeamArea.Scripting, TeamAccess.Write)) {
-        throw ApplicationError.forbidden(ErrorCodes.RBAC_INSUFFICIENT_PERMISSIONS, 'Running notebook code needs the Member role or higher');
+        throw RbacErrors.InsufficientPermissions(requiredTeamRole(TeamArea.Scripting, TeamAccess.Write));
     }
 
     const notebook = await ScriptingNotebook.findOneBy({
@@ -55,7 +56,7 @@ const resolveAuthorizedProxyContext = async (
     });
 
     if (!notebook || !notebook.teamCluster) {
-        throw ApplicationError.notFound(ErrorCodes.RESOURCE_NOT_FOUND, 'Notebook runtime not found');
+        throw ScriptingErrors.RuntimeNotFound();
     }
 
     return {
@@ -73,21 +74,21 @@ class ScriptingJupyterProxyAuthorizer {
     async authorize(requestUrl: string, cookieHeader: string | undefined): Promise<AuthorizedProxyContext> {
         const match = matchJupyterProxyPath(requestUrl);
         if (!match) {
-            throw ApplicationError.notFound(ErrorCodes.RESOURCE_NOT_FOUND, 'Jupyter proxy route not found');
+            throw ScriptingErrors.ProxyRouteNotFound();
         }
 
         const accessToken = readProxyAccessToken(requestUrl, cookieHeader);
         if (!accessToken) {
-            throw ApplicationError.unauthorized(ErrorCodes.AUTHENTICATION_REQUIRED, 'Authentication is required');
+            throw AuthErrors.Unauthorized();
         }
 
         const verifiedToken = await this.accessTokenService.verify(accessToken);
         if (!verifiedToken) {
-            throw ApplicationError.unauthorized(ErrorCodes.AUTHENTICATION_UNAUTHORIZED, 'Your session is no longer valid');
+            throw AuthErrors.InvalidToken();
         }
 
         if (verifiedToken.teamId !== match.teamId || verifiedToken.runtimeNotebookId !== match.runtimeNotebookId) {
-            throw ApplicationError.forbidden(ErrorCodes.TEAM_ACCESS_DENIED, 'You do not have access to this team');
+            throw TeamErrors.AccessDenied();
         }
 
         const cacheKey = `${verifiedToken.userId}:${match.teamId}:${match.runtimeNotebookId}`;

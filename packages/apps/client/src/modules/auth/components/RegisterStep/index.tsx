@@ -1,34 +1,28 @@
 import UserBadge from '../UserBadge';
-import FormFieldRHF from '@/shared/ui/components/FormFieldRHF';
+import FormField from '@/shared/ui/components/FormField';
 import { Button } from '@heroui/react';
 import type { FormEventHandler } from 'react';
-import type { Control } from 'react-hook-form';
-import type { SignInForm } from '../SignIn/validation-schema';
+import type { SignInForm } from '../SignIn/sign-in-form';
 
 interface RegisterStepProps {
-    email: string;
-    control: Control<SignInForm>;
-    isLoading: boolean;
+    form: SignInForm;
     onSubmit: FormEventHandler<HTMLFormElement>;
     onBack: () => void;
 }
 
 const RegisterStep = ({
-    email,
-    control,
-    isLoading,
+    form,
     onSubmit,
     onBack
 }: RegisterStepProps) => (
     <div className='flex flex-col gap-6'>
         <UserBadge
             label='Signing up as'
-            email={email}
+            email={form.values.email}
             onChangeClick={onBack} />
         <form className='flex flex-col gap-4' onSubmit={onSubmit}>
-            <FormFieldRHF
-                name='fullName'
-                control={control}
+            <FormField
+                {...form.field('fullName')}
                 label='Full name'
                 placeholder='Full Name'
                 inputProps={{
@@ -38,9 +32,8 @@ const RegisterStep = ({
                     name: 'fullName'
                 }}
             />
-            <FormFieldRHF
-                name='password'
-                control={control}
+            <FormField
+                {...form.field('password')}
                 label='Password'
                 type='password'
                 placeholder='Password'
@@ -53,9 +46,8 @@ const RegisterStep = ({
                     autoCorrect: 'off'
                 }}
             />
-            <FormFieldRHF
-                name='passwordConfirm'
-                control={control}
+            <FormField
+                {...form.field('passwordConfirm')}
                 label='Confirm password'
                 type='password'
                 placeholder='Confirm Password'
@@ -70,7 +62,7 @@ const RegisterStep = ({
             />
             <Button
                 type='submit'
-                isPending={isLoading}
+                isPending={form.submitting}
                 variant='primary'
                 fullWidth>
                 Create Account

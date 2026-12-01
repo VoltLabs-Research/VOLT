@@ -1,8 +1,8 @@
-import { randomUUID } from 'node:crypto';
 import { logger } from '@shared/logger';
 import { getQueueNotifier } from '@shared/queues/QueueNotifier';
 import { DeferJobError, createQueueJobHandle } from '@shared/queues/queue-job-handle';
 import { getQueueJobStore } from '@shared/queues/queue-job-store';
+import { nextQueueWorkerSlotId } from '@shared/queues/queue-worker-process';
 import { JobCancelledError, getJobCancellationRegistry } from '@shared/queues/job-cancellation';
 import type { QueueJobHandle } from '@shared/queues/queue-job-handle';
 import type { QueueJob, QueueJobState } from '@shared/queues/queue-job-model';
@@ -17,10 +17,11 @@ const readTrajectoryId = (payload: JsonObject): string | undefined =>
         ? payload.trajectoryId
         : undefined;
 
-interface QueueWorkerOptions {
+interface QueueWorkerOptions<TPayload> {
     concurrency: number;
     leaseDurationMs: number;
     pollIntervalMs: number;
+    settleFailure: (payload: TPayload, reason: string) => Promise<void>;
 }
 
 const LEASE_RENEWAL_DIVISOR = 3;
@@ -40,7 +41,7 @@ export class QueueWorker<TPayload> {
     constructor(
         private readonly queue: string,
         private readonly processor: QueueJobProcessor<TPayload>,
-        private readonly options: QueueWorkerOptions
+        private readonly options: QueueWorkerOptions<TPayload>
     ) {
         this.targetConcurrency = Math.max(1, Math.floor(options.concurrency));
         this.scaleToTarget();
@@ -87,7 +88,7 @@ export class QueueWorker<TPayload> {
 
     private spawnSlot(): void {
         const slot: Slot = {
-            id: `${this.queue}:${randomUUID()}`,
+            id: nextQueueWorkerSlotId(),
             stopRequested: false,
             finished: Promise.resolve()
         };
@@ -158,8 +159,6 @@ export class QueueWorker<TPayload> {
                         id: claimed.id,
                         queue: this.queue,
                         payload: claimed.payload as TPayload,
-                        attemptsMade: claimed.attemptsMade,
-                        maxAttempts: claimed.maxAttempts,
                         signal,
                         onDefer: async (runAt) => {
                             deferred = true;
@@ -219,6 +218,11 @@ export class QueueWorker<TPayload> {
                     jobId: claimed.id,
                     attemptsMade: claimed.attemptsMade
                 }, '@queue-worker: job failed and will retry');
+            }
+
+            // The store, not the worker, decides that this attempt was the last.
+            if (state === 'failed') {
+                await this.options.settleFailure(claimed.payload as TPayload, failure.message);
             }
         } finally {
             clearInterval(renewal);

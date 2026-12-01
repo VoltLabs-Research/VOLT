@@ -1,7 +1,7 @@
 import CompositionBar from '@/modules/analysis/components/charts/CompositionBar';
 import { toCompositionParts } from '@/modules/analysis/utils/panel-composition';
 import { formatPanelValue } from '@/modules/canvas/components/AnalysisResultsSection/panel-formatting';
-import { useSubListingInfiniteQuery } from '@/modules/plugin/hooks/listing/queries';
+import { useSubListingPages } from '@/modules/plugin/hooks/listing/queries';
 import { Skeleton } from '@heroui/react';
 import { useMemo, useRef } from 'react';
 import type { RunPanelTable } from '@/modules/analysis/utils/run-results';
@@ -19,23 +19,20 @@ const MAX_PANEL_ROWS = 64;
 /* A panel table the plugin declares, at the current frame: its capsule, then one row per category. */
 const PanelTile = ({ analysisId, panel, timestep, failed, rowSpan }: PanelTileProps) => {
     const { table } = panel;
-    const query = useSubListingInfiniteQuery(
+    // Only its first page: a panel draws a handful of categories.
+    const query = useSubListingPages(
         {
             analysisId,
             exposureId: panel.exposureId,
             timestep: timestep ?? 0,
-            subListingName: table.source,
-            limit: MAX_PANEL_ROWS
+            subListingName: table.source
         },
-        {
-            getNextPageParam: () => undefined,
-            enabled: timestep !== undefined && !failed
-        }
+        { limit: MAX_PANEL_ROWS, enabled: timestep !== undefined && !failed }
     );
 
     // Keep the last frame's rows while the next one loads, so playback does not flash empty tiles.
     const lastRowsRef = useRef<Record<string, unknown>[]>([]);
-    const fetched = query.data?.pages.flatMap((page) => page.rows);
+    const fetched = query.data ?? undefined;
     if (fetched) lastRowsRef.current = fetched;
     const rows = fetched ?? lastRowsRef.current;
     const parts = useMemo(() => toCompositionParts(table, rows), [table, rows]);
@@ -43,7 +40,7 @@ const PanelTile = ({ analysisId, panel, timestep, failed, rowSpan }: PanelTilePr
     let body: React.ReactNode;
     if (failed) {
         body = <span className='text-xs text-danger'>Frame failed</span>;
-    } else if (query.isLoading && rows.length === 0) {
+    } else if (query.loading && rows.length === 0) {
         body = <Skeleton className='h-24 w-full rounded-lg' />;
     } else if (rows.length === 0) {
         body = <span className='text-xs text-muted'>No rows at this frame</span>;

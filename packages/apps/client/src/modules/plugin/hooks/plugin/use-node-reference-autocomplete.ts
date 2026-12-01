@@ -4,8 +4,8 @@ import { NodeType } from '@volt/contracts/modules/plugin/enums';
 import type { INodeData } from '@volt/contracts/modules/plugin/workflow';
 import { usePluginBuilderStore } from '@/modules/plugin/store/plugin/use-plugin-builder-store';
 import { NODE_CONFIGS } from '@/modules/plugin/utils/plugin/node-registry';
-import pluginService from '@/modules/plugin/api/services/plugin-service';
-import { useQuery } from '@tanstack/react-query';
+import { pluginRoutes } from '@volt/contracts/modules/plugin/routes';
+import { useQuery } from '@pollium/readable-react/query/useQuery';
 
 interface NodeReferenceOption {
     value: string;
@@ -37,11 +37,7 @@ const getNodeLabel = (node: Node<INodeData>): string => {
 
 const useNodeReferenceAutocomplete = (currentNodeId: string): NodeReferenceOption[] => {
     const nodes = usePluginBuilderStore((state) => state.nodes);
-    const { data: schema } = useQuery({
-        queryKey: ['plugin', 'node-types-schema'],
-        queryFn: () => pluginService.getNodeTypesSchema(),
-        staleTime: Infinity
-    });
+    const { data: schema } = useQuery(pluginRoutes.getNodeTypesSchema, {}, { staleMs: Infinity });
 
     return useMemo(() => {
         const baseProperties = schema?.nodeTypes ?? {};

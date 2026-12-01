@@ -1,7 +1,7 @@
 import { useRunLatestRows } from '@/modules/analysis/hooks/use-run-listing-rows';
 import { buildRunSeries, listPanelTables, seriesValues } from '@/modules/analysis/utils/run-results';
 import { toCompositionParts } from '@/modules/analysis/utils/panel-composition';
-import { useSubListingInfiniteQuery } from '@/modules/plugin/hooks/listing/queries';
+import { useSubListingPages } from '@/modules/plugin/hooks/listing/queries';
 import { AnalysisStatus } from '@/modules/fractal/contracts';
 import { useMemo } from 'react';
 import type { CompositionPart } from '@/modules/analysis/components/charts/CompositionBar';
@@ -21,7 +21,7 @@ export type RunHeadline =
 const useRunHeadline = (analysis: Analysis, plugin: Plugin | undefined, isVisible: boolean): RunHeadline => {
     const isCompleted = analysis.status === AnalysisStatus.Completed;
     const rowsQuery = useRunLatestRows(analysis._id, isVisible && isCompleted);
-    const rows = rowsQuery.data?.data;
+    const rows = rowsQuery.data?.items;
     const panel = useMemo(() => listPanelTables(plugin)[0], [plugin]);
 
     const latestTimestep = useMemo(() => {
@@ -30,22 +30,19 @@ const useRunHeadline = (analysis: Analysis, plugin: Plugin | undefined, isVisibl
         return Math.max(...(panelRows.length ? panelRows : rows).map((row) => row.timestep));
     }, [rows, panel]);
 
-    const panelQuery = useSubListingInfiniteQuery(
+    // Only its first page: a composition has a handful of categories.
+    const panelQuery = useSubListingPages(
         {
             analysisId: analysis._id,
             exposureId: panel?.exposureId ?? '',
             timestep: latestTimestep ?? 0,
-            subListingName: panel?.table.source ?? '',
-            limit: 64
+            subListingName: panel?.table.source ?? ''
         },
-        {
-            getNextPageParam: () => undefined,
-            enabled: Boolean(panel && latestTimestep !== undefined)
-        }
+        { limit: 64, enabled: Boolean(panel && latestTimestep !== undefined) }
     );
 
     return useMemo<RunHeadline>(() => {
-        const panelRows = panelQuery.data?.pages.flatMap((page) => page.rows) ?? [];
+        const panelRows = panelQuery.items;
         if (panel && panelRows.length > 0) {
             const parts = toCompositionParts(panel.table, panelRows);
             const lead = [...parts].sort((left, right) => right.value - left.value)[0];
@@ -58,7 +55,7 @@ const useRunHeadline = (analysis: Analysis, plugin: Plugin | undefined, isVisibl
 
         const values = seriesValues(series, metric.key);
         return { kind: 'metric', values, value: values[values.length - 1] ?? null, label: metric.label };
-    }, [panel, panelQuery.data, rows]);
+    }, [panel, panelQuery.items, rows]);
 };
 
 export default useRunHeadline;

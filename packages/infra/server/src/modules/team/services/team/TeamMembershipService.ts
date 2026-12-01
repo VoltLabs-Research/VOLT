@@ -1,13 +1,14 @@
-import eventBus from '@shared/events/PostgresEventBus';
-import { ErrorCodes } from '@core/constants/error-codes';
+import { eventBus } from '@pollium/readable/events/EventBus';
 import Team from '@modules/team/models/Team';
 import TeamMember from '@modules/team/models/TeamMember';
 import { addTeamToUser, removeTeamFromUser } from '@modules/team/services/team/user-team-links';
 import logger from '@shared/logger';
+import { TeamErrors, TeamMemberErrors } from '@volt/contracts/modules/team/errors';
+import { type ErrorCode } from '@pollium/readable-contracts/errors';
 import { TeamRole } from '@volt/contracts/modules/team/access';
 
 interface RemoveMemberOutcome{
-    warningCode?: string;
+    warningCode?: ErrorCode<typeof TeamErrors | typeof TeamMemberErrors>;
     teamDeleted: boolean;
 }
 
@@ -19,13 +20,24 @@ class TeamMembershipService{
             user: userId
         });
         if(existing) return;
-        await TeamMember.create({
+        await this.join(userId, teamId, role);
+    }
+
+    // Every way into a team but making it (an invitation, an invite code, the default team) goes
+    // through here, so whatever follows a member joining hears it once.
+    async join(userId: string, teamId: string, role: TeamRole): Promise<void>{
+        const member = await TeamMember.create({
             team: teamId,
             user: userId,
             role,
             joinedAt: new Date()
         }).save();
         await addTeamToUser(userId, teamId);
+        eventBus.emit('team-member.created', {
+            teamMemberId: member.id,
+            teamId,
+            userId
+        });
     }
 
     async removeMemberFromTeam(memberId: string, teamId: string): Promise<void>{
@@ -42,7 +54,7 @@ class TeamMembershipService{
             const team = await manager.findOneBy(Team, { id: teamId });
             if(!team){
                 return {
-                    warningCode: ErrorCodes.TEAM_NOT_FOUND,
+                    warningCode: 'Team::NotFound',
                     teamDeleted: false
                 };
             }
@@ -53,8 +65,9 @@ class TeamMembershipService{
             }
 
             const ownersCount = await manager.countBy(TeamMember, {
- team: team.id, role: TeamRole.Owner 
-});
+                team: team.id,
+                role: TeamRole.Owner
+            });
             if(ownersCount !== 0){
                 return { teamDeleted: false };
             }
@@ -62,7 +75,7 @@ class TeamMembershipService{
             const randomMember = await manager.findOneBy(TeamMember, { team: teamId });
             if(!randomMember){
                 return {
-                    warningCode: ErrorCodes.TEAM_MEMBER_NOT_FOUND,
+                    warningCode: 'TeamMember::NotFound',
                     teamDeleted: false
                 };
             }
@@ -82,7 +95,7 @@ class TeamMembershipService{
         }
 
         if(outcome.teamDeleted){
-            await eventBus.emit('team.deleted', { teamId });
+            eventBus.emit('team.deleted', { teamId });
         }
     }
 }

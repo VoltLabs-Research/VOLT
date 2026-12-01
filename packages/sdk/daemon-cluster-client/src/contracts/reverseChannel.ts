@@ -1,4 +1,3 @@
-import type { RuntimeProgressEvent } from './events';
 import type { TeamClusterServiceExposure, TeamClusterServiceExposureAccessMode } from './exposure';
 
 type ValueOf<T> = T[keyof T];
@@ -43,52 +42,33 @@ export interface TeamClusterDaemonSocketHeaders {
     [key: string]: string;
 };
 
-export interface TeamClusterDaemonRegisterPayload {
-    teamClusterId: string;
-    daemonPassword: string;
-    channel?: TeamClusterDaemonSocketChannel;
-};
-
-export interface TeamClusterDaemonCommandMessage {
-    type: 'command';
-    requestId: string;
+// What the server asks a daemon with a `command` request. A stream answer's frames carry the
+// `streamId` the server chose, so the server routes them before the answer itself has arrived.
+export interface TeamClusterDaemonCommandRequest {
     command: string;
     responseType?: TeamClusterDaemonResponseType;
     payload?: unknown;
+    streamId?: string;
 };
 
-export interface TeamClusterDaemonSuccessEnvelope<T> {
-    status: 'success';
-    data: T;
-};
-
-export interface TeamClusterDaemonErrorResult {
-    status: 'error';
-    code: string;
-    message: string;
-};
-
-export interface TeamClusterDaemonSocketResponsePayload<T = unknown> {
-    type: 'response';
-    requestId: string;
+// A daemon's answer to a `command` request, shaped like a Readable answer: `data` when it ran, `error`
+// (a `Domain::Cause` code) when it refused or failed. A buffer answer carries its body as the frame's bytes.
+export interface TeamClusterDaemonCommandAnswer<T = unknown> {
     ok: boolean;
     status: number;
-    data?: TeamClusterDaemonSuccessEnvelope<T | TeamClusterDaemonErrorResult>;
+    data?: T;
+    error?: string;
     headers?: TeamClusterDaemonSocketHeaders;
-    message?: string;
-    streamId?: string;
 };
 
 export interface TeamClusterDaemonSocketStreamPayload {
     type: 'stream';
-    requestId: string;
     streamId: string;
     chunk: Uint8Array;
 };
 
 export interface TeamClusterDaemonSocketStreamStatePayload {
     type: 'stream-end';
-    requestId: string;
     streamId: string;
     message?: string;
 };
@@ -114,13 +94,6 @@ export interface TeamClusterDaemonSessionInputPayload {
     isBinary: boolean;
 };
 
-export interface TeamClusterDaemonSessionResizePayload {
-    type: 'session-resize';
-    sessionId: string;
-    rows: number;
-    cols: number;
-};
-
 export interface TeamClusterDaemonSessionDetachPayload {
     type: 'session-detach';
     sessionId: string;
@@ -144,16 +117,6 @@ export interface TeamClusterDaemonSessionEndPayload {
 export interface TeamClusterDaemonExposureSnapshotPayload {
     type: 'exposure-snapshot';
     exposures: TeamClusterServiceExposure[];
-};
-
-export interface TeamClusterDaemonExposureUpsertPayload {
-    type: 'exposure-upsert';
-    exposures: TeamClusterServiceExposure[];
-};
-
-export interface TeamClusterDaemonExposureRemovePayload {
-    type: 'exposure-remove';
-    exposureIds: string[];
 };
 
 export interface TeamClusterDaemonExposureTunnelOpenPayload {
@@ -205,39 +168,38 @@ export interface TeamClusterDaemonTunnelClosePayload {
     message?: string;
 };
 
-export interface TeamClusterDaemonTunnelHeartbeatPayload {
-    type: 'tunnel-heartbeat';
-    sessionId: string;
-    occurredAt: string;
+// Everything a daemon reports that is not an answer (job events, heartbeats, exposure snapshots,
+// log chunks) travels as one `event` frame; the server reads `event.type`.
+export interface TeamClusterDaemonEventPayload<TEvent extends { type: string } = { type: string; [field: string]: unknown }> {
+    type: 'event';
+    event: TEvent;
 };
 
-export interface TeamClusterDaemonContainerCreateProgress {
-    operationId: string;
-    step?: string;
-    image?: string;
-    containerName?: string;
-    containerId?: string;
-};
-
-export type TeamClusterDaemonRuntimeProgressPayload = RuntimeProgressEvent & { type: 'runtime-progress' };
-
-export type TeamClusterDaemonMessage =
-    | TeamClusterDaemonCommandMessage
-    | TeamClusterDaemonSocketResponsePayload
-    | TeamClusterDaemonSocketStreamPayload
-    | TeamClusterDaemonSocketStreamStatePayload
+// The frames of the daemon channel that are not requests, by who sends them. `chunk`, where a frame
+// has one, is the binary frame's bytes on the wire.
+export type TeamClusterDaemonInboundMessage =
     | TeamClusterDaemonSessionInputPayload
-    | TeamClusterDaemonSessionResizePayload
     | TeamClusterDaemonSessionDetachPayload
+    | TeamClusterDaemonTunnelOpenPayload
+    | TeamClusterDaemonTunnelDataPayload
+    | TeamClusterDaemonTunnelDrainPayload
+    | TeamClusterDaemonTunnelClosePayload;
+
+export type TeamClusterDaemonOutboundMessage =
+    | TeamClusterDaemonEventPayload
+    | TeamClusterDaemonSocketStreamStatePayload
     | TeamClusterDaemonSessionDataPayload
     | TeamClusterDaemonSessionEndPayload
-    | TeamClusterDaemonExposureSnapshotPayload
-    | TeamClusterDaemonExposureUpsertPayload
-    | TeamClusterDaemonExposureRemovePayload
-    | TeamClusterDaemonTunnelOpenPayload
     | TeamClusterDaemonTunnelStatePayload
     | TeamClusterDaemonTunnelDataPayload
     | TeamClusterDaemonTunnelDrainPayload
-    | TeamClusterDaemonTunnelClosePayload
-    | TeamClusterDaemonTunnelHeartbeatPayload
-    | TeamClusterDaemonRuntimeProgressPayload;
+    | TeamClusterDaemonTunnelClosePayload;
+
+export const TEAM_CLUSTER_DAEMON_INBOUND_MESSAGE_TYPES = Object.freeze([
+    'session-input',
+    'session-detach',
+    'tunnel-open',
+    'tunnel-data',
+    'tunnel-drain',
+    'tunnel-close'
+] as const satisfies ReadonlyArray<TeamClusterDaemonInboundMessage['type']>);

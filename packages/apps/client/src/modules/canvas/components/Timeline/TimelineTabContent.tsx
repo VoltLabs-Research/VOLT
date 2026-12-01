@@ -1,6 +1,7 @@
 import AnalysisLogPanel from '../AnalysisLogPanel';
 import SimulationCellView from '../SimulationCellView';
 import { TimelineTab } from '../TimelineHeader';
+import useCanvasTrajectoryAnalyses from '../../hooks/use-canvas-trajectory-analyses';
 import PluginAtomsTable from '@/modules/plugin/components/listing/PluginAtomsTable';
 import PluginExposureTable from '@/modules/plugin/components/listing/PluginExposureTable';
 import { useSelectedTeamId } from '@/modules/team/hooks/team/use-selected-team';
@@ -42,6 +43,7 @@ const TimelineTabContent = ({
 }: TimelineTabContentProps) => {
     const selectedTeamId = useSelectedTeamId();
     const trajectoryId = trajectory?._id;
+    const { analyses } = useCanvasTrajectoryAnalyses(trajectoryId);
 
     if (activeTab === TimelineTab.Particles && trajectoryId) {
         return (
@@ -59,13 +61,14 @@ const TimelineTabContent = ({
         );
     }
 
-    if (activeTab === TimelineTab.Log && (logAnalysisId ?? analysisId)) {
-        const logAnalysis = trajectory?.analysis?.find((analysis) => analysis._id === (logAnalysisId ?? analysisId));
+    const logTargetId = logAnalysisId ?? analysisId;
+    if (activeTab === TimelineTab.Log && logTargetId) {
+        const logAnalysis = analyses.find((analysis) => analysis._id === logTargetId);
         return (
             <TabBody>
                 <AnalysisLogPanel
                     title={logAnalysis?.pluginDisplayName}
-                    analysisId={logAnalysisId ?? analysisId}
+                    analysisId={logTargetId}
                     timestep={logTimestep ?? currentFrame}
                     active
                     live={analysisFrameStatus === 'running'}

@@ -9,18 +9,20 @@ import {
     TeamInvitationLoader,
     TeamInvitationStateCard
 } from '@/modules/team/components/TeamInvitationShared';
-import { useAcceptInvitationMutation, useInvitationDetailsQuery, useRejectInvitationMutation } from '@/modules/team/hooks/invitation/queries';
+import { teamInvitationCopy } from '@/modules/team/i18n/errors';
 import {
     getOnboardingRedirectPath,
-    getPostAuthRedirectPath,
     resolvePostAuthDestination
 } from '@/modules/auth/services/post-auth-destination-storage';
 import { refreshSocketSession } from '@/modules/socket/services/socket-auth-session';
-import { useTeamStore } from '@/modules/team/store/team/use-team-store';
+import { enterJoinedTeam } from '@/modules/team/store/team/use-team-store';
 import { ErrorSurface } from '@/shared/contracts/errors';
 import { isAccessDeniedError, reportError } from '@/shared/errors/core/report-error';
 import { runAction } from '@/shared/ui/actions/run-action';
 import { createPromiseToastOptions } from '@/shared/ui/utils/toast-options';
+import { teamInvitationRoutes } from '@volt/contracts/modules/team/routes';
+import { useMutation } from '@pollium/readable-react/query/useMutation';
+import { useQuery } from '@pollium/readable-react/query/useQuery';
 import { useState } from 'react';
 import { useLocation, useParams, useNavigate } from 'react-router-dom';
 
@@ -41,19 +43,17 @@ export default function TeamInvitationTemplate() {
     const location = useLocation();
     const navigate = useNavigate();
     const [error, setError] = useState<string | null>(null);
-    const setSelectedTeamId = useTeamStore((state) => state.setSelectedTeamId);
     const nextDestination = resolvePostAuthDestination({
         queryNext: new URLSearchParams(location.search).get('next')
     });
 
-    const acceptMutation = useAcceptInvitationMutation();
-    const rejectMutation = useRejectInvitationMutation();
-    const actionLoading = acceptMutation.isPending || rejectMutation.isPending;
+    // One status endpoint answers both; each button keeps its own pending state. Its PATCH
+    // refreshes the invitation and /api/teams, so an accepted team is in the list at once.
+    const acceptMutation = useMutation(teamInvitationRoutes.updateStatusPublic);
+    const rejectMutation = useMutation(teamInvitationRoutes.updateStatusPublic);
+    const actionLoading = acceptMutation.loading || rejectMutation.loading;
 
-    const invitationQuery = useInvitationDetailsQuery(invitationId ?? '', {
-        enabled: !!invitationId,
-        retry: false
-    });
+    const invitationQuery = useQuery(teamInvitationRoutes.getByIdPublic, invitationId ? { path: { invitationId } } : null);
 
     const invitation = invitationQuery.data ?? null;
     const queryError = invitationQuery.error;
@@ -64,7 +64,8 @@ export default function TeamInvitationTemplate() {
                 surface: ErrorSurface.Silent,
                 fallbackTitle: isAccessDeniedError(queryError)
                     ? 'You do not have permission to perform this action.'
-                    : 'An error occurred'
+                    : 'An error occurred',
+                copy: teamInvitationCopy
             }).title
             : (!invitationId ? 'Invalid invitation link' : null));
 
@@ -78,14 +79,15 @@ export default function TeamInvitationTemplate() {
 
         try {
             await runAction({
-                action: () => mutation.mutateAsync({
-                    invitationId,
-                    teamId: invitation.team._id
+                // The old client sent no status, which the server's body check refuses.
+                action: () => mutation.run({
+                    path: { invitationId },
+                    body: { status: isAccept ? 'accepted' : 'rejected' }
                 }),
-                toast: isAccept ? ACCEPT_INVITATION_TOAST_OPTIONS : REJECT_INVITATION_TOAST_OPTIONS,
+                toast: { ...(isAccept ? ACCEPT_INVITATION_TOAST_OPTIONS : REJECT_INVITATION_TOAST_OPTIONS), copy: teamInvitationCopy },
                 afterSuccess: async () => {
                     if (isAccept) {
-                        setSelectedTeamId(invitation.team._id);
+                        enterJoinedTeam(invitation.team._id);
                         await refreshSocketSession();
                     }
                     setError(null);
@@ -95,7 +97,8 @@ export default function TeamInvitationTemplate() {
         } catch (actionError: unknown) {
             setError(reportError(actionError, {
                 surface: ErrorSurface.Silent,
-                fallbackTitle: isAccept ? 'Failed to accept invitation' : 'Failed to reject invitation'
+                fallbackTitle: isAccept ? 'Failed to accept invitation' : 'Failed to reject invitation',
+                copy: teamInvitationCopy
             }).title);
         }
     };
@@ -108,7 +111,7 @@ export default function TeamInvitationTemplate() {
                 <Button
                     variant='primary'
                     size='sm'
-                    onPress={() => navigate(getPostAuthRedirectPath(nextDestination))}
+                    onPress={() => navigate(nextDestination)}
                 >
                     Back to Dashboard
                 </Button>
@@ -116,7 +119,7 @@ export default function TeamInvitationTemplate() {
         />
     );
 
-    if(invitationQuery.isLoading){
+    if(invitationQuery.loading && invitationQuery.data === null && !invitationQuery.error && invitationId){
         return <TeamInvitationLoader />;
     }
 
@@ -163,9 +166,9 @@ export default function TeamInvitationTemplate() {
                     fullWidth
                     onPress={() => respondToInvitation('accept')}
                     isDisabled={actionLoading}
-                    isPending={acceptMutation.isPending}
+                    isPending={acceptMutation.loading}
                 >
-                    {acceptMutation.isPending && <Loader size='sm' color='current' />}
+                    {acceptMutation.loading && <Loader size='sm' color='current' />}
                     Accept Invitation
                 </Button>
                 <Button
@@ -173,9 +176,9 @@ export default function TeamInvitationTemplate() {
                     fullWidth
                     onPress={() => respondToInvitation('reject')}
                     isDisabled={actionLoading}
-                    isPending={rejectMutation.isPending}
+                    isPending={rejectMutation.loading}
                 >
-                    {rejectMutation.isPending && <Loader size='sm' color='current' />}
+                    {rejectMutation.loading && <Loader size='sm' color='current' />}
                     Reject Invitation
                 </Button>
             </TeamInvitationActions>

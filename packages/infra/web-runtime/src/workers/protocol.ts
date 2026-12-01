@@ -20,6 +20,8 @@ export interface BackendBootMessage {
     child?: { serialization: 'json' | 'advanced'; stdin?: PipeBuffers };
     // Set for a worker_threads Worker: its workerData, and parentPort messages go to the parent.
     thread?: { threadId: number; workerData: unknown };
+    // The machine's memory in bytes, os.totalmem(): what all of the page's programs share.
+    machineMemory: number;
 }
 
 export type BackendWorkerMessage =

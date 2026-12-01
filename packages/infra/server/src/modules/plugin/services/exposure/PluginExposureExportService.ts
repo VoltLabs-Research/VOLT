@@ -1,15 +1,15 @@
 import { sanitizeDownloadName } from '@shared/http/responses/download-response';
 
-import { ErrorCodes } from '@core/constants/error-codes';
-import ApplicationError from '@shared/errors/ApplicationError';
 import TrajectoryEntity from '@modules/trajectory/models/Trajectory';
 import path from 'node:path';
 import { v4 } from 'uuid';
 
-import type { DownloadStreamOutput } from '@shared/contracts/types/DownloadStream';
+import type { RawResponse } from '@pollium/readable/http/responses';
 import objectGatewayClient from '@modules/cluster/services/object-gateway/TeamClusterObjectGatewayClient';
 import clusterObjectArchiveService from '@modules/cluster/services/object-store/ClusterObjectArchiveService';
 import { TEAM_CLUSTER_OBJECT_STORE_BUCKET } from '@voltstack/daemon-cluster-client';
+import { TrajectoryErrors } from '@volt/contracts/modules/trajectory/errors';
+import { PluginErrors } from '@volt/contracts/modules/plugin/errors';
 import { MODEL_OBJECT_SUFFIX } from '@shared/utilities/model-stream';
 
 type AnalysisFileType = 'data' | 'chart' | 'model';
@@ -53,18 +53,12 @@ class PluginExposureExportService {
     private async resolveTeamClusterId(trajectoryId: string): Promise<string> {
         const trajectory = await TrajectoryEntity.findOneBy({ id: trajectoryId });
         if (!trajectory) {
-            throw ApplicationError.notFound(
-                ErrorCodes.TRAJECTORY_NOT_FOUND,
-                ErrorCodes.TRAJECTORY_NOT_FOUND
-            );
+            throw TrajectoryErrors.NotFound();
         }
 
         const storageClusterId = trajectory.storageClusterId;
         if (!storageClusterId) {
-            throw ApplicationError.conflict(
-                ErrorCodes.TRAJECTORY_STORAGE_CLUSTER_REQUIRED,
-                'Trajectory storage cluster is required'
-            );
+            throw TrajectoryErrors.StorageClusterRequired();
         }
 
         return storageClusterId;
@@ -140,7 +134,7 @@ class PluginExposureExportService {
         return groups.flat().sort((left, right) => left.objectName.localeCompare(right.objectName));
     }
 
-    async exportAnalysisExposureBundle(params: PluginExposureExportParams): Promise<DownloadStreamOutput> {
+    async exportAnalysisExposureBundle(params: PluginExposureExportParams): Promise<RawResponse> {
         const pluginName = sanitizeDownloadName(params.pluginName, 'plugin');
         const teamClusterId = await this.resolveTeamClusterId(params.trajectoryId);
         const groupedFiles = groupAnalysisFilesByTimestep(
@@ -149,7 +143,7 @@ class PluginExposureExportService {
         const timesteps = Array.from(groupedFiles.keys()).sort((left, right) => left - right);
 
         if (timesteps.length === 0) {
-            throw ApplicationError.notFound(ErrorCodes.FILE_NOT_FOUND, 'File not found');
+            throw PluginErrors.ExposureExportEmpty();
         }
 
         return clusterObjectArchiveService.createArchiveDownload({

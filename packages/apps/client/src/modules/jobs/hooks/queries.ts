@@ -1,60 +1,42 @@
 import { JobStatus } from '@volt/contracts/modules/jobs/domain';
 import { computeGroupStatus } from '@/modules/jobs/utils/job-status-semantics';
-import service from '../api/service';
-import { createSocketQuery } from '@/shared/query/create-query';
-import { withSuccess } from '@/shared/query/create-mutation';
-import queryClient from '@/shared/query/query-client';
 import useTeamJobsStore from '../store/use-team-jobs-store';
-import { useMutation } from '@tanstack/react-query';
-import type {
-    FrameJobGroup,
-    Job,
-    RemoveTeamRunningJobsResponse,
-    RetryTeamFailedJobsResponse,
-    TrajectoryJobGroup
-} from '@volt/contracts/modules/jobs/domain';
-import type { TrajectoryJobsParams } from '../api/service';
-import type { MutationOptions } from '@/shared/query/create-mutation';
-import { buildKeys } from '@/shared/query/query-keys';
-import { registerPreservedQueryKey } from '@/shared/utils/app-cleanup-registry';
+import { jobsRoutes } from '@volt/contracts/modules/jobs/routes';
+import { setData, updateData } from '@pollium/readable-react/query/data';
+import { useQuery } from '@pollium/readable-react/query/useQuery';
+import { useMutation } from '@pollium/readable-react/query/useMutation';
+import { useRef } from 'react';
+import type { FrameJobGroup, Job, TeamJobsSnapshot, TrajectoryJobGroup } from '@volt/contracts/modules/jobs/domain';
 
-type TeamJobsQueryKeys = Record<'groups', void>;
+const NO_GROUPS: TrajectoryJobGroup[] = [];
 
-const TEAM_JOBS_QUERY_KEYS = buildKeys<TeamJobsQueryKeys>('team-jobs');
+const teamTarget = (teamId: string) => ({ path: { teamId } });
 
-registerPreservedQueryKey(TEAM_JOBS_QUERY_KEYS.groups()[0] as string);
-
-interface TeamJobsMutationContext {
-    previousGroups: TrajectoryJobGroup[];
+/**
+ * The selected team's jobs: read once, then kept current by the browser channel's team.jobs.initial
+ * (a whole snapshot) and team.job.updated (one job), which write the same answer. It never goes stale
+ * by itself, since the channel is what changes it.
+ */
+export const useTeamJobsGroups = (): TrajectoryJobGroup[] => {
+    const { data } = useQuery(jobsRoutes.list, undefined, {
+        select: (snapshot) => snapshot.groups,
+        staleMs: Infinity
+    });
+    return data ?? NO_GROUPS;
 };
 
-export const teamJobsGroups = createSocketQuery<void, TrajectoryJobGroup[]>(TEAM_JOBS_QUERY_KEYS.groups, {
-    initialData: []
-});
-
-export const setTeamJobsGroupsQueryData = (groups: TrajectoryJobGroup[]): void => {
-    queryClient.setQueryData<TrajectoryJobGroup[]>(TEAM_JOBS_QUERY_KEYS.groups(), groups);
+export const setTeamJobsSnapshot = (teamId: string, snapshot: TeamJobsSnapshot): void => {
+    setData(jobsRoutes.list, teamTarget(teamId), snapshot);
 };
 
 export const updateTeamJobsGroupsQueryData = (
+    teamId: string,
     updater: (groups: TrajectoryJobGroup[]) => TrajectoryJobGroup[]
 ): void => {
-    queryClient.setQueryData<TrajectoryJobGroup[]>(
-        TEAM_JOBS_QUERY_KEYS.groups(),
-        (currentGroups) => updater(currentGroups ?? [])
-    );
-};
-
-const createTeamJobsMutationContext = (): TeamJobsMutationContext => ({
-    previousGroups: queryClient.getQueryData<TrajectoryJobGroup[]>(TEAM_JOBS_QUERY_KEYS.groups()) ?? []
-});
-
-const restoreTeamJobsGroupsQueryData = (context: TeamJobsMutationContext | undefined): void => {
-    if (!context) {
-        return;
-    }
-
-    setTeamJobsGroupsQueryData(context.previousGroups);
+    setData(jobsRoutes.list, teamTarget(teamId), (current) => current && {
+        ...current,
+        groups: updater(current.groups)
+    });
 };
 
 const getLatestTimestamp = (jobs: Job[], fallbackTimestamp: string): string => {
@@ -130,51 +112,41 @@ const markFailedJobsForRetryInTrajectory = (
     );
 };
 
-interface OptimisticTrajectoryMutationConfig<TData, TVariables extends { trajectoryId: string }> {
-    mutationFn: (variables: TVariables) => Promise<TData>;
-    applyOptimisticUpdate: (groups: TrajectoryJobGroup[], trajectoryId: string) => TrajectoryJobGroup[];
-    shouldRollbackOnSuccess: (result: TData) => boolean;
-};
+// The DELETE answers the team's jobs as they are now, so they replace what is shown.
+export const useRemoveRunningJobsMutation = () => useMutation(jobsRoutes.removeRunningJobs, {
+    onSuccess: (result) => {
+        const { currentTeamId, setLatestAppliedRevision } = useTeamJobsStore.getState();
+        if (!currentTeamId) return;
 
-const useOptimisticTrajectoryMutation = <TData, TVariables extends { trajectoryId: string }>(
-    config: OptimisticTrajectoryMutationConfig<TData, TVariables>,
-    options?: MutationOptions<TData, TVariables>
-) => {
-    return useMutation<TData, Error, TVariables, TeamJobsMutationContext>({
-        ...options,
-        mutationFn: config.mutationFn,
-        onMutate: async ({ trajectoryId }) => {
-            const context = createTeamJobsMutationContext();
+        setTeamJobsSnapshot(currentTeamId, {
+            revision: result.revision,
+            groups: result.groups
+        });
+        setLatestAppliedRevision(result.revision);
+    }
+});
 
-            setTeamJobsGroupsQueryData(config.applyOptimisticUpdate(context.previousGroups, trajectoryId));
-
-            return context;
-        },
-        onError: (_error, _variables, context) => {
-            restoreTeamJobsGroupsQueryData(context);
-        },
-        onSuccess: withSuccess<TData, TVariables, TeamJobsMutationContext | undefined>((result, _variables, context) => {
-            if (config.shouldRollbackOnSuccess(result)) {
-                restoreTeamJobsGroupsQueryData(context);
-            }
-        }, options)
-    });
-};
-
-export const useRemoveRunningJobsMutation = () => {
-    return useMutation<RemoveTeamRunningJobsResponse, Error, TrajectoryJobsParams>({
-        mutationFn: (params) => service.removeRunningJobs(params),
-        onSuccess: withSuccess<RemoveTeamRunningJobsResponse, TrajectoryJobsParams>((result) => {
-            setTeamJobsGroupsQueryData(result.groups);
-            useTeamJobsStore.getState().setLatestAppliedRevision(result.revision);
-        })
-    });
-};
-
+/**
+ * The trajectory's failed jobs show as queued while the retry is on its way; a refusal puts them
+ * back, and so does an answer that retried nothing.
+ */
 export const useRetryFailedJobsMutation = () => {
-    return useOptimisticTrajectoryMutation<RetryTeamFailedJobsResponse, TrajectoryJobsParams>({
-        mutationFn: (params) => service.retryFailedJobs(params),
-        applyOptimisticUpdate: markFailedJobsForRetryInTrajectory,
-        shouldRollbackOnSuccess: (result) => result.retriedFrames === 0
+    const rollbackRef = useRef<() => void>(undefined);
+
+    return useMutation(jobsRoutes.retryFailedJobs, {
+        optimistic: ({ trajectoryId }, { path }) => {
+            const teamId = String(path.teamId);
+            const rollback = updateData(jobsRoutes.list, (snapshot, target) => target.path?.teamId === teamId
+                ? {
+                    ...snapshot,
+                    groups: markFailedJobsForRetryInTrajectory(snapshot.groups, trajectoryId)
+                }
+                : undefined);
+            rollbackRef.current = rollback;
+            return rollback;
+        },
+        onSuccess: (result) => {
+            if (result.retriedFrames === 0) rollbackRef.current?.();
+        }
     });
 };

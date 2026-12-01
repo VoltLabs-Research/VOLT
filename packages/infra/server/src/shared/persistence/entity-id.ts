@@ -20,6 +20,8 @@ export const generateEntityId = (): string => {
     return buffer.toString('hex');
 };
 
+export const ENTITY_ID_PATTERN = /^[0-9a-f]{24}$/;
+
 export const isEntityId = (value: unknown): value is string => (
-    typeof value === 'string' && /^[0-9a-f]{24}$/.test(value)
+    typeof value === 'string' && ENTITY_ID_PATTERN.test(value)
 );

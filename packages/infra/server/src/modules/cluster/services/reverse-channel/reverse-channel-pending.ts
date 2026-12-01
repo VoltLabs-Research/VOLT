@@ -1,11 +1,10 @@
 import { clearPendingTimeout } from '@modules/cluster/services/reverse-channel/reverse-channel-protocol';
-import type { TeamClusterReverseChannelStreamAttachment } from '@modules/cluster/services/reverse-channel/reverse-channel-protocol';
+import type { DaemonConnection } from '@modules/cluster/services/team-cluster/TeamClusterDaemonConnectionRegistry';
 import type { TeamClusterReverseTunnelStream } from '@modules/cluster/services/reverse-channel/TeamClusterReverseTunnelStream';
 import type { TeamClusterReverseWebSocketStream } from '@modules/cluster/services/reverse-channel/TeamClusterReverseWebSocket';
 import logger from '@shared/logger';
 import { readPositiveIntegerEnv } from '@shared/utilities/env';
 import { PassThrough } from 'node:stream';
-import type { TeamClusterDaemonSocketResponsePayload } from '@voltstack/daemon-cluster-client';
 
 export const TUNNEL_FLOW_CONTROL_WINDOW_BYTES = readPositiveIntegerEnv(
     'TEAM_CLUSTER_REVERSE_TUNNEL_WINDOW_BYTES',
@@ -26,29 +25,20 @@ const SESSION_IDLE_TTL_MS = 10 * 60 * 1000;
 const SESSION_SWEEP_INTERVAL_MS = 60 * 1000;
 
 interface BasePendingEntry {
-    socketId: string;
+    connection: DaemonConnection;
     timeout: NodeJS.Timeout | null;
 }
 
-export interface PendingResponseEntry extends BasePendingEntry {
-    type: 'response';
-    resolve: (payload: TeamClusterDaemonSocketResponsePayload) => void;
-    reject: (error: Error) => void;
-}
-
+// A stream answer, held from the moment its command is sent: its chunks may arrive before the answer.
 export interface PendingStreamEntry extends BasePendingEntry {
     type: 'stream';
     stream: PassThrough;
-    resolve: (attachment: TeamClusterReverseChannelStreamAttachment) => void;
-    reject: (error: Error) => void;
-    streamId?: string;
+    drained?: Promise<void>;
 }
 
 export interface PendingWebSocketEntry extends BasePendingEntry {
     type: 'websocket';
     stream: TeamClusterReverseWebSocketStream;
-    resolve: (stream: TeamClusterReverseWebSocketStream) => void;
-    reject: (error: Error) => void;
 }
 
 interface PendingTunnelWriteAck {
@@ -68,14 +58,12 @@ export interface PendingTunnelEntry extends BasePendingEntry {
 }
 
 export type PendingEntry =
-    | PendingResponseEntry
     | PendingStreamEntry
     | PendingWebSocketEntry
     | PendingTunnelEntry;
 
-interface PendingPromiseOptions<TResult, TEntry extends PendingEntry> {
+interface PendingPromiseOptions<TResult, TEntry extends PendingTunnelEntry> {
     correlationId: string;
-    entryType: PendingEntry['type'];
     timeoutMs: number;
     timeoutMessage: string;
     createEntry: (
@@ -129,13 +117,18 @@ export default class ReverseChannelPendingEntries {
         this.#lastActivityAt.set(correlationId, Date.now());
     }
 
-    create<TResult, TEntry extends PendingEntry>(options: PendingPromiseOptions<TResult, TEntry>): Promise<TResult> {
+    set(correlationId: string, entry: PendingEntry): void {
+        this.#entries.set(correlationId, entry);
+    }
+
+    // A tunnel waits for the daemon's `tunnel-state` answer, bounded by its own timeout.
+    create<TResult, TEntry extends PendingTunnelEntry>(options: PendingPromiseOptions<TResult, TEntry>): Promise<TResult> {
         return new Promise((resolve, reject) => {
             const timeout = options.timeoutMs <= 0
                 ? null
                 : setTimeout(() => {
                     const entry = this.#entries.get(options.correlationId);
-                    if (entry?.type === options.entryType) {
+                    if (entry?.type === 'tunnel') {
                         this.reject(options.correlationId, entry, new Error(options.timeoutMessage));
                     }
                 }, options.timeoutMs);
@@ -145,9 +138,9 @@ export default class ReverseChannelPendingEntries {
         });
     }
 
-    rejectSocket(socketId: string, error: Error): void {
+    rejectConnection(connection: DaemonConnection, error: Error): void {
         for (const [correlationId, entry] of this.#entries) {
-            if (entry.socketId === socketId) {
+            if (entry.connection.id === connection.id) {
                 this.reject(correlationId, entry, error);
             }
         }
@@ -157,30 +150,23 @@ export default class ReverseChannelPendingEntries {
         this.delete(correlationId);
         clearPendingTimeout(entry.timeout);
 
-        if (entry.timeout) {
-            entry.reject(error);
-            return;
-        }
-
         switch (entry.type) {
-            case 'response':
-                entry.reject(error);
-                return;
-
             case 'websocket':
                 entry.stream.emitError(error);
                 entry.stream.destroy();
                 return;
 
             case 'tunnel':
+                if (entry.timeout) {
+                    entry.reject(error);
+                    return;
+                }
                 failPendingTunnelWrites(entry, error);
                 entry.stream.fail(error);
                 return;
 
             case 'stream':
-                entry.stream.emit('error', error);
-                entry.stream.destroy();
-                entry.reject(error);
+                entry.stream.destroy(error);
                 return;
         }
     }
@@ -204,7 +190,7 @@ export default class ReverseChannelPendingEntries {
             if (entry.type === 'tunnel') {
                 failPendingTunnelWrites(entry, new Error('Tunnel session idle TTL expired'));
                 entry.stream.closeRemote();
-            } else if (entry.type !== 'response') {
+            } else {
                 entry.stream.destroy();
             }
 

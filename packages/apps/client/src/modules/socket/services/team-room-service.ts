@@ -1,7 +1,7 @@
 import { SOCKET_TEAM_EVENTS } from '../events/team';
 import socketService from './socket-service';
 import { emitOrSwallow, emitWithReport } from './socket-emit-helpers';
-import type { ISocketService, SocketAck } from '@/modules/socket/contracts/socket-service';
+import type { SocketService } from './socket-service';
 
 class TeamSocketRoomService {
     private currentTeamId: string | null = null;
@@ -9,7 +9,7 @@ class TeamSocketRoomService {
     private pendingSubscriptionPromise: Promise<void> | null = null;
     private pendingSubscriptionTeamId: string | null = null;
 
-    constructor(private readonly socketService: ISocketService) {
+    constructor(private readonly socketService: SocketService) {
         this.socketService.onConnectionChange((connected) => {
             if (!connected) {
                 this.subscribedTeamId = null;
@@ -106,13 +106,10 @@ class TeamSocketRoomService {
                 return;
             }
 
-            const ack = await emitWithReport<SocketAck>(SOCKET_TEAM_EVENTS.SUBSCRIBE, {
+            await emitWithReport(SOCKET_TEAM_EVENTS.SUBSCRIBE, {
                 teamId,
                 previousTeamId
             });
-            if (!ack.ok) {
-                throw new Error(ack.error || `Failed to subscribe socket to team "${teamId}".`);
-            }
 
             if (this.currentTeamId === teamId) {
                 this.subscribedTeamId = teamId;

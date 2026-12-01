@@ -10,6 +10,7 @@ import {
     NumberField
 } from '@heroui/react';
 import { useEditorStore } from '@/modules/canvas/store/editor';
+import { MIN_SCENE_LINE_WIDTH } from '@/modules/canvas/store/editor/model-slice';
 import SlicePlane from '../SlicePlane';
 import ExpressionSelectStageEditor from '../CanvasPipeline/stage-editors/ExpressionSelectStageEditor';
 import AnalysisPluginStageEditor from '../CanvasPipeline/stage-editors/AnalysisPluginStageEditor';
@@ -21,7 +22,7 @@ import JobProgressBar from '@/modules/jobs/components/JobProgressBar';
 import { useAnalysisRunProgress } from '@/modules/jobs/hooks/use-job-progress';
 import { formatProgressPercent } from '@/modules/jobs/utils/job-progress';
 import { resolveAnalysisPluginId } from '@/modules/analysis/utils/resolve-plugin-id';
-import { getSceneKey } from '@/modules/fractal/utils/scene-utils';
+import { SIMULATION_CELL_SCENE_KEY, getSceneKey } from '@/modules/fractal/utils/scene-utils';
 import { describeDraftStage, describePipelineRunStage } from '../../utils/pipeline-stage-labels';
 import { CanvasAnalysisStatusEnum } from '../../utils/analysis-status';
 import { resolveExposureScene } from './exposure-scene';
@@ -46,7 +47,6 @@ interface PipelineItemEditorProps {
     pluginNameById: ReadonlyMap<string, string>;
     pluginsById: Record<string, Plugin>;
     statusMap: Map<string, CanvasAnalysisStatusEntry>;
-    analysisId?: string;
     currentTimestep?: number;
     canMutateCanvas?: boolean;
     sceneVisualOverrides: SceneVisualOverrides;
@@ -56,9 +56,7 @@ interface PipelineItemEditorProps {
     setSceneEdges: (sceneKey: string, edges: boolean) => void;
 }
 
-const SIMULATION_CELL_SCENE_KEY = 'simulation-cell';
-
-// What a scene without a colour override is drawn in, as the tree's colour menu had it.
+// Where the picker opens for a scene without a colour override; the scene keeps its own colours.
 const DEFAULT_SCENE_COLOR = '#4d80e6';
 
 const STATUS_LINE: Partial<Record<string, { text: string; className: string }>> = {
@@ -210,10 +208,13 @@ const SceneLookControls = ({
                                     </ColorField>
                                 </ColorPicker.Popover>
                             </ColorPicker>
-                            {override?.color && (
+                            {override?.color ? (
                                 <Button variant='ghost' size='sm' className='text-xs' onPress={() => setSceneColor(sceneKey, undefined)}>
                                     Reset
                                 </Button>
+                            ) : (
+                                // Without an override the model is drawn in its own colours, not the swatch's.
+                                <span className='text-xs text-muted'>Own colors</span>
                             )}
                         </span>
                     </>
@@ -224,8 +225,8 @@ const SceneLookControls = ({
                         <FieldLabel>Line width</FieldLabel>
                         <NumberField
                             aria-label={`${label} line width`}
-                            minValue={0.5}
-                            step={0.5}
+                            minValue={MIN_SCENE_LINE_WIDTH}
+                            step={defaultLineWidth < 1 ? 0.01 : 0.5}
                             value={override?.lineWidth ?? defaultLineWidth}
                             onChange={(next) => {
                                 if (Number.isFinite(next) && next > 0) setSceneLineWidth(sceneKey, next);
@@ -264,7 +265,6 @@ const PipelineItemEditor = ({
     pluginNameById,
     pluginsById,
     statusMap,
-    analysisId,
     currentTimestep,
     canMutateCanvas,
     sceneVisualOverrides,
@@ -316,15 +316,15 @@ const PipelineItemEditor = ({
     if (stage) {
         // The expression is already in its own field, so its rollout is named by the modifier.
         const title = stage.type === 'expression-select' ? 'Expression select' : describeDraftStage(stage, pluginNameById);
+        // Keyed by stage, so switching between two stages of a type never carries one's edits over.
         return (
-            <Rollout title={title}>
+            <Rollout key={stage.id} title={title}>
                 {stage.type === 'slice-plane' && <SlicePlane stageId={stage.id} trajectoryId={pipelineKey} />}
                 {stage.type === 'expression-select' && (
                     <ExpressionSelectStageEditor
                         stageId={stage.id}
                         trajectoryId={trajectoryId}
                         pipelineKey={pipelineKey}
-                        analysisId={analysisId}
                         currentTimestep={currentTimestep}
                     />
                 )}
@@ -336,7 +336,6 @@ const PipelineItemEditor = ({
                         stageId={stage.id}
                         trajectoryId={trajectoryId}
                         pipelineKey={pipelineKey}
-                        analysisId={analysisId}
                         currentTimestep={currentTimestep}
                         canMutateCanvas={canMutateCanvas}
                     />

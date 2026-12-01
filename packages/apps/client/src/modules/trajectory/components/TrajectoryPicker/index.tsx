@@ -1,5 +1,7 @@
 import useDebouncedValue from '@/shared/ui/hooks/use-debounced-value';
-import { trajectoryFoldersQuery, useTrajectoriesInfiniteQuery } from '@/modules/trajectory/hooks/trajectory/queries';
+import { usePages } from '@pollium/readable-react/query/usePages';
+import { useQuery } from '@pollium/readable-react/query/useQuery';
+import { trajectoryRoutes } from '@volt/contracts/modules/trajectory/routes';
 import { Button, Popover, ToggleButton, ToggleButtonGroup, cn } from '@heroui/react';
 import { Check, ChevronDown, Folder, Search, X } from 'lucide-react';
 import { format } from 'date-fns';
@@ -25,6 +27,8 @@ interface TrajectoryPickerProps {
 }
 
 const PAGE_LIMIT = 50;
+// Every folder of the team, for the group titles; the folder listing answers up to 500 at once.
+const FOLDERS_LIMIT = 500;
 const NO_FOLDER = '__none__';
 
 const compact = (value: number | undefined): string => {
@@ -71,16 +75,18 @@ const TrajectoryPicker = ({
     const listRef = useRef<HTMLDivElement>(null);
     const debouncedSearch = useDebouncedValue(search.trim(), 250);
 
-    const trajectoriesQuery = useTrajectoriesInfiniteQuery(
-        { page: 1, limit: PAGE_LIMIT, search: debouncedSearch || undefined },
-        { enabled: isOpen }
+    // Every trajectory of the team, in any folder: without a folderId the listing does not scope by folder.
+    const trajectoriesQuery = usePages(
+        trajectoryRoutes.list,
+        { query: { search: debouncedSearch || undefined } },
+        { limit: PAGE_LIMIT, enabled: isOpen }
     );
-    const foldersQuery = trajectoryFoldersQuery({ page: 1, limit: 200 }, { enabled: isOpen });
+    const foldersQuery = useQuery(trajectoryRoutes.listFolders, { query: { limit: FOLDERS_LIMIT } }, { enabled: isOpen });
 
     const trajectories = useMemo(() => {
-        const all = trajectoriesQuery.data?.pages.flatMap((page) => page.data) ?? [];
+        const all = trajectoriesQuery.items;
         return scope === 'results' && withResultsIds ? all.filter((trajectory) => withResultsIds.has(trajectory._id)) : all;
-    }, [trajectoriesQuery.data, scope, withResultsIds]);
+    }, [trajectoriesQuery.items, scope, withResultsIds]);
 
     const nameCounts = useMemo(() => {
         const counts = new Map<string, number>();
@@ -90,7 +96,7 @@ const TrajectoryPicker = ({
 
     const folderTitles = useMemo(() => {
         const titles = new Map<string, string>();
-        (foldersQuery.data?.data ?? []).forEach((folder) => titles.set(folder._id, folder.title));
+        (foldersQuery.data?.items ?? []).forEach((folder) => titles.set(folder._id, folder.title));
         return titles;
     }, [foldersQuery.data]);
 
@@ -159,8 +165,8 @@ const TrajectoryPicker = ({
     const handleScroll = (event: React.UIEvent<HTMLDivElement>) => {
         const element = event.currentTarget;
         const nearEnd = element.scrollTop + element.clientHeight > element.scrollHeight - 80;
-        if (nearEnd && trajectoriesQuery.hasNextPage && !trajectoriesQuery.isFetchingNextPage) {
-            void trajectoriesQuery.fetchNextPage();
+        if (nearEnd && trajectoriesQuery.hasMore && !trajectoriesQuery.loadingMore) {
+            trajectoriesQuery.loadMore();
         }
     };
 
@@ -280,7 +286,7 @@ const TrajectoryPicker = ({
                                     </div>
                                 );
                             })}
-                            {!trajectoriesQuery.isLoading && trajectories.length === 0 && (
+                            {!trajectoriesQuery.loading && trajectories.length === 0 && (
                                 <div className='px-4 py-7 text-center text-xs text-muted'>
                                     {debouncedSearch ? `No trajectory matches “${debouncedSearch}”.` : 'No trajectories yet.'}
                                 </div>

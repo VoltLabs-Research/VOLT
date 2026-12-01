@@ -1,4 +1,3 @@
-import { ErrorCodes, toErrorCode } from '@core/constants/error-codes';
 import teamClusterReverseChannelService from '@modules/cluster/services/reverse-channel/TeamClusterReverseChannelService';
 import type {
     TeamClusterReverseChannelStreamAttachment,
@@ -6,18 +5,18 @@ import type {
     TeamClusterTunnelOpenRequest
 } from '@modules/cluster/services/reverse-channel/reverse-channel-protocol';
 import type { TeamClusterReverseTunnelStream } from '@modules/cluster/services/reverse-channel/TeamClusterReverseTunnelStream';
-import ApplicationError from '@shared/errors/ApplicationError';
-import { getHttpRequestContext } from '@shared/http/request-context';
+import { traceId } from '@pollium/readable/app/trace';
 import logger from '@shared/logger';
 import type { Readable } from 'node:stream';
 import {
     type TeamClusterServiceExposureAccessMode,
     REVERSE_CHANNEL,
-    type TeamClusterDaemonErrorResult,
     type TeamClusterDaemonResponseType,
-    type TeamClusterDaemonSocketResponsePayload
+    type TeamClusterDaemonCommandAnswer
 } from '@voltstack/daemon-cluster-client';
 import { DaemonCommand } from '@volt/contracts/modules/cluster/daemon-commands';
+import { UpstreamError } from '@shared/errors/upstream-error';
+import { TeamClusterErrors } from '@volt/contracts/modules/cluster/errors';
 
 export interface TeamClusterDaemonCommandOptions {
     timeoutMs?: number;
@@ -46,11 +45,6 @@ const TIMEOUT_BY_CLASS: Record<NonNullable<TeamClusterDaemonCommandOptions['time
     'long-running-control-plane': 60_000
 };
 
-const readDaemonErrorResult = (data: unknown): TeamClusterDaemonErrorResult | null => {
-    const candidate = data as TeamClusterDaemonErrorResult | null;
-    return candidate?.status === 'error' ? candidate : null;
-};
-
 const readPayloadBytes = (payload?: object): number | undefined => {
     if (!payload) {
         return undefined;
@@ -65,8 +59,8 @@ const readPayloadBytes = (payload?: object): number | undefined => {
 
 class TeamClusterDaemonClient {
     private buildPayloadWithMetadata(payload?: object): Record<string, unknown> | undefined {
-        const requestContext = getHttpRequestContext();
-        if (!payload && !requestContext) {
+        const requestTraceId = traceId();
+        if (!payload && !requestTraceId) {
             return undefined;
         }
 
@@ -74,9 +68,7 @@ class TeamClusterDaemonClient {
             ...(payload || {}),
             metadata: {
                 ...(payload as { metadata?: Record<string, unknown> } | undefined)?.metadata,
-                traceId: requestContext?.traceId,
-                requestMethod: requestContext?.method,
-                requestPath: requestContext?.path
+                traceId: requestTraceId
             }
         };
     }
@@ -92,7 +84,6 @@ class TeamClusterDaemonClient {
         describeOutcome: (value: T) => string
     ): Promise<T> {
         logger.info({
-            traceId: getHttpRequestContext()?.traceId,
             teamClusterId,
             command,
             responseType,
@@ -111,35 +102,14 @@ class TeamClusterDaemonClient {
         }
     }
 
-    private throwDaemonError(
-        command: DaemonCommand,
-        status: number,
-        message: string | undefined,
-        errorResult: TeamClusterDaemonErrorResult | null,
-        logLabel: string
-    ): never {
-        const code = toErrorCode(errorResult?.code, ErrorCodes.TEAM_CLUSTER_DAEMON_REQUEST_FAILED);
-        const errorMessage = errorResult?.message
-            ?? message
-            ?? `Daemon command "${command}" failed with status ${status}`;
-
-        logger.warn(`${logLabel} command=${command} status=${status} code=${code} message=${errorMessage}`);
-
-        throw new ApplicationError(code, errorMessage, status >= 400 && status < 500 ? status : 500);
-    }
-
-    private unwrap<T>(command: DaemonCommand, response: TeamClusterDaemonSocketResponsePayload, logLabel: string): T {
-        if (!response.ok) {
-            this.throwDaemonError(command, response.status, response.message, readDaemonErrorResult(response.data?.data), logLabel);
+    // A refusal's code is the detail of the server's own 502; its status still tells a missing thing apart.
+    private unwrap<T>(command: DaemonCommand, response: TeamClusterDaemonCommandAnswer, logLabel: string): T {
+        if (!response.ok || response.status >= 400) {
+            logger.warn(`${logLabel} command=${command} status=${response.status} code=${response.error}`);
+            throw new UpstreamError(TeamClusterErrors.DaemonRequestFailed(response.error), response.status);
         }
 
-        const data = response.data?.data;
-        const errorResult = readDaemonErrorResult(data);
-        if (errorResult || response.status >= 400) {
-            this.throwDaemonError(command, response.status, response.message, errorResult, logLabel);
-        }
-
-        return data as T;
+        return response.data as T;
     }
 
     async command<T>(
@@ -159,13 +129,13 @@ class TeamClusterDaemonClient {
             payloadWithMetadata,
             timeoutMs,
             async () => {
-                const response = await teamClusterReverseChannelService.command(teamClusterId, {
+                const { answer } = await teamClusterReverseChannelService.command(teamClusterId, {
                     command,
                     payload: payloadWithMetadata,
                     responseType: REVERSE_CHANNEL.ResponseType.Json
                 }, { timeoutMs });
 
-                return this.unwrap<T>(command, response, 'Daemon command failed');
+                return this.unwrap<T>(command, answer, 'Daemon command failed');
             },
             () => 'ok'
         );
@@ -247,15 +217,15 @@ class TeamClusterDaemonClient {
             payloadWithMetadata,
             undefined,
             async () => {
-                const response = await teamClusterReverseChannelService.command(teamClusterId, {
+                const { answer, body } = await teamClusterReverseChannelService.command(teamClusterId, {
                     command,
                     payload: payloadWithMetadata,
                     responseType: REVERSE_CHANNEL.ResponseType.Buffer
                 });
-                const { body } = this.unwrap<{ body?: Uint8Array }>(command, response, 'Daemon buffer command failed');
+                this.unwrap(command, answer, 'Daemon buffer command failed');
 
                 if (!body) {
-                    throw ApplicationError.internalServerError('Daemon buffer response body is empty');
+                    throw new Error('Daemon buffer response body is empty');
                 }
 
                 return Buffer.from(body.buffer, body.byteOffset, body.byteLength);
@@ -293,7 +263,7 @@ class TeamClusterDaemonClient {
 
         const accessMode = accessModeOrOptions as TeamClusterServiceExposureAccessMode | undefined;
         if (!accessMode) {
-            throw ApplicationError.internalServerError('Tunnel access mode is required for exposure tunnel requests');
+            throw new Error('Tunnel access mode is required for exposure tunnel requests');
         }
 
         return teamClusterReverseChannelService.openTunnel(teamClusterId, {

@@ -1,14 +1,14 @@
-import { socketIOEmitter } from '@modules/socket/services/SocketIOEmitter';
+import { browserRealtime } from '@shared/realtime/browser-channel';
 import type { SystemMetrics } from '@modules/system/services/SystemMetrics';
 import type { TeamCluster } from '@modules/cluster/contracts/team-cluster';
 import type { TeamClusterStatus } from '@volt/contracts/modules/cluster/domain';
 import { toTeamClusterView, type TeamClusterView } from '@modules/cluster/services/team-cluster/TeamClusterView';
 import {
-    getTeamClusterRoom,
+    teamClusterRoom,
     toTeamClusterClientMetrics,
     TEAM_CLUSTER_LIFECYCLE_EVENT,
     TEAM_CLUSTER_METRICS_ALL_EVENT
-} from '@modules/cluster/socket/TeamClusterSocketProtocol';
+} from '@modules/cluster/services/team-cluster/team-cluster-room';
 
 interface TeamClusterLifecycleEventPayload {
     teamClusterId: string;
@@ -20,11 +20,7 @@ interface TeamClusterLifecycleEventPayload {
 }
 
 const emitLifecycleEvent = (teamCluster: TeamCluster, payload: TeamClusterLifecycleEventPayload): void => {
-    socketIOEmitter.emitToRoom(
-        getTeamClusterRoom(teamCluster.id),
-        TEAM_CLUSTER_LIFECYCLE_EVENT,
-        payload
-    );
+    void browserRealtime.toRoom(teamClusterRoom(teamCluster.id), TEAM_CLUSTER_LIFECYCLE_EVENT, payload);
 };
 
 export const emitTeamClusterLifecycleUpdate = (teamCluster: TeamCluster): void => {
@@ -48,9 +44,5 @@ export const emitTeamClusterLifecycleDeletion = (teamCluster: TeamCluster): void
 };
 
 export const emitTeamClusterMetricsUpdate = (teamCluster: TeamCluster, metrics: SystemMetrics): void => {
-    socketIOEmitter.emitToRoom(
-        getTeamClusterRoom(teamCluster.id),
-        TEAM_CLUSTER_METRICS_ALL_EVENT,
-        [toTeamClusterClientMetrics(teamCluster, metrics)]
-    );
+    void browserRealtime.toRoom(teamClusterRoom(teamCluster.id), TEAM_CLUSTER_METRICS_ALL_EVENT, [toTeamClusterClientMetrics(teamCluster, metrics)]);
 };

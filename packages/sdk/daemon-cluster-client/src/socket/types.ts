@@ -1,7 +1,4 @@
 export interface SocketOptions {
-    reconnect?: boolean;
-    maxReconnectAttempts?: number;
-    reconnectBaseDelayMs?: number;
-    reconnectMaxDelayMs?: number;
-    randomizationFactor?: number;
+    // Frames held while the control link connects or reconnects (8192 by default).
+    queueLimit?: number;
 };

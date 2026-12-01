@@ -12,10 +12,10 @@ import {
 import type { TrajectoryFolderRow, TrajectoryItemRow } from '@/modules/trajectory/contracts/listing';
 import { buildAtomsViewerPath } from '@/modules/trajectory/utils/build-atoms-viewer-path';
 import { isTrajectoryNavigable } from '@/modules/trajectory/utils/trajectory-status';
+import { trajectoryCopy } from '@/modules/trajectory/i18n/errors';
 import { SOCKET_TRAJECTORY_EVENTS } from '@/modules/socket/events/trajectory';
+import useSocketEvent from '@/modules/socket/hooks/use-socket-event';
 import useTeamAccess from '@/modules/team/hooks/team/use-team-access';
-import { useSelectedTeamId } from '@/modules/team/hooks/team/use-selected-team';
-import type { SocketInvalidationConfig } from '@/shared/ui/components/DocumentListing';
 import { runAction } from '@/shared/ui/actions/run-action';
 import useFolderedResourceListing from '@/shared/ui/hooks/use-foldered-resource-listing';
 import { createFolderedListingResource } from '@/shared/ui/hooks/foldered-resource-listing-helpers';
@@ -24,18 +24,12 @@ import { confirm, ConfirmActionTone } from '@/shared/ui/hooks/use-confirm';
 import type { MenuOption } from '@/shared/contracts/menu';
 import { Download, FolderInput, Table, Trash2 } from 'lucide-react';
 import { useCallback } from 'react';
+import { useMutation } from '@pollium/readable-react/query/useMutation';
+import { trajectoryRoutes } from '@volt/contracts/modules/trajectory/routes';
 import useTrajectoryFilePicker from './use-trajectory-file-picker';
 import useDownloadTrajectory from './use-download-trajectory';
-import {
-    TRAJECTORY_FOLDERS_QUERY_KEY,
-    trajectoryFolderQuery,
-    trajectoryFoldersQuery,
-    trajectoryQuery,
-    useCreateTrajectoryFolderMutation,
-    useDeleteTrajectoryFolderMutation,
-    useMoveTrajectoryMutation,
-    useUpdateTrajectoryFolderMutation
-} from './queries';
+import useDeleteTrajectory from './use-delete-trajectory';
+import { refreshTrajectories } from './refresh';
 import { useNavigate } from 'react-router-dom';
 import { TeamAccess, TeamArea } from '@volt/contracts/modules/team/access';
 import { readAccess, writeAccess } from '@/modules/team/utils/team/team-access';
@@ -45,25 +39,24 @@ export const trajectoriesListingResource = createFolderedListingResource({
     singularName: 'trajectory',
     pluralName: 'trajectories',
     area: TeamArea.Trajectory,
-    listItems: trajectoryQuery.useListQuery.fetch,
-    listFolders: trajectoryFoldersQuery.fetch,
-    getFolder: trajectoryFolderQuery.fetch
+    routes: {
+        items: trajectoryRoutes.list,
+        folders: {
+            list: trajectoryRoutes.listFolders,
+            get: trajectoryRoutes.getFolder,
+            create: trajectoryRoutes.createFolder,
+            update: trajectoryRoutes.updateFolder,
+            remove: trajectoryRoutes.removeFolder
+        }
+    },
+    copy: trajectoryCopy
 });
 
-const SOCKET_INVALIDATION: SocketInvalidationConfig[] = [
-    {
-        event: SOCKET_TRAJECTORY_EVENTS.CREATED,
-        queryKeys: [TRAJECTORY_FOLDERS_QUERY_KEY, trajectoryQuery.QUERY_KEYS.lists()]
-    },
-    {
-        event: SOCKET_TRAJECTORY_EVENTS.UPDATED,
-        queryKeys: [TRAJECTORY_FOLDERS_QUERY_KEY, trajectoryQuery.QUERY_KEYS.lists()]
-    },
-    {
-        event: SOCKET_TRAJECTORY_EVENTS.DELETED,
-        queryKeys: [TRAJECTORY_FOLDERS_QUERY_KEY, trajectoryQuery.QUERY_KEYS.lists()]
-    }
-];
+const DELETE_TOAST = { ...trajectoriesListingResource.toasts.delete, copy: trajectoryCopy };
+
+const refreshListing = () => {
+    void refreshTrajectories();
+};
 
 const buildDeleteTrajectoryMenuOption = (
     targets: Trajectory[],
@@ -85,22 +78,24 @@ interface UseTrajectoriesListingOptions {
 
 const useTrajectoriesListing = ({ onRenameFolder }: UseTrajectoriesListingOptions = {}) => {
     const navigate = useNavigate();
-    const teamId = useSelectedTeamId();
     const { can } = useTeamAccess();
     const canCreate = can(TeamArea.Trajectory, TeamAccess.Write);
     const canDeleteTrajectories = can(TeamArea.Trajectory, TeamAccess.Write);
     const canMoveTrajectories = can(TeamArea.Trajectory, TeamAccess.Write);
-    const deleteTrajectoryMutation = trajectoryQuery.useDeleteMutation();
-    const { mutateAsync: createFolder } = useCreateTrajectoryFolderMutation();
-    const { mutateAsync: updateFolder } = useUpdateTrajectoryFolderMutation();
-    const { mutateAsync: deleteFolder } = useDeleteTrajectoryFolderMutation();
-    const { mutateAsync: moveTrajectory } = useMoveTrajectoryMutation();
+    const { deleteTrajectory } = useDeleteTrajectory();
+    // The folders carry their trajectories' stats, so a move changes both rows.
+    const { run: moveTrajectory } = useMutation(trajectoryRoutes.move, { invalidates: [trajectoryRoutes.listFolders] });
     const { downloadTrajectory } = useDownloadTrajectory();
+
+    // Another member, or a finished job, changing a trajectory changes these rows too.
+    useSocketEvent(SOCKET_TRAJECTORY_EVENTS.CREATED, refreshListing);
+    useSocketEvent(SOCKET_TRAJECTORY_EVENTS.UPDATED, refreshListing);
+    useSocketEvent(SOCKET_TRAJECTORY_EVENTS.DELETED, refreshListing);
 
     const moveTrajectoryToFolder = useCallback((trajectoryId: string, folderId: string | null) => {
         return moveTrajectory({
-            trajectoryId,
-            folderId
+            path: { trajectoryId },
+            body: { folderId }
         });
     }, [moveTrajectory]);
 
@@ -129,11 +124,11 @@ const useTrajectoriesListing = ({ onRenameFolder }: UseTrajectoriesListingOption
 
         for (const trajectory of targets) {
             await runAction({
-                action: () => deleteTrajectoryMutation.mutateAsync(trajectory._id),
-                toast: trajectoriesListingResource.toasts.delete
+                action: () => deleteTrajectory(trajectory._id),
+                toast: DELETE_TOAST
             });
         }
-    }, [deleteTrajectoryMutation]);
+    }, [deleteTrajectory]);
 
     const getTrajectoryActions = useCallback(({ openMove }: { openMove: (trajectory: TrajectoryItemRow) => void }): Record<string, ActionConfig<TrajectoryItemRow>> => ({
         view: {
@@ -192,13 +187,9 @@ const useTrajectoriesListing = ({ onRenameFolder }: UseTrajectoriesListingOption
     }, [canDeleteTrajectories, handleDeleteTrajectories]);
 
     const folderedListing = useFolderedResourceListing({
-        teamId,
         ...trajectoriesListingResource.listingOptions,
         mapFolderRow: createTrajectoryFolderRow,
         mapItemRow: createTrajectoryItemRow,
-        createFolder,
-        updateFolder,
-        deleteFolder,
         canMoveItems: canMoveTrajectories,
         activationDistance: 8,
         getDraggableId: getTrajectoryListingDraggableId,
@@ -224,9 +215,7 @@ const useTrajectoriesListing = ({ onRenameFolder }: UseTrajectoriesListingOption
         fileInputRef,
         handleCreate: openFilePicker,
         handlePickerChange,
-        isUploading,
-        queryKey: trajectoryQuery.QUERY_KEYS.lists(),
-        socketInvalidation: SOCKET_INVALIDATION
+        isUploading
     };
 };
 

@@ -8,6 +8,8 @@ import { Button, Chip, Skeleton, cn } from '@heroui/react';
 import { Modal } from '@/shared/ui/modal/Modal';
 import ModalFooterActions from '@/shared/ui/components/ModalFooterActions';
 import RecoveryState from '@/shared/ui/components/RecoveryState';
+import DataState from '@/shared/ui/components/DataState';
+import { sessionCopy } from '@/modules/session/i18n/errors';
 import useSessionData from './use-session-data';
 import useTip from '@/shared/tips/use-tip';
 import { Clock, Shield } from 'lucide-react';
@@ -18,16 +20,14 @@ const SessionSettings = () => {
     useTip('session-management');
 
     const {
-        activities,
+        activeSessions,
+        loginActivity,
         closeRevokeAllSessionsModal,
         isRevoking,
-        loadingActivity,
-        loadingSessions,
         openRevokeAllSessionsModal,
         otherSessionsCount,
         revokeAllOtherSessions,
-        revokeSession,
-        sessions
+        revokeSession
     } = useSessionData();
 
     const renderSession = (session: ActiveSession) => (
@@ -87,17 +87,23 @@ const SessionSettings = () => {
         </li>
     );
 
-    // A list of rows in one tile, or a lone empty state centred in it.
-    const renderList = (rows: ReactNode[], emptyState: ReactNode | null) => (
+    // A list of rows in one tile, or a lone state centred in it.
+    const renderList = (content: ReactNode) => (
         <div className='rounded-2xl bg-foreground/4 px-5 py-1'>
-            {emptyState ?? (
-                <Scrollable className='max-h-[26rem]'>
-                    <ul className='m-0 flex list-none flex-col divide-y divide-separator p-0'>
-                        {rows}
-                    </ul>
-                </Scrollable>
-            )}
+            {content}
         </div>
+    );
+
+    const renderRows = (rows: ReactNode[]) => (
+        <Scrollable className='max-h-[26rem]'>
+            <ul className='m-0 flex list-none flex-col divide-y divide-separator p-0'>
+                {rows}
+            </ul>
+        </Scrollable>
+    );
+
+    const renderSkeletonRows = (count: number, prefix: string) => renderRows(
+        Array.from({ length: count }).map((_, i) => renderRowSkeleton(`${prefix}-${i}`))
     );
 
     let activeSessionsAction: ReactNode;
@@ -113,33 +119,46 @@ const SessionSettings = () => {
         );
     }
 
-    let sessionRows: ReactNode[] = sessions.map(renderSession);
-    if (loadingSessions) {
-        sessionRows = Array.from({ length: 2 }).map((_, i) => renderRowSkeleton(`s-${i}`));
-    }
-
-    let activityRows: ReactNode[] = activities.map(renderActivity);
-    if (loadingActivity) {
-        activityRows = Array.from({ length: 3 }).map((_, i) => renderRowSkeleton(`a-${i}`));
-    }
-
-    const sessionsEmptyState = !loadingSessions && sessions.length === 0 ? (
-        <RecoveryState
+    const sessionsList = (
+        <DataState
+            query={activeSessions}
+            loading={renderSkeletonRows(2, 's')}
+            failedTitle='Could not load your sessions'
+            copy={sessionCopy}
             className='py-8'
-            icon={<Shield size={24} />}
-            title='No active sessions'
-            description='There are no active sessions for your account.'
-        />
-    ) : null;
+            empty={(
+                <RecoveryState
+                    className='py-8'
+                    icon={<Shield size={24} />}
+                    title='No active sessions'
+                    description='There are no active sessions for your account.'
+                />
+            )}
+        >
+            {(sessions) => renderRows(sessions.map(renderSession))}
+        </DataState>
+    );
 
-    const activityEmptyState = !loadingActivity && activities.length === 0 ? (
-        <RecoveryState
+    const activityList = (
+        <DataState
+            query={loginActivity}
+            loading={renderSkeletonRows(3, 'a')}
+            failedTitle='Could not load your login activity'
+            copy={sessionCopy}
             className='py-8'
-            icon={<Clock size={24} />}
-            title='No login activity'
-            description='No recent login attempts found.'
-        />
-    ) : null;
+            isEmpty={({ activities }) => activities.length === 0}
+            empty={(
+                <RecoveryState
+                    className='py-8'
+                    icon={<Clock size={24} />}
+                    title='No login activity'
+                    description='No recent login attempts found.'
+                />
+            )}
+        >
+            {({ activities }) => renderRows(activities.map(renderActivity))}
+        </DataState>
+    );
 
     return (
         <SettingsPage title='Session Management'>
@@ -148,13 +167,13 @@ const SessionSettings = () => {
                     title='Active Sessions'
                     description='Devices currently signed in to your account'
                     action={activeSessionsAction} />
-                {renderList(sessionRows, sessionsEmptyState)}
+                {renderList(sessionsList)}
             </section>
             <section className='flex flex-col gap-3'>
                 <SettingsSectionHeader
                     title='Login Activity'
                     description='Recent login attempts on your account' />
-                {renderList(activityRows, activityEmptyState)}
+                {renderList(activityList)}
             </section>
             <Modal
                 id={REVOKE_ALL_MODAL_ID}

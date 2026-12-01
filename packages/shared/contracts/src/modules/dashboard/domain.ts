@@ -9,30 +9,3 @@ export interface GlobalSearchResponse{
     teams: Team[];
     plugins: Plugin[];
 }
-
-export type DashboardMetricsBucket = 'day' | 'week';
-
-export interface DashboardMetricsRange{
-    from: string;
-    to: string;
-    bucket: DashboardMetricsBucket;
-    days: number;
-}
-
-export interface DashboardMetricsSeries{
-    labels: string[];
-    [series: string]: number[] | string[];
-}
-
-export interface DashboardMetricsChange{
-    current: number;
-    previous: number;
-    changePercent: number;
-}
-
-export interface DashboardMetrics{
-    totals: Record<string, number>;
-    lastMonth: Record<string, DashboardMetricsChange>;
-    series: DashboardMetricsSeries;
-    range: DashboardMetricsRange;
-}

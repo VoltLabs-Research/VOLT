@@ -6,17 +6,16 @@ import {
     describeEndpointFailure,
     probeEndpointHealth
 } from '@/modules/auth/services/endpoint-health';
-import { hasResolvedBackendEndpoint } from '@/app/core/http/utils/backend-origin';
-import FormFieldRHF from '@/shared/ui/components/FormFieldRHF';
+import { hasResolvedBackendEndpoint } from '@/app/backend/backend-origin';
+import { fieldChecks } from '@/shared/forms/field-checks';
+import FormField from '@/shared/ui/components/FormField';
+import { useForm } from '@pollium/readable-react/forms/useForm';
 import { Button } from '@heroui/react';
 import { sileo } from 'sileo';
-import { useEffect, useState } from 'react';
-import { useForm } from 'react-hook-form';
+import { useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import type { FormEvent } from 'react';
 
 const ConnectEndpointTemplate = () => {
-    const [isVerifying, setIsVerifying] = useState(false);
     const [searchParams] = useSearchParams();
     // The landing's "Run in this browser" arrives as ?run=browser. It starts the in-browser stack
     // only for a browser with no server yet, so a link never takes anyone off the server they use.
@@ -26,30 +25,15 @@ const ConnectEndpointTemplate = () => {
         if (runsInBrowser) runLocalStack();
     }, [runsInBrowser]);
 
-    const { control, getValues, trigger } = useForm<{ endpoint: string }>({
-        defaultValues: {
-            endpoint: ''
-        },
-        mode: 'onTouched'
-    });
-
-    const handleSubmit = async (event?: FormEvent) => {
-        event?.preventDefault();
-
-        const isValid = await trigger('endpoint');
-        if (!isValid) return;
-
-        const { endpoint } = getValues();
-
-        try {
-            setIsVerifying(true);
+    // A form with no endpoint: the address is probed, and only a VOLT that answers is kept.
+    const form = useForm({
+        initial: { endpoint: '' },
+        validate: ({ endpoint }) => fieldChecks({ endpoint: !endpoint.trim() && 'Enter the address of a server' }),
+        submit: async ({ endpoint }) => {
             const result = await probeEndpointHealth(endpoint);
 
             if (!result.ok) {
-                sileo.error({
-                    title: 'Could not connect',
-                    description: describeEndpointFailure(result.reason)
-                });
+                form.setFieldError('endpoint', describeEndpointFailure(result.reason));
                 return;
             }
 
@@ -58,10 +42,8 @@ const ConnectEndpointTemplate = () => {
                 description: result.origin
             });
             commitBackendEndpoint(result.origin);
-        } finally {
-            setIsVerifying(false);
         }
-    };
+    });
 
     // The page reloads into the in-browser stack; the form would only flash in between.
     if (runsInBrowser) return null;
@@ -74,10 +56,9 @@ const ConnectEndpointTemplate = () => {
                     <p className='text-base text-muted'>Enter the address of the VOLT deployment you want to work on.</p>
                 </header>
 
-                <form className='flex flex-col gap-4' onSubmit={handleSubmit}>
-                    <FormFieldRHF
-                        name='endpoint'
-                        control={control}
+                <form className='flex flex-col gap-4' onSubmit={form.handleSubmit} noValidate>
+                    <FormField
+                        {...form.field('endpoint')}
                         label='Server address'
                         type='text'
                         placeholder='https://volt.your-university.edu'
@@ -94,11 +75,11 @@ const ConnectEndpointTemplate = () => {
 
                     <Button
                         type='submit'
-                        isPending={isVerifying}
+                        isPending={form.submitting}
                         variant='primary'
                         fullWidth
                     >
-                        {isVerifying ? 'Verifying…' : 'Continue'}
+                        {form.submitting ? 'Verifying…' : 'Continue'}
                     </Button>
                 </form>
 

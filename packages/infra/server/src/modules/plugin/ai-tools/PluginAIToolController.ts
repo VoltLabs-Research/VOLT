@@ -21,12 +21,13 @@ import type {
     UninstallPluginInput,
     ValidateWorkflowInput
 } from '@volt/contracts/modules/plugin/ai-tools';
-import pluginCrudService from '@modules/plugin/services/plugin/PluginCrudService';
+import { parsePagination } from '@pollium/readable/http/params';
+import pluginCrudService, { PLUGIN_PAGE } from '@modules/plugin/services/plugin/PluginCrudService';
 import pluginArchiveService from '@modules/plugin/services/plugin/PluginArchiveService';
 import pipelineExecutionPlanner from '@modules/plugin/services/plugin/PipelineExecutionPlanner';
-import registryGateway from '@modules/plugin/services/plugin/RegistryGateway';
+import registryGateway, { REGISTRY_SEARCH_PAGE } from '@modules/plugin/services/plugin/RegistryGateway';
 import workflowValidatorService from '@modules/plugin/services/plugin/WorkflowValidatorService';
-import pluginListingQueryService from '@modules/plugin/services/listing-row/PluginListingQueryService';
+import pluginListingQueryService, { LISTING_PAGE } from '@modules/plugin/services/listing-row/PluginListingQueryService';
 import analysisListingExportCatalogService from '@modules/plugin/services/listing-row/AnalysisListingExportCatalogService';
 import type { IWorkflow } from '@volt/contracts/modules/plugin/workflow';
 import { TeamArea } from '@volt/contracts/modules/team/access';
@@ -99,7 +100,10 @@ export default class PluginAIToolController extends AIToolController {
         area: TeamArea.Plugin
     })
     async searchRegistryPlugins(input: SearchRegistryPluginsInput & AIToolScope) {
-        const { total, items } = await registryGateway.search(input.q, input.page, input.limit);
+        const { total, items } = await registryGateway.search(input.q, parsePagination({
+            page: input.page ?? 1,
+            limit: input.limit ?? 20
+        }, REGISTRY_SEARCH_PAGE));
         return {
             summary: `Found ${total} registry plugins.`,
             data: items
@@ -115,11 +119,13 @@ export default class PluginAIToolController extends AIToolController {
         area: TeamArea.Plugin
     })
     async listPlugins(input: ListPluginsInput & AIToolScope) {
-        const { total, data } = await pluginCrudService.listPlugins({
-            page: 1,
-            limit: 50,
-            ...input
-        });
+        const { total, items: data } = await pluginCrudService.listPlugins({
+            teamId: input.teamId,
+            status: input.status
+        }, parsePagination({
+            page: input.page ?? 1,
+            limit: input.limit ?? 50
+        }, PLUGIN_PAGE));
         return {
             summary: `Found ${total} plugins.`,
             data
@@ -134,8 +140,8 @@ export default class PluginAIToolController extends AIToolController {
         access: AIToolAccess.Read,
         area: TeamArea.Plugin
     })
-    async getPluginById(input: PluginRefInput) {
-        const plugin = await pluginCrudService.getPluginById(input.pluginId);
+    async getPluginById(input: PluginRefInput & AIToolScope) {
+        const plugin = await pluginCrudService.getPluginById(input.pluginId, input.teamId);
         return {
             summary: `Plugin "${plugin.modifier?.name ?? plugin._id}" (${plugin.status}).`,
             data: plugin
@@ -150,7 +156,7 @@ export default class PluginAIToolController extends AIToolController {
         access: AIToolAccess.Read,
         area: TeamArea.Plugin
     })
-    async describePluginArguments(input: PluginRefInput) {
+    async describePluginArguments(input: PluginRefInput & AIToolScope) {
         const described = await pluginArgumentDescriber.describePluginArguments(input);
         return {
             summary: `Plugin "${described.name}" accepts ${described.arguments.length} argument(s).`,
@@ -166,10 +172,10 @@ export default class PluginAIToolController extends AIToolController {
         access: AIToolAccess.Read,
         area: TeamArea.Plugin
     })
-    async comparePlugins(input: ComparePluginsInput) {
+    async comparePlugins(input: ComparePluginsInput & AIToolScope) {
         const [pluginA, pluginB] = await Promise.all([
-            pluginCrudService.getPluginById(input.pluginIdA),
-            pluginCrudService.getPluginById(input.pluginIdB)
+            pluginCrudService.getPluginById(input.pluginIdA, input.teamId),
+            pluginCrudService.getPluginById(input.pluginIdB, input.teamId)
         ]);
 
         const a = summarize(pluginA);
@@ -223,9 +229,10 @@ export default class PluginAIToolController extends AIToolController {
         access: AIToolAccess.Write,
         area: TeamArea.Plugin
     })
-    async publishPlugin(input: PluginRefInput) {
+    async publishPlugin(input: PluginRefInput & AIToolScope) {
         const plugin = await pluginCrudService.updatePluginById({
-            ...input,
+            pluginId: input.pluginId,
+            teamId: input.teamId,
             status: PluginStatus.PUBLISHED
         });
 
@@ -243,8 +250,8 @@ export default class PluginAIToolController extends AIToolController {
         access: AIToolAccess.Write,
         area: TeamArea.Plugin
     })
-    async uninstallPlugin(input: UninstallPluginInput) {
-        return pluginCrudService.deletePluginById(input.pluginId);
+    async uninstallPlugin(input: UninstallPluginInput & AIToolScope) {
+        return pluginCrudService.deletePluginById(input.pluginId, input.teamId);
     }
 
     @AITool({
@@ -291,7 +298,10 @@ export default class PluginAIToolController extends AIToolController {
         area: TeamArea.Plugin
     })
     async listPluginListingDocuments(input: ListPluginListingDocumentsInput & AIToolScope) {
-        const { total, data } = await pluginListingQueryService.getPluginListingDocuments(input);
+        const { total, items: data } = await pluginListingQueryService.getPluginListingDocuments(input, parsePagination({
+            page: input.page ?? 1,
+            limit: input.limit ?? 50
+        }, LISTING_PAGE));
         return {
             summary: `Found ${total} listing rows.`,
             data
@@ -307,7 +317,7 @@ export default class PluginAIToolController extends AIToolController {
         area: TeamArea.Plugin
     })
     async listAnalysisResultOptions(input: ListAnalysisResultOptionsInput & AIToolScope) {
-        const options = await analysisListingExportCatalogService.getExportOptions(input.analysisId);
+        const options = await analysisListingExportCatalogService.getExportOptions(input.analysisId, input.teamId);
 
         return {
             summary: `Analysis has ${options.listings.length} listing(s) and ${options.subListings.length} sub-listing(s).`,
@@ -324,11 +334,21 @@ export default class PluginAIToolController extends AIToolController {
         area: TeamArea.Plugin
     })
     async readAnalysisResultRows(input: ReadAnalysisResultRowsInput & AIToolScope) {
-        const rows = await pluginListingQueryService.getListingRowsByAnalysisId(input);
+        const pageNumber = input.page ?? 1;
+        const rows = await pluginListingQueryService.getListingRowsByAnalysisId(input, parsePagination({
+            page: pageNumber,
+            limit: input.limit ?? 50
+        }, LISTING_PAGE));
+        const totalPages = Math.max(1, Math.ceil(rows.total / rows.page.limit));
 
         return {
-            summary: `Returned ${rows.data.length} of ${rows.total} result rows (page ${rows.page}/${rows.totalPages || 1}).`,
-            data: rows
+            summary: `Returned ${rows.items.length} of ${rows.total} result rows (page ${pageNumber}/${totalPages}).`,
+            data: {
+                rows: rows.items,
+                total: rows.total,
+                page: pageNumber,
+                totalPages
+            }
         };
     }
 
@@ -341,11 +361,22 @@ export default class PluginAIToolController extends AIToolController {
         area: TeamArea.Plugin
     })
     async getSubListing(input: GetSubListingInput & AIToolScope) {
-        const subListing = await pluginListingQueryService.getSubListing(input);
+        const pageNumber = input.page ?? 1;
+        const subListing = await pluginListingQueryService.getSubListing(input, parsePagination({
+            page: pageNumber,
+            limit: input.limit ?? 50
+        }, LISTING_PAGE));
+        const totalPages = Math.max(1, Math.ceil(subListing.total / subListing.page.limit));
 
         return {
-            summary: `Sub-listing "${subListing.subListingName}" returned ${subListing.rows.length} of ${subListing.total} rows (page ${subListing.page}/${subListing.totalPages || 1}).`,
-            data: subListing
+            summary: `Sub-listing "${input.subListingName}" returned ${subListing.items.length} of ${subListing.total} rows (page ${pageNumber}/${totalPages}).`,
+            data: {
+                ...subListing.extra,
+                rows: subListing.items,
+                total: subListing.total,
+                page: pageNumber,
+                totalPages
+            }
         };
     }
 

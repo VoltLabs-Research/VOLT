@@ -4,6 +4,7 @@
 // Kernels start one at a time: the first one of a workspace creates its environment and installs
 // what every notebook of it can import.
 import { createFsChannel, startFsService } from '../platform/fs/client';
+import { pageMachineMemory } from './machine-memory';
 import { forgetChildRoutes, handleChildLoopbackMessage } from '../platform/loopback';
 import type { LoopbackConnectMessage, LoopbackListenMessage } from '../platform/loopback';
 import { INPUT_ANSWERED, INPUT_CANCELLED, INPUT_DATA_BYTES, INPUT_HEADER_BYTES, SIGINT } from '../python/kernel-protocol';
@@ -226,7 +227,8 @@ export class NotebookKernel {
             argv: ['-m', 'volt_kernel', ...(this.options.requirements ?? [])],
             cwd: directory,
             fs,
-            child: { serialization: 'advanced' }
+            child: { serialization: 'advanced' },
+            machineMemory: pageMachineMemory()
         } satisfies BackendBootMessage, [fs.service]);
     }
 

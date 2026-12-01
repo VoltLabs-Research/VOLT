@@ -45,10 +45,21 @@ export const formatSize = (bytes: number, formatValue?: (value: number) => strin
     return `${value} ${sizes[i]}`;
 };
 
+// A float as a cell shows it: six significant digits. Only what is drawn is rounded; the value,
+// what is exported and the cell's title (formatExactValue) keep every digit.
+const DISPLAY_SIGNIFICANT_DIGITS = 6;
+
+export const formatDisplayNumber = (value: number): string => (
+    Number.isInteger(value) || !Number.isFinite(value)
+        ? String(value)
+        : String(Number(value.toPrecision(DISPLAY_SIGNIFICANT_DIGITS)))
+);
+
 export const formatUnknownValue = (value: unknown): string => {
     if(value === null || value === undefined) return '-';
     if(typeof value === 'string') return value;
-    if(typeof value === 'number' || typeof value === 'bigint' || typeof value === 'boolean') {
+    if(typeof value === 'number') return formatDisplayNumber(value);
+    if(typeof value === 'bigint' || typeof value === 'boolean') {
         return String(value);
     }
     if(value instanceof Date) return value.toISOString();
@@ -74,6 +85,10 @@ export const formatUnknownValue = (value: unknown): string => {
         return String(value);
     }
 };
+
+export const formatExactValue = (value: unknown): string => (
+    typeof value === 'number' ? String(value) : formatUnknownValue(value)
+);
 
 export const getValueByPath = (obj: unknown, path: string): unknown => {
     if(!obj || typeof obj !== 'object') return undefined;

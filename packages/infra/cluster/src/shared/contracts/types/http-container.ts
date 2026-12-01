@@ -11,7 +11,6 @@ interface ContainerPortMapping {
 export interface CreateContainerRequest {
     image: string;
     name: string;
-    operationId?: string;
     user?: string;
     env?: ContainerEnvironmentVariable[];
     ports?: ContainerPortMapping[];

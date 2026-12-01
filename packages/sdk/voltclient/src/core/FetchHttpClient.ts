@@ -1,5 +1,5 @@
 import ApiError from '../errors/ApiError';
-import extractServerCode from '../errors/extract-server-code';
+import extractServerCode, { extractFieldErrors } from '../errors/extract-server-code';
 import { getHttpFallbackCode, toParams } from './http-utils';
 import type { CredentialProvider } from '../auth/CredentialProvider';
 import type { HttpClient, HttpQuery, HttpRequest } from './HttpClient';
@@ -59,10 +59,10 @@ export default class FetchHttpClient implements HttpClient {
         if (signal?.aborted) throw error;
 
         if (error instanceof TypeError) {
-            throw new ApiError('Network::ConnectionError', undefined, error);
+            throw new ApiError('Network::Unreachable', undefined, error);
         }
 
-        throw new ApiError('Internal::Server::Error', undefined, error);
+        throw new ApiError('Server::Internal', undefined, error);
     }
 
     async request<T>(req: HttpRequest): Promise<T> {
@@ -104,7 +104,7 @@ export default class FetchHttpClient implements HttpClient {
 
             const serverCode = extractServerCode(errorData);
             const fallbackCode = getHttpFallbackCode(response.status);
-            throw new ApiError(serverCode ?? fallbackCode, response.status, errorData);
+            throw new ApiError(serverCode ?? fallbackCode, response.status, errorData, { fields: extractFieldErrors(errorData) });
         }
 
         if (req.responseType === 'blob') {

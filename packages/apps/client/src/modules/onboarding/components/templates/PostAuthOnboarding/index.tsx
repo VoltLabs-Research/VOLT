@@ -2,17 +2,20 @@ import {
     getClusterOnboardingRedirectPath,
     resolvePostAuthDestination
 } from '@/modules/auth/services/post-auth-destination-storage';
-import { useTeamClustersQuery } from '@/modules/cluster/hooks/team-cluster/queries';
+import { useTeamClusters } from '@/modules/cluster/hooks/team-cluster/queries';
 import { hasUsableTeamCluster } from '@/modules/cluster/utils/is-team-cluster-usable';
 import { useCurrentUser } from '@/modules/auth/hooks/use-current-user';
 import useUserSessionActions from '@/modules/auth/hooks/use-user-session-actions';
 import OnboardingLayout from '@/modules/onboarding/components/templates/OnboardingLayout';
 import useTeamData from '@/modules/team/hooks/team/use-team-data';
-import { useCreateTeamMutation } from '@/modules/team/hooks/team/queries';
+import { upsertLoadedTeam } from '@/modules/team/hooks/team/queries';
+import { teamCopy } from '@/modules/team/i18n/errors';
+import { teamRoutes } from '@volt/contracts/modules/team/routes';
+import { useMutation } from '@pollium/readable-react/query/useMutation';
 import { switchSelectedTeam } from '@/modules/team/store/team/use-team-store';
 import { ErrorSurface } from '@/shared/contracts/errors';
 import { reportError } from '@/shared/errors/core/report-error';
-import FormFieldRHF from '@/shared/ui/components/FormFieldRHF';
+import FormField from '@/shared/ui/components/FormField';
 import { Button, Skeleton } from '@heroui/react';
 import { sileo } from 'sileo';
 import { useState } from 'react';
@@ -32,25 +35,22 @@ const PostAuthOnboarding = () => {
     const [isSubmitting, setIsSubmitting] = useState(false);
     const { handleSettingsClick, handleSignOut, isSigningOut } = useUserSessionActions();
 
-    const createTeam = useCreateTeamMutation();
+    const createTeam = useMutation(teamRoutes.create, { onSuccess: upsertLoadedTeam });
     const { teams, isTeamsLoading, selectedTeamId } = useTeamData();
 
-    const teamClustersQuery = useTeamClustersQuery(selectedTeamId ?? '', {
-        enabled: Boolean(selectedTeamId)
-    });
-    const hasConnectedCluster = teamClustersQuery.isSuccess
-        ? hasUsableTeamCluster(teamClustersQuery.data.data)
-        : false;
-    const isClustersLoading = teamClustersQuery.isLoading && Boolean(selectedTeamId);
+    const teamClustersQuery = useTeamClusters(selectedTeamId);
+    const clustersLoaded = teamClustersQuery.data !== null;
+    const hasConnectedCluster = hasUsableTeamCluster(teamClustersQuery.data?.items ?? []);
+    const isClustersLoading = teamClustersQuery.loading && !clustersLoaded && Boolean(selectedTeamId);
     const isLoading = isTeamsLoading || isClustersLoading;
     const hasTeam = teams.length > 0 || Boolean(selectedTeamId);
     const clusterDestination = getClusterOnboardingRedirectPath(next);
 
-    if (teamClustersQuery.isError && selectedTeamId) {
+    if (teamClustersQuery.error && !clustersLoaded && selectedTeamId) {
         throw teamClustersQuery.error;
     }
 
-    if (!isLoading && (!selectedTeamId || teamClustersQuery.isSuccess) && hasTeam) {
+    if (!isLoading && (!selectedTeamId || clustersLoaded) && hasTeam) {
         return <Navigate to={hasConnectedCluster ? next : clusterDestination} replace />;
     }
 
@@ -65,9 +65,8 @@ const PostAuthOnboarding = () => {
         setIsSubmitting(true);
 
         try {
-            const newTeam = await createTeam.mutateAsync({
-                name: teamName.trim(),
-                description: ''
+            const newTeam = await createTeam.run({
+                body: { name: teamName.trim(), description: '' }
             });
 
             sileo.success({
@@ -81,7 +80,8 @@ const PostAuthOnboarding = () => {
             reportError(err, {
                 surface: ErrorSurface.Toast,
                 fallbackTitle: 'Team creation failed',
-                fallbackDescription: 'Could not create team. Please try again.'
+                fallbackDescription: 'Could not create team. Please try again.',
+                copy: teamCopy
             });
         } finally {
             setIsSubmitting(false);
@@ -130,13 +130,13 @@ const PostAuthOnboarding = () => {
                     </header>
 
                     <form className='flex flex-col gap-4' onSubmit={handleSubmit}>
-                        <FormFieldRHF
+                        <FormField
                             label='Team name'
                             placeholder='e.g., Research Lab'
                             value={teamName}
-                            error={nameError}
-                            onChange={(event) => {
-                                setTeamName(event.target.value);
+                            errorMessage={nameError}
+                            onChange={(value) => {
+                                setTeamName(value);
                                 if (nameError) {
                                     setNameError(undefined);
                                 }

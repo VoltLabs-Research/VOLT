@@ -1,4 +1,5 @@
-import { get, post, patch, put, del } from '../../shared/routing';
+import { get, post, patch, put, del } from '@pollium/readable-contracts/routing';
+import type { PageOf } from '@pollium/readable-contracts/http';
 import type {
     CreateTeamInput,
     UpdateTeamInput,
@@ -8,7 +9,9 @@ import type {
     UpdateTeamInvitationInput,
     TeamInvitationStatusInput,
     CreateSecretKeyInput,
-    TeamAIIntegrationMutationInput
+    TeamAIIntegrationMutationInput,
+    SecretKeyUsageQuery,
+    TeamInvitationListQuery
 } from './http';
 import type {
     Team,
@@ -16,10 +19,11 @@ import type {
     PreviewJoinTeamResponse,
     CheckInvitePermissionResponse,
     GetMyTeamRoleResponse,
-    DeleteInviteCodeResponse,
+    SetDefaultTeamResponse,
     TeamMember,
+    TeamMemberStats,
     TeamInvitation,
-    TeamInvitationActionResponse,
+    TeamInvitationDetails,
     CreateSecretKeyResponse,
     SecretKey,
     RevokeSecretKeyResponse,
@@ -34,18 +38,18 @@ import type {
 export const teamRoutes = {
     
     previewJoinByCode: get<PreviewJoinTeamResponse>('/api/teams/invite-codes/:code'),
-    joinByCode: post<never, JoinTeamResponse>('/api/teams/invite-codes/:code/memberships'),
-    listUserTeams: get<Team>('/api/teams'),
+    joinByCode: post<void, JoinTeamResponse>('/api/teams/invite-codes/:code/memberships'),
+    listUserTeams: get<Team[]>('/api/teams'),
     create: post<CreateTeamInput, Team>('/api/teams'),
 
     
     getById: get<Team>('/api/teams/:teamId'),
     updateById: patch<UpdateTeamInput, Team>('/api/teams/:teamId'),
     remove: del('/api/teams/:teamId'),
-    setDefaultForNewUsers: put<SetDefaultTeamInput, void>('/api/teams/:teamId/default-membership'),
+    setDefaultForNewUsers: put<SetDefaultTeamInput, SetDefaultTeamResponse>('/api/teams/:teamId/default-membership'),
     checkInvitePermission: get<CheckInvitePermissionResponse>('/api/teams/:teamId/invite-permission'),
-    generateInviteCode: post<never, Team>('/api/teams/:teamId/invite-codes'),
-    deleteInviteCode: del<DeleteInviteCodeResponse>('/api/teams/:teamId/invite-codes'),
+    generateInviteCode: post<void, Team>('/api/teams/:teamId/invite-codes'),
+    deleteInviteCode: del('/api/teams/:teamId/invite-codes'),
 
     
     getMyRole: get<GetMyTeamRoleResponse>('/api/teams/:teamId/self/role'),
@@ -53,22 +57,22 @@ export const teamRoutes = {
 } as const;
 
 export const teamMemberRoutes = {
-    list: get<TeamMember>('/api/teams/:teamId/members'),
+    list: get<PageOf<TeamMemberStats>>('/api/teams/:teamId/members'),
     get: get<TeamMember>('/api/teams/:teamId/members/:teamMemberId'),
     update: patch<UpdateTeamMemberInput, TeamMember>('/api/teams/:teamId/members/:teamMemberId'),
-    remove: del('/api/teams/:teamId/members/:memberId')
+    remove: del('/api/teams/:teamId/members/:teamMemberId')
 } as const;
 
 export const teamInvitationRoutes = {
     send: post<SendTeamInvitationInput, TeamInvitation>('/api/teams/:teamId/invitations'),
-    list: get<TeamInvitation>('/api/teams/:teamId/invitations'),
+    list: get<PageOf<TeamInvitation>, TeamInvitationListQuery>('/api/teams/:teamId/invitations'),
     remove: del('/api/teams/:teamId/invitations/:invitationId'),
     update: patch<UpdateTeamInvitationInput, TeamInvitation>('/api/teams/:teamId/invitations/:invitationId'),
-    updateStatus: patch<TeamInvitationStatusInput, TeamInvitationActionResponse>('/api/teams/:teamId/invitations/:invitationId/status'),
+    updateStatus: patch<TeamInvitationStatusInput, void>('/api/teams/:teamId/invitations/:invitationId/status'),
 
     
-    getByIdPublic: get<TeamInvitation>('/api/teams/invitations/:invitationId'),
-    updateStatusPublic: patch<TeamInvitationStatusInput, TeamInvitationActionResponse>('/api/teams/invitations/:invitationId/status')
+    getByIdPublic: get<TeamInvitationDetails>('/api/teams/invitations/:invitationId'),
+    updateStatusPublic: patch<TeamInvitationStatusInput, void>('/api/teams/invitations/:invitationId/status')
 } as const;
 
 export const secretKeyRoutes = {
@@ -76,11 +80,11 @@ export const secretKeyRoutes = {
     current: get<CurrentSecretKeyResponse>('/api/teams/secret-keys/me'),
 
     
-    teamMetrics: get<TeamUsageMetrics>('/api/teams/:teamId/secret-keys/metrics'),
-    keyUsage: get<KeyUsageMetrics>('/api/teams/:teamId/secret-keys/:secretKeyId/usage'),
-    list: get<SecretKey>('/api/teams/:teamId/secret-keys'),
+    teamMetrics: get<TeamUsageMetrics, SecretKeyUsageQuery>('/api/teams/:teamId/secret-keys/metrics'),
+    keyUsage: get<KeyUsageMetrics, SecretKeyUsageQuery>('/api/teams/:teamId/secret-keys/:secretKeyId/usage'),
+    list: get<PageOf<SecretKey>>('/api/teams/:teamId/secret-keys'),
     create: post<CreateSecretKeyInput, CreateSecretKeyResponse>('/api/teams/:teamId/secret-keys'),
-    revokeById: post<never, RevokeSecretKeyResponse>('/api/teams/:teamId/secret-keys/:secretKeyId/revocations'),
+    revokeById: post<void, RevokeSecretKeyResponse>('/api/teams/:teamId/secret-keys/:secretKeyId/revocations'),
     deleteById: del('/api/teams/:teamId/secret-keys/:secretKeyId')
 } as const;
 

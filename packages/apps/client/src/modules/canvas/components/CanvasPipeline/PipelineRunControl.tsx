@@ -1,5 +1,10 @@
 import { useCanvasPipelineStore, useStages, isOrderedPipelineStage, stageTypeToPipelineKind } from '../../store/canvas-pipeline';
-import { useExecutePipelineMutation, usePluginTeamClustersQuery } from '@/modules/plugin/hooks/plugin/queries';
+import { useTeamClusters } from '@/modules/cluster/hooks/team-cluster/queries';
+import { pluginCopy } from '@/modules/plugin/i18n/errors';
+import { resolveErrorTitle } from '@/shared/errors/core/report-error';
+import { useMutation } from '@pollium/readable-react/query/useMutation';
+import { analysisRoutes } from '@volt/contracts/modules/analysis/routes';
+import { pluginRoutes } from '@volt/contracts/modules/plugin/routes';
 import { usePluginExecutionClusterOptions } from '@/modules/plugin/hooks/plugin/use-plugin-execution-cluster-options';
 import { resolvePluginExecutionClusterId } from '@/modules/plugin/utils/plugin-team-clusters';
 import usePluginSelectors from '@/modules/plugin/hooks/plugin/use-plugin-selectors';
@@ -22,7 +27,7 @@ import {
 } from '../../utils/pipeline-prerequisites';
 import SelectedTimestepsField from '../SelectedTimestepsField';
 import StageEditorLayout from './StageEditorLayout';
-import FormFieldRHF from '@/shared/ui/components/FormFieldRHF';
+import FormField from '@/shared/ui/components/FormField';
 import { Button } from '@heroui/react';
 import { sileo } from 'sileo';
 import { useMemo, useState } from 'react';
@@ -95,7 +100,10 @@ const PipelineRunControl = ({
 }: PipelineRunControlProps) => {
     const selectedTeamId = useSelectedTeamId();
     const { modifiers, pluginsById, getPluginArguments } = usePluginSelectors();
-    const executePipelineMutation = useExecutePipelineMutation();
+    // The run lists itself and its analyses, which sit beside the execution, not above it.
+    const executePipelineMutation = useMutation(pluginRoutes.executePipeline, {
+        invalidates: [pluginRoutes.listPipelineRuns, analysisRoutes.listByTeamId]
+    });
     const markStagesExecuted = useCanvasPipelineStore((s) => s.markStagesExecuted);
     const clearStages = useCanvasPipelineStore((s) => s.clearStages);
     const clearStageEdits = useCanvasPipelineStore((s) => s.clearStageEdits);
@@ -106,16 +114,9 @@ const PipelineRunControl = ({
 
     const stages = useStages(pipelineKey);
 
-    const { data: teamClustersResponse } = usePluginTeamClustersQuery(
-        {
-            teamId: selectedTeamId ?? '',
-            page: 1,
-            limit: 100
-        },
-        { enabled: !!selectedTeamId }
-    );
+    const { data: teamClustersResponse } = useTeamClusters(selectedTeamId);
     const { executionTeamClusters, teamClusterOptions, hasTeamClusterOptions } =
-        usePluginExecutionClusterOptions(teamClustersResponse?.data);
+        usePluginExecutionClusterOptions(teamClustersResponse?.items);
 
     const availableTimesteps = useMemo(() => extractTrajectoryTimesteps(trajectory), [trajectory]);
     const pluginNameById = new Map(modifiers.map((m) => [m.pluginId, m.name]));
@@ -152,7 +153,7 @@ const PipelineRunControl = ({
         && trajectoryId
         && (enabledOrderedStages.length > 0 || isFork)
         && (run ? isFork || !isRunBusy : resolvedClusterId)
-        && !executePipelineMutation.isPending
+        && !executePipelineMutation.loading
     );
 
     const pluginStageName = (pluginId: string): string => pluginNameById.get(pluginId) ?? pluginId;
@@ -198,27 +199,24 @@ const PipelineRunControl = ({
         }
 
         try {
-            const { runId, stages } = await executePipelineMutation.mutateAsync(isFork && run
+            const { runId, stages } = await executePipelineMutation.run({ path: { trajectoryId }, body: isFork && run
                 ? {
-                    trajectoryId,
                     teamClusterId: run.computeClusterId ?? undefined,
                     selectedTimesteps: run.selectedTimesteps,
                     timestep: currentTimestep,
                     stages: [...savedStagePayloads, ...stagePayloads]
                 }
                 : run ? {
-                    trajectoryId,
                     pipelineRunId: run._id,
                     timestep: currentTimestep,
                     stages: stagePayloads
                 }
                 : {
-                    trajectoryId,
                     teamClusterId: resolvedClusterId || undefined,
                     selectedTimesteps,
                     timestep: currentTimestep,
                     stages: stagePayloads
-                });
+                } });
 
             // The added stages, and any changes, now belong to the run that ran them, which lists them itself.
             if (run && pipelineKey) {
@@ -264,7 +262,7 @@ const PipelineRunControl = ({
             console.error('[PipelineRunControl] Pipeline execution failed', error);
             sileo.error({
                 title: 'Failed to run pipeline',
-                description: error instanceof Error && error.message ? error.message : 'Please try again.'
+                description: resolveErrorTitle(error, 'Please try again.', pluginCopy)
             });
         }
     };
@@ -277,7 +275,7 @@ const PipelineRunControl = ({
                     size='sm'
                     fullWidth
                     className='text-xs'
-                    isPending={executePipelineMutation.isPending}
+                    isPending={executePipelineMutation.loading}
                     onPress={() => { void handleExecute(); }}
                     isDisabled={!canExecute}
                 >
@@ -303,14 +301,14 @@ const PipelineRunControl = ({
 
             {/* A lone cluster is the one the pipeline runs on, so there is nothing to choose. */}
             {!run && teamClusterOptions.length > 1 && (
-                <FormFieldRHF
+                <FormField
                     label='Cluster'
                     fieldType='select'
                     variant='canvas'
-                    fieldKey='pipeline-run-cluster'
-                    fieldValue={resolvedClusterId}
+                    name='pipeline-run-cluster'
+                    value={resolvedClusterId}
                     options={teamClusterOptions}
-                    onFieldChange={(_, value) => setSelectedClusterId(String(value))}
+                    onChange={(value) => setSelectedClusterId(String(value))}
                 />
             )}
 

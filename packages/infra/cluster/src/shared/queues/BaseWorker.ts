@@ -61,6 +61,10 @@ export abstract class BaseWorker<TPayload extends QueuePayload> {
         this.worker.setConcurrency(concurrency);
     }
 
+    handleFailures(): void {
+        this.baseDeps.queueService.handleFailures<TPayload>(this.queueName, (payload, reason) => this.failed(payload, reason));
+    }
+
     private async runWithScope(payload: TPayload, job: QueueJobHandle<TPayload>): Promise<void> {
         const registry = this.baseDeps.scopeLimitsRegistry;
         const scopeKey = this.scopeKey;
@@ -88,4 +92,9 @@ export abstract class BaseWorker<TPayload extends QueuePayload> {
     }
 
     protected abstract process(payload: TPayload, job: QueueJobHandle<TPayload>): Promise<void>;
+
+    // The job failed for good: its last attempt threw, or it outlived its worker twice. Says so
+    // through the same reports a worker's own failure sends, from the payload alone, since the
+    // process that ran it may be gone.
+    protected abstract failed(payload: TPayload, reason: string): Promise<void>;
 }

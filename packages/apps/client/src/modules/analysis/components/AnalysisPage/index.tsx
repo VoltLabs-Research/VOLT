@@ -1,28 +1,33 @@
 import RunRow from '@/modules/analysis/components/AnalysisPage/RunRow';
 import MethodMenu from '@/modules/analysis/components/AnalysisPage/MethodMenu';
 import TrajectoryPicker from '@/modules/trajectory/components/TrajectoryPicker';
-import { analysisQuery } from '@/modules/analysis/hooks/queries';
-import { RUN_LISTING_ROWS_KEYS } from '@/modules/analysis/hooks/use-run-listing-rows';
+import { analysisCopy } from '@/modules/analysis/i18n/errors';
 import { resolveAnalysisPluginId } from '@/modules/analysis/utils/resolve-plugin-id';
 import usePluginSelectors from '@/modules/plugin/hooks/plugin/use-plugin-selectors';
 import { SOCKET_ANALYSIS_EVENTS } from '@/modules/socket/events/analysis';
-import useSocketQueryInvalidation from '@/modules/socket/hooks/use-socket-query-invalidation';
+import { SOCKET_TEAM_EVENTS } from '@/modules/socket/events/team';
+import { resolveErrorTitle } from '@/shared/errors/core/report-error';
+import RecoveryState from '@/shared/ui/components/RecoveryState';
 import useDebouncedValue from '@/shared/ui/hooks/use-debounced-value';
+import useSocketRefresh from '@/shared/ui/hooks/use-socket-refresh';
+import { usePages } from '@pollium/readable-react/query/usePages';
+import { analysisRoutes } from '@volt/contracts/modules/analysis/routes';
+import { pluginRoutes } from '@volt/contracts/modules/plugin/routes';
 import { Button, Skeleton } from '@heroui/react';
 import { ExternalLink, FlaskConical, Search, SearchX } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import type { Analysis } from '@volt/contracts/modules/analysis/domain';
+import type { Job } from '@volt/contracts/modules/jobs/domain';
 import type { MethodOption } from '@/modules/analysis/components/AnalysisPage/MethodMenu';
 
-const INVALIDATION_RULES = [
-    SOCKET_ANALYSIS_EVENTS.CREATED,
-    SOCKET_ANALYSIS_EVENTS.STATUS_CHANGED,
-    SOCKET_ANALYSIS_EVENTS.DELETED
-].map((event) => ({
-    event,
-    queryKeys: [analysisQuery.QUERY_KEYS.infiniteLists(), RUN_LISTING_ROWS_KEYS.prefix()]
-}));
+// A run that changed status or went changes the list, and one that finished the values its row shows.
+const RUN_EVENTS = [SOCKET_ANALYSIS_EVENTS.STATUS_CHANGED, SOCKET_ANALYSIS_EVENTS.DELETED];
+const RUN_RESOURCES = [analysisRoutes.listByTeamId, pluginRoutes.getListingRowsByAnalysisId];
+// No frame says a run was created; its first job does. The jobs of runs already listed only move their
+// progress, which the rows read from the jobs themselves.
+const JOB_EVENTS = [SOCKET_TEAM_EVENTS.JOB_UPDATED];
+const JOB_RESOURCES = [analysisRoutes.listByTeamId];
 
 interface TrajectoryGroup {
     trajectoryId: string;
@@ -55,16 +60,22 @@ const AnalysisPage = () => {
     const { plugins, pluginsById } = usePluginSelectors();
     const sentinelRef = useRef<HTMLDivElement>(null);
 
-    useSocketQueryInvalidation(INVALIDATION_RULES);
-
-    const listQuery = analysisQuery.useInfiniteListQuery(
-        // The page and limit here only seed the cache key; the infinite query passes each page's own.
-        trajectoryId
-            ? { page: 1, limit: RUNS_PAGE_LIMIT, trajectoryId }
-            : { page: 1, limit: RUNS_PAGE_LIMIT, search: debouncedSearch || undefined },
-        { refetchOnWindowFocus: false }
+    // The server answers a trajectory's runs on their own and ignores search with them; the search then
+    // filters the loaded runs here.
+    const listQuery = usePages(
+        analysisRoutes.listByTeamId,
+        { query: trajectoryId ? { trajectoryId } : { search: debouncedSearch || undefined } },
+        { limit: RUNS_PAGE_LIMIT }
     );
-    const runs = useMemo(() => listQuery.data?.pages.flatMap((page) => page.data) ?? [], [listQuery.data]);
+    const runs = listQuery.items;
+
+    const listedRunIds = useMemo(() => new Set(runs.map((run) => run._id)), [runs]);
+    const isUnlistedRunJob = useCallback((payload: unknown) => {
+        const analysisId = (payload as Partial<Job> | null)?.analysisId;
+        return Boolean(analysisId) && !listedRunIds.has(analysisId as string);
+    }, [listedRunIds]);
+    useSocketRefresh(RUN_EVENTS, RUN_RESOURCES);
+    useSocketRefresh(JOB_EVENTS, JOB_RESOURCES, { matches: isUnlistedRunJob });
 
     const setParam = useCallback((key: string, value: string | null) => {
         setSearchParams((current) => {
@@ -117,16 +128,16 @@ const AnalysisPage = () => {
     const methodLabel = methodId ? [...methods, ...otherMethods].find((method) => method.id === methodId)?.name : undefined;
     const selectedTrajectoryName = trajectoryLabel ?? runs.find((run) => run.trajectory?._id === trajectoryId)?.trajectory?.name;
 
-    const { hasNextPage, isFetchingNextPage, fetchNextPage } = listQuery;
+    const { hasMore, loadingMore, loadMore } = listQuery;
     useEffect(() => {
         const sentinel = sentinelRef.current;
         if (!sentinel) return undefined;
         const observer = new IntersectionObserver(([entry]) => {
-            if (entry.isIntersecting && hasNextPage && !isFetchingNextPage) void fetchNextPage();
+            if (entry.isIntersecting && hasMore && !loadingMore) loadMore();
         }, { rootMargin: '400px' });
         observer.observe(sentinel);
         return () => observer.disconnect();
-    }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
+    }, [hasMore, loadingMore, loadMore]);
 
     const openRun = useCallback((analysisId: string) => navigate(`/dashboard/analysis/${analysisId}`), [navigate]);
     const clearFilters = () => {
@@ -135,10 +146,21 @@ const AnalysisPage = () => {
     };
 
     let body: React.ReactNode;
-    if (listQuery.isLoading) {
+    if (listQuery.loading && listQuery.data === null) {
         body = (
             <div className='flex flex-col gap-3 rounded-xl border border-border p-4'>
                 {Array.from({ length: 6 }, (_, index) => <Skeleton key={index} className='h-6 w-full rounded-md' />)}
+            </div>
+        );
+    } else if (listQuery.error && listQuery.data === null) {
+        body = (
+            <div className='rounded-xl border border-border'>
+                <RecoveryState
+                    title='Could not load the runs'
+                    description={resolveErrorTitle(listQuery.error, 'The server did not answer.', analysisCopy)}
+                    retryLabel='Try again'
+                    onRetry={listQuery.reload}
+                />
             </div>
         );
     } else if (methodId && !methods.some((method) => method.id === methodId)) {
@@ -221,7 +243,7 @@ const AnalysisPage = () => {
             </div>
             {body}
             <div ref={sentinelRef} aria-hidden='true' className='h-px' />
-            {isFetchingNextPage && <Skeleton className='mt-3 h-6 w-full rounded-md' />}
+            {loadingMore && <Skeleton className='mt-3 h-6 w-full rounded-md' />}
         </div>
     );
 };

@@ -1,21 +1,16 @@
-import { ErrorCodes } from '@core/constants/error-codes';
 import type { Plugin } from '@modules/plugin/contracts/plugin';
 import pluginDependencyResolverService from '@modules/plugin/services/plugin/PluginDependencyResolverService';
-import ApplicationError from '@shared/errors/ApplicationError';
 import type { PluginReferenceExecutionRequest } from '@volt/contracts/modules/analysis/daemon';
+import { PluginErrors } from '@volt/contracts/modules/plugin/errors';
 
 interface PluginExecutionClosure {
     plugins: Plugin[];
     executions: PluginReferenceExecutionRequest[];
 }
 
-export const cannotExecute = (message: string): ApplicationError => {
-    return ApplicationError.badRequest(ErrorCodes.PLUGIN_NOT_VALID_CANNOT_EXECUTE, message);
-};
-
 const rejectOnErrors = (errors: string[]): void => {
     if (errors.length) {
-        throw cannotExecute(errors.join('; '));
+        throw PluginErrors.NotValidCannotExecute();
     }
 };
 

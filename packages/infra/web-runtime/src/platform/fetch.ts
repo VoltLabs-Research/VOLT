@@ -1,5 +1,6 @@
 // The fetch() backend workers see: requests to a loopback host are served over the loopback network,
-// everything else goes to the network.
+// everything else goes to the network. A loopback port none of the page's programs listens on is the
+// machine's own, as an Ollama on localhost:11434 is, and goes to the network too.
 import { ownBytes } from './bytes';
 import { connectLoopback, isLoopbackUrl } from './loopback';
 import type { LoopbackChannelMessage, LoopbackConnector } from './loopback';
@@ -53,7 +54,9 @@ const decodeContent = (headers: Headers, body: ReadableStream<Uint8Array>): Read
 
 export const loopbackFetch = (request: Request, connect: LoopbackConnector = connectLoopback, length?: number): Promise<Response> => {
     const url = new URL(request.url);
-    const headers: Record<string, string> = { host: url.host };
+    // The browser's network stack adds User-Agent to what it sends, and a Request never carries it,
+    // so the server would see every page and worker as an unknown client (its sessions list does).
+    const headers: Record<string, string> = { host: url.host, 'user-agent': navigator.userAgent };
     request.headers.forEach((value, name) => {
         headers[name] = value;
     });
@@ -111,7 +114,10 @@ export const loopbackFetch = (request: Request, connect: LoopbackConnector = con
                 controller?.close();
                 channel.close();
             }else if(message.type === 'error'){
-                const error = new TypeError(`fetch failed: ${message.message}`);
+                // As Node's fetch reports a refused connection: the system error is the cause.
+                const error = new TypeError('fetch failed', {
+                    cause: Object.assign(new Error(message.message), message.message.startsWith('connect ECONNREFUSED') ? { code: 'ECONNREFUSED' } : {})
+                });
                 controller?.error(error);
                 reject(error);
             }
@@ -120,7 +126,24 @@ export const loopbackFetch = (request: Request, connect: LoopbackConnector = con
     });
 };
 
-export const fetch = (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+export const isRefused = (error: unknown): boolean => (
+    error instanceof TypeError && (error.cause as { code?: unknown } | undefined)?.code === 'ECONNREFUSED'
+);
+
+export const fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const request = new Request(input, init);
-    return isLoopbackUrl(new URL(request.url)) ? loopbackFetch(request, connectLoopback, bodyLength(init?.body)) : nativeFetch(request);
+    if(!isLoopbackUrl(new URL(request.url))){
+        return nativeFetch(request);
+    }
+    const length = bodyLength(init?.body);
+    // A body that is not a stream can be sent again; a stream is read by the first attempt.
+    const replay = request.body === null || length !== undefined ? new Request(input, init) : null;
+    try{
+        return await loopbackFetch(request, connectLoopback, length);
+    }catch(error){
+        if(replay && isRefused(error)){
+            return nativeFetch(replay);
+        }
+        throw error;
+    }
 };

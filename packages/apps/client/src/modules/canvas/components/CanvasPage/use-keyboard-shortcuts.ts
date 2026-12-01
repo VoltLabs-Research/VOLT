@@ -2,7 +2,6 @@ import { useKeyboardShortcutsStore } from '../../store/use-keyboard-shortcuts-st
 import { useScreenshotStore } from '../../store/use-screenshot-store';
 import { useCommandPaletteStore } from '../../store/use-command-palette-store';
 import { useEditorStore } from '@/modules/canvas/store/editor';
-import { resolveRangedTimesteps } from '@/modules/canvas/utils/timeline-range';
 import { clearShortcutActions, registerShortcutAction } from '../../utils/shortcut-actions';
 import { isTypingInField } from '../../utils/keyboard-target';
 import useCanvasUrlState from '../../hooks/use-canvas-url-state';
@@ -28,8 +27,6 @@ const openExternalUrl = (url: string) => window.open(url, '_blank', 'noopener,no
 
 interface UseKeyboardShortcutsParams {
     trajectoryId?: string;
-    currentTimestep: number | undefined;
-    availableTimesteps: number[];
     onImport?: () => void;
     onDownloadAnalyses?: () => void;
     onStartGuidedTour?: () => void;
@@ -37,8 +34,6 @@ interface UseKeyboardShortcutsParams {
 
 const useKeyboardShortcuts = ({
     trajectoryId,
-    currentTimestep,
-    availableTimesteps,
     onImport,
     onDownloadAnalyses,
     onStartGuidedTour
@@ -61,88 +56,17 @@ const useKeyboardShortcuts = ({
     const actionsRef = useRef<Record<string, () => void>>({});
 
     useEffect(() => {
-        const getVisibleTimesteps = () => {
-            const { rangeStart, rangeEnd } = useEditorStore.getState();
-            return resolveRangedTimesteps(availableTimesteps, rangeStart, rangeEnd);
-        };
-
+        // Stepping goes through the store, as the transport buttons and the timeline do.
         actionsRef.current = {
             'play-pause': () => {
-                useEditorStore.getState().togglePlay({
-                    trajectoryId,
-                    timesteps: availableTimesteps
-                });
+                useEditorStore.getState().togglePlay({ trajectoryId });
             },
-
-            'timestep-prev': () => {
-                if (currentTimestep === undefined) return;
-                const { setCurrentTimestep } = useEditorStore.getState();
-                const timesteps = getVisibleTimesteps();
-                const idx = timesteps.indexOf(currentTimestep);
-                if (idx === -1) {
-                    return;
-                }
-
-                if (idx > 0) {
-                    setCurrentTimestep(timesteps[idx - 1]);
-                }
-            },
-
-            'timestep-next': () => {
-                if (currentTimestep === undefined) return;
-                const { setCurrentTimestep } = useEditorStore.getState();
-                const timesteps = getVisibleTimesteps();
-                const idx = timesteps.indexOf(currentTimestep);
-                if (idx === -1) {
-                    return;
-                }
-
-                if (idx < timesteps.length - 1) {
-                    setCurrentTimestep(timesteps[idx + 1]);
-                }
-            },
-
-            'timestep-prev-10': () => {
-                if (currentTimestep === undefined) return;
-                const { setCurrentTimestep } = useEditorStore.getState();
-                const timesteps = getVisibleTimesteps();
-                const idx = timesteps.indexOf(currentTimestep);
-                if (idx === -1) {
-                    return;
-                }
-
-                const newIdx = Math.max(0, idx - 10);
-                setCurrentTimestep(timesteps[newIdx]);
-            },
-
-            'timestep-next-10': () => {
-                if (currentTimestep === undefined) return;
-                const { setCurrentTimestep } = useEditorStore.getState();
-                const timesteps = getVisibleTimesteps();
-                const idx = timesteps.indexOf(currentTimestep);
-                if (idx === -1) {
-                    return;
-                }
-
-                const newIdx = Math.min(timesteps.length - 1, idx + 10);
-                setCurrentTimestep(timesteps[newIdx]);
-            },
-
-            'timestep-first': () => {
-                const { setCurrentTimestep } = useEditorStore.getState();
-                const timesteps = getVisibleTimesteps();
-                if (timesteps.length > 0) {
-                    setCurrentTimestep(timesteps[0]);
-                }
-            },
-
-            'timestep-last': () => {
-                const { setCurrentTimestep } = useEditorStore.getState();
-                const timesteps = getVisibleTimesteps();
-                if (timesteps.length > 0) {
-                    setCurrentTimestep(timesteps[timesteps.length - 1]);
-                }
-            },
+            'timestep-prev': () => useEditorStore.getState().stepTimestep(-1),
+            'timestep-next': () => useEditorStore.getState().stepTimestep(1),
+            'timestep-prev-10': () => useEditorStore.getState().stepTimestep(-10),
+            'timestep-next-10': () => useEditorStore.getState().stepTimestep(10),
+            'timestep-first': () => useEditorStore.getState().seekTimestep('first'),
+            'timestep-last': () => useEditorStore.getState().seekTimestep('last'),
 
             'speed-up': () => {
                 const { playSpeed, setPlaySpeed } = useEditorStore.getState();
@@ -249,8 +173,6 @@ const useKeyboardShortcuts = ({
         showGrid,
         showGizmo,
         trajectoryId,
-        currentTimestep,
-        availableTimesteps,
         searchParams,
         updateSearchParams,
         onImport,

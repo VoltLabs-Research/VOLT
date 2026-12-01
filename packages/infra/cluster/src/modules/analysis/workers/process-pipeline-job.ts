@@ -59,7 +59,6 @@ interface PipelineStageRun {
     context: PipelineContext;
     storageClusterId: string;
     workingDump: string;
-    reportedAnalysisIds: Set<string>;
     // Analyses the server removed while this pipeline job was queued or running.
     removedAnalysisIds: Set<string>;
     signal: AbortSignal;
@@ -94,7 +93,6 @@ export const processPipelineJob = async (
         context: createPipelineContext(pipelineTempPath),
         storageClusterId,
         workingDump: path.join(pipelineTempPath, 'working.dump'),
-        reportedAnalysisIds: new Set<string>(),
         removedAnalysisIds: new Set<string>(),
         signal
     };
@@ -138,25 +136,6 @@ export const processPipelineJob = async (
                     break;
             }
         }
-
-    } catch (error) {
-        const message = error instanceof Error ? error.message : 'Pipeline stage failed';
-        await Promise.all(payload.stages.map(async (stage) => {
-            const analysisId = stage.analysisId;
-            if (stage.kind !== 'plugin' || stage.cacheHit || analysisId === undefined
-                || run.reportedAnalysisIds.has(analysisId) || run.removedAnalysisIds.has(analysisId)) {
-                return;
-            }
-
-            await deps.daemonJobReporter.reportAnalysisFailed({
-                ...buildStatusPayload(payload, analysisId, `${payload.jobId}:${analysisId}`),
-                error: message
-            }).catch(logAndSwallow('warn', {
-                jobId: payload.jobId,
-                analysisId
-            }, 'Failed to report pipeline stage failure'));
-        }));
-        throw error;
     } finally {
         await pipelineTemp.cleanup().catch(
             logAndSwallow('warn', { jobId: payload.jobId }, 'Pipeline temp cleanup failed')
@@ -164,14 +143,14 @@ export const processPipelineJob = async (
     }
 };
 
-const isStageRemoved = async (run: PipelineStageRun, analysisId: string): Promise<boolean> =>
-    (await run.deps.stateStore.getValue(
-        toRemovedJobTombstoneKey(toPipelineStageJobId(run.payload.jobId, analysisId))
+const isStageRemoved = async (stateStore: DaemonStateStore, pipelineJobId: string, analysisId: string): Promise<boolean> =>
+    (await stateStore.getValue(
+        toRemovedJobTombstoneKey(toPipelineStageJobId(pipelineJobId, analysisId))
     )) === '1';
 
 const refreshRemovedStages = async (run: PipelineStageRun): Promise<void> => {
     await Promise.all(run.payload.stages.filter(isComputeStage).map(async (stage) => {
-        if (!run.removedAnalysisIds.has(stage.analysisId) && await isStageRemoved(run, stage.analysisId)) {
+        if (!run.removedAnalysisIds.has(stage.analysisId) && await isStageRemoved(run.deps.stateStore, run.payload.jobId, stage.analysisId)) {
             run.removedAnalysisIds.add(stage.analysisId);
         }
     }));
@@ -274,15 +253,11 @@ const runComputeStage = async (
     // but none of its reports, artifacts or exposures may reach the server or storage.
     const isDiscarded = (): boolean => run.removedAnalysisIds.has(analysisId);
     const reporter = muteReporterWhen(deps.daemonJobReporter, isDiscarded);
-    if (isDiscarded()) {
-        run.reportedAnalysisIds.add(analysisId);
-    }
 
     const buildStatusReporter = createLifecycleStatusReporter<BaseAnalysisEventData>(
         {
             started: reporter.reportAnalysisStarted,
-            completed: reporter.reportAnalysisCompleted,
-            failed: reporter.reportAnalysisFailed
+            completed: reporter.reportAnalysisCompleted
         },
         'analysis'
     );
@@ -304,17 +279,7 @@ const runComputeStage = async (
 
     await withJobLifecycle(
         {
-            reportStatus: (status, error) => {
-                if (status === 'failed') {
-                    logger.error(`Pipeline compute stage failed for jobId=${stageJobId}: ${error ?? 'Unknown error'}`);
-                }
-
-                if (status !== 'started') {
-                    run.reportedAnalysisIds.add(analysisId);
-                }
-
-                reportAnalysisStatus(status, error);
-            },
+            reportStatus: reportAnalysisStatus,
             cleanup: async () => {
                 await artifactUploadBatch.cleanup().catch(
                     logAndSwallow('warn', { jobId: stageJobId }, 'Artifact upload batch cleanup failed')
@@ -365,9 +330,8 @@ const runComputeStage = async (
                     })
                 });
 
-                if (!isDiscarded() && await isStageRemoved(run, analysisId)) {
+                if (!isDiscarded() && await isStageRemoved(deps.stateStore, payload.jobId, analysisId)) {
                     run.removedAnalysisIds.add(analysisId);
-                    run.reportedAnalysisIds.add(analysisId);
                 }
 
                 throwIfAborted(run.signal);
@@ -478,6 +442,26 @@ const registerStageExposures = async (
     }
 
     await persistShared(WORKING_DUMP_EXPOSURE_ID, workingDump);
+};
+
+// Every analysis the job runs a compute stage of, as its reports name it. The job's failure fails
+// them all, from the payload and the removal tombstones alone since the worker that ran it may be
+// gone; a stage that had completed stays completed, as the server keeps a job's first outcome, and
+// a stage the server removed is left out, since a report on it would bring it back.
+export const pipelineAnalysisReportsOf = async (
+    payload: PipelineQueueJobPayload,
+    stateStore: DaemonStateStore
+): Promise<BaseAnalysisEventData[]> => {
+    const stages = payload.stages.filter(isComputeStage);
+    const removed = await Promise.all(stages.map((stage) => isStageRemoved(stateStore, payload.jobId, stage.analysisId)));
+    return stages
+        .filter((_stage, index) => !removed[index])
+        .map((stage) => buildStatusPayload(
+            payload,
+            stage.analysisId,
+            toPipelineStageJobId(payload.jobId, stage.analysisId),
+            stage.pluginDisplayName
+        ));
 };
 
 const buildStatusPayload = (

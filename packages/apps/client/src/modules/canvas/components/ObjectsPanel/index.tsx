@@ -1,4 +1,5 @@
 import { cn } from '@heroui/react';
+import { hideStageScenes, showStageScene } from '../../utils/stage-scenes';
 import ArtifactTreeSection from './ArtifactTreeSection';
 import useArtifactSections from './use-artifact-sections';
 import useAnalysisActivityTone from '../../hooks/use-analysis-activity-tone';
@@ -283,8 +284,25 @@ const ObjectsPanel = ({
         reorderStage(stageId, next, pipelineKey);
     }, [editableStages, pipelineKey, reorderStage]);
 
+    // What a stage put on screen leaves with it, and comes back when it is turned on again.
+    const toggleStage = useCallback((stageId: string) => {
+        const stage = editableStages.find((candidate) => candidate.id === stageId);
+        toggleStageEnabled(stageId, pipelineKey);
+        if (!stage) return;
+        if (stage.enabled) hideStageScenes([stage]);
+        else showStageScene(stage);
+    }, [editableStages, pipelineKey, toggleStageEnabled]);
+
+    const clearDraft = useCallback(() => {
+        if (!resolvedTrajectoryId) return;
+        hideStageScenes(draftStages);
+        clearStages(resolvedTrajectoryId);
+    }, [clearStages, draftStages, resolvedTrajectoryId]);
+
     const deleteStage = useCallback((stageId: string) => {
         const index = editableStages.findIndex((stage) => stage.id === stageId);
+        const removed = editableStages[index];
+        if (removed) hideStageScenes([removed]);
         removeStage(stageId, pipelineKey);
         const neighbour = editableStages[index + 1] ?? editableStages[index - 1];
         setSelectedKey(neighbour && neighbour.id !== stageId ? panelItemKey.stage(neighbour.id) : defaultItemKey(selectedSection));
@@ -292,13 +310,7 @@ const ObjectsPanel = ({
 
     const selectStage = useCallback((stageId: string) => setSelectedKey(panelItemKey.stage(stageId)), []);
     const toggleSimulationCell = useCallback(() => setShowSimulationCell(!showSimulationCell), [setShowSimulationCell, showSimulationCell]);
-    const toggleStage = useCallback((stageId: string) => toggleStageEnabled(stageId, pipelineKey), [pipelineKey, toggleStageEnabled]);
     const reorderStageTo = useCallback((stageId: string, index: number) => reorderStage(stageId, index, pipelineKey), [pipelineKey, reorderStage]);
-    const clearDraft = useMemo(() => (canMutateCanvas && resolvedTrajectoryId
-        ? () => clearStages(resolvedTrajectoryId)
-        : undefined), [canMutateCanvas, clearStages, resolvedTrajectoryId]);
-
-    const resolvedAnalysisId = analysisId ?? selectedSection?.analysisSections[0]?.analysis._id;
 
     // List height, remembered per viewer like the panel width.
     const listPanel = useResizable({
@@ -366,7 +378,6 @@ const ObjectsPanel = ({
             pluginNameById={pluginNameById}
             pluginsById={pluginsById}
             statusMap={statusMap}
-            analysisId={resolvedAnalysisId}
             currentTimestep={currentTimestep}
             canMutateCanvas={canMutateCanvas}
             sceneVisualOverrides={sceneVisualOverrides}
@@ -389,7 +400,7 @@ const ObjectsPanel = ({
                 onDuplicate={onRestoreRun ? duplicateRun : undefined}
                 onRename={onRenameRun}
                 onDelete={onDeleteRun ? deleteRun : undefined}
-                onClearDraft={clearDraft}
+                onClearDraft={canMutateCanvas && resolvedTrajectoryId ? clearDraft : undefined}
             />
             {pipelineKey && (
                 <PipelineActions

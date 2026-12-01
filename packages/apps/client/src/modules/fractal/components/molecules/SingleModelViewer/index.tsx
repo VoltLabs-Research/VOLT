@@ -4,7 +4,7 @@ import { Exporter } from '@volt/contracts/modules/plugin/enums';
 import useExpressionVisibilityMask from '@/modules/canvas/hooks/use-expression-visibility-mask';
 import SimulationCellBox from '@/modules/fractal/components/molecules/SimulationCellBox';
 import { useCellDisplayStore } from '@/modules/fractal/store/use-cell-display-store';
-import useSimulationCell from '@/modules/simulation-cell/hooks/use-simulation-cell';
+import useDisplayedSimulationCell from '@/modules/simulation-cell/hooks/use-displayed-simulation-cell';
 import { areModelWorldBoundsEqual } from '@/modules/fractal/utils/model-world-bounds';
 import { calculateBoxTransforms, getGroundOffset } from '@/modules/fractal/utils/box-utils';
 import { debugFractal, warnFractal } from '@/modules/fractal/utils/debug-log';
@@ -199,24 +199,13 @@ const SingleModelViewer: FC<SingleModelViewerProps> = ({
         highlightColor: expressionHighlightColor
     } = useExpressionVisibilityMask({
         trajectoryId,
-        analysisId: analysisId === 'default' ? undefined : analysisId,
         currentTimestep
     });
 
-    const { simulationCell } = useSimulationCell({
-        trajectoryId,
-        timestep: currentTimestep,
-        enabled: canvasMode !== 'public' && Boolean(trajectoryId)
-    });
+    // The cell the Simulation Cell tab lists, edits included, on public canvases too.
+    const { cellVectors, cellOrigin, pbc } = useDisplayedSimulationCell(trajectoryId, currentTimestep);
     const showPbcImages = useCellDisplayStore((state) => state.showPbcImages);
-    const cellOverride = useCellDisplayStore(
-        (state) => state.cellOverrides[trajectoryId]
-    );
     const cellGeometry = useMemo(() => {
-        const fetched = simulationCell?.geometry;
-        const cellVectors = cellOverride?.cellVectors ?? fetched?.cell_vectors;
-        const cellOrigin = cellOverride?.cellOrigin ?? fetched?.cell_origin;
-        const pbc = cellOverride?.pbc ?? fetched?.periodic_boundary_conditions;
         if (!cellVectors) return undefined;
         return {
             cellVectors,
@@ -224,7 +213,7 @@ const SingleModelViewer: FC<SingleModelViewerProps> = ({
             pbc,
             showPbcImages
         };
-    }, [simulationCell, cellOverride, showPbcImages]);
+    }, [cellOrigin, cellVectors, pbc, showPbcImages]);
 
     const {
         modelBounds,

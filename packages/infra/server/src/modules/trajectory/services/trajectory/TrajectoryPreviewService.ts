@@ -1,12 +1,11 @@
-import { ErrorCodes } from '@core/constants/error-codes';
 import objectGatewayClient from '@modules/cluster/services/object-gateway/TeamClusterObjectGatewayClient';
 import Trajectory from '@modules/trajectory/models/Trajectory';
 import { readTrajectoryPreview } from '@modules/trajectory/services/trajectory/TrajectoryReader';
-import ApplicationError from '@shared/errors/ApplicationError';
 
 import type { TrajectoryPreviewResult } from '@modules/trajectory/services/TrajectoryServiceTypes';
 import sharp from 'sharp';
 import { createHash } from 'node:crypto';
+import { TrajectoryErrors } from '@volt/contracts/modules/trajectory/errors';
 
 const DASHBOARD_MAX_WIDTH = 960;
 const DASHBOARD_MAX_HEIGHT = 540;
@@ -31,7 +30,7 @@ const createDashboardPreviewOutput = async (buffer: Buffer): Promise<TrajectoryP
 export const getTrajectoryPreview = async (trajectoryId: string): Promise<TrajectoryPreviewResult> => {
     const trajectory = await Trajectory.findOneBy({ id: trajectoryId });
     if (!trajectory) {
-        throw new ApplicationError(ErrorCodes.RESOURCE_NOT_FOUND, 'Trajectory not found', 404);
+        throw TrajectoryErrors.NotFound();
     }
 
     const preview = await readTrajectoryPreview({
@@ -41,7 +40,7 @@ export const getTrajectoryPreview = async (trajectoryId: string): Promise<Trajec
         createOutput: createDashboardPreviewOutput
     });
     if (!preview) {
-        throw new ApplicationError(ErrorCodes.RESOURCE_NOT_FOUND, 'No preview available for this trajectory', 404);
+        throw TrajectoryErrors.PreviewNotFound();
     }
 
     return preview;

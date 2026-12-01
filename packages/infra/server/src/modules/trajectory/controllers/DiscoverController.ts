@@ -1,18 +1,19 @@
-import { Route } from '@shared/http/route';
-import { Req, Res } from '@shared/http/params';
-import TrajectoryControllerBase from '@modules/trajectory/controllers/TrajectoryControllerBase';
+import BaseController, { Route } from '@pollium/readable/http/Controller';
+import { Pagination, IdParam, Query, type Page } from '@pollium/readable/http/params';
+import trajectoryCatalogService, { TRAJECTORY_PAGE } from '@modules/trajectory/services/trajectory/TrajectoryCatalogService';
 import { trajectoryRoutes } from '@volt/contracts/modules/trajectory/routes';
 
-import type { AuthenticatedRequest } from '@shared/contracts/types/AuthenticatedRequest';
-import type { Response } from 'express';
-import trajectoryCatalogService from '@modules/trajectory/services/trajectory/TrajectoryCatalogService';
-
-export default class DiscoverController extends TrajectoryControllerBase {
+// A team's public trajectories, for anyone.
+export default class DiscoverController extends BaseController {
     @Route(trajectoryRoutes.discoverListPublicTrajectories)
-    async discoverListPublicTeamTrajectories(
-        @Req() req: AuthenticatedRequest,
-        @Res() res: Response
-    ): Promise<void>{
-        this.sendPaginated(res, await trajectoryCatalogService.listPublicByTeamId(this.params(req)));
+    discoverListPublicTeamTrajectories(
+        @IdParam('teamId') teamId: string,
+        @Pagination(TRAJECTORY_PAGE) page: Page,
+        @Query('search') search?: string
+    ){
+        return trajectoryCatalogService.listPublicByTeamId({
+            teamId,
+            search
+        }, page);
     }
 }

@@ -1,15 +1,14 @@
-import { analysisQuery } from '@/modules/analysis/hooks/queries';
 import {
-    findCachedAnalysisById,
     updateAnalysisExecutionCaches,
-    updateAnalysisStatusCaches,
-    upsertAnalysisFromSocketPayload
+    updateAnalysisStatusCaches
 } from '@/modules/analysis/services/cache';
 import { invalidateSceneArtifacts } from '@/modules/trajectory/hooks/scene-artifacts/queries';
 import { AnalysisStatus, normalizeCanvasAnalysisStatus } from '../utils/analysis-status';
 import { isRunningJobStatus } from '@/modules/jobs/utils/job-status-semantics';
 import { resolveJobAnalysisId } from '../utils/analysis-job-status';
-import queryClient from '@/shared/query/query-client';
+import { invalidate } from '@pollium/readable-react/query/useMutation';
+import { analysisRoutes } from '@volt/contracts/modules/analysis/routes';
+import { trajectoryRoutes } from '@volt/contracts/modules/trajectory/routes';
 import { SOCKET_ANALYSIS_EVENTS } from '@/modules/socket/events/analysis';
 import { SOCKET_SCENE_ARTIFACT_EVENTS } from '@/modules/socket/events/trajectory';
 import { SOCKET_TEAM_EVENTS } from '@/modules/socket/events/team';
@@ -19,18 +18,6 @@ import { useCallback } from 'react';
 
 import type { Analysis } from '@volt/contracts/modules/analysis/domain';
 import type { Job } from '@volt/contracts/modules/jobs/domain';
-
-type AnalysisCreatedSocketPayload = {
-    analysisId: string;
-    trajectoryId: string;
-    pluginId: string;
-    pluginDisplayName: string;
-    config: Record<string, unknown>;
-    status: string;
-    artifactStatus?: Analysis['artifactStatus'];
-    expectedArtifacts?: Analysis['expectedArtifacts'];
-    createdAt: string;
-};
 
 type AnalysisDeletedSocketPayload = {
     analysisId: string;
@@ -57,7 +44,6 @@ type SceneArtifactUpsertedSocketPayload = {
 
 interface UseSidebarSceneSocketSyncInput {
     trajectoryId?: string;
-    trajectoryName: string;
     analyses: Analysis[];
     applyDeletedAnalysisLocally: (analysisId: string) => void;
     announceAnalysisStatus: (payload: AnalysisStatusSocketPayload) => void;
@@ -65,7 +51,6 @@ interface UseSidebarSceneSocketSyncInput {
 
 const useSidebarSceneSocketSync = ({
     trajectoryId,
-    trajectoryName,
     analyses,
     applyDeletedAnalysisLocally,
     announceAnalysisStatus
@@ -73,35 +58,20 @@ const useSidebarSceneSocketSync = ({
     const canCollaborate = useCanvasCanCollaborate();
     const enabled = !!trajectoryId && canCollaborate;
 
-    const handleAnalysisCreated = useCallback((payload: AnalysisCreatedSocketPayload) => {
-        if (payload.trajectoryId !== trajectoryId) return;
-        upsertAnalysisFromSocketPayload(payload, trajectoryName);
-    }, [trajectoryName, trajectoryId]);
-
     const handleAnalysisDeleted = useCallback((payload: AnalysisDeletedSocketPayload) => {
         if (payload.trajectoryId !== trajectoryId) return;
 
         applyDeletedAnalysisLocally(payload.analysisId);
-        void analysisQuery.cache.invalidate();
+        void invalidate(analysisRoutes.listByTeamId, trajectoryRoutes.canvasAnalyses);
         void invalidateSceneArtifacts();
     }, [applyDeletedAnalysisLocally, trajectoryId]);
 
     const patchAnalysisStatus = useCallback((payload: AnalysisStatusSocketPayload) => {
         if (payload.trajectoryId !== trajectoryId) return;
 
-        const isKnown = Boolean(findCachedAnalysisById({
-            analysisId: payload.analysisId,
-            trajectoryId,
-            fallbackAnalyses: analyses
-        }));
-
-        if (!isKnown) {
-            void queryClient.invalidateQueries({ queryKey: analysisQuery.QUERY_KEYS.lists() });
-            void queryClient.invalidateQueries({
-                predicate: (query) => {
-                    return query.queryKey.includes('analysis') && query.queryKey.includes('byTrajectory');
-                }
-            });
+        // An analysis the canvas has not listed yet, one a run just started say, comes with the list.
+        if (!analyses.some((analysis) => analysis._id === payload.analysisId)) {
+            void invalidate(analysisRoutes.listByTeamId, trajectoryRoutes.canvasAnalyses);
             return;
         }
 
@@ -158,7 +128,6 @@ const useSidebarSceneSocketSync = ({
         void invalidateSceneArtifacts();
     }, [trajectoryId]);
 
-    useSocketEvent(SOCKET_ANALYSIS_EVENTS.CREATED, handleAnalysisCreated, { enabled });
     useSocketEvent(SOCKET_ANALYSIS_EVENTS.DELETED, handleAnalysisDeleted, { enabled });
     useSocketEvent(SOCKET_TEAM_EVENTS.JOB_UPDATED, handleJobUpdated, { enabled });
     useSocketEvent(SOCKET_ANALYSIS_EVENTS.STATUS_CHANGED, handleAnalysisStatusChanged, { enabled });

@@ -3,8 +3,9 @@ import useTrajectoryPreview from '../SimulationCard/use-trajectory-preview';
 import ContextMenuPopover from '@/shared/ui/components/ContextMenuPopover';
 import EditableTag from '@/shared/ui/components/EditableTag';
 import type { MenuOption } from '@/shared/contracts/menu';
+import { useNow } from '@/shared/ui/hooks/use-now';
+import { formatDistanceStrict } from 'date-fns';
 import { cn } from '@heroui/react';
-import { formatDistanceToNowStrict } from 'date-fns';
 import { MoreHorizontal } from 'lucide-react';
 import { useCallback, useRef } from 'react';
 import type { KeyboardEvent, MouseEvent, PointerEvent } from 'react';
@@ -57,6 +58,7 @@ export default function SimulationFolderCard({
 }: SimulationFolderCardProps) {
     const pointerStartRef = useRef<{ x: number; y: number } | null>(null);
     const didDragRef = useRef(false);
+    const now = useNow();
     const previewIds = folder.previewTrajectoryIds ?? [];
     const isSingle = previewIds.length === 1;
 
@@ -199,7 +201,7 @@ export default function SimulationFolderCard({
                 )}
                 {folder.updatedAt ? (
                     <p className='truncate text-xs text-muted'>
-                        Edited {formatDistanceToNowStrict(new Date(folder.updatedAt), { addSuffix: true })}
+                        Edited {formatDistanceStrict(new Date(folder.updatedAt), now, { addSuffix: true })}
                     </p>
                 ) : null}
             </div>

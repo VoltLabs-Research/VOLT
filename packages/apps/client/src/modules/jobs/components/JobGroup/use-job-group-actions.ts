@@ -7,15 +7,15 @@ const useJobGroupActions = (trajectoryId: string) => {
     const retryFailedJobsMutation = useRetryFailedJobsMutation();
 
     let loadingAction: 'remove' | 'retry' | null = null;
-    if (removeRunningJobsMutation.isPending) {
+    if (removeRunningJobsMutation.loading) {
         loadingAction = 'remove';
-    } else if (retryFailedJobsMutation.isPending) {
+    } else if (retryFailedJobsMutation.loading) {
         loadingAction = 'retry';
     }
 
     const handleRemoveRunningJobs = useCallback(async () => {
         await showPromise(
-            removeRunningJobsMutation.mutateAsync({ trajectoryId }),
+            removeRunningJobsMutation.run({ query: { trajectoryId } }),
             {
                 loading: { title: 'Removing queued and running jobs...' },
                 success: (data) => {
@@ -40,7 +40,7 @@ const useJobGroupActions = (trajectoryId: string) => {
 
     const handleRetryFailedJobs = useCallback(async () => {
         await showPromise(
-            retryFailedJobsMutation.mutateAsync({ trajectoryId }),
+            retryFailedJobsMutation.run({ body: { trajectoryId } }),
             {
                 loading: { title: 'Retrying failed jobs...' },
                 success: (data) => {

@@ -1,25 +1,20 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import DocumentListing from '@/shared/ui/components/DocumentListing';
 import SubListingDetailPanel from '@/modules/plugin/components/listing/SubListingDetailPanel';
 import RecoveryState, { RecoveryStateTone } from '@/shared/ui/components/RecoveryState';
 import formatSnakeCaseToTitle from '@/modules/plugin/utils/listing/format-snake-case';
-import { fetchSubListing } from '@/modules/plugin/hooks/listing/queries';
-import { LISTING_QUERY_KEYS } from '@/modules/plugin/hooks/listing/queries';
+import { useSubListingPages } from '@/modules/plugin/hooks/listing/queries';
+import { useListingRows } from '@/shared/ui/components/DocumentListing/use-listing-pages';
+import { pluginCopy } from '@/modules/plugin/i18n/errors';
 import { buildDocumentSubListingColumnSnapshot, type SubListingColumnSnapshot } from '@/modules/plugin/components/listing/sub-listing-columns';
 import { resolvePersistenceKey } from '@/shared/ui/components/DocumentListing/use-listing-view-preferences';
-import type { PaginatedResponse } from '@voltstack/voltclient';
 
 interface SubListingRow extends Record<string, unknown> {
     _id: string;
 }
 
-interface SubListingFetchContext {
-    subListingName: string;
-    analysisId: string;
-    exposureId: string;
-    timestep: number;
-}
+const PAGE_SIZE = 20;
 
 const parseNames = (raw: string | null): string[] => {
     if(!raw) return [];
@@ -38,12 +33,10 @@ const SubListingsPage = () => {
 
     const names = useMemo(() => parseNames(namesRaw), [namesRaw]);
 
-    const queryKey = useMemo(() => (
-        [...LISTING_QUERY_KEYS.subListingInfinite(), 'page', analysisId, exposureId, timestep]
-    ), [analysisId, exposureId, timestep]);
+    const listingName = `sub-listings:${analysisId}:${exposureId}:${timestep}`;
 
     const [activeTab, setActiveTab] = useState(() => {
-        const persistedTab = searchParams.get(`${resolvePersistenceKey(queryKey)}-tab`);
+        const persistedTab = searchParams.get(`${resolvePersistenceKey(listingName)}-tab`);
         if(persistedTab && names.includes(persistedTab)) return persistedTab;
 
         const tabFromUrl = searchParams.get('tab');
@@ -79,39 +72,22 @@ const SubListingsPage = () => {
         label: formatSnakeCaseToTitle(name)
     })), [names]);
 
-    const context = useMemo<SubListingFetchContext>(() => ({
-        subListingName: activeTab,
-        analysisId,
-        exposureId,
-        timestep
-    }), [activeTab, analysisId, exposureId, timestep]);
+    const pages = useSubListingPages(
+        { subListingName: activeTab, analysisId, exposureId, timestep },
+        { limit: PAGE_SIZE, enabled: paramsValid && hasNames && Boolean(activeTab) }
+    );
+    const rows = useListingRows(pages, pages.items as SubListingRow[], 'Failed to load sub-listing.', pluginCopy);
 
-    const fetchData = useCallback(async (requestParams: {
-        page: number;
-        limit: number;
-    } & SubListingFetchContext): Promise<PaginatedResponse<SubListingRow>> => {
-        const response = await fetchSubListing(requestParams);
-        const rows = response.rows as SubListingRow[];
-
-        if(response.page === 1){
-            setSnapshotsByTab((previous) => ({
-                ...previous,
-                [requestParams.subListingName]: buildDocumentSubListingColumnSnapshot(response.columns, rows)
-            }));
-        }
-
-        return {
-            status: 'success',
-            data: rows,
-            pagination: {
-                page: response.page,
-                limit: response.limit,
-                total: response.total,
-                totalPages: response.totalPages,
-                hasMore: response.page < response.totalPages
-            }
-        };
-    }, []);
+    // The columns come with the page's meta; each tab keeps its own once read.
+    const firstColumns = pages.meta?.columns;
+    const firstRows = rows.data;
+    useEffect(() => {
+        if (!firstColumns || !activeTab) return;
+        setSnapshotsByTab((previous) => previous[activeTab] ? previous : {
+            ...previous,
+            [activeTab]: buildDocumentSubListingColumnSnapshot(firstColumns, firstRows)
+        });
+    }, [activeTab, firstColumns, firstRows]);
 
     const columns = snapshotsByTab[activeTab]?.columns ?? [];
 
@@ -149,18 +125,16 @@ const SubListingsPage = () => {
     return (
         <div className='flex h-full min-h-0 w-full flex-row overflow-hidden max-[900px]:flex-col'>
             <div className='flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden'>
-                <DocumentListing<SubListingRow, SubListingFetchContext>
+                <DocumentListing<SubListingRow>
                     title={activeTab ? formatSnakeCaseToTitle(activeTab) : 'Sub-Listings'}
                     description={`Timestep ${timestep}`}
-                    queryKey={queryKey}
-                    fetchData={fetchData}
-                    context={context}
+                    name={listingName}
+                    rows={rows}
                     columns={columns}
                     tabs={tabs}
                     defaultTabId={activeTab || undefined}
                     onTabChange={setActiveTab}
                     onItemClick={handleItemClick}
-                    enabled={paramsValid && hasNames && Boolean(activeTab)}
                     hideTabs={tabs.length <= 1}
                     emptyMessage='No rows to display for this sub-listing.'
                 />

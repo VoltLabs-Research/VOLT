@@ -1,5 +1,7 @@
-import { publicTrajectoryPreviewQuery, trajectoryPreviewQuery } from '../../hooks/trajectory/queries';
-import { useEffect, useRef, useState } from 'react';
+import { base64ToBlob } from '@/shared/utils/file';
+import { useQuery } from '@pollium/readable-react/query/useQuery';
+import { trajectoryRoutes } from '@volt/contracts/modules/trajectory/routes';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 interface UseTrajectoryPreviewParams {
     trajectoryId: string;
@@ -24,22 +26,16 @@ export default function useTrajectoryPreview(params: UseTrajectoryPreviewParams)
     const hasPreviewReadinessSignal = isRasterReady || allowPersistedPreviewFallback;
     const isPreviewQueryEnabled = hasPreviewReadinessSignal && Boolean(trajectoryId);
 
-    const rbacPreviewQuery = trajectoryPreviewQuery(
-        { trajectoryId },
-        {
-            enabled: isPreviewQueryEnabled && accessMode === 'rbac'
-        }
+    // The preview is a data url; its ETag lets the browser answer it again without a new render.
+    const previewQuery = useQuery(
+        accessMode === 'public' ? trajectoryRoutes.canvasPreview : trajectoryRoutes.getPreview,
+        isPreviewQueryEnabled ? { path: { trajectoryId } } : null
     );
-    const publicPreviewQuery = publicTrajectoryPreviewQuery(
-        { trajectoryId },
-        {
-            enabled: isPreviewQueryEnabled && accessMode === 'public'
-        }
-    );
-    const activeQuery = accessMode === 'public' ? publicPreviewQuery : rbacPreviewQuery;
+    const previewDataUrl = previewQuery.data;
+    const previewBlob = useMemo(() => previewDataUrl ? base64ToBlob(previewDataUrl) : null, [previewDataUrl]);
 
     useEffect(() => {
-        if (!activeQuery.data?.blob) {
+        if (!previewBlob) {
             if (previewBlobUrlRef.current) {
                 URL.revokeObjectURL(previewBlobUrlRef.current);
                 previewBlobUrlRef.current = null;
@@ -49,7 +45,7 @@ export default function useTrajectoryPreview(params: UseTrajectoryPreviewParams)
             return;
         }
 
-        const objectUrl = URL.createObjectURL(activeQuery.data.blob);
+        const objectUrl = URL.createObjectURL(previewBlob);
         const previousUrl = previewBlobUrlRef.current;
 
         previewBlobUrlRef.current = objectUrl;
@@ -58,7 +54,7 @@ export default function useTrajectoryPreview(params: UseTrajectoryPreviewParams)
         if (previousUrl) {
             URL.revokeObjectURL(previousUrl);
         }
-    }, [activeQuery.data?.blob]);
+    }, [previewBlob]);
 
     useEffect(() => {
         return () => {

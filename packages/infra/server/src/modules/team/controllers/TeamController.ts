@@ -1,11 +1,10 @@
-import typia from 'typia';
-import Controller, { Middleware } from '@shared/http/Controller';
-import { Route, Status } from '@shared/http/route';
-import { Body, schemaBody, Param, CurrentUser } from '@shared/http/params';
-import { teamScoped } from '@modules/team/controllers/middleware/team-scoped';
-import { protect } from '@modules/auth/controllers/middleware/authentication';
-import { checkTeamMembership } from '@modules/team/controllers/middleware/check-team-membership';
-import { TeamArea } from '@volt/contracts/modules/team/access';
+import { Route, Status } from '@pollium/readable/http/Controller';
+import { Body, IdParam, Param } from '@pollium/readable/http/params';
+import { Middleware } from '@pollium/readable/http/middleware';
+import { AuthenticatedController } from '@pollium/readable/auth/guards';
+import { CurrentUser } from '@pollium/readable/auth/params';
+import { CurrentTeamRole, teamMember, teamScoped } from '@modules/team/guards/team-scoped';
+import { TeamArea, type TeamRole } from '@volt/contracts/modules/team/access';
 import teamService from '@modules/team/services/TeamService';
 import { teamRoutes } from '@volt/contracts/modules/team/routes';
 import type {
@@ -14,8 +13,7 @@ import type {
     SetDefaultTeamInput
 } from '@volt/contracts/modules/team/http';
 
-@Middleware(protect)
-export default class TeamController extends Controller {
+export default class TeamController extends AuthenticatedController {
     @Route(teamRoutes.previewJoinByCode)
     previewJoinByCode(
         @CurrentUser() userId: string,
@@ -41,30 +39,30 @@ export default class TeamController extends Controller {
     @Status(201)
     create(
         @CurrentUser() userId: string,
-        @Body(schemaBody(typia.createValidate<CreateTeamInput>())) body: CreateTeamInput
+        @Body() input: CreateTeamInput
     ){
-        return teamService.create(userId, body);
+        return teamService.create(userId, input);
     }
 
     @Route(teamRoutes.getById)
     @Middleware(teamScoped(TeamArea.Team))
-    getById(@Param('teamId') teamId: string) {
+    getById(@IdParam('teamId') teamId: string) {
         return teamService.getById(teamId);
     }
 
     @Route(teamRoutes.updateById)
     @Middleware(teamScoped(TeamArea.Team))
     updateById(
-        @Param('teamId') teamId: string,
-        @Body(schemaBody(typia.createValidate<UpdateTeamInput>())) body: UpdateTeamInput
+        @IdParam('teamId') teamId: string,
+        @Body() input: UpdateTeamInput
     ){
-        return teamService.updateById(teamId, body);
+        return teamService.updateById(teamId, input);
     }
 
     @Route(teamRoutes.remove)
     @Middleware(teamScoped(TeamArea.Team))
     async deleteById(
-        @Param('teamId') teamId: string,
+        @IdParam('teamId') teamId: string,
         @CurrentUser() userId: string
     ){
         await teamService.deleteById(teamId, userId);
@@ -73,16 +71,16 @@ export default class TeamController extends Controller {
     @Route(teamRoutes.setDefaultForNewUsers)
     @Middleware(teamScoped(TeamArea.Team))
     setDefaultForNewUsers(
-        @Param('teamId') teamId: string,
-        @Body(schemaBody(typia.createValidate<SetDefaultTeamInput>())) body: SetDefaultTeamInput
+        @IdParam('teamId') teamId: string,
+        @Body() input: SetDefaultTeamInput
     ){
-        return teamService.setDefaultForNewUsers(teamId, body.enabled);
+        return teamService.setDefaultForNewUsers(teamId, input.enabled);
     }
 
     @Route(teamRoutes.checkInvitePermission)
-    @Middleware(checkTeamMembership)
+    @Middleware(teamMember)
     checkInvitePermission(
-        @Param('teamId') teamId: string,
+        @IdParam('teamId') teamId: string,
         @CurrentUser() userId: string
     ){
         return teamService.checkInvitePermission(teamId, userId);
@@ -91,7 +89,7 @@ export default class TeamController extends Controller {
     @Route(teamRoutes.generateInviteCode)
     @Middleware(teamScoped(TeamArea.TeamInvitation))
     generateInviteCode(
-        @Param('teamId') teamId: string,
+        @IdParam('teamId') teamId: string,
         @CurrentUser() userId: string
     ){
         return teamService.generateInviteCode(teamId, userId);
@@ -99,26 +97,24 @@ export default class TeamController extends Controller {
 
     @Route(teamRoutes.deleteInviteCode)
     @Middleware(teamScoped(TeamArea.TeamInvitation))
-    deleteInviteCode(
-        @Param('teamId') teamId: string,
+    async deleteInviteCode(
+        @IdParam('teamId') teamId: string,
         @CurrentUser() userId: string
     ){
-        return teamService.deleteInviteCode(teamId, userId);
+        await teamService.deleteInviteCode(teamId, userId);
     }
 
+    // The caller's own role: a member's, or a secret key's, which may be below its creator's.
     @Route(teamRoutes.getMyRole)
-    @Middleware(checkTeamMembership)
-    getMyRole(
-        @Param('teamId') teamId: string,
-        @CurrentUser() userId: string
-    ){
-        return teamService.getMyRole(teamId, userId);
+    @Middleware(teamMember)
+    getMyRole(@CurrentTeamRole() role: TeamRole) {
+        return { role };
     }
 
     @Route(teamRoutes.leave)
-    @Middleware(checkTeamMembership)
+    @Middleware(teamMember)
     async leave(
-        @Param('teamId') teamId: string,
+        @IdParam('teamId') teamId: string,
         @CurrentUser() userId: string
     ){
         await teamService.leave(teamId, userId);

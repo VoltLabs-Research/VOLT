@@ -1,5 +1,4 @@
-import eventBus from '@shared/events/PostgresEventBus';
-import { ErrorCodes } from '@core/constants/error-codes';
+import { eventBus } from '@pollium/readable/events/EventBus';
 import type { Analysis, AnalysisProps } from '@shared/contracts/types/AnalysisProps';
 import AnalysisEntity from '@modules/analysis/models/Analysis';
 import {
@@ -12,21 +11,31 @@ import { AnalysisRelation } from '@modules/analysis/contracts/analysis';
 import type { AnalysisRelationName } from '@modules/analysis/contracts/analysis';
 import analysisExecutionLogService from '@modules/analysis/services/AnalysisExecutionLogService';
 import teamJobMaintenanceService from '@modules/jobs/services/TeamJobMaintenanceService';
-import teamJobsService from '@modules/team/socket/team/TeamJobsService';
-import ApplicationError from '@shared/errors/ApplicationError';
+import teamJobsService from '@modules/team/services/team-jobs/TeamJobsService';
 import Trajectory from '@modules/trajectory/models/Trajectory';
 import { ILike } from 'typeorm';
 import type { FindOptionsOrder, FindOptionsWhere } from 'typeorm';
-import { paginate, readPageRequest, skipFor } from '@shared/persistence/paginate';
+import { paginate, type Page } from '@shared/persistence/paginate';
+import type { Paginated } from '@pollium/readable/http/responses';
 import type { GetAnalysesByTeamIdItemView } from '@shared/contracts/operations/GetAnalysesByTeamId';
-import type { GetAnalysesByTrajectoryIdOutput } from '@shared/contracts/operations/GetAnalysesByTrajectoryId';
 import type {
     GetAnalysisFrameLogInput,
     GetAnalysisFrameLogOutput
 } from '@shared/contracts/operations/GetAnalysisFrameLog';
-import type { PaginatedResult } from '@shared/persistence/persistence';
+import { AnalysisErrors } from '@volt/contracts/modules/analysis/errors';
+import { TeamErrors } from '@volt/contracts/modules/team/errors';
+import { cascadeDeleteEach } from '@shared/events/cascadeDeleteEach';
 
-const LIST_DEFAULT_LIMIT = 100;
+export const ANALYSIS_PAGE = {
+    defaultLimit: 100,
+    maxLimit: 500
+};
+
+// A search answers its first matches, so its page is shorter than a listing's.
+export const ANALYSIS_SEARCH_PAGE = {
+    defaultLimit: 20,
+    maxLimit: 500
+};
 
 const NEWEST_FIRST: FindOptionsOrder<AnalysisEntity> = { createdAt: 'DESC' };
 
@@ -45,16 +54,12 @@ const TRAJECTORY_LIST_RELATIONS: readonly AnalysisRelationName[] = [
 
 interface GetAnalysesByTeamIdInput{
     teamId: string;
-    page?: number;
-    limit?: number;
     search?: string;
 }
 
 interface GetAnalysesByTrajectoryIdInput{
     trajectoryId: string;
     teamId?: string;
-    page?: number;
-    limit?: number;
 }
 
 interface RetryFailedFramesInput{
@@ -87,8 +92,6 @@ interface FindAllAnalysesOptions{
     where: FindOptionsWhere<AnalysisEntity>;
     relations?: readonly AnalysisRelationName[];
     order?: FindOptionsOrder<AnalysisEntity>;
-    page?: number;
-    limit?: number;
 }
 
 class AnalysisService{
@@ -104,22 +107,21 @@ class AnalysisService{
         return trajectories.map((trajectory) => trajectory.id);
     }
 
-    async #findAllAnalyses(options: FindAllAnalysesOptions): Promise<PaginatedResult<Analysis>>{
+    async #findAllAnalyses(options: FindAllAnalysesOptions, page: Page): Promise<Paginated<Analysis>>{
         const { where, relations, order } = options;
-        const pageRequest = readPageRequest(options.page, options.limit, { defaultLimit: LIST_DEFAULT_LIMIT });
 
         const [analyses, total] = await AnalysisEntity.findAndCount({
             where,
             ...buildAnalysisRelationOptions(relations),
             ...(order === undefined ? {} : { order }),
-            skip: skipFor(pageRequest),
-            take: pageRequest.limit
+            skip: page.offset,
+            take: page.limit
         });
 
-        return paginate([analyses.map((analysis) => toAnalysisLike(analysis)), total], pageRequest);
+        return paginate([analyses.map((analysis) => toAnalysisLike(analysis)), total], page);
     }
 
-    async getAnalysesByTeamId(input: GetAnalysesByTeamIdInput): Promise<PaginatedResult<GetAnalysesByTeamIdItemView>>{
+    async getAnalysesByTeamId(input: GetAnalysesByTeamIdInput, page: Page): Promise<Paginated<GetAnalysesByTeamIdItemView>>{
         const { teamId } = input;
         const normalizedSearch = input.search?.trim();
 
@@ -128,19 +130,15 @@ class AnalysisService{
                 teamId,
                 search: normalizedSearch,
                 trajectoryIds: await this.#searchTrajectoryIdsByTeamAndName(teamId, normalizedSearch),
-                relations: LIST_RELATIONS,
-                limit: input.limit,
-                page: input.page
-            })
+                relations: LIST_RELATIONS
+            }, page)
             : await this.#findAllAnalyses({
                 where: { team: teamId },
                 relations: LIST_RELATIONS,
-                order: NEWEST_FIRST,
-                limit: input.limit,
-                page: input.page
-            });
+                order: NEWEST_FIRST
+            }, page);
 
-        const mappedData = results.data.map((analysis: Analysis) => {
+        const items = results.items.map((analysis: Analysis) => {
             const trajectory = analysis.props.trajectory as { name?: string } | string;
 
             return {
@@ -150,13 +148,10 @@ class AnalysisService{
             };
         });
 
-        return {
-            ...results,
-            data: mappedData
-        } as PaginatedResult<GetAnalysesByTeamIdItemView>;
+        return paginate([items as unknown as GetAnalysesByTeamIdItemView[], results.total], page);
     }
 
-    async getAnalysesByTrajectoryId(input: GetAnalysesByTrajectoryIdInput): Promise<GetAnalysesByTrajectoryIdOutput>{
+    async getAnalysesByTrajectoryId(input: GetAnalysesByTrajectoryIdInput, page: Page): Promise<Paginated<GetAnalysisByIdResult>>{
         const where: FindOptionsWhere<AnalysisEntity> = { trajectory: input.trajectoryId };
 
         if(input.teamId){
@@ -166,31 +161,26 @@ class AnalysisService{
         const analyses = await this.#findAllAnalyses({
             where,
             relations: TRAJECTORY_LIST_RELATIONS,
-            page: input.page,
-            limit: input.limit,
             order: NEWEST_FIRST
-        });
+        }, page);
 
-        const data = analyses.data.map((analysis) => ({
+        const items = analyses.items.map((analysis) => ({
             ...analysis.props,
             _id: analysis._id
         }));
 
-        return {
-            ...analyses,
-            data
-        } as GetAnalysesByTrajectoryIdOutput;
+        return paginate([items, analyses.total], page);
     }
 
     async getAnalysisFrameLog(input: GetAnalysisFrameLogInput): Promise<GetAnalysisFrameLogOutput>{
         const analysis = await AnalysisEntity.findOneBy({ id: input.analysisId });
 
         if(!analysis){
-            throw ApplicationError.notFound(ErrorCodes.ANALYSIS_NOT_FOUND, 'Analysis not found');
+            throw AnalysisErrors.NotFound();
         }
 
         if(analysis.team !== input.teamId){
-            throw ApplicationError.forbidden(ErrorCodes.TEAM_ACCESS_DENIED, 'Analysis does not belong to this team');
+            throw TeamErrors.AccessDenied();
         }
 
         return analysisExecutionLogService.getFrameLog({
@@ -232,10 +222,10 @@ class AnalysisService{
         if(totalFrames === 0){
             const analysis = await AnalysisEntity.findOneBy({ id: analysisId });
             if(!analysis){
-                throw ApplicationError.notFound(ErrorCodes.ANALYSIS_NOT_FOUND, 'Analysis not found');
+                throw AnalysisErrors.NotFound();
             }
             if(analysis.team !== teamId){
-                throw ApplicationError.forbidden(ErrorCodes.TEAM_ACCESS_DENIED, 'Analysis does not belong to this team');
+                throw TeamErrors.AccessDenied();
             }
         }
 
@@ -264,11 +254,11 @@ class AnalysisService{
         const analysis = await AnalysisEntity.findOneBy({ id: analysisId });
 
         if(!analysis){
-            throw ApplicationError.notFound(ErrorCodes.ANALYSIS_NOT_FOUND, 'Analysis not found');
+            throw AnalysisErrors.NotFound();
         }
 
         if(teamId && analysis.team !== teamId){
-            throw ApplicationError.forbidden(ErrorCodes.TEAM_ACCESS_DENIED, 'Analysis does not belong to this team');
+            throw TeamErrors.AccessDenied();
         }
 
         return analysis;
@@ -290,10 +280,10 @@ class AnalysisService{
         const deleted = await AnalysisEntity.delete({ id: input.analysisId });
 
         if(deleted.affected === 0){
-            throw ApplicationError.notFound(ErrorCodes.ANALYSIS_NOT_FOUND, 'Analysis not found');
+            throw AnalysisErrors.NotFound();
         }
 
-        await eventBus.emit('analysis.deleted', {
+        eventBus.emit('analysis.deleted', {
             analysisId: input.analysisId,
             trajectoryId: analysis.trajectory ?? '',
             pluginId: analysis.plugin ?? '',
@@ -306,6 +296,24 @@ class AnalysisService{
         });
 
         return { success: true };
+    }
+
+    // One by one, so each deletion announces itself and its own cleanup runs.
+    async deleteAnalysesWhere(where: FindOptionsWhere<AnalysisEntity>, teamId: string, userId?: string): Promise<void>{
+        const analyses = await AnalysisEntity.find({
+            where,
+            select: { id: true }
+        });
+
+        await cascadeDeleteEach({
+            label: 'AnalysisService',
+            ids: analyses.map((analysis) => analysis.id),
+            deleteOne: async (analysisId) => {
+                await this.deleteAnalysisById({
+ analysisId, teamId, userId 
+});
+            }
+        });
     }
 }
 

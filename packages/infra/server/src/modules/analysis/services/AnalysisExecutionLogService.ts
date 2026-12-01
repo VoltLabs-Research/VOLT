@@ -1,4 +1,3 @@
-import { ErrorCodes } from '@core/constants/error-codes';
 import type {
     AnalysisFrameLogIdentity,
     AnalysisFrameLogJobIdentity,
@@ -19,13 +18,13 @@ import {
 import analysisFrameLogRuntime from '@modules/analysis/services/AnalysisFrameLogRuntime';
 import type { FrameLogRuntimeState } from '@modules/analysis/services/AnalysisFrameLogRuntime';
 import { readStoredFrameLog } from '@modules/analysis/services/AnalysisFrameLogStore';
-import { emitAnalysisLogChunk } from '@modules/analysis/socket/AnalysisLogSocketProtocol';
+import { emitAnalysisLogChunk } from '@modules/analysis/services/analysis-log-room';
 import Trajectory from '@modules/trajectory/models/Trajectory';
-import ApplicationError from '@shared/errors/ApplicationError';
 import type {
     AnalysisFrameLogSnapshot,
     AnalysisFrameLogStatus
 } from '@shared/contracts/types/AnalysisFrameLog';
+import { TrajectoryErrors } from '@volt/contracts/modules/trajectory/errors';
 
 class AnalysisExecutionLogService {
     async markFrameRunning(input: AnalysisFrameLogJobIdentity): Promise<void> {
@@ -162,10 +161,7 @@ class AnalysisExecutionLogService {
         const storageClusterId = trajectory?.storageClusterId;
 
         if (!storageClusterId) {
-            throw ApplicationError.conflict(
-                ErrorCodes.TRAJECTORY_STORAGE_CLUSTER_REQUIRED,
-                `Trajectory ${trajectoryId} does not have a storage cluster assigned`
-            );
+            throw TrajectoryErrors.StorageClusterRequired();
         }
 
         return storageClusterId;

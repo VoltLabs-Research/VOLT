@@ -1,4 +1,7 @@
 import { formatSize } from '@/shared/utils/format';
+import { useEditorStore } from '@/modules/canvas/store/editor';
+import { getTrajectoryFrameByTimestep } from '@/modules/fractal/utils/frame-box-bounds';
+import { useShallow } from 'zustand/react/shallow';
 import type { Trajectory } from '@volt/contracts/modules/trajectory/domain';
 import Scrollable from '@/shared/ui/components/Scrollable';
 
@@ -12,8 +15,14 @@ const countFormat = new Intl.NumberFormat('en-US');
 const formatCount = (count: number, unit: string) => `${countFormat.format(count)} ${unit}${count === 1 ? '' : 's'}`;
 
 const StatusBar = ({ trajectory }: StatusBarProps) => {
-    const atoms = trajectory?.frames?.[0]?.natoms ?? 0;
-    const frames = trajectory?.frames?.length ?? 0;
+    const { currentTimestep, trajectoryTimesteps } = useEditorStore(useShallow((state) => ({
+        currentTimestep: state.currentTimestep,
+        trajectoryTimesteps: state.trajectoryTimesteps
+    })));
+    // The frame on screen and the timesteps the timeline lists, as the loading overlay and the
+    // expression editor count them.
+    const atoms = getTrajectoryFrameByTimestep(trajectory, currentTimestep)?.natoms ?? 0;
+    const frames = trajectoryTimesteps.length;
     const size = trajectory?.stats?.totalSize !== undefined ? formatSize(trajectory.stats.totalSize) : '—';
 
     // Until the trajectory arrives there is nothing to count, so the bar stays empty instead of reading 0.

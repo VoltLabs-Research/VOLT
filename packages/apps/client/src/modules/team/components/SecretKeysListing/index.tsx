@@ -8,8 +8,11 @@ import { dateColumn, statusColumn, userColumn } from '@/shared/ui/utils/column-p
 import { copyTextToClipboard } from '@/shared/ui/utils/copy-to-clipboard';
 import { createPromiseToastOptions } from '@/shared/ui/utils/toast-options';
 import { SecretKeyCreationModal } from '../SecretKeyCreationModal';
-import { useDeleteSecretKeyMutation, useRevokeSecretKeyMutation } from '@/modules/team/hooks/secret-key/queries';
-import useSecretKeysListing from './use-secret-keys-listing';
+import { secretKeyCopy } from '@/modules/team/i18n/errors';
+import useListingPages from '@/shared/ui/components/DocumentListing/use-listing-pages';
+import useSocketRefresh from '@/shared/ui/hooks/use-socket-refresh';
+import { secretKeyRoutes } from '@volt/contracts/modules/team/routes';
+import { useMutation } from '@pollium/readable-react/query/useMutation';
 import { useKeyboardShortcut } from '@/shared/ui/hooks/use-keyboard-shortcut';
 import useListingActions from '@/shared/ui/hooks/use-listing-actions';
 import useTip from '@/shared/tips/use-tip';
@@ -17,24 +20,14 @@ import DocumentListing from '@/shared/ui/components/DocumentListing';
 import { ChartColumn, ChartLine, Copy, ShieldCheck } from 'lucide-react';
 import { useCallback } from 'react';
 import type { SecretKey } from '@volt/contracts/modules/team/domain';
-import type { SocketInvalidationConfig } from '@/shared/ui/components/DocumentListing';
 import type { ColumnConfig } from '@/shared/ui/components/DocumentListingTable';
 import { SOCKET_SECRET_KEY_EVENTS } from '@/modules/socket/events/team';
 import { useNavigate } from 'react-router-dom';
 import { TeamAccess, TeamArea, teamRoleLabel } from '@volt/contracts/modules/team/access';
 import { readAccess, writeAccess } from '@/modules/team/utils/team/team-access';
-const SECRET_KEYS_QUERY_KEY = ['secret-keys'] as const;
 
-const SOCKET_INVALIDATION: SocketInvalidationConfig[] = [
-    {
-        event: SOCKET_SECRET_KEY_EVENTS.CREATED,
-        queryKeys: [SECRET_KEYS_QUERY_KEY]
-    },
-    {
-        event: SOCKET_SECRET_KEY_EVENTS.DELETED,
-        queryKeys: [SECRET_KEYS_QUERY_KEY]
-    }
-];
+const SECRET_KEY_EVENTS = [SOCKET_SECRET_KEY_EVENTS.CREATED, SOCKET_SECRET_KEY_EVENTS.DELETED];
+const SECRET_KEY_RESOURCES = [secretKeyRoutes.list];
 
 const getDeleteSecretKeyToastOptions = (key: SecretKey) => createPromiseToastOptions({
     loading: `Deleting "${key.name}"...`,
@@ -94,9 +87,14 @@ export default function SecretKeysListing() {
     const { can } = useTeamAccess();
     const canCreate = can(TeamArea.TeamSecretKey, TeamAccess.Write);
     const selectedTeam = useSelectedTeam();
-    const { queryKey, fetchData } = useSecretKeysListing(selectedTeam?._id);
-    const revokeSecretKeyMutation = useRevokeSecretKeyMutation();
-    const deleteSecretKeyMutation = useDeleteSecretKeyMutation();
+    const rows = useListingPages(secretKeyRoutes.list, { path: { teamId: selectedTeam?._id } }, {
+        copy: secretKeyCopy,
+        enabled: Boolean(selectedTeam)
+    });
+    useSocketRefresh(SECRET_KEY_EVENTS, SECRET_KEY_RESOURCES);
+    // Both are on the keys' branch, so their answers refresh the list.
+    const revokeSecretKeyMutation = useMutation(secretKeyRoutes.revokeById);
+    const deleteSecretKeyMutation = useMutation(secretKeyRoutes.deleteById);
 
     const copySecretKeyPrefix = useCallback(async (key: SecretKey) => {
         await copyTextToClipboard(key.keyPrefix.trim(), {
@@ -124,10 +122,7 @@ export default function SecretKeysListing() {
                 icon: ShieldCheck,
                 handler: async ({ item: key }) => {
                     if (!selectedTeam?._id) return;
-                    await revokeSecretKeyMutation.mutateAsync({
-                        teamId: selectedTeam._id,
-                        secretKeyId: key._id
-                    });
+                    await revokeSecretKeyMutation.run({ path: { teamId: selectedTeam._id, secretKeyId: key._id } });
                 },
                 confirm: ({ selectedItems }) => (
                     selectedItems.length === 1
@@ -142,12 +137,9 @@ export default function SecretKeysListing() {
                     await runAction({
                         action: () => {
                             if (!selectedTeam?._id) return Promise.resolve();
-                            return deleteSecretKeyMutation.mutateAsync({
-                                teamId: selectedTeam._id,
-                                secretKeyId: key._id
-                            });
+                            return deleteSecretKeyMutation.run({ path: { teamId: selectedTeam._id, secretKeyId: key._id } });
                         },
-                        toast: getDeleteSecretKeyToastOptions(key)
+                        toast: { ...getDeleteSecretKeyToastOptions(key), copy: secretKeyCopy }
                     });
                 },
                 confirm: ({ selectedItems }) => (
@@ -187,10 +179,9 @@ export default function SecretKeysListing() {
         <>
             <DocumentListing<SecretKey>
                 title='Secret Keys'
-                queryKey={queryKey}
+                name='secret-keys'
+                rows={rows}
                 columns={COLUMNS}
-                fetchData={fetchData}
-                defaultLimit={20}
                 getMenuOptions={getRowMenuOptions}
                 onItemClick={(secretKey) => {
                     handleOpenSecretKey(secretKey._id);
@@ -212,7 +203,6 @@ export default function SecretKeysListing() {
                         Metrics
                     </Button>
                 )}
-                socketInvalidation={SOCKET_INVALIDATION}
             />
             <SecretKeyCreationModal />
         </>

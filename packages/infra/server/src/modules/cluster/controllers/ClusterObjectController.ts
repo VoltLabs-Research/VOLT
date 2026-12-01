@@ -1,98 +1,74 @@
-import Controller from '@shared/http/Controller';
-import { Route } from '@shared/http/route';
-import { Req, Res } from '@shared/http/params';
+import BaseController, { Route, Status } from '@pollium/readable/http/Controller';
+import { Body, Header, IdParam, Param } from '@pollium/readable/http/params';
+import { RawResponse } from '@pollium/readable/http/responses';
 import clusterObjectTransferService from '@modules/cluster/services/object-store/ClusterObjectTransferService';
 import {
-    applyObjectHeaders,
-    applyRangeHeaders,
+    asObjectFailure,
     isPartialContent,
-    readContentLength,
-    sendObjectError
-} from '@modules/cluster/controllers/cluster-object-http';
+    objectContentType,
+    objectHeaders,
+    parseContentLength,
+    rangeHeaders
+} from '@modules/cluster/services/object-store/object-headers';
 import { clusterObjectRoutes } from '@volt/contracts/modules/cluster/routes';
-import { pipeline } from 'node:stream/promises';
+import type { Readable } from 'node:stream';
 
-import type { Request, Response } from 'express';
-
-const GATEWAY_FAILURE = {
-    code: 'ClusterObject::GatewayFailed',
-    message: 'Object gateway request failed'
-};
-
-const readRouteParam = (request: Request, paramName: 'teamId' | 'token'): string | undefined => {
-    const value = request.params[paramName];
-    return Array.isArray(value) ? value[0] : value;
-};
-
-export default class ClusterObjectController extends Controller {
-    @Route(clusterObjectRoutes.write)
+// A signed URL is its own credential: the token in the path says which object, for which team and
+// which operation, so these routes take no session.
+export default class ClusterObjectController extends BaseController {
+    @Route(clusterObjectRoutes.write, { body: 'stream' })
+    @Status(201)
     async write(
-        @Req() request: Request,
-        @Res() response: Response
+        @IdParam('teamId') teamId: string,
+        @Param('token') token: string,
+        @Body() body: Readable,
+        @Header('content-length') contentLength?: string,
+        @Header('content-type') contentType?: string,
+        @Header('content-encoding') contentEncoding?: string
     ): Promise<void>{
         try {
-            await clusterObjectTransferService.write(
-                readRouteParam(request, 'teamId'),
-                readRouteParam(request, 'token'),
-                {
-                    stream: request,
-                    contentLength: readContentLength(request),
-                    contentType: request.header('content-type') || undefined,
-                    contentEncoding: request.header('content-encoding') || undefined
-                }
-            );
-
-            response.status(201).end();
+            await clusterObjectTransferService.write(teamId, token, {
+                stream: body,
+                contentLength: parseContentLength(contentLength),
+                contentType: contentType || undefined,
+                contentEncoding: contentEncoding || undefined
+            });
         } catch (error: unknown) {
-            this.#failResponse(response, error);
+            throw asObjectFailure(error);
         }
     }
 
     @Route(clusterObjectRoutes.readHead)
     async readHead(
-        @Req() request: Request,
-        @Res() response: Response
-    ): Promise<void>{
+        @IdParam('teamId') teamId: string,
+        @Param('token') token: string
+    ): Promise<RawResponse>{
         try {
-            const head = await clusterObjectTransferService.head(readRouteParam(request, 'teamId'), readRouteParam(request, 'token'));
+            const head = await clusterObjectTransferService.head(teamId, token);
 
-            applyObjectHeaders(response, head);
-            response.status(200).end();
+            return new RawResponse('', objectContentType(head), 200, objectHeaders(head));
         } catch (error: unknown) {
-            this.#failResponse(response, error);
+            throw asObjectFailure(error);
         }
     }
 
     @Route(clusterObjectRoutes.read)
     async read(
-        @Req() request: Request,
-        @Res() response: Response
-    ): Promise<void>{
+        @IdParam('teamId') teamId: string,
+        @Param('token') token: string,
+        @Header('range') range?: string
+    ): Promise<RawResponse>{
         try {
-            const rangeHeader = request.header('range') || undefined;
-            const streamResponse = await clusterObjectTransferService.openRead(
-                readRouteParam(request, 'teamId'),
-                readRouteParam(request, 'token'),
-                rangeHeader ? { rangeHeader } : undefined
-            );
+            const object = await clusterObjectTransferService.openRead(teamId, token, range ? { rangeHeader: range } : undefined);
 
-            applyObjectHeaders(response, streamResponse);
-            applyRangeHeaders(response, streamResponse.headers);
-            response.setHeader('cache-control', 'private, max-age=900');
-            response.setHeader('x-content-type-options', 'nosniff');
-            response.status(isPartialContent(streamResponse.headers) ? 206 : 200);
-            await pipeline(streamResponse.stream, response);
+            return new RawResponse(object.stream, objectContentType(object), isPartialContent(object.headers) ? 206 : 200, {
+                ...objectHeaders(object),
+                ...rangeHeaders(object.headers),
+                'cache-control': 'private, max-age=900',
+                'x-content-type-options': 'nosniff'
+            });
         } catch (error: unknown) {
-            this.#failResponse(response, error);
+            throw asObjectFailure(error);
         }
-    }
-
-    #failResponse(response: Response, error: unknown): void {
-        if (!response.headersSent) {
-            sendObjectError(response, error, GATEWAY_FAILURE);
-            return;
-        }
-
-        response.destroy(error instanceof Error ? error : undefined);
     }
 }

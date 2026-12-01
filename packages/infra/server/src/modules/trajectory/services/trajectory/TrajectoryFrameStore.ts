@@ -2,7 +2,7 @@ import TrajectoryFrameEntity from '@modules/trajectory/models/TrajectoryFrame';
 import { generateEntityId } from '@shared/persistence/entity-id';
 
 import type { TrajectoryFrame } from '@shared/contracts/types/Trajectory';
-import type { QueryDeepPartialEntity } from 'typeorm/query-builder/QueryPartialEntity';
+import type { QueryDeepPartialEntity } from 'typeorm';
 
 interface TrajectoryFrameSummary {
     framesCount: number;

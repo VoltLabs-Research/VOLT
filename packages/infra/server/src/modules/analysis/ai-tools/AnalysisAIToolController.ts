@@ -2,7 +2,8 @@ import typia from 'typia';
 import AIToolController from '@shared/ai/AIToolController';
 import { AITool, AIToolAccess } from '@shared/ai/tool';
 import type { AIToolScope } from '@shared/contracts/types/AiToolScope';
-import analysisService from '@modules/analysis/services/AnalysisService';
+import { parsePagination } from '@pollium/readable/http/params';
+import analysisService, { ANALYSIS_PAGE } from '@modules/analysis/services/AnalysisService';
 import type { GetAnalysisByIdResult } from '@modules/analysis/services/AnalysisService';
 import type {
     AnalysisRefInput,
@@ -32,11 +33,13 @@ export default class AnalysisAIToolController extends AIToolController {
         area: TeamArea.Analysis
     })
     async listAnalyses(input: ListAnalysesInput & AIToolScope) {
-        const { total, data } = await analysisService.getAnalysesByTeamId({
-            page: 1,
-            limit: 50,
-            ...input
-        });
+        const { total, items: data } = await analysisService.getAnalysesByTeamId({
+            teamId: input.teamId,
+            search: input.search
+        }, parsePagination({
+            page: input.page ?? 1,
+            limit: input.limit ?? 50
+        }, ANALYSIS_PAGE));
         return {
             summary: `Found ${total} analyses.`,
             data
@@ -52,11 +55,13 @@ export default class AnalysisAIToolController extends AIToolController {
         area: TeamArea.Analysis
     })
     async listTrajectoryAnalyses(input: ListTrajectoryAnalysesInput & AIToolScope) {
-        const { total, data } = await analysisService.getAnalysesByTrajectoryId({
-            page: 1,
-            limit: 50,
-            ...input
-        });
+        const { total, items: data } = await analysisService.getAnalysesByTrajectoryId({
+            teamId: input.teamId,
+            trajectoryId: input.trajectoryId
+        }, parsePagination({
+            page: input.page ?? 1,
+            limit: input.limit ?? 50
+        }, ANALYSIS_PAGE));
         return {
             summary: `Found ${total} analyses for trajectory ${input.trajectoryId}.`,
             data
@@ -72,10 +77,13 @@ export default class AnalysisAIToolController extends AIToolController {
         area: TeamArea.Analysis
     })
     async listAnalysesByConfig(input: ListAnalysesByConfigInput & AIToolScope) {
-        const { total, data } = await analysisService.getAnalysesByTrajectoryId({
-            ...input,
-            page: 1,
-            limit: 1000
+        // Every run of the trajectory is compared, past the page size a listing allows.
+        const { total, items: data } = await analysisService.getAnalysesByTrajectoryId({
+            teamId: input.teamId,
+            trajectoryId: input.trajectoryId
+        }, {
+            limit: 1000,
+            offset: 0
         });
 
         const configFilter = input.configFilter ?? {};

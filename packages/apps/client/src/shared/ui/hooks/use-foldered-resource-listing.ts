@@ -29,7 +29,7 @@ interface FolderedItemMenuPayload<TItemRow> {
 }
 
 interface UseFolderedResourceListingOptions<
-    TItem,
+    TItem extends Identifiable,
     TFolder extends FolderBreadcrumbEntity,
     TRow extends Identifiable,
     TItemRow extends TItem & TRow & FolderedMoveEntity,
@@ -58,7 +58,7 @@ interface UseFolderedResourceListingOptions<
 }
 
 const useFolderedResourceListing = <
-    TItem,
+    TItem extends Identifiable,
     TFolder extends FolderBreadcrumbEntity,
     TRow extends Identifiable,
     TItemRow extends TItem & TRow & FolderedMoveEntity,

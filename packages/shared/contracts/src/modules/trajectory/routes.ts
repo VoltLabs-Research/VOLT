@@ -1,5 +1,15 @@
-import { get, post, patch, del } from '../../shared/routing';
+import { get, post, patch, del } from '@pollium/readable-contracts/routing';
+import type { PageOf } from '@pollium/readable-contracts/http';
 import type { GetPluginExposurePanelsResponse } from '../plugin/panel';
+import type { Plugin } from '../plugin/plugin';
+import type {
+    ListingRowData,
+    PluginListingMeta,
+    SubListingRowData,
+    SubListingMeta
+} from '../plugin/listing';
+import type { Analysis, AnalysisFrameLogResponse } from '../analysis/domain';
+import type { GetSimulationCellByTrajectoryResponse } from '../simulation-cell/domain';
 import type {
     CreateTrajectoryUploadSessionInput,
     CloneTrajectoryInput,
@@ -8,13 +18,31 @@ import type {
     CreateTrajectoryFolderInput,
     UpdateTrajectoryFolderInput,
     CreateColoredModelInput,
-    ApplyParticleFilterActionInput
+    ApplyParticleFilterActionInput,
+    TrajectoryListQuery,
+    TrajectoryFolderListQuery,
+    PublicTrajectoryListQuery,
+    SceneArtifactListQuery,
+    TrajectoryDownloadQuery,
+    TrajectoryMetricsQuery,
+    TrajectoryAnalysesDownloadQuery,
+    AtomsQuery,
+    ExposureQuery,
+    ColorCodingStatsQuery,
+    ColorCodingModelQuery,
+    ParticleFilterUniqueValuesQuery,
+    ParticleFilterQuery
 } from './http';
+import type { CanvasPluginListingQuery } from '../plugin/http';
+import type { SimulationCellFrameQuery } from '../simulation-cell/http';
 import type {
     Trajectory,
+    TrajectoryWithFrames,
+    PublicTrajectory,
+    DiscoverTrajectoriesMeta,
     TrajectoryFolder,
     SceneArtifact,
-    SampleSimulation,
+    RenderableSceneExposure,
     TeamMetricsResponse,
     CreateTrajectoryUploadSessionResponse,
     CommitTrajectoryUploadSessionResponse,
@@ -22,90 +50,79 @@ import type {
     TrajectoryPreviewResponse,
     ColorCodingPropertiesResponse,
     ColorCodingStatsResponse,
-    CreateColoredModelResponse,
     ParticleFilterPropertiesResponse,
     ParticleFilterUniqueValuesResponse,
     ParticleFilterPreviewResponse,
     ApplyParticleFilterActionResponse,
-    CanvasBootstrapResponse,
-    CanvasTrajectoryResponse,
-    CanvasSimulationCellResponse,
-    CanvasPluginResponse,
-    CanvasSubListingResponse,
-    CanvasFrameLogResponse,
+    CanvasBootstrapResponse
 } from './domain';
 
 export const trajectoryRoutes = {
-    
-    listSamples: get<SampleSimulation[]>('/api/teams/:teamId/sample-simulations'),
-    downloadSamples: get<unknown>('/api/teams/:teamId/sample-simulations/:filename'),
-    listTeamSceneArtifacts: get<SceneArtifact>('/api/teams/:teamId/scene-artifacts'),
+    listSamples: get<string[]>('/api/teams/:teamId/sample-simulations'),
+    downloadSamples: get<void>('/api/teams/:teamId/sample-simulations/:filename'),
+    listTeamSceneArtifacts: get<PageOf<SceneArtifact>, SceneArtifactListQuery>('/api/teams/:teamId/scene-artifacts'),
     createUploadSession: post<CreateTrajectoryUploadSessionInput, CreateTrajectoryUploadSessionResponse>('/api/teams/:teamId/trajectories/upload-sessions'),
-    commitUploadSession: post<never, CommitTrajectoryUploadSessionResponse>('/api/teams/:teamId/trajectories/upload-sessions/:uploadSessionId/commits'),
+    commitUploadSession: post<void, CommitTrajectoryUploadSessionResponse>('/api/teams/:teamId/trajectories/upload-sessions/:uploadSessionId/commits'),
     cancelUploadSession: del('/api/teams/:teamId/trajectories/upload-sessions/:uploadSessionId'),
-    list: get<Trajectory>('/api/teams/:teamId/trajectories'),
+    list: get<PageOf<Trajectory>, TrajectoryListQuery>('/api/teams/:teamId/trajectories'),
     clone: post<CloneTrajectoryInput, CloneTrajectoryResponse>('/api/teams/:teamId/trajectories/clones'),
 
-    listFolders: get<TrajectoryFolder>('/api/teams/:teamId/trajectory-folders'),
+    listFolders: get<PageOf<TrajectoryFolder>, TrajectoryFolderListQuery>('/api/teams/:teamId/trajectory-folders'),
     getFolder: get<TrajectoryFolder>('/api/teams/:teamId/trajectory-folders/:folderId'),
     createFolder: post<CreateTrajectoryFolderInput, TrajectoryFolder>('/api/teams/:teamId/trajectory-folders'),
     updateFolder: patch<UpdateTrajectoryFolderInput, TrajectoryFolder>('/api/teams/:teamId/trajectory-folders/:folderId'),
     removeFolder: del('/api/teams/:teamId/trajectory-folders/:folderId'),
 
-    getMetrics: get<TeamMetricsResponse>('/api/teams/:teamId/trajectory-metrics'),
+    getMetrics: get<TeamMetricsResponse, TrajectoryMetricsQuery>('/api/teams/:teamId/trajectory-metrics'),
     getPreview: get<TrajectoryPreviewResponse>('/api/teams/:teamId/trajectories/:trajectoryId/preview'),
-    downloadAnalyses: get<unknown>('/api/teams/:teamId/trajectories/:trajectoryId/analyses/download'),
-    download: get<unknown>('/api/teams/:teamId/trajectories/:trajectoryId/download'),
-    getAtoms: get<unknown>('/api/teams/:teamId/trajectories/:trajectoryId/frames/:timestep/atoms'),
-    getSceneArtifacts: get<SceneArtifact>('/api/teams/:teamId/trajectories/:trajectoryId/scene-artifacts'),
-    move: patch<MoveTrajectoryInput, Trajectory>('/api/teams/:teamId/trajectories/:trajectoryId/folder'),
-    get: get<Trajectory>('/api/teams/:teamId/trajectories/:trajectoryId'),
+    downloadAnalyses: get<void, TrajectoryAnalysesDownloadQuery>('/api/teams/:teamId/trajectories/:trajectoryId/analyses/download'),
+    download: get<void, TrajectoryDownloadQuery>('/api/teams/:teamId/trajectories/:trajectoryId/download'),
+    // A binary column buffer, with its paging in X-Atom-* headers; canvasAtoms too.
+    getAtoms: get<void, AtomsQuery>('/api/teams/:teamId/trajectories/:trajectoryId/frames/:timestep/atoms'),
+    getSceneArtifacts: get<PageOf<SceneArtifact | RenderableSceneExposure>, SceneArtifactListQuery>('/api/teams/:teamId/trajectories/:trajectoryId/scene-artifacts'),
+    move: patch<MoveTrajectoryInput, void>('/api/teams/:teamId/trajectories/:trajectoryId/folder'),
+    get: get<TrajectoryWithFrames>('/api/teams/:teamId/trajectories/:trajectoryId'),
     update: patch<UpdateTrajectoryInput, Trajectory>('/api/teams/:teamId/trajectories/:trajectoryId'),
     remove: del('/api/teams/:teamId/trajectories/:trajectoryId'),
 
-    
-    colorCodingProperties: get<ColorCodingPropertiesResponse>('/api/teams/:teamId/trajectories/:trajectoryId/color-codings/properties'),
-    colorCodingStats: get<ColorCodingStatsResponse>('/api/teams/:teamId/trajectories/:trajectoryId/color-codings/stats'),
-    colorCodingModel: get<unknown>('/api/teams/:teamId/trajectories/:trajectoryId/color-codings/model'),
-    colorCodingCreate: post<CreateColoredModelInput, CreateColoredModelResponse>('/api/teams/:teamId/trajectories/:trajectoryId/color-codings'),
+    colorCodingProperties: get<ColorCodingPropertiesResponse, ExposureQuery>('/api/teams/:teamId/trajectories/:trajectoryId/color-codings/properties'),
+    colorCodingStats: get<ColorCodingStatsResponse, ColorCodingStatsQuery>('/api/teams/:teamId/trajectories/:trajectoryId/color-codings/stats'),
+    colorCodingModel: get<void, ColorCodingModelQuery>('/api/teams/:teamId/trajectories/:trajectoryId/color-codings/model'),
+    colorCodingCreate: post<CreateColoredModelInput, void>('/api/teams/:teamId/trajectories/:trajectoryId/color-codings'),
 
-    
-    particleFilterProperties: get<ParticleFilterPropertiesResponse>('/api/teams/:teamId/trajectories/:trajectoryId/particle-filters/properties'),
-    particleFilterPreview: get<ParticleFilterPreviewResponse>('/api/teams/:teamId/trajectories/:trajectoryId/particle-filters/previews'),
-    particleFilterUniqueValues: get<ParticleFilterUniqueValuesResponse>('/api/teams/:teamId/trajectories/:trajectoryId/particle-filters/unique-values'),
-    particleFilterModel: get<unknown>('/api/teams/:teamId/trajectories/:trajectoryId/particle-filters/model'),
+    particleFilterProperties: get<ParticleFilterPropertiesResponse, ExposureQuery>('/api/teams/:teamId/trajectories/:trajectoryId/particle-filters/properties'),
+    particleFilterPreview: get<ParticleFilterPreviewResponse, ParticleFilterQuery>('/api/teams/:teamId/trajectories/:trajectoryId/particle-filters/previews'),
+    particleFilterUniqueValues: get<ParticleFilterUniqueValuesResponse, ParticleFilterUniqueValuesQuery>('/api/teams/:teamId/trajectories/:trajectoryId/particle-filters/unique-values'),
+    particleFilterModel: get<void, ParticleFilterQuery>('/api/teams/:teamId/trajectories/:trajectoryId/particle-filters/model'),
     particleFilterApply: post<ApplyParticleFilterActionInput, ApplyParticleFilterActionResponse>('/api/teams/:teamId/trajectories/:trajectoryId/particle-filters'),
 
-    
-    lodOctreeMetadata: get<unknown>('/api/teams/:teamId/trajectories/:trajectoryId/analyses/:analysisId/exposures/:exposureId/octree-metadata'),
+    lodOctreeMetadata: get<void>('/api/teams/:teamId/trajectories/:trajectoryId/analyses/:analysisId/exposures/:exposureId/octree-metadata'),
 
-    
-    discoverListPublicTrajectories: get<Trajectory>('/api/public/teams/:teamId/trajectories'),
+    discoverListPublicTrajectories: get<PageOf<PublicTrajectory, DiscoverTrajectoriesMeta>, PublicTrajectoryListQuery>('/api/public/teams/:teamId/trajectories'),
 
-    
     canvasBootstrap: get<CanvasBootstrapResponse>('/api/public/trajectories/:trajectoryId/bootstrap'),
-    canvasTrajectory: get<CanvasTrajectoryResponse>('/api/public/trajectories/:trajectoryId'),
+    canvasTrajectory: get<TrajectoryWithFrames>('/api/public/trajectories/:trajectoryId'),
     canvasPreview: get<TrajectoryPreviewResponse>('/api/public/trajectories/:trajectoryId/preview'),
-    canvasAnalyses: get<unknown>('/api/public/trajectories/:trajectoryId/analyses'),
-    canvasDump: get<unknown>('/api/public/trajectories/:trajectoryId/dumps/:timestep'),
-    canvasGlb: get<unknown>('/api/public/trajectories/:trajectoryId/frames/:timestep/glb'),
-    canvasAtoms: get<unknown>('/api/public/trajectories/:trajectoryId/frames/:timestep/atoms'),
-    canvasSimulationCell: get<CanvasSimulationCellResponse>('/api/public/trajectories/:trajectoryId/simulation-cell'),
-    canvasSceneArtifacts: get<SceneArtifact>('/api/public/trajectories/:trajectoryId/scene-artifacts'),
+    canvasAnalyses: get<PageOf<Analysis>>('/api/public/trajectories/:trajectoryId/analyses'),
+    canvasDump: get<void>('/api/public/trajectories/:trajectoryId/dumps/:timestep'),
+    canvasGlb: get<void>('/api/public/trajectories/:trajectoryId/frames/:timestep/glb'),
+    canvasAtoms: get<void, AtomsQuery>('/api/public/trajectories/:trajectoryId/frames/:timestep/atoms'),
+    canvasSimulationCell: get<GetSimulationCellByTrajectoryResponse, SimulationCellFrameQuery>('/api/public/trajectories/:trajectoryId/simulation-cell'),
+    canvasSceneArtifacts: get<PageOf<SceneArtifact | RenderableSceneExposure>, SceneArtifactListQuery>('/api/public/trajectories/:trajectoryId/scene-artifacts'),
 
-    canvasColorCodingProperties: get<ColorCodingPropertiesResponse>('/api/public/trajectories/:trajectoryId/color-codings/properties'),
-    canvasColorCodingStats: get<ColorCodingStatsResponse>('/api/public/trajectories/:trajectoryId/color-codings/stats'),
-    canvasColorCodingModel: get<unknown>('/api/public/trajectories/:trajectoryId/color-codings/model'),
+    canvasColorCodingProperties: get<ColorCodingPropertiesResponse, ExposureQuery>('/api/public/trajectories/:trajectoryId/color-codings/properties'),
+    canvasColorCodingStats: get<ColorCodingStatsResponse, ColorCodingStatsQuery>('/api/public/trajectories/:trajectoryId/color-codings/stats'),
+    canvasColorCodingModel: get<void, ColorCodingModelQuery>('/api/public/trajectories/:trajectoryId/color-codings/model'),
 
-    canvasParticleFilterProperties: get<ParticleFilterPropertiesResponse>('/api/public/trajectories/:trajectoryId/particle-filters/properties'),
-    canvasParticleFilterUniqueValues: get<ParticleFilterUniqueValuesResponse>('/api/public/trajectories/:trajectoryId/particle-filters/unique-values'),
-    canvasParticleFilterPreview: get<ParticleFilterPreviewResponse>('/api/public/trajectories/:trajectoryId/particle-filters/preview'),
-    canvasParticleFilterModel: get<unknown>('/api/public/trajectories/:trajectoryId/particle-filters/model'),
+    canvasParticleFilterProperties: get<ParticleFilterPropertiesResponse, ExposureQuery>('/api/public/trajectories/:trajectoryId/particle-filters/properties'),
+    canvasParticleFilterUniqueValues: get<ParticleFilterUniqueValuesResponse, ParticleFilterUniqueValuesQuery>('/api/public/trajectories/:trajectoryId/particle-filters/unique-values'),
+    canvasParticleFilterPreview: get<ParticleFilterPreviewResponse, ParticleFilterQuery>('/api/public/trajectories/:trajectoryId/particle-filters/preview'),
+    canvasParticleFilterModel: get<void, ParticleFilterQuery>('/api/public/trajectories/:trajectoryId/particle-filters/model'),
 
-    canvasPlugin: get<CanvasPluginResponse>('/api/public/trajectories/:trajectoryId/plugins/:pluginId'),
-    canvasPluginListing: get<unknown>('/api/public/trajectories/:trajectoryId/plugins/:pluginId/listings'),
-    canvasSubListing: get<CanvasSubListingResponse>('/api/public/trajectories/:trajectoryId/analyses/:analysisId/sub-listings/:exposureId/:timestep/:subListingName'),
-    canvasExposureGlb: get<unknown>('/api/public/trajectories/:trajectoryId/exposures/:analysisId/:exposureId/:timestep/glb'),
-    canvasFrameLog: get<CanvasFrameLogResponse>('/api/public/trajectories/:trajectoryId/analyses/:analysisId/logs/:timestep'),
+    canvasPlugin: get<Plugin>('/api/public/trajectories/:trajectoryId/plugins/:pluginId'),
+    canvasPluginListing: get<PageOf<ListingRowData, PluginListingMeta>, CanvasPluginListingQuery>('/api/public/trajectories/:trajectoryId/plugins/:pluginId/listings'),
+    canvasSubListing: get<PageOf<SubListingRowData, SubListingMeta>>('/api/public/trajectories/:trajectoryId/analyses/:analysisId/sub-listings/:exposureId/:timestep/:subListingName'),
+    canvasExposureGlb: get<void>('/api/public/trajectories/:trajectoryId/exposures/:analysisId/:exposureId/:timestep/glb'),
+    canvasFrameLog: get<AnalysisFrameLogResponse>('/api/public/trajectories/:trajectoryId/analyses/:analysisId/logs/:timestep'),
     canvasExposurePanels: get<GetPluginExposurePanelsResponse>('/api/public/trajectories/:trajectoryId/analyses/:analysisId/panels/:timestep')
 } as const;

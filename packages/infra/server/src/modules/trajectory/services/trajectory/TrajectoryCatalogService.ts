@@ -1,10 +1,9 @@
-import { ErrorCodes } from '@core/constants/error-codes';
 
 import Trajectory from '@modules/trajectory/models/Trajectory';
 import CatalogFolder from '@shared/persistence/models/CatalogFolder';
 import Team from '@modules/team/models/Team';
 import { CatalogFolderKind } from '@shared/catalog/CatalogFolder';
-import CatalogFolderService from '@shared/catalog/CatalogFolderService';
+import CatalogFolderService, { CATALOG_FOLDER_PAGE } from '@shared/catalog/CatalogFolderService';
 
 import {
     escapeLikePattern,
@@ -18,23 +17,24 @@ import {
     withFrameSummaries
 } from '@modules/trajectory/services/trajectory/trajectory-record';
 
-import ApplicationError from '@shared/errors/ApplicationError';
-import eventBus from '@shared/events/PostgresEventBus';
-import { paginate, readPageRequest, skipFor } from '@shared/persistence/paginate';
+import { eventBus } from '@pollium/readable/events/EventBus';
+import { findPage, paginate, type Page } from '@shared/persistence/paginate';
 
 import { ILike, In, IsNull } from 'typeorm';
 import type { FindOptionsWhere } from 'typeorm';
-import type { PaginatedResult } from '@shared/persistence/persistence';
+import type { Paginated } from '@pollium/readable/http/responses';
 import type { TrajectoryStats } from '@volt/contracts/modules/trajectory/domain';
 import type {
     GetTrajectoriesByTeamIdInput,
     ListPublicTeamTrajectoriesInput,
-    ListPublicTeamTrajectoriesOutput,
     MoveTrajectoryInput,
     PublicTeamDiscoveryView,
+    PublicTeamTrajectoriesMeta,
     TrajectoryRecord,
     UpdateTrajectoryByIdInput
 } from '@modules/trajectory/services/TrajectoryServiceTypes';
+import { TrajectoryErrors } from '@volt/contracts/modules/trajectory/errors';
+import { TeamErrors } from '@volt/contracts/modules/team/errors';
 
 export type TrajectoryFolderView = Awaited<ReturnType<CatalogFolderService['get']>>;
 export type TrajectoryFolderListingView = TrajectoryFolderView & { stats: TrajectoryStats; previewTrajectoryIds: string[] };
@@ -43,7 +43,9 @@ interface FolderSummary {
     stats: TrajectoryStats;
     previewTrajectoryIds: string[];
 }
-export type TrajectoryFolderQuery = NonNullable<Parameters<CatalogFolderService['list']>[1]>;
+export type TrajectoryFolderQuery = Parameters<CatalogFolderService['list']>[1];
+
+export { CATALOG_FOLDER_PAGE as TRAJECTORY_FOLDER_PAGE };
 
 const EMPTY_TRAJECTORY_STATS: TrajectoryStats = {
     totalFiles: 0,
@@ -55,18 +57,26 @@ const addTrajectoryStats = (target: TrajectoryStats, source: TrajectoryStats | n
     totalSize: target.totalSize + (Number(source?.totalSize) || 0)
 });
 
-const LIST_DEFAULT_LIMIT = 20;
+export const TRAJECTORY_PAGE = {
+    defaultLimit: 20,
+    maxLimit: 500
+};
 
 // How many trajectory previews a folder card stacks.
 const FOLDER_PREVIEW_LIMIT = 3;
 
-const requireTrajectoryWithTeam = async (trajectoryId: string): Promise<Trajectory> => {
+// A team route reaches only the team's own trajectories; the public canvas leaves the team out and
+// checks access itself.
+const requireTrajectoryWithTeam = async (trajectoryId: string, teamId?: string): Promise<Trajectory> => {
     const trajectory = await Trajectory.findOne({
-        where: { id: trajectoryId },
+        where: {
+            id: trajectoryId,
+            ...(teamId === undefined ? {} : { team: teamId })
+        },
         relations: { teamRef: true }
     });
     if (!trajectory) {
-        throw ApplicationError.notFound(ErrorCodes.TRAJECTORY_NOT_FOUND, 'Trajectory not found');
+        throw TrajectoryErrors.NotFound();
     }
 
     return trajectory;
@@ -75,15 +85,13 @@ const requireTrajectoryWithTeam = async (trajectoryId: string): Promise<Trajecto
 class TrajectoryCatalogService {
     #folders = new CatalogFolderService(CatalogFolderKind.Trajectory);
 
-    async getById(trajectoryId: string): Promise<TrajectoryRecord> {
-        const view = toTrajectoryRecord(await requireTrajectoryWithTeam(trajectoryId));
+    async getById(trajectoryId: string, teamId?: string): Promise<TrajectoryRecord> {
+        const view = toTrajectoryRecord(await requireTrajectoryWithTeam(trajectoryId, teamId));
         view.frames = await getTrajectoryFrames(trajectoryId);
         return view;
     }
 
-    async getByTeamId(input: GetTrajectoriesByTeamIdInput): Promise<PaginatedResult<TrajectoryRecord>> {
-        const pageRequest = readPageRequest(input.page, input.limit, { defaultLimit: LIST_DEFAULT_LIMIT });
-
+    async getByTeamId(input: GetTrajectoriesByTeamIdInput, page: Page): Promise<Paginated<TrajectoryRecord>> {
         const where: FindOptionsWhere<Trajectory> = { team: input.teamId };
         if (input.folderId === 'root') {
             where.folder = IsNull();
@@ -94,22 +102,22 @@ class TrajectoryCatalogService {
             where.name = ILike(`%${escapeLikePattern(input.search)}%`);
         }
 
-        const [trajectories, total] = await Trajectory.findAndCount({
+        const [trajectories, total] = await findPage(Trajectory.getRepository(), {
             where,
             ...LISTING_RELATIONS,
-            order: { updatedAt: 'DESC' },
-            skip: skipFor(pageRequest),
-            take: pageRequest.limit
-        });
+            order: { updatedAt: 'DESC' }
+        }, page);
 
-        return paginate([await withFrameSummaries(trajectories), total], pageRequest);
+        return paginate([await withFrameSummaries(trajectories), total], page);
     }
 
-    async listPublicByTeamId(input: ListPublicTeamTrajectoriesInput): Promise<ListPublicTeamTrajectoriesOutput> {
-        const pageRequest = readPageRequest(input.page, input.limit, { defaultLimit: LIST_DEFAULT_LIMIT });
+    async listPublicByTeamId(
+        input: ListPublicTeamTrajectoriesInput,
+        page: Page
+    ): Promise<Paginated<TrajectoryRecord, PublicTeamTrajectoriesMeta>> {
         const team = await Team.findOneBy({ id: input.teamId });
         if (!team) {
-            throw ApplicationError.notFound(ErrorCodes.TEAM_NOT_FOUND, 'Team not found');
+            throw TeamErrors.NotFound();
         }
 
         const where: FindOptionsWhere<Trajectory> = {
@@ -121,13 +129,11 @@ class TrajectoryCatalogService {
             where.name = ILike(`%${escapeLikePattern(search)}%`);
         }
 
-        const [trajectories, total] = await Trajectory.findAndCount({
+        const [trajectories, total] = await findPage(Trajectory.getRepository(), {
             where,
             select: PUBLIC_LISTING_SELECTION,
-            order: { updatedAt: 'DESC' },
-            skip: skipFor(pageRequest),
-            take: pageRequest.limit
-        });
+            order: { updatedAt: 'DESC' }
+        }, page);
 
         const teamDiscovery: PublicTeamDiscoveryView = {
             _id: team.id,
@@ -136,13 +142,13 @@ class TrajectoryCatalogService {
 
         return paginate(
             [await withFrameSummaries(trajectories), total],
-            pageRequest,
+            page,
             { team: teamDiscovery }
-        ) as ListPublicTeamTrajectoriesOutput;
+        );
     }
 
     async updateById(input: UpdateTrajectoryByIdInput): Promise<TrajectoryRecord> {
-        const trajectory = await requireTrajectoryWithTeam(input.trajectoryId);
+        const trajectory = await requireTrajectoryWithTeam(input.trajectoryId, input.teamId);
         const updated = await Object.assign(trajectory, {
             name: input.name,
             isPublic: input.isPublic
@@ -157,7 +163,7 @@ class TrajectoryCatalogService {
             team: input.teamId
         });
         if (!trajectory) {
-            throw ApplicationError.notFound(ErrorCodes.RESOURCE_NOT_FOUND, 'Trajectory not found');
+            throw TrajectoryErrors.NotFound();
         }
 
         if (input.folderId !== null) {
@@ -167,7 +173,7 @@ class TrajectoryCatalogService {
                 kind: CatalogFolderKind.Trajectory
             });
             if (!folder) {
-                throw ApplicationError.notFound(ErrorCodes.RESOURCE_NOT_FOUND, 'Target Trajectory folder not found');
+                throw TrajectoryErrors.FolderNotFound();
             }
         }
 
@@ -176,18 +182,21 @@ class TrajectoryCatalogService {
         return null;
     }
 
-    async deleteById(input: { trajectoryId: string; teamId?: string; userId?: string }): Promise<{ success: boolean }> {
-        const trajectory = await Trajectory.findOneBy({ id: input.trajectoryId });
+    async deleteById(input: { trajectoryId: string; teamId: string; userId?: string }): Promise<{ success: boolean }> {
+        const trajectory = await Trajectory.findOneBy({
+            id: input.trajectoryId,
+            team: input.teamId
+        });
         if (!trajectory) {
-            throw ApplicationError.notFound(ErrorCodes.TRAJECTORY_NOT_FOUND, 'Trajectory not found');
+            throw TrajectoryErrors.NotFound();
         }
 
         const analysisRuntimeTargets = await findRuntimeTargetsByTrajectoryId(input.trajectoryId);
         await trajectory.remove();
 
-        await eventBus.emit('trajectory.deleted', {
+        eventBus.emit('trajectory.deleted', {
             trajectoryId: input.trajectoryId,
-            teamId: input.teamId ?? trajectory.team,
+            teamId: input.teamId,
             storageClusterId: trajectory.storageClusterId,
             userId: input.userId ?? '',
             trajectoryName: trajectory.name,
@@ -204,18 +213,15 @@ class TrajectoryCatalogService {
         return { success: true };
     }
 
-    async listFolders(teamId: string, query: TrajectoryFolderQuery): Promise<PaginatedResult<TrajectoryFolderListingView>> {
-        const result = await this.#folders.list(teamId, query);
-        const summaryByFolder = await this.#summarizeFolders(teamId, result.data.map((folder) => folder._id));
+    async listFolders(teamId: string, query: TrajectoryFolderQuery, page: Page): Promise<Paginated<TrajectoryFolderListingView>> {
+        const result = await this.#folders.list(teamId, query, page);
+        const summaryByFolder = await this.#summarizeFolders(teamId, result.items.map((folder) => folder._id));
 
-        return {
-            ...result,
-            data: result.data.map((folder) => ({
-                ...folder,
-                stats: summaryByFolder.get(folder._id)?.stats ?? EMPTY_TRAJECTORY_STATS,
-                previewTrajectoryIds: summaryByFolder.get(folder._id)?.previewTrajectoryIds ?? []
-            }))
-        };
+        return paginate([result.items.map((folder) => ({
+            ...folder,
+            stats: summaryByFolder.get(folder._id)?.stats ?? EMPTY_TRAJECTORY_STATS,
+            previewTrajectoryIds: summaryByFolder.get(folder._id)?.previewTrajectoryIds ?? []
+        })), result.total], page);
     }
 
     // Totals each folder's subtree, and picks its most recently edited trajectories that have a preview.

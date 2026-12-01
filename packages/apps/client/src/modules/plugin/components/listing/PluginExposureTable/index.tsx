@@ -2,7 +2,8 @@ import { useCallback, useMemo, useState } from 'react';
 import DocumentListing from '@/shared/ui/components/DocumentListing';
 import PluginCompactTable from '@/modules/plugin/components/listing/PluginCompactTable';
 import InlineSubListingView, { type InlineSubListingViewProps } from '@/modules/plugin/components/listing/InlineSubListingView';
-import { LISTING_QUERY_KEYS, usePluginListingInfiniteQuery } from '@/modules/plugin/hooks/listing/queries';
+import { usePluginListingPages } from '@/modules/plugin/hooks/listing/queries';
+import { pluginCopy } from '@/modules/plugin/i18n/errors';
 import usePluginListing from './use-plugin-listing';
 import useDeletePluginListingAnalyses from '@/modules/plugin/hooks/listing/use-delete-plugin-listing-analyses';
 import { normalizeListingColumns } from '@/modules/plugin/utils/listing/normalize-listing-columns';
@@ -13,7 +14,7 @@ import RecoveryState, { RecoveryStateTone } from '@/shared/ui/components/Recover
 import { useNavigate } from 'react-router-dom';
 import type { ReactNode } from 'react';
 import type { MenuOption } from '@/shared/contracts/menu';
-import type { ListingRow } from '@volt/contracts/modules/plugin/listing';
+import type { ListingRowData } from '@volt/contracts/modules/plugin/listing';
 
 interface PluginExposureTableProps {
     pluginId: string;
@@ -26,13 +27,15 @@ interface PluginExposureTableProps {
     inlineSubListings?: boolean;
     showTrajectoryColumn?: boolean;
     headerActions?: ReactNode;
-    onRowClick?: (row: ListingRow) => void;
-    isRowSelected?: (row: ListingRow) => boolean;
+    onRowClick?: (row: ListingRowData) => void;
+    isRowSelected?: (row: ListingRowData) => boolean;
 }
 
 type InlineSubListingState = Omit<InlineSubListingViewProps, 'onActiveNameChange' | 'onClose'>;
 
 const COMPACT_PAGE_SIZE = 20;
+
+const NO_SUB_LISTINGS: string[] = [];
 
 const CompactPluginExposureTable = ({
     pluginId,
@@ -50,50 +53,21 @@ const CompactPluginExposureTable = ({
     const deleteRows = useDeletePluginListingAnalyses();
     const [inlineState, setInlineState] = useState<InlineSubListingState | null>(null);
 
-    const {
-        data: infiniteData,
-        isLoading,
-        isFetchingNextPage,
-        fetchNextPage,
-        hasNextPage,
-        error
-    } = usePluginListingInfiniteQuery(
+    const listing = usePluginListingPages(
+        { pluginId, exposureName, exposureId, trajectoryId, analysisId },
         {
-            pluginId,
-            exposureName,
-            exposureId,
-            trajectoryId,
-            analysisId,
-            limit: COMPACT_PAGE_SIZE
-        },
-        {
-            getNextPageParam: (lastPage) => (
-                lastPage.pagination.hasMore ? lastPage.pagination.page + 1 : undefined
-            ),
+            limit: COMPACT_PAGE_SIZE,
             enabled: Boolean(pluginId && (exposureName || exposureId) && (trajectoryId || teamId))
         }
     );
-
-    const rows = useMemo(
-        () => infiniteData?.pages.flatMap((page) => page.data) ?? [],
-        [infiniteData]
-    );
+    const { items: rows, meta, error } = listing;
 
     const columns = useMemo(() => normalizeListingColumns(
-        infiniteData?.pages.find((page) => page._meta?.columns?.length)?._meta?.columns,
+        meta?.columns,
         showTrajectoryColumn ?? !trajectoryId
-    ), [infiniteData, showTrajectoryColumn, trajectoryId]);
+    ), [meta?.columns, showTrajectoryColumn, trajectoryId]);
 
-    const subListingNames = useMemo(
-        () => infiniteData?.pages.find((page) => page._meta?.subListingNames?.length)?._meta?.subListingNames ?? [],
-        [infiniteData]
-    );
-
-    const handleLoadMore = useCallback(() => {
-        if (hasNextPage && !isFetchingNextPage) {
-            fetchNextPage();
-        }
-    }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
+    const subListingNames = meta?.subListingNames ?? NO_SUB_LISTINGS;
 
     const selectedRowId = useMemo(() => {
         if (!isRowSelected) return null;
@@ -102,7 +76,7 @@ const CompactPluginExposureTable = ({
     }, [rows, isRowSelected]);
 
     const getMenuOptions = useCallback((row: Record<string, unknown>): MenuOption[] => {
-        const item = row as ListingRow;
+        const item = row as ListingRowData;
 
         return buildListingRowMenuOptions({
             row: item,
@@ -148,16 +122,17 @@ const CompactPluginExposureTable = ({
             key={`${pluginId}:${analysisId ?? 'default'}:${trajectoryId ?? 'all'}:${exposureId ?? exposureName ?? 'unknown'}`}
             columns={columns}
             data={rows}
-            hasMore={hasNextPage}
-            isLoading={isLoading}
-            isFetchingMore={isFetchingNextPage}
-            onLoadMore={handleLoadMore}
+            hasMore={listing.hasMore}
+            isLoading={listing.loading}
+            isFetchingMore={listing.loadingMore}
+            onLoadMore={listing.loadMore}
             error={error && reportError(error, {
                 surface: ErrorSurface.Silent,
-                fallbackTitle: 'Failed to load listing.'
+                fallbackTitle: 'Failed to load listing.',
+                copy: pluginCopy
             }).title}
             getMenuOptions={getMenuOptions}
-            onRowClick={onRowClick && ((row) => onRowClick(row as ListingRow))}
+            onRowClick={onRowClick && ((row) => onRowClick(row as ListingRowData))}
             selectedRowId={selectedRowId}
         />
     );
@@ -186,18 +161,8 @@ const FullPluginExposureTable = ({
     return (
         <DocumentListing
             title={listingHook.resolvedExposureName || exposureId || 'Listing'}
-            queryKey={LISTING_QUERY_KEYS.listingDetail({
-                pluginId,
-                exposureName,
-                exposureId,
-                trajectoryId,
-                analysisId,
-                page: 1,
-                limit: 20
-            })}
-            fetchData={listingHook.fetchData}
-            context={listingHook.context}
-            enabled={listingHook.isEnabled}
+            name={`plugin-listing:${pluginId}:${exposureId ?? exposureName ?? ''}`}
+            rows={listingHook.rows}
             columns={listingHook.columns}
             getMenuOptions={listingHook.getMenuOptions}
             headerActions={headerActions}

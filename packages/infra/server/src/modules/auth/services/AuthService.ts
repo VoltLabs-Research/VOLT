@@ -1,6 +1,5 @@
-import eventBus from '@shared/events/PostgresEventBus';
+import { eventBus } from '@pollium/readable/events/EventBus';
 import { LOCAL_ACCOUNT_EMAIL } from '@volt/contracts/modules/auth/local-account';
-import { ErrorCodes } from '@core/constants/error-codes';
 import User from '@modules/auth/models/User';
 import {
     UserRole,
@@ -12,11 +11,10 @@ import type { OAuthProvider } from '@modules/auth/contracts/user';
 import authSessionService from '@modules/auth/services/AuthSessionService';
 import avatarService from '@modules/auth/services/AvatarService';
 import bcryptPasswordHasher from '@modules/auth/services/BcryptPasswordHasher';
-import { getConfiguredOAuthProviders } from '@modules/auth/services/oauth/config';
+import { getConfiguredOAuthProviders } from '@modules/auth/services/oauth/providers';
 import Session from '@modules/session/models/Session';
 import { SessionActivityType } from '@volt/contracts/modules/session/domain';
 import defaultTeamEnroller from '@modules/team/services/team/DefaultTeamEnroller';
-import ApplicationError from '@shared/errors/ApplicationError';
 import logger from '@shared/logger';
 import generateRandomName from '@shared/utilities/generate-random-name';
 import type {
@@ -26,6 +24,8 @@ import type {
     UpdateAccountInput
 } from '@volt/contracts/modules/auth/http';
 import crypto from 'node:crypto';
+import type { UploadedFile } from '@pollium/readable/http/params';
+import { AuthErrors, UserErrors } from '@volt/contracts/modules/auth/errors';
 
 interface RequestContext{
     ip: string;
@@ -53,13 +53,13 @@ class AuthService{
         const user = await User.findOneBy({ email: normalizeEmail(input.email) });
         if(!user){
             await this.#createFailedLogin(null, context.userAgent, context.ip);
-            throw ApplicationError.unauthorized(ErrorCodes.AUTH_CREDENTIALS_INVALID, 'Invalid email or password');
+            throw AuthErrors.CredentialsInvalid();
         }
 
         const isPasswordValid = await bcryptPasswordHasher.compare(input.password, user.password ?? '');
         if(!isPasswordValid){
             await this.#createFailedLogin(user.id, context.userAgent, context.ip);
-            throw ApplicationError.unauthorized(ErrorCodes.AUTH_CREDENTIALS_INVALID, 'Invalid email or password');
+            throw AuthErrors.CredentialsInvalid();
         }
 
         await this.#updateLastLogin(user.id);
@@ -69,12 +69,12 @@ class AuthService{
 
     async localSignIn(context: RequestContext): Promise<AuthSessionResult>{
         if(process.env.DEPLOYMENT_MODE !== 'local'){
-            throw ApplicationError.notFound(ErrorCodes.USER_NOT_FOUND, 'Not found');
+            throw UserErrors.NotFound();
         }
 
         const user = await User.findOneBy({ email: normalizeEmail(LOCAL_ACCOUNT_EMAIL) });
         if(!user){
-            throw ApplicationError.notFound(ErrorCodes.USER_NOT_FOUND, 'Local user is not provisioned yet');
+            throw UserErrors.NotFound();
         }
 
         return this.#issueLoginSession(user, context);
@@ -84,7 +84,7 @@ class AuthService{
         const email = normalizeEmail(input.email);
 
         if(await this.#emailExists(email)){
-            throw ApplicationError.conflict(ErrorCodes.AUTH_CREDENTIALS_INVALID, 'Email already registered');
+            throw AuthErrors.EmailTaken();
         }
 
         const hashedPassword = await bcryptPasswordHasher.hash(input.password);
@@ -108,7 +108,7 @@ class AuthService{
             logger.error(err, '[SignUp] default-team enrollment failed');
         }
 
-        await eventBus.emit('user.created', {
+        eventBus.emit('user.created', {
             id: newUser.id,
             firstName: newUser.firstName
         });
@@ -133,7 +133,7 @@ class AuthService{
     async getMyAccount(userId: string): Promise<WireUser & { fullName: string }>{
         const user = await User.findOneBy({ id: userId });
         if(!user){
-            throw ApplicationError.notFound(ErrorCodes.USER_NOT_FOUND, 'User not found');
+            throw UserErrors.NotFound();
         }
         return this.#presentAccount(user);
     }
@@ -141,7 +141,7 @@ class AuthService{
     async getPasswordInfo(userId: string): Promise<{ hasPassword: boolean; lastChanged?: string }>{
         const user = await User.findOneBy({ id: userId });
         if(!user){
-            throw ApplicationError.notFound(ErrorCodes.USER_NOT_FOUND, 'User not found');
+            throw UserErrors.NotFound();
         }
         return {
             hasPassword: !!user.password,
@@ -151,10 +151,7 @@ class AuthService{
 
     getGuestIdentity(seed: string): { firstName: string; lastName: string; avatar: string }{
         if(typeof seed !== 'string' || seed.length === 0){
-            throw ApplicationError.badRequest(
-                ErrorCodes.AUTHENTICATION_GUEST_SEED_REQUIRED,
-                'A seed query parameter is required'
-            );
+            throw AuthErrors.GuestSeedRequired();
         }
 
         const hash = crypto.createHash('md5').update(seed).digest('hex');
@@ -172,23 +169,17 @@ class AuthService{
     async updatePassword(userId: string, input: UpdatePasswordInput, context: RequestContext): Promise<AuthSessionResult>{
         const user = await User.findOneBy({ id: userId });
         if(!user){
-            throw ApplicationError.notFound(ErrorCodes.USER_NOT_FOUND, 'User not found');
+            throw UserErrors.NotFound();
         }
 
         if(user.password){
             if(!input.passwordCurrent){
-                throw ApplicationError.badRequest(
-                    ErrorCodes.AUTHENTICATION_UPDATE_PASSWORD_INCORRECT,
-                    'Current password is required'
-                );
+                throw AuthErrors.CurrentPasswordRequired();
             }
 
             const isCurrentPasswordValid = await bcryptPasswordHasher.compare(input.passwordCurrent, user.password);
             if(!isCurrentPasswordValid){
-                throw ApplicationError.badRequest(
-                    ErrorCodes.AUTHENTICATION_UPDATE_PASSWORD_INCORRECT,
-                    'Current password is incorrect'
-                );
+                throw AuthErrors.PasswordIncorrect();
             }
         }
 
@@ -197,6 +188,12 @@ class AuthService{
             password: hashedPassword,
             passwordChangedAt: new Date(Date.now() - 1000)
         });
+        // The new password already refuses the tokens issued before it; their sessions end with them,
+        // so the sessions page lists only the one this change signs in.
+        await Session.update({
+            user: userId,
+            isActive: true
+        }, { isActive: false });
 
         await this.#updateLastLogin(userId);
 
@@ -209,7 +206,7 @@ class AuthService{
 
         const updatedUser = await User.findOneBy({ id: userId });
         if(!updatedUser){
-            throw ApplicationError.notFound(ErrorCodes.USER_NOT_FOUND, 'User not found after update');
+            throw UserErrors.NotFound();
         }
 
         return {
@@ -221,12 +218,12 @@ class AuthService{
     async deleteAccount(userId: string): Promise<{ success: boolean }>{
         const user = await User.findOneBy({ id: userId });
         if(!user){
-            throw ApplicationError.notFound(ErrorCodes.RESOURCE_NOT_FOUND, 'User not found');
+            throw UserErrors.NotFound();
         }
 
         const { affected } = await User.delete({ id: userId });
         if((affected ?? 0) > 0){
-            await eventBus.emit('user.deleted', { userId });
+            eventBus.emit('user.deleted', { userId });
         }
 
         return { success: true };
@@ -239,11 +236,11 @@ class AuthService{
     async updateAccount(
         userId: string,
         input: UpdateAccountInput,
-        file?: Express.Multer.File
+        avatar?: UploadedFile
     ): Promise<WireUser & { fullName: string }>{
         const user = await User.findOneBy({ id: userId });
         if(!user){
-            throw ApplicationError.notFound(ErrorCodes.RESOURCE_NOT_FOUND, 'User not found');
+            throw UserErrors.NotFound();
         }
 
         let normalizedEmail: string | undefined;
@@ -253,7 +250,7 @@ class AuthService{
 
         if(normalizedEmail && normalizedEmail !== user.email){
             if(await this.#emailExists(normalizedEmail)){
-                throw ApplicationError.conflict(ErrorCodes.AUTH_CREDENTIALS_INVALID, 'Email already registered');
+                throw AuthErrors.EmailTaken();
             }
         }
 
@@ -272,8 +269,8 @@ class AuthService{
         if(normalizedEmail){
             updateData.email = normalizedEmail;
         }
-        if(file?.buffer){
-            updateData.avatar = await avatarService.uploadCustomAvatar(userId, file.buffer);
+        if(avatar){
+            updateData.avatar = await avatarService.uploadCustomAvatar(userId, avatar.buffer);
         }
 
         const updatedUser = await Object.assign(user, updateData).save();
@@ -309,7 +306,7 @@ class AuthService{
                     analyses: []
                 }).save();
 
-                await eventBus.emit('user.created', {
+                eventBus.emit('user.created', {
                     id: user.id,
                     firstName: user.firstName
                 });

@@ -1,4 +1,5 @@
 import type ServerApi from './server-api';
+import type { PageOf } from '@pollium/readable-contracts/http';
 import type { BootstrapState, PluginSeedStore, ProvisioningLog } from './state';
 import { pluginRoutes } from '@volt/contracts/modules/plugin/routes';
 import { teamClusterRoutes } from '@volt/contracts/modules/cluster/routes';
@@ -29,11 +30,6 @@ interface PluginSeederProps{
     store: PluginSeedStore;
     api: ServerApi;
     log: ProvisioningLog;
-}
-
-interface PluginPage{
-    data?: unknown[];
-    total?: number;
 }
 
 const INSTALL_CONCURRENCY = 3;
@@ -138,11 +134,11 @@ export default class PluginSeeder{
     }
 
     async #installedCount(state: BootstrapState): Promise<number>{
-        const page = await this.props.api.request<PluginPage | unknown[]>(pluginRoutes.list, {
+        const page = await this.props.api.request<PageOf<unknown>>(pluginRoutes.list, {
             params: { teamId: state.teamId },
+            query: { limit: '1' },
             token: state.authToken
         });
-        if(Array.isArray(page)) return page.length;
-        return page.total ?? page.data?.length ?? 0;
+        return page.meta.total;
     }
 };

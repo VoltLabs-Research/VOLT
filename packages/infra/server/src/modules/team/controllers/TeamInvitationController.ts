@@ -1,43 +1,47 @@
-import typia from 'typia';
-import Controller, { Middleware } from '@shared/http/Controller';
-import { Route, Status } from '@shared/http/route';
-import { Body, schemaBody, Param, Query, CurrentUser, CurrentTeamRole } from '@shared/http/params';
-import { teamScoped } from '@modules/team/controllers/middleware/team-scoped';
-import { protect } from '@modules/auth/controllers/middleware/authentication';
+import { Route, Status } from '@pollium/readable/http/Controller';
+import { Body, Pagination, IdParam, Query, type Page } from '@pollium/readable/http/params';
+import { Middleware } from '@pollium/readable/http/middleware';
+import { AuthenticatedController } from '@pollium/readable/auth/guards';
+import { CurrentUser } from '@pollium/readable/auth/params';
+import { CurrentTeamRole, teamScoped } from '@modules/team/guards/team-scoped';
 import { TeamArea, type TeamRole } from '@volt/contracts/modules/team/access';
-import teamInvitationService from '@modules/team/services/TeamInvitationService';
+import teamInvitationService, { TEAM_INVITATION_PAGE } from '@modules/team/services/TeamInvitationService';
 import { teamInvitationRoutes } from '@volt/contracts/modules/team/routes';
-import type { SendTeamInvitationInput, UpdateTeamInvitationInput, TeamInvitationStatusInput } from '@volt/contracts/modules/team/http';
+import type {
+    SendTeamInvitationInput,
+    UpdateTeamInvitationInput,
+    TeamInvitationListQuery,
+    TeamInvitationStatusInput
+} from '@volt/contracts/modules/team/http';
 
-@Middleware(protect)
-export default class TeamInvitationController extends Controller {
+export default class TeamInvitationController extends AuthenticatedController {
     @Route(teamInvitationRoutes.send)
     @Status(201)
     @Middleware(teamScoped(TeamArea.TeamInvitation))
     send(
-        @Param('teamId') teamId: string,
+        @IdParam('teamId') teamId: string,
         @CurrentUser() userId: string,
-        @CurrentTeamRole() actorRole: TeamRole | undefined,
-        @Body(schemaBody(typia.createValidate<SendTeamInvitationInput>())) body: SendTeamInvitationInput
+        @CurrentTeamRole() actorRole: TeamRole,
+        @Body() input: SendTeamInvitationInput
     ){
-        return teamInvitationService.send(teamId, userId, actorRole, body);
+        return teamInvitationService.send(teamId, userId, actorRole, input);
     }
 
     @Route(teamInvitationRoutes.list)
     @Middleware(teamScoped(TeamArea.TeamInvitation))
     listByTeamId(
-        @Param('teamId') teamId: string,
-        @Query('page') page?: string,
-        @Query('limit') limit?: string
+        @IdParam('teamId') teamId: string,
+        @Pagination(TEAM_INVITATION_PAGE) page: Page,
+        @Query() query: TeamInvitationListQuery
     ){
-        return teamInvitationService.listByTeamId(teamId, page ? Number(page) : 1, limit ? Number(limit) : 10);
+        return teamInvitationService.listByTeamId(teamId, page, query.status);
     }
 
     @Route(teamInvitationRoutes.remove)
     @Middleware(teamScoped(TeamArea.TeamInvitation))
     async deleteById(
-        @Param('teamId') teamId: string,
-        @Param('invitationId') invitationId: string
+        @IdParam('teamId') teamId: string,
+        @IdParam('invitationId') invitationId: string
     ){
         await teamInvitationService.deleteById(teamId, invitationId);
     }
@@ -45,36 +49,36 @@ export default class TeamInvitationController extends Controller {
     @Route(teamInvitationRoutes.update)
     @Middleware(teamScoped(TeamArea.TeamInvitation))
     updateById(
-        @Param('teamId') teamId: string,
-        @Param('invitationId') invitationId: string,
-        @CurrentTeamRole() actorRole: TeamRole | undefined,
-        @Body(schemaBody(typia.createValidate<UpdateTeamInvitationInput>())) body: UpdateTeamInvitationInput
+        @IdParam('teamId') teamId: string,
+        @IdParam('invitationId') invitationId: string,
+        @CurrentTeamRole() actorRole: TeamRole,
+        @Body() input: UpdateTeamInvitationInput
     ){
-        return teamInvitationService.updateById(teamId, invitationId, actorRole, body);
+        return teamInvitationService.updateById(teamId, invitationId, actorRole, input);
     }
 
     @Route(teamInvitationRoutes.updateStatus)
     @Middleware(teamScoped(TeamArea.TeamInvitation))
-    updateStatus(
-        @Param('teamId') teamId: string,
-        @Param('invitationId') invitationId: string,
+    async updateStatus(
+        @IdParam('teamId') teamId: string,
+        @IdParam('invitationId') invitationId: string,
         @CurrentUser() userId: string,
-        @Body(schemaBody(typia.createValidate<TeamInvitationStatusInput>())) body: TeamInvitationStatusInput
+        @Body() input: TeamInvitationStatusInput
     ) {
-        return teamInvitationService.updateStatus(invitationId, userId, body, teamId);
+        await teamInvitationService.updateStatus(invitationId, userId, input, teamId);
     }
 
     @Route(teamInvitationRoutes.getByIdPublic)
-    getByIdPublic(@Param('invitationId') invitationId: string) {
+    getByIdPublic(@IdParam('invitationId') invitationId: string) {
         return teamInvitationService.getByIdPublic(invitationId);
     }
 
     @Route(teamInvitationRoutes.updateStatusPublic)
-    updateStatusPublic(
-        @Param('invitationId') invitationId: string,
+    async updateStatusPublic(
+        @IdParam('invitationId') invitationId: string,
         @CurrentUser() userId: string,
-        @Body(schemaBody(typia.createValidate<TeamInvitationStatusInput>())) body: TeamInvitationStatusInput
+        @Body() input: TeamInvitationStatusInput
     ){
-        return teamInvitationService.updateStatus(invitationId, userId, body);
+        await teamInvitationService.updateStatus(invitationId, userId, input);
     }
 }

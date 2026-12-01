@@ -33,9 +33,11 @@ interface TrackedJob extends ActiveJob {
 const jobCancelledError = (jobKey: string): JobCancelledError =>
     new JobCancelledError(`Job ${jobKey} was cancelled`);
 
-// Node propagates this context through every await, so code deep inside a job (an enqueue, an
-// object store write) can see its job. The browser runtime's shim cannot, so nothing may depend
-// on it alone: workers also hold the job's signal, and purged trajectories are checked by id.
+// The context follows every await (in Node, and in the browser runtime, which carries it the same
+// way), so code deep inside a job (an enqueue, an object store write) can see its job. It does not
+// follow work into something that outlives the job, such as a pooled plugin process whose listeners
+// were attached for another job, so nothing may depend on it alone: workers also hold the job's
+// signal, a job id finds its job, and purged trajectories are checked by id.
 const activeJobContext = new AsyncLocalStorage<TrackedJob>();
 
 export class JobCancellationRegistry {

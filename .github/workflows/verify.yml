@@ -1,11 +1,8 @@
 name: Verify
 
-# The checks that stand in for a test suite.
-#
-# `.agents/testing.md` states this repo deliberately has no tests, and names
-# typecheck + layering + lint + the client build as the substitute.
-# Until now none of them ran in CI: the other workflows only built and published,
-# so a broken typecheck or a new layering violation reached an image unchallenged.
+# Typecheck, lint, layering, the server's and the daemon's tests, and the builds, so a broken
+# typecheck, a new layering violation or a failing test does not reach an image unchallenged: the
+# other workflows only build and publish.
 #
 # `@volt/contracts` has no toolchain of its own by design; it is compiled from
 # source by its consumers, so their typechecks and the client build are what verify it.
@@ -62,7 +59,10 @@ jobs:
       - name: Layering
         run: pnpm --filter volt-server layering
 
-      # `tspc` applies typia's transform; the build is what proves it still runs.
+      - name: Test
+        run: pnpm --filter volt-server test
+
+      # The Vite build applies typia's transform; the build is what proves it still runs.
       - name: Build
         run: pnpm --filter volt-server build
 
@@ -105,6 +105,9 @@ jobs:
       # depcruise-baseline.json (lower it with `pnpm run layering:update`).
       - name: Layering
         run: pnpm --filter cluster-daemon layering
+
+      - name: Test
+        run: pnpm --filter cluster-daemon test
 
       - name: Build
         run: pnpm --filter cluster-daemon build

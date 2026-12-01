@@ -1,13 +1,9 @@
-export interface PaginatedResult<T> {
-    data: T[];
-    total: number;
-    page: number;
-    totalPages: number;
-    limit: number;
-    _meta?: Record<string, unknown>;
-}
+import type { ListingExportFormat } from '@volt/contracts/modules/plugin/http';
 
-export enum ExportType {
-    Json = 'json',
-    Csv = 'csv'
-}
+// A const and not an enum, so the format a request's query names is one without a cast.
+export const ExportType = {
+    Json: 'json',
+    Csv: 'csv'
+} as const satisfies Record<string, ListingExportFormat>;
+
+export type ExportType = typeof ExportType[keyof typeof ExportType];

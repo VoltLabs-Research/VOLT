@@ -19,7 +19,7 @@ interface ThrottledEmitter<TPayload> {
     cancel: () => void;
 };
 
-const useThrottledSocketEmit = <TPayload>(
+const useThrottledSocketEmit = <TPayload extends object>(
     event: string,
     options: UseThrottledSocketEmitOptions
 ): ThrottledEmitter<TPayload> => {

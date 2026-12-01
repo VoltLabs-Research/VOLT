@@ -19,7 +19,9 @@ import type {
 @Index(['team', 'state', 'updatedAt'])
 @Index(['team', 'scopeType', 'scopeId', 'state'])
 @Index(['destinationClusterId', 'state', 'updatedAt'])
-@Index(['scopeType', 'scopeId', 'state'], {
+// Named as TypeORM 0.3 named it. TypeORM 1.0 hashes a partial index's name differently, and
+// without the name every existing database would drop and rebuild this index on boot.
+@Index('IDX_4ba58a7462abcb7a621e05b9a5', ['scopeType', 'scopeId', 'state'], {
     unique: true,
     where: '"state" IN (\'queued\', \'freezing\', \'copying\', \'verifying\', \'switching\', \'cleaning\')'
 })

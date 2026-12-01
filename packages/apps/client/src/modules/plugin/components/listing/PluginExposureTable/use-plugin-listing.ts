@@ -1,12 +1,16 @@
 import { useCallback, useMemo } from 'react';
-import { fetchPluginListing, usePluginListingQuery } from '@/modules/plugin/hooks/listing/queries';
+import { usePluginListingPages } from '@/modules/plugin/hooks/listing/queries';
+import { useListingRows } from '@/shared/ui/components/DocumentListing/use-listing-pages';
+import { pluginCopy } from '@/modules/plugin/i18n/errors';
 import useDeletePluginListingAnalyses from '@/modules/plugin/hooks/listing/use-delete-plugin-listing-analyses';
 import usePluginSelectors from '@/modules/plugin/hooks/plugin/use-plugin-selectors';
 import { normalizeListingColumns } from '@/modules/plugin/utils/listing/normalize-listing-columns';
 import { buildListingRowMenuOptions } from '@/modules/plugin/utils/listing/listing-row-menu-options';
 import { useNavigate } from 'react-router-dom';
 import type { MenuOption } from '@/shared/contracts/menu';
-import type { ListingRow } from '@volt/contracts/modules/plugin/listing';
+import type { ListingRowData } from '@volt/contracts/modules/plugin/listing';
+
+const PAGE_SIZE = 20;
 
 interface PluginListingContext {
     pluginId: string;
@@ -34,52 +38,21 @@ const usePluginListing = ({
     const deleteRows = useDeletePluginListingAnalyses();
     const { pluginsById } = usePluginSelectors();
 
-    const context: PluginListingContext = useMemo(() => ({
-        pluginId,
-        exposureName,
-        exposureId,
-        trajectoryId,
-        analysisId,
-        teamId
-    }), [pluginId, exposureName, exposureId, trajectoryId, analysisId, teamId]);
-
     const isEnabled = !!(pluginId && (exposureName || exposureId) && (trajectoryId || teamId));
 
-    const listingMetaQuery = usePluginListingQuery(
-        {
-            pluginId,
-            exposureName,
-            exposureId,
-            trajectoryId,
-            analysisId,
-            page: 1,
-            limit: 20
-        },
-        {
-            enabled: isEnabled
-        }
+    const pages = usePluginListingPages(
+        { pluginId, exposureName, exposureId, trajectoryId, analysisId },
+        { limit: PAGE_SIZE, enabled: isEnabled }
     );
-
-    const listingMeta = listingMetaQuery.data?._meta;
+    const rows = useListingRows(pages, pages.items, 'Failed to load listing.', pluginCopy);
+    const listingMeta = pages.meta;
 
     const columns = useMemo(
         () => normalizeListingColumns(listingMeta?.columns, showTrajectoryColumn ?? !trajectoryId),
         [listingMeta?.columns, showTrajectoryColumn, trajectoryId]
     );
 
-    const fetchData = useCallback((params: { page: number; limit: number } & PluginListingContext) => {
-        return fetchPluginListing({
-            pluginId: params.pluginId,
-            exposureName: params.exposureName,
-            exposureId: params.exposureId,
-            trajectoryId: params.trajectoryId,
-            analysisId: params.analysisId,
-            page: params.page,
-            limit: params.limit
-        });
-    }, []);
-
-    const getMenuOptions = useCallback((item: ListingRow, selectedItems: ListingRow[]): MenuOption[] => {
+    const getMenuOptions = useCallback((item: ListingRowData, selectedItems: ListingRowData[]): MenuOption[] => {
         const targetRows = selectedItems.includes(item) ? selectedItems : [item];
 
         return buildListingRowMenuOptions({
@@ -93,13 +66,11 @@ const usePluginListing = ({
 
     return {
         columns,
-        context,
-        isEnabled,
+        rows,
         // Rows stored without a name fall back to the plugin's own name for the exposure, never its id.
         resolvedExposureName: listingMeta?.exposureName
             || exposureName
             || pluginsById[pluginId]?.exposures?.find((exposure) => exposure._id === exposureId)?.name,
-        fetchData,
         getMenuOptions
     };
 };

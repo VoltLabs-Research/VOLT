@@ -1,4 +1,3 @@
-import { ErrorCodes } from '@core/constants/error-codes';
 import PluginEntity from '@modules/plugin/models/Plugin';
 import type { Plugin } from '@modules/plugin/contracts/plugin';
 import {
@@ -6,8 +5,7 @@ import {
     requirePlugin,
     requirePluginEntity
 } from '@modules/plugin/services/plugin/PluginQueries';
-import ApplicationError from '@shared/errors/ApplicationError';
-import type { DownloadStreamOutput } from '@shared/contracts/types/DownloadStream';
+import type { RawResponse } from '@pollium/readable/http/responses';
 import { createDownloadStreamResponse } from '@shared/http/responses/download-response';
 import logger from '@shared/logger';
 import { PluginStatus } from '@volt/contracts/modules/plugin/enums';
@@ -23,6 +21,9 @@ import storagePlacementService from '@modules/cluster/services/storage/StoragePl
 import objectGatewayClient from '@modules/cluster/services/object-gateway/TeamClusterObjectGatewayClient';
 import clusterObjectSignedUrlService from '@modules/cluster/services/object-store/ClusterObjectSignedUrlService';
 import { TEAM_CLUSTER_OBJECT_STORE_BUCKET } from '@voltstack/daemon-cluster-client';
+import { ValidationError } from '@pollium/readable/app/errors';
+import { PluginErrors } from '@volt/contracts/modules/plugin/errors';
+import { isNotFound } from '@shared/errors/upstream-error';
 
 interface CreateBinaryUploadTargetInput extends WireUploadBinaryInput {
     pluginId: string;
@@ -32,6 +33,7 @@ interface CreateBinaryUploadTargetInput extends WireUploadBinaryInput {
 
 interface CommitBinaryUploadInput extends WireCommitBinaryUploadInput {
     pluginId: string;
+    teamId: string;
 }
 
 export const computeSha256 = (buffer: Buffer): string => {
@@ -49,7 +51,7 @@ class PluginBinaryStorageService {
     }
 
     async createUploadTarget(input: CreateBinaryUploadTargetInput): Promise<BinaryUploadTarget> {
-        await requirePluginEntity(input.pluginId);
+        await requirePluginEntity(input.pluginId, input.teamId);
 
         const originalName = normalizeBinaryFileName(input.fileName);
         const objectPath = `plugin-binaries/${input.pluginId}/${v4()}${path.extname(originalName)}`;
@@ -82,22 +84,16 @@ class PluginBinaryStorageService {
     }
 
     async commitUpload(input: CommitBinaryUploadInput): Promise<BinaryUploadResult> {
-        const plugin = await requirePlugin(input.pluginId);
+        const plugin = await requirePlugin(input.pluginId, input.teamId);
 
         if (!input.objectPath.startsWith(`plugin-binaries/${input.pluginId}/`)) {
-            throw ApplicationError.badRequest(
-                ErrorCodes.VALIDATION_INVALID_INPUT,
-                'Invalid plugin binary object path'
-            );
+            throw new ValidationError({ objectPath: 'Invalid format' });
         }
 
         const ownerClusterId = await this.resolveOwnerClusterId(input.pluginId);
         const head = await objectGatewayClient.head(ownerClusterId, TEAM_CLUSTER_OBJECT_STORE_BUCKET.Plugins, input.objectPath);
         if (head.contentLength !== input.size) {
-            throw ApplicationError.badRequest(
-                ErrorCodes.VALIDATION_INVALID_INPUT,
-                'Uploaded plugin binary size does not match the requested upload'
-            );
+            throw PluginErrors.BinaryUploadMismatch();
         }
 
         let sha256 = input.sha256;
@@ -106,10 +102,7 @@ class PluginBinaryStorageService {
             const buffer = await objectGatewayClient.getBuffer(ownerClusterId, TEAM_CLUSTER_OBJECT_STORE_BUCKET.Plugins, input.objectPath);
             sha256 = computeSha256(buffer);
         } else if (head.metadata.sha256 && head.metadata.sha256 !== sha256) {
-            throw ApplicationError.badRequest(
-                ErrorCodes.VALIDATION_INVALID_INPUT,
-                'Uploaded plugin binary hash metadata does not match the requested upload'
-            );
+            throw PluginErrors.BinaryUploadMismatch();
         }
 
         const originalName = normalizeBinaryFileName(input.fileName);
@@ -138,14 +131,11 @@ class PluginBinaryStorageService {
         };
     }
 
-    async deleteBinary(pluginId: string): Promise<void> {
-        const plugin: Plugin = await requirePlugin(pluginId);
+    async deleteBinary(pluginId: string, teamId: string): Promise<void> {
+        const plugin: Plugin = await requirePlugin(pluginId, teamId);
         const pathToDelete = plugin.props.workflow.entrypoint?.binaryObjectPath;
         if (!pathToDelete) {
-            throw ApplicationError.notFound(
-                ErrorCodes.RESOURCE_NOT_FOUND,
-                `Plugin binary not found for plugin ${pluginId}`
-            );
+            throw PluginErrors.BinaryNotFound();
         }
 
         const ownerClusterId = await this.resolveOwnerClusterId(pluginId);
@@ -166,19 +156,12 @@ class PluginBinaryStorageService {
         logger.info(`@plugin-binary-storage-service: binary deleted: ${pathToDelete}`);
     }
 
-    async downloadBinary(pluginId: string, teamId: string): Promise<DownloadStreamOutput> {
-        const plugin = await requirePlugin(pluginId);
-
-        if (plugin.props.team !== teamId) {
-            throw ApplicationError.notFound(ErrorCodes.PLUGIN_NOT_FOUND, 'Plugin not found');
-        }
+    async downloadBinary(pluginId: string, teamId: string): Promise<RawResponse> {
+        const plugin = await requirePlugin(pluginId, teamId);
 
         const entrypoint = plugin.props.workflow.entrypoint;
         if (!entrypoint?.binaryObjectPath) {
-            throw ApplicationError.notFound(
-                ErrorCodes.RESOURCE_NOT_FOUND,
-                `Plugin binary not found for plugin ${pluginId}`
-            );
+            throw PluginErrors.BinaryNotFound();
         }
 
         const ownerClusterId = await this.resolveOwnerClusterId(pluginId);
@@ -191,11 +174,8 @@ class PluginBinaryStorageService {
                 entrypoint.binaryObjectPath
             );
         } catch (error: unknown) {
-            if (error instanceof ApplicationError && error.statusCode === 404) {
-                throw ApplicationError.notFound(
-                    ErrorCodes.RESOURCE_NOT_FOUND,
-                    `Plugin binary not found for plugin ${pluginId}`
-                );
+            if (isNotFound(error)) {
+                throw PluginErrors.BinaryNotFound();
             }
             throw error;
         }

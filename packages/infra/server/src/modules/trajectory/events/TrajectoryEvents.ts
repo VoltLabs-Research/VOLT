@@ -1,74 +1,20 @@
-import { DefineEventGroup, Event } from '@shared/events/EventGroup';
-import { cascadeDeleteEach } from '@shared/events/cascadeDeleteEach';
+import { DefineEventGroup, Event } from '@pollium/readable/events/EventBus';
 import ClusterTransferJob from '@modules/cluster/models/ClusterTransferJob';
 import StoragePlacement from '@modules/cluster/models/StoragePlacement';
 import { StoragePlacementScopeType } from '@modules/cluster/contracts/storage-placement';
 import objectGatewayClient from '@modules/cluster/services/object-gateway/TeamClusterObjectGatewayClient';
 import teamJobMaintenanceService from '@modules/jobs/services/TeamJobMaintenanceService';
-import Trajectory from '@modules/trajectory/models/Trajectory';
+import SceneArtifact from '@modules/trajectory/models/SceneArtifact';
 import {
     getTrajectoryStorageCleanupTargets,
     type TrajectoryStorageCleanupTarget
 } from '@shared/utilities/trajectory-storage-cleanup-prefixes';
-import { JobStatus } from '@volt/contracts/modules/jobs/domain';
-import { TrajectoryStatus } from '@shared/contracts/types/Trajectory';
-import eventBus from '@shared/events/PostgresEventBus';
 import logger from '@shared/logger';
-import trajectoryCatalogService from '@modules/trajectory/services/trajectory/TrajectoryCatalogService';
-
-const TRAJECTORY_LIFECYCLE_QUEUE_TYPES = new Set([
-    'trajectory_glb_conversion',
-    'trajectory_clone'
-]);
 
 @DefineEventGroup('trajectory')
 export default class TrajectoryEvents {
-    @Event('job.status.changed')
-    async syncStatusFromJob({ status, queueType, teamId, trajectoryId }: EventMap['job.status.changed']) {
-        if (!trajectoryId) return;
-        if (!TRAJECTORY_LIFECYCLE_QUEUE_TYPES.has(queueType)) return;
-
-        if (status === JobStatus.Running) {
-            const trajectory = await Trajectory.findOneBy({ id: trajectoryId });
-            const currentStatus = trajectory?.status;
-            const canTransition =
-                currentStatus === TrajectoryStatus.WaitingForProcess ||
-                currentStatus === TrajectoryStatus.Queued;
-
-            if (trajectory && canTransition) {
-                await Object.assign(trajectory, { status: TrajectoryStatus.Processing }).save();
-
-                await eventBus.emit('trajectory.updated', {
-                    trajectoryId,
-                    teamId,
-                    updates: { status: TrajectoryStatus.Processing },
-                    updatedAt: new Date()
-                });
-            }
-        }
-    }
-
-    @Event('team.deleted')
-    async deleteTeamTrajectories({ teamId, userId }: EventMap['team.deleted']) {
-        const trajectories = await Trajectory.find({
-            where: { team: teamId },
-            select: { id: true }
-        });
-        await cascadeDeleteEach({
-            label: 'TrajectoryEvents',
-            ids: trajectories.map((trajectory) => trajectory.id),
-            deleteOne: async (trajectoryId) => {
-                await trajectoryCatalogService.deleteById({
-                    trajectoryId,
-                    teamId,
-                    userId
-                });
-            }
-        });
-    }
-
     // Jobs first: a job still running could write into the storage deleted right after it.
-    @Event('trajectory.deleted')
+    @Event('deleted')
     async cleanupDeletedTrajectory(payload: EventMap['trajectory.deleted']) {
         try {
             await teamJobMaintenanceService.cleanupDeletedTrajectory(payload);
@@ -80,6 +26,15 @@ export default class TrajectoryEvents {
         }
 
         await this.#cleanupStorage(payload);
+    }
+
+    // A plugin exposure is a scene artifact of the trajectory, so it goes with it.
+    @Event('deleted')
+    async deletePluginExposures({ trajectoryId }: EventMap['trajectory.deleted']) {
+        await SceneArtifact.delete({
+            trajectory: trajectoryId,
+            sourceType: 'plugin-exposure'
+        });
     }
 
     async #cleanupStorage({ trajectoryId, storageClusterId }: EventMap['trajectory.deleted']): Promise<void> {

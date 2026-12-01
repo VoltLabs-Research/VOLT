@@ -1,13 +1,15 @@
-import { ErrorCodes } from '@core/constants/error-codes';
 import Whiteboard from '@modules/whiteboards/models/Whiteboard';
 import whiteboardService from '@modules/whiteboards/services/WhiteboardService';
-import ApplicationError from '@shared/errors/ApplicationError';
 import { CatalogFolderKind } from '@shared/catalog/CatalogFolder';
 import CatalogFolder from '@shared/persistence/models/CatalogFolder';
-import { paginate, readPageRequest, skipFor } from '@shared/persistence/paginate';
+import { paginate, type Page } from '@shared/persistence/paginate';
 import { IsNull } from 'typeorm';
+import { WhiteboardErrors } from '@volt/contracts/modules/whiteboards/errors';
 
-const DEFAULT_LIST_LIMIT = 500;
+export const WHITEBOARD_FOLDER_PAGE = {
+    defaultLimit: 500,
+    maxLimit: 500
+};
 
 const presentFolder = (folder: CatalogFolder) => ({
     _id: folder.id,
@@ -18,8 +20,7 @@ const presentFolder = (folder: CatalogFolder) => ({
 });
 
 class WhiteboardFolderService{
-    async listFolders(teamId: string, query: { parentId?: string | null; page?: number; limit?: number }){
-        const pageRequest = readPageRequest(query.page, query.limit, { defaultLimit: DEFAULT_LIST_LIMIT });
+    async listFolders(teamId: string, query: { parentId?: string | null }, page: Page){
         const [folders, total] = await CatalogFolder.findAndCount({
             where: {
                 team: teamId,
@@ -27,11 +28,11 @@ class WhiteboardFolderService{
                 parent: query.parentId ?? IsNull()
             },
             order: { createdAt: 'DESC' },
-            skip: skipFor(pageRequest),
-            take: pageRequest.limit
+            skip: page.offset,
+            take: page.limit
         });
 
-        return paginate([folders.map(presentFolder), total], pageRequest);
+        return paginate([folders.map(presentFolder), total], page);
     }
 
     async getFolder(teamId: string, folderId: string){
@@ -39,6 +40,10 @@ class WhiteboardFolderService{
     }
 
     async createFolder(teamId: string, userId: string, input: { title: string; parentId?: string | null }){
+        if(input.parentId){
+            await whiteboardService.requireFolder(teamId, input.parentId);
+        }
+
         const folder = await CatalogFolder.create({
             team: teamId,
             createdBy: userId,
@@ -68,7 +73,7 @@ class WhiteboardFolderService{
             kind: CatalogFolderKind.Whiteboard
         });
         if(!folder){
-            throw ApplicationError.notFound(ErrorCodes.RESOURCE_NOT_FOUND, 'Whiteboard folder not found');
+            throw WhiteboardErrors.FolderNotFound();
         }
         return folder;
     }

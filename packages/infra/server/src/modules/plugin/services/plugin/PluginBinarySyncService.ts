@@ -1,13 +1,13 @@
-import { ErrorCodes } from '@core/constants/error-codes';
 import teamClusterDaemonClient from '@modules/cluster/services/team-cluster/TeamClusterDaemonClient';
 import objectGatewayClient from '@modules/cluster/services/object-gateway/TeamClusterObjectGatewayClient';
 import type { Plugin } from '@modules/plugin/contracts/plugin';
-import ApplicationError from '@shared/errors/ApplicationError';
 import logger from '@shared/logger';
 import { getKeyValueStore } from '@shared/keyvalue/KeyValueStore';
 import { TEAM_CLUSTER_OBJECT_STORE_BUCKET } from '@voltstack/daemon-cluster-client';
 import { DaemonCommand } from '@volt/contracts/modules/cluster/daemon-commands';
 import type { PluginSyncResult, PluginSyncRequest } from '@volt/contracts/modules/plugin/daemon';
+import { PluginErrors } from '@volt/contracts/modules/plugin/errors';
+import { isNotFound } from '@shared/errors/upstream-error';
 
 const SYNC_CACHE_TTL_MS = 600_000;
 const SYNC_CACHE_PREFIX = 'plugin-sync:';
@@ -19,10 +19,7 @@ class PluginBinarySyncService {
         const entrypoint = plugin.props.workflow.entrypoint;
         const objectKey = entrypoint?.binaryObjectPath;
         if (!entrypoint || !objectKey) {
-            throw ApplicationError.badRequest(
-                ErrorCodes.PLUGIN_NOT_VALID_CANNOT_EXECUTE,
-                `Plugin ${plugin.id} is missing an uploaded entrypoint binary`
-            );
+            throw PluginErrors.NotValidCannotExecute();
         }
 
         const expectedHash = entrypoint.binaryHash ?? await this.readObjectSha256(ownerClusterId, objectKey);
@@ -60,10 +57,7 @@ class PluginBinarySyncService {
             );
 
             if (!syncResponse.synced) {
-                throw ApplicationError.conflict(
-                    ErrorCodes.PLUGIN_EXECUTOR_BINARY_NOT_ACCESSIBLE,
-                    `Plugin binary is not reachable from compute cluster: ${objectKey}`
-                );
+                throw PluginErrors.ExecutorBinaryNotAccessible();
             }
 
             try {
@@ -87,18 +81,11 @@ class PluginBinarySyncService {
             const objectHead = await objectGatewayClient.head(ownerClusterId, TEAM_CLUSTER_OBJECT_STORE_BUCKET.Plugins, objectKey);
             return objectHead.metadata.sha256 || undefined;
         } catch (error: unknown) {
-            if (error instanceof ApplicationError && error.statusCode === 404) {
-                throw ApplicationError.conflict(
-                    ErrorCodes.PLUGIN_EXECUTOR_BINARY_NOT_ACCESSIBLE,
-                    `Plugin binary is missing from storage: ${objectKey}`
-                );
+            if (isNotFound(error)) {
+                throw PluginErrors.ExecutorBinaryNotAccessible();
             }
 
-            throw new ApplicationError(
-                ErrorCodes.PLUGIN_EXECUTOR_BINARY_NOT_ACCESSIBLE,
-                `Failed to inspect plugin binary in storage: ${objectKey}`,
-                503
-            );
+            throw PluginErrors.ExecutorBinaryStorageUnavailable();
         }
     }
 }

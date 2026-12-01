@@ -1,5 +1,4 @@
 import { errorMessage } from '@shared/utilities/error-message';
-import { type Socket } from 'socket.io-client';
 import http from 'node:http';
 import https from 'node:https';
 
@@ -8,26 +7,26 @@ import { logger } from '@shared/logger';
 import { MetricsService } from '@modules/system/services/MetricsService';
 import { probeContainerRuntime } from '@shared/runtime/docker-client';
 import { currentPlatformTag } from '@shared/utilities/platform-tag';
-import { connectPlaneSocket, registerSignalHandlers } from '@shared/planes/plane-shared';
-import {
-    type TeamClusterDaemonRuntimeConfig,
-    DaemonSocketEvent,
-    type TeamClusterDaemonHeartbeatCommand
+import { connectPlaneLink, registerSignalHandlers } from '@shared/planes/plane-shared';
+import type {
+    DaemonLink,
+    TeamClusterDaemonRuntimeConfig,
+    TeamClusterDaemonHeartbeatCommand
 } from '@voltstack/daemon-cluster-client';
+import { TEAM_CLUSTER_DAEMON_SOCKET_CHANNEL } from '@voltstack/daemon-cluster-client';
 
 interface RuntimeConfigMessage {
     type: 'runtime-config';
     runtimeConfig: TeamClusterDaemonRuntimeConfig | null;
 }
 
-const HEARTBEAT_CHANNEL = 'heartbeat';
+const HEARTBEAT_CHANNEL = TEAM_CLUSTER_DAEMON_SOCKET_CHANNEL.Heartbeat;
 const VOLT_HEALTHCHECK_PATH = '/healthz';
 
 const config = loadConfig();
 const metricsService = new MetricsService();
 
-let socket: Socket | null = null;
-let isRegistered = (): boolean => false;
+let link: DaemonLink | null = null;
 let runtimeConfig: TeamClusterDaemonRuntimeConfig | null = null;
 let heartbeatTimer: ReturnType<typeof setTimeout> | null = null;
 let latencyProbeTimer: ReturnType<typeof setInterval> | null = null;
@@ -48,7 +47,7 @@ const scheduleHeartbeat = (immediate = false): void => {
                 logger.warn(`Heartbeat plane failed: ${errorMessage(error)}`);
             })
             .finally(() => {
-                if (isRegistered()) {
+                if (link?.registered) {
                     scheduleHeartbeat(false);
                 }
             });
@@ -57,14 +56,16 @@ const scheduleHeartbeat = (immediate = false): void => {
 };
 
 const emitHeartbeatEvent = (payload: TeamClusterDaemonHeartbeatCommand): void => {
-    const activeSocket = socket;
-    if (!activeSocket || !isRegistered()) {
-        throw new Error('Heartbeat socket is not connected or not registered');
+    if (!link?.registered) {
+        throw new Error('Heartbeat link is not connected or not registered');
     }
 
-    activeSocket.emit(DaemonSocketEvent.TeamClusterDaemonMessage, {
-        type: 'runtime-heartbeat',
-        ...payload
+    link.send({
+        type: 'event',
+        event: {
+            ...payload,
+            type: 'runtime-heartbeat'
+        }
     });
 };
 
@@ -72,8 +73,6 @@ const sendHeartbeat = async (): Promise<void> => {
     const metrics = await metricsService.collectSnapshot({ cloudLatencyMs: lastCloudLatencyMs });
 
     emitHeartbeatEvent({
-        teamClusterId: config.teamClusterId,
-        daemonPassword: config.daemonPassword,
         installedVersion: config.version,
         runtime: runtimeConfig,
         metrics,
@@ -133,7 +132,7 @@ const startLatencyProbe = (): void => {
 };
 
 const start = (): void => {
-    const connection = connectPlaneSocket(
+    link = connectPlaneLink(
         config,
         {
             channel: HEARTBEAT_CHANNEL,
@@ -141,27 +140,21 @@ const start = (): void => {
         },
         {
             onRegistered: () => scheduleHeartbeat(true),
-            onDisconnected: clearHeartbeatTimer,
-            onError: clearHeartbeatTimer
+            onLost: clearHeartbeatTimer
         }
     );
-
-    socket = connection.socket;
-    isRegistered = connection.isRegistered;
 
     startLatencyProbe();
 };
 
 const stop = (): void => {
-    isRegistered = () => false;
     clearHeartbeatTimer();
     if (latencyProbeTimer) {
         clearInterval(latencyProbeTimer);
         latencyProbeTimer = null;
     }
-    socket?.removeAllListeners();
-    socket?.close();
-    socket = null;
+    link?.close();
+    link = null;
 };
 
 process.on('message', (message: RuntimeConfigMessage) => {

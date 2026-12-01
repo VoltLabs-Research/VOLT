@@ -1,12 +1,10 @@
-import { TEAM_INVITATION_QUERY_KEYS } from '@/modules/team/hooks/invitation/queries';
-import { TEAM_MEMBER_QUERY_KEYS } from '@/modules/team/hooks/member/queries';
-import { TEAM_QUERY_KEYS } from '@/modules/team/hooks/team/queries';
 import teamStorage from '@/modules/team/services/team/team-storage';
 import { useTeamPresenceStore } from '@/modules/team/store/team/use-team-presence-store';
 import { resetTeamScopedStores } from '@/shared/utils/application-store-cleanups';
-import queryClient from '@/shared/query/query-client';
-import { getPreservedQueryPrefixes, runManualAppCleanup } from '@/shared/utils/app-cleanup-registry';
+import { runManualAppCleanup } from '@/shared/utils/app-cleanup-registry';
+import { clearData } from '@pollium/readable-react/query/data';
 import { create } from 'zustand';
+import type { Team } from '@volt/contracts/modules/team/domain';
 
 interface TeamStore {
     selectedTeamId: string | null;
@@ -72,26 +70,45 @@ export const useTeamStore = create<TeamStore>((set) => ({
     reset: () => set(initialState)
 }));
 
+/**
+ * Keeps the selection on a team the user has: a team picked but not in the list yet (created or joined
+ * a moment ago) stays picked, a stored team that is gone gives way to the first one, and no teams
+ * clear it.
+ */
+export const selectTeamFrom = (teams: Team[]): void => {
+    const { selectedTeamId, pendingSelectedTeamId, setSelectedTeamId, confirmSelectedTeamId } = useTeamStore.getState();
+
+    if (pendingSelectedTeamId && teams.some((team) => team._id === pendingSelectedTeamId)) {
+        confirmSelectedTeamId(pendingSelectedTeamId);
+        return;
+    }
+
+    // Before the empty check: the list read before the user's first team was joined is empty, and
+    // clearing the pick there sent a new member to set up a cluster their team already had.
+    if (pendingSelectedTeamId && selectedTeamId === pendingSelectedTeamId) {
+        return;
+    }
+
+    if (teams.length === 0) {
+        setSelectedTeamId(null);
+        return;
+    }
+
+    const teamToSelect = teams.find((team) => team._id === selectedTeamId) ?? teams[0];
+    if (teamToSelect._id !== selectedTeamId) {
+        setSelectedTeamId(teamToSelect._id);
+    }
+};
+
 const resetTeamDependentStores = (): void => {
-    queryClient.removeQueries({ queryKey: TEAM_QUERY_KEYS.role() });
-    queryClient.removeQueries({ queryKey: TEAM_MEMBER_QUERY_KEYS.members() });
-    queryClient.removeQueries({ queryKey: TEAM_INVITATION_QUERY_KEYS.invitations() });
     useTeamPresenceStore.getState().reset();
 };
 
-const isPreservedQuery = (queryKey: readonly unknown[]): boolean => {
-    const first = queryKey[0];
-    if (typeof first !== 'string') return false;
-    return getPreservedQueryPrefixes().includes(first);
-};
-
+// readable-react keeps each answer under its filled path, and every team-scoped route carries
+// :teamId, so the next team never reads the last one's; those answers go once nobody reads them.
+// What is purged here is the stores'.
 export const resetTeamScopedApplicationState = (): void => {
     resetTeamScopedStores();
-
-    queryClient.removeQueries({
-        predicate: (query) => !isPreservedQuery(query.queryKey)
-    });
-
     resetTeamDependentStores();
 };
 
@@ -107,6 +124,16 @@ export const switchSelectedTeam = (teamId: string | null): void => {
     }
 
     teamState.setSelectedTeamId(teamId);
+};
+
+/**
+ * Opens a team the user just joined (an invitation, an invite code). What the app read before was
+ * answered to someone outside it, a refused cluster list or role included, so it is all read
+ * again rather than shown, or thrown, as the new member's.
+ */
+export const enterJoinedTeam = (teamId: string): void => {
+    clearData();
+    switchSelectedTeam(teamId);
 };
 
 export const resetTeamSessionState = (): void => {

@@ -1,6 +1,6 @@
 import { getStageMessage, isProcessingStatus, isTrajectoryNavigable } from '@/modules/trajectory/utils/trajectory-status';
 import { JobStatus } from '@volt/contracts/modules/jobs/domain';
-import { teamJobsGroups } from '@/modules/jobs/hooks/queries';
+import { useTeamJobsGroups } from '@/modules/jobs/hooks/queries';
 import useTrajectoryPreview from './use-trajectory-preview';
 import SimulationCardFooter from '../SimulationCardFooter';
 import SimulationCardMenu from '../SimulationCardMenu';
@@ -30,7 +30,7 @@ export default function SimulationCard({
 }: SimulationCardProps) {
     const navigate = useNavigate();
     const [isRenaming, setIsRenaming] = useState(false);
-    const { data: jobGroups = [] } = teamJobsGroups();
+    const jobGroups = useTeamJobsGroups();
     const hasRasterPreviewReadySignal = useMemo(() => {
         for (const group of jobGroups) {
             if (group.trajectoryId !== trajectory._id) {

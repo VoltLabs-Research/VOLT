@@ -1,4 +1,5 @@
-import { after, before, beforeEach, describe, test } from 'node:test';
+import { RuntimeError } from '@pollium/readable/app/errors';
+import { afterAll, beforeAll, beforeEach, describe, test } from 'vitest';
 import assert from 'node:assert/strict';
 import typia from 'typia';
 import { isToolUIPart } from 'ai';
@@ -6,9 +7,7 @@ import AIToolController from '@shared/ai/AIToolController';
 import { AITool, AIToolAccess, BrowserAITool } from '@shared/ai/tool';
 import type { AIToolScope } from '@shared/contracts/types/AiToolScope';
 import { generateEntityId } from '@shared/persistence/entity-id';
-import ApplicationError from '@shared/errors/ApplicationError';
-import { ErrorCodes } from '@core/constants/error-codes';
-import { socketIOEmitter } from '@modules/socket/services/SocketIOEmitter';
+import { browserRealtime } from '@shared/realtime/browser-channel';
 import AIMessage from '@modules/ai/models/AIMessage';
 import conversationService from '@modules/ai/services/ConversationService';
 import chatPresence from '@modules/ai/services/chat/ChatPresence';
@@ -16,7 +15,7 @@ import chatStreamService from '@modules/ai/services/chat/ChatStreamService';
 import toolRegistry from '@modules/ai/services/tools/ToolRegistry';
 import type { ChatMessagePart } from '@volt/contracts/modules/ai/chat';
 import { AI_CHAT_EVENTS } from '@volt/contracts/modules/ai/socket';
-import { scriptedModel, startHarness, textStep, toolStep } from './harness';
+import { pacedModel, scriptedModel, startHarness, textStep, toolStep } from './harness';
 import type { Harness } from './harness';
 import { TeamArea, TeamRole } from '@volt/contracts/modules/team/access';
 
@@ -79,12 +78,12 @@ const say = (conversationId: string, text: string) => ({
 describe('AI chat turns', () => {
     let harness: Harness;
 
-    before(async () => {
+    beforeAll(async () => {
         toolRegistry.register([ProbeTools]);
         harness = await startHarness();
     });
 
-    after(async () => {
+    afterAll(async () => {
         await harness.close();
     });
 
@@ -124,13 +123,15 @@ describe('AI chat turns', () => {
         const page = await conversationService.messages({
             teamId: harness.teamId,
             userId: harness.userId,
-            conversationId: conversation.id,
-            limit: 2
+            conversationId: conversation.id
+        }, {
+            limit: 2,
+            offset: 0
         });
 
         assert.equal(page.total, 4);
-        assert.deepEqual(page.data.map((message) => message.role), ['assistant', 'user']);
-        assert.equal(page.data[1].parts[0].type === 'text' && page.data[1].parts[0].text, 'second');
+        assert.deepEqual(page.items.map((message) => message.role), ['assistant', 'user']);
+        assert.equal(page.items[1].parts[0].type === 'text' && page.items[1].parts[0].text, 'second');
     });
 
     test('runs a read tool inside the loop and stores its raw output', async () => {
@@ -267,7 +268,7 @@ describe('AI chat turns', () => {
                 approvalId: 'forged',
                 approved: true
             }]
-        }), (error: unknown) => error instanceof ApplicationError && error.code === ErrorCodes.AI_APPROVAL_NOT_FOUND);
+        }), (error: unknown) => error instanceof RuntimeError && error.message === 'AI::ApprovalNotFound');
         assert.deepEqual(written, []);
     });
 
@@ -285,17 +286,17 @@ describe('AI chat turns', () => {
 
     test('asks the tab that drives the turn to run a browser tool', async () => {
         const asked: unknown[] = [];
-        const original = socketIOEmitter.emitWithAckToSocket;
-        socketIOEmitter.emitWithAckToSocket = async (socketId, event, data) => {
+        const original = browserRealtime.request;
+        browserRealtime.request = async <T>(connectionId: string, event: string, data: unknown): Promise<T> => {
             asked.push({
-                socketId,
+                connectionId,
                 event,
                 data
             });
             return {
                 ok: true,
                 summary: 'Opened the viewer.'
-            };
+            } as T;
         };
 
         try {
@@ -307,7 +308,7 @@ describe('AI chat turns', () => {
 
             assert.equal(asked.length, 1);
             assert.deepEqual(asked[0], {
-                socketId: 'socket-1',
+                connectionId: 'socket-1',
                 event: AI_CHAT_EVENTS.toolInvoke,
                 data: {
                     conversationId: conversation.id,
@@ -329,7 +330,7 @@ describe('AI chat turns', () => {
             });
             chatPresence.drop('socket-1');
         } finally {
-            socketIOEmitter.emitWithAckToSocket = original;
+            browserRealtime.request = original;
         }
     });
 
@@ -355,7 +356,7 @@ describe('AI chat turns', () => {
 
         await assert.rejects(
             chatStreamService.prepare(harness.userId, say(conversation.id, 'second'), 'socket-1'),
-            (error: unknown) => error instanceof ApplicationError && error.code === ErrorCodes.AI_TURN_IN_PROGRESS
+            (error: unknown) => error instanceof RuntimeError && error.message === 'AI::TurnInProgress'
         );
 
         const frames = chatStreamService.respond(prepared, payload)[Symbol.asyncIterator]();
@@ -369,7 +370,7 @@ describe('AI chat turns', () => {
     });
 
     test('keeps what was said when the user stops the turn', async () => {
-        harness.useModel(scriptedModel([textStep('Partial answer')]));
+        harness.useModel(pacedModel([textStep('Partial answer')]));
         const conversation = await harness.conversation();
         const payload = say(conversation.id, 'go');
         const prepared = await chatStreamService.prepare(harness.userId, payload, 'socket-1');

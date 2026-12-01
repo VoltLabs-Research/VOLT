@@ -34,8 +34,8 @@ services:
       SERVER_ENDPOINT: ${SERVER_ENDPOINT:-http://localhost:8100}
       DATABASE_URL: postgres://${POSTGRES_USER:-volt}:${POSTGRES_PASS:-volt}@volt-postgres:5432/${POSTGRES_DB:-volt}
       SERVER_DATA_DIR: /var/lib/volt-server
-      SERVER_PORT: 8000
-      SERVER_HOST: 0.0.0.0
+      PORT: 8000
+      HOST: 0.0.0.0
       SECRET_KEY: ${SECRET_KEY:-volt-local-secret}
       SSH_ENCRYPTION_KEY: ${SSH_KEY:-volt-local-ssh}
       # The release this stack runs, and where deploy.sh keeps it on the host, so the server can

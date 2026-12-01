@@ -1,6 +1,6 @@
-import { getDashboardNavigationItems } from '@/app/routes/metadata';
-import { DASHBOARD_NAVIGATION_ICONS } from '@/app/routes/navigation-icons';
-import { DashboardNavigationSection } from '@/app/routes/types';
+import { DashboardNavigationSection } from '@/app/page-meta';
+import { getDashboardNavigationItems } from '@/modules/dashboard/utils/navigation';
+import { DASHBOARD_NAVIGATION_ICONS } from '@/modules/dashboard/utils/navigation-icons';
 import { TeamAccess, TeamArea } from '@volt/contracts/modules/team/access';
 import NavTreeSection from '@/modules/dashboard/components/AppNav/NavTreeSection';
 import useSidebarClusters from '@/modules/cluster/hooks/use-sidebar-clusters';
@@ -16,7 +16,7 @@ import { BarChart3, BookOpen, Box as CubeIcon, Server, Settings, Workflow } from
 import { useMemo } from 'react';
 import { useLocation } from 'react-router-dom';
 import type { ReactNode } from 'react';
-import type { DashboardNavigationItem } from '@/app/routes/metadata';
+import type { DashboardNavigationItem } from '@/modules/dashboard/utils/navigation';
 import type { NavTreeNode } from '@/modules/dashboard/components/AppNav/NavTreeSection';
 
 interface AppNavProps {
@@ -25,9 +25,6 @@ interface AppNavProps {
     setSidebarOpen: (status: boolean) => void;
     onExpandSidebar: () => void;
 }
-
-const MAIN_NAVIGATION_ITEMS = getDashboardNavigationItems(DashboardNavigationSection.Main);
-const SECONDARY_NAVIGATION_ITEMS = getDashboardNavigationItems(DashboardNavigationSection.Secondary);
 
 const DEFAULT_PERMISSION_DENIED_REASON = 'You do not have permission to access this section.';
 const DOCS_URL = 'https://docs.voltcloud.dev';
@@ -39,6 +36,8 @@ const AppNav = ({ active, collapsed, setSidebarOpen, onExpandSidebar }: AppNavPr
     const sidebarClusters = useSidebarClusters(setSidebarOpen);
     const visibleNavigationItems = useVisibleNavigationItems();
     const defaultSettingsPath = useDefaultSettingsPath();
+    const mainNavigationItems = getDashboardNavigationItems(DashboardNavigationSection.Main);
+    const secondaryNavigationItems = getDashboardNavigationItems(DashboardNavigationSection.Secondary);
     const isAnalysisPluginListingRoute = pathname.includes('/dashboard/plugins/') && pathname.includes('/listing');
 
     const isSelected = (to: string) => {
@@ -49,10 +48,7 @@ const AppNav = ({ active, collapsed, setSidebarOpen, onExpandSidebar }: AppNavPr
         return pathname.startsWith(to);
     };
 
-    const canAccess = (item: DashboardNavigationItem): boolean => {
-
-        return meets(item.requiredAccess);
-    };
+    const canAccess = (item: DashboardNavigationItem): boolean => meets(item.access);
 
     const clustersItems = useMemo<NavTreeNode[]>(() => [
         {
@@ -133,7 +129,7 @@ const AppNav = ({ active, collapsed, setSidebarOpen, onExpandSidebar }: AppNavPr
 
     return (
         <SidebarPanel name='app' label='Main navigation' active={active}>
-            {visibleNavigationItems(MAIN_NAVIGATION_ITEMS).map(renderNavItem)}
+            {visibleNavigationItems(mainNavigationItems).map(renderNavItem)}
 
             {/* Trajectories is a section: its pages take over the sidebar (TrajectoriesNav). */}
             {renderRow(
@@ -179,7 +175,7 @@ const AppNav = ({ active, collapsed, setSidebarOpen, onExpandSidebar }: AppNavPr
                 onRequestExpand={onExpandSidebar}
             />
 
-            {/* The cluster of a backend in this tab is the tab itself (app/routes/types.ts, requiresMachine). */}
+            {/* The cluster of a backend in this tab is the tab itself (app/page-meta.ts, requiresMachine). */}
             {!localStackMode.isEnabled() && (
                 <NavTreeSection
                     label='Clusters'
@@ -193,7 +189,7 @@ const AppNav = ({ active, collapsed, setSidebarOpen, onExpandSidebar }: AppNavPr
                 />
             )}
 
-            {visibleNavigationItems(SECONDARY_NAVIGATION_ITEMS).map(renderNavItem)}
+            {visibleNavigationItems(secondaryNavigationItems).map(renderNavItem)}
 
             <span className='flex-1' />
 

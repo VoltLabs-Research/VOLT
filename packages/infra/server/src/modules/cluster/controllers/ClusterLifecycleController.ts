@@ -1,30 +1,37 @@
-import { Route } from '@shared/http/route';
-import { Req, Res } from '@shared/http/params';
-import ClusterControllerBase from '@modules/cluster/controllers/ClusterControllerBase';
+import BaseController, { Route } from '@pollium/readable/http/Controller';
+import { Body, IdParam } from '@pollium/readable/http/params';
 import clusterDaemonLifecycleService from '@modules/cluster/services/daemon/ClusterDaemonLifecycleService';
-import { HttpStatus } from '@shared/http/constants/HttpStatus';
-import BaseResponse from '@shared/http/responses/BaseResponse';
 import { clusterLifecycleRoutes } from '@volt/contracts/modules/cluster/routes';
+import type {
+    GenerateTeamClusterInstallManifestInput,
+    ProcessTeamClusterHealthcheckInput
+} from '@volt/contracts/modules/cluster/http';
 
-import type { AuthenticatedRequest } from '@shared/contracts/types/AuthenticatedRequest';
-import type { Response } from 'express';
-
-export default class ClusterLifecycleController extends ClusterControllerBase {
+// A daemon calls these before it has a session: the enrollment token or its own password is the
+// credential, checked by the service.
+export default class ClusterLifecycleController extends BaseController {
     @Route(clusterLifecycleRoutes.processHealthcheck)
-    async processHealthcheck(
-        @Req() req: AuthenticatedRequest,
-        @Res() res: Response
-    ): Promise<void>{
-        const value = await clusterDaemonLifecycleService.processHealthcheck(this.params(req));
-        BaseResponse.success(res, value, HttpStatus.OK);
+    processHealthcheck(
+        @IdParam('teamClusterId') teamClusterId: string,
+        @Body() input: ProcessTeamClusterHealthcheckInput
+    ){
+        return clusterDaemonLifecycleService.processHealthcheck({
+            teamClusterId,
+            enrollmentToken: input.enrollmentToken,
+            installedVersion: input.installedVersion
+        });
     }
 
     @Route(clusterLifecycleRoutes.generateInstallManifest)
-    async generateInstallManifest(
-        @Req() req: AuthenticatedRequest,
-        @Res() res: Response
-    ): Promise<void>{
-        const value = await clusterDaemonLifecycleService.generateInstallManifest(this.params(req));
-        BaseResponse.success(res, value, HttpStatus.OK);
+    generateInstallManifest(
+        @IdParam('teamClusterId') teamClusterId: string,
+        @Body() input: GenerateTeamClusterInstallManifestInput
+    ){
+        return clusterDaemonLifecycleService.generateInstallManifest({
+            teamClusterId,
+            daemonPassword: input.daemonPassword,
+            installRoot: input.installRoot,
+            ports: input.ports
+        });
     }
 }

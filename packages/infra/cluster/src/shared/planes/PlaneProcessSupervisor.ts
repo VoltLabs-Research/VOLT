@@ -28,13 +28,13 @@ const resolveProcessCommand = (script: string, extraArgs: readonly string[]): { 
         };
     }
 
-    const tsx = process.platform === 'win32'
-        ? path.resolve(process.cwd(), 'node_modules', '.bin', 'tsx.cmd')
-        : path.resolve(process.cwd(), 'node_modules', '.bin', 'tsx');
-
+    // In development the plane runs from source through tsx's loader in the node process itself. tsx's
+    // CLI would put a process of its own in between, which relays IPC as JSON: the planes' advanced
+    // serialization was lost, and bytes (a streamed download's chunks) reached the plane as plain
+    // objects.
     return {
-        execPath: tsx,
-        args: [path.join(SOURCE_ROOT, `${script}.ts`), ...extraArgs]
+        execPath: process.execPath,
+        args: ['--import', 'tsx', path.join(SOURCE_ROOT, `${script}.ts`), ...extraArgs]
     };
 };
 

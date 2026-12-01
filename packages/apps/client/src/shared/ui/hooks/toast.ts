@@ -1,8 +1,8 @@
-import { getErrorMessage } from '@voltstack/voltclient';
-import { isApiError, markApiErrorHandled } from '@/shared/errors/core/report-error';
+import { markApiErrorHandled, resolveErrorTitle } from '@/shared/errors/core/report-error';
 import { sileo } from 'sileo';
 import { createCrudToastOptions, type PromiseToastOptions } from '@/shared/ui/utils/toast-options';
 import type { SileoOptions } from 'sileo';
+import type { ErrorCopy } from '@pollium/readable-react/errors/copy';
 
 interface SileoPromiseOptions<T = unknown> {
     loading: SileoOptions;
@@ -12,15 +12,11 @@ interface SileoPromiseOptions<T = unknown> {
 
 const DEFAULT_ERROR_DESCRIPTION = 'Please try again later.';
 
-const buildErrorHandler = (base: SileoOptions) =>
+const buildErrorHandler = (base: SileoOptions, copy?: ErrorCopy) =>
     (err: unknown): SileoOptions => {
-        if (isApiError(err)) markApiErrorHandled(err);
+        markApiErrorHandled(err);
 
-        const title = isApiError(err)
-            ? getErrorMessage(err.code, base.title ?? DEFAULT_ERROR_DESCRIPTION)
-            : err instanceof Error && err.message.trim().length > 0
-                ? err.message
-                : base.title ?? DEFAULT_ERROR_DESCRIPTION;
+        const title = resolveErrorTitle(err, base.title ?? DEFAULT_ERROR_DESCRIPTION, copy);
 
         return {
             ...base,
@@ -36,7 +32,7 @@ export const showPromise = <T,>(
     const sileoOpts: SileoPromiseOptions<T> = {
         loading: opts.loading,
         success: opts.success,
-        error: buildErrorHandler(opts.error)
+        error: buildErrorHandler(opts.error, opts.copy)
     };
     return sileo.promise(promise, sileoOpts);
 };

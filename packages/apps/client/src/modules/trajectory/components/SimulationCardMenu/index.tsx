@@ -1,11 +1,12 @@
-import { trajectoryQuery } from '@/modules/trajectory/hooks/trajectory/queries';
+import useDeleteTrajectory from '@/modules/trajectory/hooks/trajectory/use-delete-trajectory';
+import { trajectoryCopy } from '@/modules/trajectory/i18n/errors';
 import useDownloadTrajectory from '@/modules/trajectory/hooks/trajectory/use-download-trajectory';
 import ContextMenuPopover from '@/shared/ui/components/ContextMenuPopover';
 import { showPromise } from '@/shared/ui/hooks/toast';
 import type { PromiseToastOptions } from '@/shared/ui/utils/toast-options';
 import { confirm, ConfirmActionTone } from '@/shared/ui/hooks/use-confirm';
 import { Crosshair, Download, EllipsisVertical, FolderInput, Pencil, Trash2 } from 'lucide-react';
-import { useCallback, useState } from 'react';
+import { useCallback } from 'react';
 import type { MenuOption } from '@/shared/contracts/menu';
 import { useNavigate } from 'react-router-dom';
 
@@ -20,7 +21,8 @@ interface SimulationCardMenuProps {
 const DELETE_TRAJECTORY_TOAST: PromiseToastOptions<void> = {
     loading: { title: 'Deleting trajectory...' },
     success: { title: 'Trajectory deleted' },
-    error: { title: 'Failed to delete trajectory' }
+    error: { title: 'Failed to delete trajectory' },
+    copy: trajectoryCopy
 };
 
 export default function SimulationCardMenu({
@@ -31,9 +33,8 @@ export default function SimulationCardMenu({
     onMoveToFolder
 }: SimulationCardMenuProps) {
     const navigate = useNavigate();
-    const deleteTrajectoryMutation = trajectoryQuery.useDeleteMutation();
+    const { deleteTrajectory, isDeleting } = useDeleteTrajectory();
     const { downloadTrajectory, isDownloading: isExporting } = useDownloadTrajectory();
-    const [isDeleting, setIsDeleting] = useState(false);
 
     const handleViewScene = useCallback(() => {
         if (!isNavigable) {
@@ -63,17 +64,8 @@ export default function SimulationCardMenu({
             return;
         }
 
-        setIsDeleting(true);
-
-        try {
-            await showPromise(
-                deleteTrajectoryMutation.mutateAsync(trajectoryId),
-                DELETE_TRAJECTORY_TOAST
-            );
-        } finally {
-            setIsDeleting(false);
-        }
-    }, [deleteTrajectoryMutation, trajectoryId, name]);
+        await showPromise(deleteTrajectory(trajectoryId), DELETE_TRAJECTORY_TOAST);
+    }, [deleteTrajectory, trajectoryId, name]);
 
     const options: MenuOption[] = [{
         onClick: handleViewScene,

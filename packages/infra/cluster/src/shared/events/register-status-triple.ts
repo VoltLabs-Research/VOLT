@@ -1,7 +1,6 @@
 import type { DomainEventClass } from '@shared/events/create-domain-event';
 import type { TeamClusterDaemonServerEventMessage } from '@shared/contracts/channel/server-event';
 import type { DomainEventBridge } from '@shared/events/DomainEventBridge';
-import type { DaemonIdentity } from '@volt/contracts/modules/cluster/daemon-events';
 
 type StatusTripleEventMap<TPayload extends object, TStatus extends string> = {
     readonly [K in TStatus]: DomainEventClass<TPayload> | DomainEventClass<TPayload & { error: string }>;
@@ -11,7 +10,6 @@ interface StatusTripleOptions<TPayload extends object, TStatus extends string> {
     readonly bridge: DomainEventBridge;
     readonly events: StatusTripleEventMap<TPayload, TStatus>;
     readonly buildMessage: (
-        ctx: DaemonIdentity,
         payload: TPayload,
         status: TStatus
     ) => TeamClusterDaemonServerEventMessage;
@@ -23,9 +21,9 @@ export const registerStatusTriple = <TPayload extends object, TStatus extends st
 ): void => {
     const entries = Object.entries(opts.events) as Array<[TStatus, DomainEventClass<TPayload>]>;
     for (const [status, EventClass] of entries) {
-        opts.bridge.register(EventClass, (payload, { messageContext }) => ({
+        opts.bridge.register(EventClass, (payload) => ({
             kind: 'buffered' as const,
-            message: opts.buildMessage(messageContext, payload, status),
+            message: opts.buildMessage(payload, status),
             options: { dedupeKey: opts.buildDedupeKey(payload, status) }
         }));
     }

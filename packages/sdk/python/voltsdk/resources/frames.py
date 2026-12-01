@@ -33,7 +33,7 @@ class Frame(BaseResource):
         from voltsdk.io.atoms import atoms_columnar_as_df, atoms_columnar_meta
 
         team_id = self._client.team_id
-        path = f'/trajectories/{team_id}/{self._trajectory_id}/frame/{self._get("timestep", 0)}/atoms'
+        path = f'/teams/{team_id}/trajectories/{self._trajectory_id}/frames/{self._get("timestep", 0)}/atoms'
         params = {'analysisId': analysis_id, 'fmt': 'bin', 'page': 1}
 
         first = self._client.get_bytes(path, params=params)
@@ -50,17 +50,17 @@ class Frame(BaseResource):
         team_id = self._client.team_id
         timestep = self._get('timestep', 0)
         return self._client.download_stream(
-            f'/trajectories/{team_id}/{self._trajectory_id}/download',
-            fallback_name=f'timestep-{timestep}.dump.gz',
+            f'/teams/{team_id}/trajectories/{self._trajectory_id}/download',
+            fallback_name=f'timestep-{timestep}.dump.zst',
             dest=dest,
             params={'timestep': timestep},
         )
 
-    def download_glb(self, analysis_id: str = 'default', dest: str = '.') -> str:
-        team_id = self._client.team_id
+    def download_glb(self, dest: str = '.') -> str:
+        """Download this frame's model, the GLB the canvas draws (an analysis's are in its artifacts)."""
         timestep = self._get('timestep', 0)
         return self._client.download_stream(
-            f'/trajectories/{team_id}/{self._trajectory_id}/glb/{timestep}/{analysis_id}',
+            f'/public/trajectories/{self._trajectory_id}/frames/{timestep}/glb',
             fallback_name=f'frame-{timestep}.glb',
             dest=dest,
         )

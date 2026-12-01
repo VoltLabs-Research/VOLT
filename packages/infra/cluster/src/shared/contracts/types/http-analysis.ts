@@ -92,6 +92,9 @@ export interface AnalysisJobMetadata {
 }
 
 export interface AnalysisQueueJobPayload<TMetadata = AnalysisJobMetadata> extends DaemonJobIdentity {
+    analysisId: string;
+    trajectoryId: string;
+    timestep: number;
     sessionId?: string;
     status: string;
     queueType: string;

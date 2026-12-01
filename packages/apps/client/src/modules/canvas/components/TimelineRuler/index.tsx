@@ -61,7 +61,7 @@ const RulerMarks = memo(({ ticks, labelled, showMinor, frameStep }: RulerMarksPr
                 <span
                     key={`cached-${tick.frame}`}
                     className={cn(
-                        'absolute bottom-0 h-0.5 bg-foreground/15 transition-opacity duration-300 ease-out',
+                        'absolute bottom-0 h-0.5 bg-foreground/15 transition-opacity duration-300 ease-out motion-reduce:transition-none',
                         tick.cached ? 'opacity-100' : 'opacity-0',
                         tick.cached && !ticks[index - 1]?.cached && 'rounded-l-full',
                         tick.cached && !ticks[index + 1]?.cached && 'rounded-r-full'
@@ -139,7 +139,7 @@ const TimelineRuler = ({ ticks, currentFrame, isPlaying, frameDelayMs }: Timelin
     const labelSpacing = String(timesteps[timesteps.length - 1] ?? '').length * LABEL_DIGIT_WIDTH + LABEL_GAP;
     const frameStep = count > 1 ? Math.min(1 / (count - 1), width > 0 ? labelSpacing / width : Infinity) : 0;
     const percentOf = (index: number) => percentAt(index, frameStep);
-    const { isDragging, rulerHandlers } = useTimelineScrubber({ trackRef, rangedTimesteps: timesteps, currentFrame, frameStep });
+    const { isDragging, rulerHandlers } = useTimelineScrubber({ trackRef, rangedTimesteps: timesteps, frameStep });
 
     const labelled = useMemo(
         () => labelledIndices(timesteps, (timesteps.length - 1) * frameStep * width, labelSpacing),

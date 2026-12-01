@@ -1,12 +1,11 @@
-import FormFieldRHF from '@/shared/ui/components/FormFieldRHF';
+import FormField from '@/shared/ui/components/FormField';
 import GoogleIcon from '@/modules/auth/components/icons/GoogleIcon';
 import MicrosoftIcon from '@/modules/auth/components/icons/MicrosoftIcon';
 import { Button } from '@heroui/react';
 import { Github } from 'lucide-react';
 import type { FormEventHandler, ReactNode } from 'react';
-import type { Control } from 'react-hook-form';
 import type { OAuthProviderId } from '@volt/contracts/modules/auth/domain';
-import type { SignInForm } from '../SignIn/validation-schema';
+import type { SignInForm } from '../SignIn/sign-in-form';
 
 interface OAuthProvider {
     key: OAuthProviderId;
@@ -15,8 +14,7 @@ interface OAuthProvider {
 }
 
 interface EmailStepProps {
-    control: Control<SignInForm>;
-    isLoading: boolean;
+    form: SignInForm;
     onSubmit: FormEventHandler<HTMLFormElement>;
     onOAuth: (provider: OAuthProviderId) => void;
     availableProviders: OAuthProviderId[];
@@ -36,7 +34,7 @@ const oauthProviders: OAuthProvider[] = [{
     icon: <MicrosoftIcon />
 }];
 
-const EmailStep = ({ control, isLoading, onSubmit, onOAuth, availableProviders }: EmailStepProps) => {
+const EmailStep = ({ form, onSubmit, onOAuth, availableProviders }: EmailStepProps) => {
     const visibleProviders = oauthProviders.filter((provider) => availableProviders.includes(provider.key));
 
     return (
@@ -57,9 +55,8 @@ const EmailStep = ({ control, isLoading, onSubmit, onOAuth, availableProviders }
         )}
 
         <form className='flex flex-col gap-4' onSubmit={onSubmit}>
-            <FormFieldRHF
-                name='email'
-                control={control}
+            <FormField
+                {...form.field('email')}
                 label='Email address'
                 type='email'
                 placeholder='name@example.com'
@@ -75,7 +72,7 @@ const EmailStep = ({ control, isLoading, onSubmit, onOAuth, availableProviders }
             />
             <Button
                 type='submit'
-                isPending={isLoading}
+                isPending={form.submitting}
                 variant='primary'
                 fullWidth
             >

@@ -2,6 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
 import VoltClient from '../src/core/VoltClient';
+import { pageInfo, pageQuery } from '../src/pagination/PaginationResponse';
 import type { HttpClient, HttpRequest } from '../src/core/HttpClient';
 
 class RecordingHttp implements HttpClient {
@@ -21,11 +22,20 @@ describe('VoltClient URL building', () => {
         assert.equal(http.requests[0].url, '/trajectories/list');
     });
 
-    it('injects the team id when RBAC is enabled', async () => {
+    it('scopes a team client under /teams/:teamId, as the server routes it', async () => {
         const http = new RecordingHttp();
-        const client = new VoltClient(http, '/container', { useRBAC: true, getTeamId: () => 'team-1' });
+        const client = new VoltClient(http, '/containers', { useRBAC: true, getTeamId: () => 'team-1' });
         await client.get('/ps');
-        assert.equal(http.requests[0].url, '/container/team-1/ps');
+        await client.withBasePath('').withTeam('team-2').get('/trajectories');
+        assert.deepEqual(http.requests.map((req) => req.url), ['/teams/team-1/containers/ps', '/teams/team-2/trajectories']);
+    });
+
+    it('joins a root client\'s paths with one slash', async () => {
+        const http = new RecordingHttp();
+        const client = new VoltClient(http, '');
+        await client.get('/teams/secret-keys/me');
+        await client.get('/');
+        assert.deepEqual(http.requests.map((req) => req.url), ['/teams/secret-keys/me', '/']);
     });
 
     it('throws when RBAC is enabled without a team id', async () => {
@@ -35,34 +45,38 @@ describe('VoltClient URL building', () => {
 });
 
 describe('VoltClient envelope unwrapping', () => {
-    it('getUnwrapped strips { status, data }', async () => {
-        const http = new RecordingHttp(() => ({ status: 'success', data: { id: '1' } }));
+    it('getUnwrapped reads { data }', async () => {
+        const http = new RecordingHttp(() => ({ data: { id: '1' } }));
         const client = new VoltClient(http, '');
         assert.deepEqual(await client.getUnwrapped('/x'), { id: '1' });
     });
 
-    it('getPaginated normalizes the flat shape', async () => {
+    it('getPaginated reads { data, meta } with the fields a server adds to meta', async () => {
         const http = new RecordingHttp(() => ({
-            status: 'success',
             data: [{ id: 'a' }],
-            pagination: { page: 1, limit: 10, total: 1, totalPages: 1, hasMore: false }
+            meta: { total: 21, limit: 10, offset: 10, columns: [{ label: 'id' }] }
         }));
         const client = new VoltClient(http, '');
-        const page = await client.getPaginated('/list');
-        assert.deepEqual(page.data, [{ id: 'a' }]);
-        assert.equal(page.pagination.hasMore, false);
+        const page = await client.getPaginated<{ id: string }>('/list', pageQuery(2, 10));
+        assert.deepEqual(page.items, [{ id: 'a' }]);
+        assert.deepEqual(page.meta, { total: 21, limit: 10, offset: 10, columns: [{ label: 'id' }] });
+        assert.deepEqual(http.requests[0].query, { limit: 10, offset: 10 });
+        assert.deepEqual(pageInfo(page.meta), { page: 2, totalPages: 3, hasMore: true });
     });
 
-    it('getPaginated normalizes the inline shape', async () => {
-        const http = new RecordingHttp(() => ({
-            status: 'success',
-            data: { data: [{ id: 'b' }], total: 25, page: 1, totalPages: 3, limit: 10 }
-        }));
-        const client = new VoltClient(http, '');
-        const page = await client.getPaginated('/list');
-        assert.deepEqual(page.data, [{ id: 'b' }]);
-        assert.equal(page.pagination.total, 25);
-        assert.equal(page.pagination.hasMore, true);
+    it('getPaginated refuses an answer that is not a page', async () => {
+        const client = new VoltClient(new RecordingHttp(() => ({ data: [{ id: 'a' }] })), '');
+        await assert.rejects(() => client.getPaginated('/list'), /paginated answer/);
+    });
+});
+
+describe('pageInfo', () => {
+    it('reads the last page as having no more', () => {
+        assert.deepEqual(pageInfo({ total: 21, limit: 10, offset: 20 }), { page: 3, totalPages: 3, hasMore: false });
+    });
+
+    it('counts an empty list as one page', () => {
+        assert.deepEqual(pageInfo({ total: 0, limit: 10, offset: 0 }), { page: 1, totalPages: 1, hasMore: false });
     });
 });
 
@@ -81,7 +95,7 @@ describe('VoltClient in-flight GET deduplication', () => {
         const client = new VoltClient(http, '');
         const p1 = client.get('/x', { a: 1, b: 2 });
         const p2 = client.get('/x', { b: 2, a: 1 });
-        release({ status: 'success' });
+        release({ data: null });
         await Promise.all([p1, p2]);
         assert.equal(calls, 1);
     });

@@ -4,6 +4,7 @@ import { getConfig } from '@core/config/daemon';
 import mountCommands from '@core/bootstrap/mount-commands';
 import { getRuntimeRoleCoordinator } from '@core/bootstrap/RuntimeRoleCoordinator';
 import { getDomainEventBridge } from '@core/bootstrap/mount-event-mappers';
+import { DAEMON_WORKERS } from '@core/bootstrap/workers';
 import { getFilesystemObjectStore } from '@shared/storage/FilesystemObjectStore';
 import { getQueueMaintenance } from '@shared/queues/QueueMaintenance';
 import { getQueueService } from '@shared/queues/QueueService';
@@ -47,20 +48,28 @@ export class DaemonLifecycle {
 
         await this.connectInfrastructure();
 
-        getQueueMaintenance().start();
+        // Every queue's, whether or not its worker runs here: maintenance's first pass may fail the
+        // jobs a previous run left.
+        for (const worker of DAEMON_WORKERS) {
+            worker.resolve().handleFailures();
+        }
+        await getQueueMaintenance().start();
 
         getHeartbeatPlaneProcess().start();
         void getVoltEventChannelConnection().start().catch((error) => {
             logger.warn(`Daemon event channel did not connect during startup: ${errorMessage(error)}`);
         });
 
+        // The object gateway listens, and is an exposure the server's tunnels can open, before the
+        // daemon links to the server: a request the server tunnels as soon as it sees the daemon (a
+        // whiteboard or a preview the page asks for while the app starts) found no exposure and failed.
+        await objectGatewayServer.start();
+        getDaemonExposureRegistry().upsertDaemonExposure(objectGatewayServer.getExposure());
+
         await Promise.all([
             voltCloudConnection.start(),
-            getVoltObjectGatewayConnection().start(),
-            objectGatewayServer.start()
+            getVoltObjectGatewayConnection().start()
         ]);
-
-        getDaemonExposureRegistry().upsertDaemonExposure(objectGatewayServer.getExposure());
 
         const runtimeConfig = await voltCloudConnection.getRuntimeConfig();
 
@@ -92,8 +101,8 @@ export class DaemonLifecycle {
         getVoltObjectGatewayConnection().stop();
         getHeartbeatPlaneProcess().stop();
 
-        getQueueMaintenance().stop();
         await getQueueService().close();
+        await getQueueMaintenance().stop();
 
         await getPluginProcessPool().shutdown();
 

@@ -1,4 +1,4 @@
-import { ErrorCodes } from '@core/constants/error-codes';
+import { RuntimeError } from '@pollium/readable/app/errors';
 import scriptingJupyterProxyAuthorizer from '@modules/scripting/services/ScriptingJupyterProxyAuthorizer';
 import type { AuthorizedProxyContext } from '@modules/scripting/services/ScriptingJupyterProxyAuthorizer';
 import {
@@ -9,17 +9,19 @@ import {
 } from '@modules/scripting/services/ScriptingJupyterProxySupport';
 import teamClusterExposureRegistryService from '@modules/cluster/services/team-cluster/TeamClusterExposureRegistryService';
 import reverseWsHttpRelay from '@modules/cluster/services/reverse-channel/ReverseWsHttpRelay';
-import ApplicationError from '@shared/errors/ApplicationError';
-import { errorResponseBody, normalizeError } from '@shared/http/middleware/error';
+import { answerOf } from '@pollium/readable/app/error-answers';
+import { mapError } from '@shared/errors/map-error';
 import logger from '@shared/logger';
 import { writeUpgradeError } from '@shared/utilities/proxy-relay';
 import { buildWebSocketProtocolList } from '@shared/utilities/websocket-protocols';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Duplex } from 'node:stream';
 import type { TeamClusterServiceExposure } from '@voltstack/daemon-cluster-client';
+import { ScriptingErrors } from '@volt/contracts/modules/scripting/errors';
+import { baseCodeOf, type ErrorCode } from '@pollium/readable-contracts/errors';
+import { TeamClusterErrors } from '@volt/contracts/modules/cluster/errors';
 
 const JUPYTER_NATIVE_TOKEN_QUERY_PARAM = 'token';
-const JUPYTER_PROXY_TEMPORARY_UNAVAILABLE_MESSAGE = 'Jupyter proxy is temporarily unavailable';
 const DAEMON_PROXY_UNAVAILABLE_ERROR_MESSAGES = [
     'team cluster daemon connection was lost',
     'team cluster daemon reverse channel is not connected',
@@ -29,7 +31,7 @@ const DAEMON_PROXY_UNAVAILABLE_ERROR_MESSAGES = [
 const jupyterNativeToken = process.env.JUPYTER_TOKEN?.trim() || 'volt-scripting';
 
 const isDaemonProxyUnavailableError = (error: unknown): boolean => {
-    if (error instanceof ApplicationError && error.code === 'TeamCluster::DaemonUnavailable') {
+    if (error instanceof RuntimeError && baseCodeOf(error.message) === ('TeamCluster::DaemonUnavailable' satisfies ErrorCode<typeof TeamClusterErrors>)) {
         return true;
     }
 
@@ -46,11 +48,7 @@ const mapNotebookProxyError = (error: unknown): unknown => {
         return error;
     }
 
-    return new ApplicationError(
-        ErrorCodes.SCRIPTING_DAEMON_UNAVAILABLE,
-        JUPYTER_PROXY_TEMPORARY_UNAVAILABLE_MESSAGE,
-        503
-    );
+    return ScriptingErrors.DaemonUnavailable();
 };
 
 const requireNotebookRuntime = (context: AuthorizedProxyContext): TeamClusterServiceExposure => {
@@ -58,11 +56,7 @@ const requireNotebookRuntime = (context: AuthorizedProxyContext): TeamClusterSer
     const match = findNotebookExposure(exposures, context.runtimeNotebookId);
 
     if (!match || !match.ready) {
-        throw new ApplicationError(
-            ErrorCodes.SCRIPTING_JUPYTER_UNAVAILABLE,
-            'Jupyter runtime is not ready yet',
-            503
-        );
+        throw ScriptingErrors.JupyterUnavailable();
     }
 
     return match.exposure;
@@ -79,15 +73,19 @@ const toUpstreamPath = (requestUrl: string): string => {
     return `${url.pathname}?${url.searchParams.toString()}`;
 };
 
+// Answered as Readable answers any other route, { error: code }, since the request never reaches it.
 const writeHttpError = (response: ServerResponse, error: unknown): void => {
     if (response.headersSent) {
         response.destroy();
         return;
     }
 
-    const normalizedError = normalizeError(mapNotebookProxyError(error));
-    response.writeHead(normalizedError.statusCode, { 'Content-Type': 'application/json; charset=utf-8' });
-    response.end(JSON.stringify(errorResponseBody(normalizedError)));
+    const answer = answerOf(mapNotebookProxyError(error), mapError);
+    if (answer.statusCode >= 500) {
+        logger.error(error, `@jupyter-proxy: request failed with ${answer.message}`);
+    }
+    response.writeHead(answer.statusCode, { 'Content-Type': 'application/json; charset=utf-8' });
+    response.end(JSON.stringify({ error: answer.message }));
 };
 
 class ScriptingJupyterProxyService {
@@ -95,7 +93,8 @@ class ScriptingJupyterProxyService {
         return (request.url || '').startsWith(`${JUPYTER_PROXY_BASE_PATH}/`);
     }
 
-    // Requests bypass Express, so bodies (notebook saves, uploads) stream through unparsed.
+    // Requests bypass Fastify, so bodies (notebook saves, uploads) stream through unparsed and none of
+    // the API's own headers (its CSP above all) reach JupyterLab's pages.
     public handleHttp = async (request: IncomingMessage, response: ServerResponse): Promise<void> => {
         const requestUrl = request.url || '';
 
@@ -148,7 +147,7 @@ class ScriptingJupyterProxyService {
             });
         } catch (error: unknown) {
             const mappedError = mapNotebookProxyError(error);
-            const statusCode = mappedError instanceof ApplicationError ? mappedError.statusCode : 500;
+            const statusCode = mappedError instanceof RuntimeError ? mappedError.statusCode : 500;
             const message = mappedError instanceof Error ? mappedError.message : 'WebSocket upgrade failed';
 
             logger.warn(`Rejected Jupyter websocket upgrade requestUrl=${requestUrl} statusCode=${statusCode}`);

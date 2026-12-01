@@ -4,10 +4,8 @@ import AIMessage from '@modules/ai/models/AIMessage';
 import { isAwaitingApproval } from '@modules/ai/services/chat/message-parts';
 import { AIMessageRole } from '@volt/contracts/modules/ai/domain';
 import type { ChatMessagePart } from '@volt/contracts/modules/ai/chat';
-import ApplicationError from '@shared/errors/ApplicationError';
-import { ErrorCodes } from '@core/constants/error-codes';
-import type { PageRequest } from '@shared/persistence/paginate';
-import { skipFor } from '@shared/persistence/paginate';
+import type { Page } from '@shared/persistence/paginate';
+import { AIErrors } from '@volt/contracts/modules/ai/errors';
 
 export interface ChatMessageDraft {
     id?: string;
@@ -18,7 +16,7 @@ export interface ChatMessageDraft {
 class ChatMessageService {
     async create(conversationId: string, draft: ChatMessageDraft): Promise<AIMessage> {
         if (draft.id !== undefined && await AIMessage.existsBy({ id: draft.id })) {
-            throw ApplicationError.conflict(ErrorCodes.AI_TURN_MALFORMED, 'A message with that id already exists');
+            throw AIErrors.MessageExists();
         }
 
         const last = await AIMessage.findOne({
@@ -62,12 +60,12 @@ class ChatMessageService {
         });
     }
 
-    newest(conversationId: string, page: PageRequest): Promise<[AIMessage[], number]> {
+    newest(conversationId: string, page: Page): Promise<[AIMessage[], number]> {
         return AIMessage.findAndCount({
             where: { conversationId },
             order: { position: 'DESC' },
             take: page.limit,
-            skip: skipFor(page)
+            skip: page.offset
         });
     }
 
@@ -85,7 +83,7 @@ class ChatMessageService {
             isAwaitingApproval(part) && part.approval.id === approvalId
         )));
         if (holding === undefined) {
-            throw ApplicationError.notFound(ErrorCodes.AI_APPROVAL_NOT_FOUND, 'No pending approval has that id');
+            throw AIErrors.ApprovalNotFound();
         }
 
         return holding;

@@ -1,5 +1,5 @@
 import formatSnakeCaseToTitle from '@/modules/plugin/utils/listing/format-snake-case';
-import type { Analysis } from '@volt/contracts/modules/analysis/domain';
+import type { AnalysisRecord } from '@volt/contracts/modules/analysis/domain';
 import type { IPanelTable } from '@volt/contracts/modules/plugin/exposure';
 import type { ListingRowByAnalysisData } from '@volt/contracts/modules/plugin/listing';
 import type { Plugin } from '@volt/contracts/modules/plugin/plugin';
@@ -100,7 +100,7 @@ export const listPanelTables = (plugin: Plugin | undefined): RunPanelTable[] => 
 );
 
 /* Timesteps of the run: the listing's and the ones its stages ran on, so failed frames keep their place. */
-export const resolveRunTimesteps = (analysis: Analysis | undefined, series: RunSeries | null): number[] => {
+export const resolveRunTimesteps = (analysis: AnalysisRecord | undefined, series: RunSeries | null): number[] => {
     const timesteps = new Set<number>(series?.timesteps ?? []);
     (analysis?.stages ?? []).forEach((stage) => {
         if (typeof stage.timestep === 'number') timesteps.add(stage.timestep);
@@ -120,7 +120,7 @@ export const alignSeries = (series: RunSeries, timesteps: number[]): RunSeries =
     };
 };
 
-export const resolveFailedTimesteps = (analysis: Analysis | undefined): Set<number> => {
+export const resolveFailedTimesteps = (analysis: AnalysisRecord | undefined): Set<number> => {
     const failed = new Set<number>();
     (analysis?.stages ?? []).forEach((stage) => {
         if (stage.status === 'failed' && typeof stage.timestep === 'number') failed.add(stage.timestep);
@@ -147,7 +147,7 @@ const formatSettingValue = (value: unknown, options?: { key: string; label: stri
 };
 
 /* The run's config, labelled with the plugin's own argument labels; arguments filled from context are left out. */
-export const resolveRunSettings = (plugin: Plugin | undefined, analysis: Analysis | undefined): RunSetting[] => {
+export const resolveRunSettings = (plugin: Plugin | undefined, analysis: AnalysisRecord | undefined): RunSetting[] => {
     const config = analysis?.config ?? {};
     const settings: RunSetting[] = [];
 
@@ -160,7 +160,7 @@ export const resolveRunSettings = (plugin: Plugin | undefined, analysis: Analysi
     return settings;
 };
 
-export const formatRunDuration = (analysis: Analysis | undefined): string | null => {
+export const formatRunDuration = (analysis: AnalysisRecord | undefined): string | null => {
     if (!analysis?.startedAt || !analysis.finishedAt) return null;
     const seconds = Math.max(0, (new Date(analysis.finishedAt).getTime() - new Date(analysis.startedAt).getTime()) / 1000);
     if (seconds < 60) return `${Math.round(seconds)} s`;

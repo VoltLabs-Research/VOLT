@@ -1,6 +1,4 @@
-import { resolveConfiguredRouteTitle } from '@/app/routes/metadata';
-import { TeamArea } from '@volt/contracts/modules/team/access';
-import { readAccess, type TeamAccessRequirement } from '@/modules/team/utils/team/team-access';
+import { pageMeta } from '@pollium/readable-react/pages/meta';
 
 interface NavigationDestination {
     
@@ -9,8 +7,6 @@ interface NavigationDestination {
     requiredParams: string[];
     
     optionalParams?: string[];
-    
-    requiredAccess?: TeamAccessRequirement[];
     
     description: string;
 }
@@ -115,13 +111,11 @@ const NAVIGATION_DESTINATIONS = {
     my_team: {
         pathTemplate: '/dashboard/my-team',
         requiredParams: [],
-        requiredAccess: [readAccess(TeamArea.Team)],
         description: 'My team'
     },
     secret_keys: {
         pathTemplate: '/dashboard/settings/secret-keys',
         requiredParams: [],
-        requiredAccess: [readAccess(TeamArea.TeamSecretKey)],
         description: 'Secret keys'
     },
     secret_key_metrics: {
@@ -215,6 +209,6 @@ export const resolveDestination = (
     return {
         ok: true,
         path,
-        title: resolveConfiguredRouteTitle(path.split('?')[0])
+        title: pageMeta(path.split('?')[0])?.title ?? null
     };
 };

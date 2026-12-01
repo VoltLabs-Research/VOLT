@@ -2,6 +2,7 @@ import { Button } from '@heroui/react';
 import { Component } from 'react';
 import type { ErrorInfo, ReactNode } from 'react';
 import { AlertTriangle } from 'lucide-react';
+import { isApiError, isErrorCodeText } from '@/shared/errors/core/report-error';
 
 interface ErrorBoundaryProps {
     children: ReactNode;
@@ -61,7 +62,8 @@ class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
                             <p className='text-sm text-muted leading-normal'>
                                 {this.props.fallbackDescription ?? 'The interface hit an unexpected issue. Try again or reload the page.'}
                             </p>
-                            {this.state.error?.message && (
+                            {/* What failed, when it is words: an api refusal or an error code is no help to the user. */}
+                            {this.state.error?.message && !isApiError(this.state.error) && !isErrorCodeText(this.state.error.message) && (
                                 <p className='text-xs text-muted leading-normal'>
                                     {this.state.error.message}
                                 </p>

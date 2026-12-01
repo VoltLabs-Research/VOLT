@@ -1,142 +1,72 @@
-import {
-    useInfiniteQuery,
-    useQuery,
-    type UseQueryOptions
-} from '@tanstack/react-query';
-import queryClient from '@/shared/query/query-client';
-import { createMutation } from '@/shared/query/create-mutation';
-import { buildKeys } from '@/shared/query/query-keys';
-import { buildCanvasDataAccess } from '@/modules/canvas/api/access/build-canvas-data-access';
-import { DEFAULT_CANVAS_ACCESS_STATE } from '@/modules/canvas/contracts/data-access';
-import { useCanvasAccessMode, useCanvasAccessStore, useCanvasDataAccess, withAccessMode } from '@/modules/canvas/api/access/use-canvas-access-store';
-import listingService from '../../api/services/listing-service';
-import type {
-    ExportListingByAnalysisInput,
-    ExportPluginListingInput,
-    GetPluginListingInput,
-    GetPluginListingResponse,
-    GetSubListingInput,
-    GetSubListingResponse
-} from '../../api/services/listing-service';
+import { useCanvasAccessMode, useCanvasAccessStore } from '@/modules/canvas/api/access/use-canvas-access-store';
+import { usePages } from '@pollium/readable-react/query/usePages';
+import { pluginRoutes } from '@volt/contracts/modules/plugin/routes';
+import { trajectoryRoutes } from '@volt/contracts/modules/trajectory/routes';
 
-const listingKeys = buildKeys<{
-    detail: GetPluginListingInput;
-}>(['plugins', 'listing']);
+export interface PluginListingParams {
+    pluginId: string;
+    exposureName?: string;
+    exposureId?: string;
+    trajectoryId?: string;
+    analysisId?: string;
+}
 
-const listingInfiniteKeys = buildKeys<{
-    detail: Omit<GetPluginListingInput, 'page'> & { limit: number };
-}>(['plugins', 'listing', 'infinite']);
+export interface SubListingParams {
+    analysisId: string;
+    exposureId: string;
+    timestep: number;
+    subListingName: string;
+}
 
-const subListingKeys = buildKeys<Record<string, never>>(['plugins', 'subListing']);
+interface PagesOptions {
+    limit: number;
+    enabled?: boolean;
+}
 
-const subListingInfiniteKeys = buildKeys<{
-    detail: Omit<GetSubListingInput, 'page'> & { limit: number };
-}>(['plugins', 'subListing', 'infinite']);
+// A 5xx or a dropped network is worth asking again; a 4xx answers the same every time.
+const RETRIES = 3;
 
-export const LISTING_QUERY_KEYS = {
-    listing: listingKeys.prefix,
-    listingInfinite: listingInfiniteKeys.prefix,
-    listingDetail: listingKeys.detail,
-    listingInfiniteDetail: listingInfiniteKeys.detail,
-    subListing: subListingKeys.prefix,
-    subListingInfinite: subListingInfiniteKeys.prefix,
-    subListingDetail: subListingInfiniteKeys.detail
-};
+// The listings and sub-listings read inside the canvas take its public route when it was opened
+// from a link; the dashboard's plugin pages always read the team's.
 
-const useListingAccess = (trajectoryId?: string) => {
-    const mode = useCanvasAccessMode();
-    const dataAccess = useCanvasDataAccess();
-    const storeTrajectoryId = useCanvasAccessStore((state) => state.trajectoryId);
-
-    return {
-        mode,
-        dataAccess,
-        trajectoryId: trajectoryId ?? storeTrajectoryId ?? ''
-    };
-};
-
-export const fetchPluginListing = (params: GetPluginListingInput) => {
-    const accessState = useCanvasAccessStore.getState();
-    const dataAccess = buildCanvasDataAccess({
-        ...DEFAULT_CANVAS_ACCESS_STATE,
-        mode: accessState.mode
-    });
-
-    return queryClient.fetchQuery({
-        queryKey: withAccessMode(accessState.mode, LISTING_QUERY_KEYS.listingDetail(params)),
-        queryFn: () => dataAccess.getPluginListing({
-            ...params,
-            trajectoryId: params.trajectoryId ?? accessState.trajectoryId ?? ''
-        })
-    });
-};
-
-export const usePluginListingQuery = (
-    params: GetPluginListingInput,
-    options?: Partial<UseQueryOptions<GetPluginListingResponse, Error>>
+/** A plugin exposure's listing rows, with its columns and sub-listings in the page's meta. */
+export const usePluginListingPages = (
+    { pluginId, exposureName, exposureId, trajectoryId: givenTrajectoryId, analysisId }: PluginListingParams,
+    { limit, enabled = true }: PagesOptions
 ) => {
-    const { mode, dataAccess, trajectoryId } = useListingAccess(params.trajectoryId);
+    const isPublic = useCanvasAccessMode() === 'public';
+    const canvasTrajectoryId = useCanvasAccessStore((state) => state.trajectoryId);
+    const trajectoryId = givenTrajectoryId ?? canvasTrajectoryId;
+    const query = { exposureName, exposureId, analysisId };
 
-    return useQuery({
-        ...options,
-        queryKey: withAccessMode(mode, LISTING_QUERY_KEYS.listingDetail(params)),
-        queryFn: () => dataAccess.getPluginListing({
-            ...params,
-            trajectoryId
-        })
-    });
+    const team = usePages(
+        pluginRoutes.getPluginListingDocuments,
+        enabled && !isPublic && pluginId && { path: { pluginId }, query: { ...query, trajectoryId } },
+        { limit, retry: RETRIES }
+    );
+    const shared = usePages(
+        trajectoryRoutes.canvasPluginListing,
+        enabled && isPublic && pluginId && trajectoryId && { path: { trajectoryId, pluginId }, query },
+        { limit, retry: RETRIES }
+    );
+    return isPublic ? shared : team;
 };
 
-export const usePluginListingInfiniteQuery = (
-    params: Omit<GetPluginListingInput, 'page'> & { limit: number },
-    options: { getNextPageParam: (lastPage: GetPluginListingResponse) => number | undefined; enabled?: boolean }
+/** The rows of one sub-listing of an analysis's exposure at a frame, with its columns in the meta. */
+export const useSubListingPages = (
+    { analysisId, exposureId, timestep, subListingName }: SubListingParams,
+    { limit, enabled = true }: PagesOptions
 ) => {
-    const { mode, dataAccess, trajectoryId } = useListingAccess(params.trajectoryId);
+    const isPublic = useCanvasAccessMode() === 'public';
+    const trajectoryId = useCanvasAccessStore((state) => state.trajectoryId);
+    const reads = enabled && Boolean(analysisId && exposureId && subListingName) && Number.isFinite(timestep);
+    const path = { analysisId, exposureId, timestep, subListingName };
 
-    return useInfiniteQuery({
-        queryKey: withAccessMode(mode, LISTING_QUERY_KEYS.listingInfiniteDetail(params)),
-        queryFn: ({ pageParam }) => dataAccess.getPluginListing({
-            pluginId: params.pluginId,
-            exposureName: params.exposureName,
-            exposureId: params.exposureId,
-            trajectoryId,
-            analysisId: params.analysisId,
-            page: pageParam as number,
-            limit: params.limit
-        }),
-        initialPageParam: 1,
-        getNextPageParam: options.getNextPageParam,
-        enabled: options.enabled
-    });
-};
-
-export const useSubListingInfiniteQuery = (
-    params: Omit<GetSubListingInput, 'page'> & { limit: number },
-    options: { getNextPageParam: (lastPage: GetSubListingResponse) => number | undefined; enabled?: boolean }
-) => {
-    const { mode, dataAccess, trajectoryId } = useListingAccess();
-
-    return useInfiniteQuery({
-        queryKey: withAccessMode(mode, LISTING_QUERY_KEYS.subListingDetail(params)),
-        queryFn: ({ pageParam }) => dataAccess.getSubListing({
-            trajectoryId,
-            analysisId: params.analysisId,
-            exposureId: params.exposureId,
-            timestep: params.timestep,
-            subListingName: params.subListingName,
-            page: pageParam as number,
-            limit: params.limit
-        }),
-        initialPageParam: 1,
-        getNextPageParam: options.getNextPageParam,
-        enabled: options.enabled
-    });
-};
-
-export const useExportListingMutation = createMutation<Blob, ExportPluginListingInput>(listingService.exportListing);
-
-export const useExportListingByAnalysisMutation = createMutation<Blob, ExportListingByAnalysisInput>(listingService.exportListingByAnalysis);
-
-export const fetchSubListing = (params: GetSubListingInput): Promise<GetSubListingResponse> => {
-    return listingService.getSubListing(params);
+    const team = usePages(pluginRoutes.getSubListing, reads && !isPublic && { path }, { limit, retry: RETRIES });
+    const shared = usePages(
+        trajectoryRoutes.canvasSubListing,
+        reads && isPublic && trajectoryId && { path: { ...path, trajectoryId } },
+        { limit, retry: RETRIES }
+    );
+    return isPublic ? shared : team;
 };

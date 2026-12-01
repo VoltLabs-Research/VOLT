@@ -1,15 +1,3 @@
-import type { BaseEntity } from '../../shared/base';
-
-
-export interface ListingRow extends BaseEntity{
-    trajectoryId?: string;
-    trajectoryName?: string;
-    analysisId?: string;
-    exposureId?: string;
-    timestep?: number;
-    [key: string]: unknown;
-}
-
 export interface ListingRowData{
     _id: string;
     timestep: number;
@@ -36,9 +24,26 @@ export interface SubListingColumn{
     sortable: boolean;
 }
 
+export interface ListingColumn extends SubListingColumn{
+    key: string;
+}
+
+export interface PluginListingMeta{
+    pluginId: string;
+    exposureName: string;
+    exposureId: string;
+    columns: ListingColumn[];
+    subListingNames: string[];
+}
+
 export interface SubListingRowData{
     _id: string;
     [key: string]: unknown;
+}
+
+export interface SubListingMeta{
+    subListingName: string;
+    columns: SubListingColumn[];
 }
 
 export interface AnalysisListingExportOption{

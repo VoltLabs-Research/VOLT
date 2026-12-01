@@ -1,6 +1,6 @@
 import useFrameProperties from './use-frame-properties';
 import { useState, useMemo, useEffect } from 'react';
-import type { FilterPropertiesData } from '../../api/services/particle-filter-service';
+import type { ParticleFilterPropertiesResponse as FilterPropertiesData } from '@volt/contracts/modules/trajectory/domain';
 
 interface PropertyOption {
     value: string;
@@ -67,6 +67,13 @@ interface UsePropertySelectorParams {
     trajectoryId?: string;
     analysisId?: string;
     timestep?: number;
+    // The property already chosen, as saved: by option value, or by name and exposure when only
+    // those were saved (the assistant saves the name).
+    saved?: {
+        propertyValue?: string;
+        property?: string;
+        exposureId?: string;
+    };
 }
 
 interface UsePropertySelectorResult {
@@ -89,7 +96,7 @@ const findDefaultPropertyOption = (propertyOptions: PropertyOption[]): PropertyO
 };
 
 export default function usePropertySelector(params: UsePropertySelectorParams): UsePropertySelectorResult {
-    const { trajectoryId, analysisId, timestep } = params;
+    const { trajectoryId, analysisId, timestep, saved } = params;
     const [selectedPropertyValue, setSelectedPropertyValue] = useState<string>('');
 
     const { properties, isLoading } = useFrameProperties({
@@ -106,7 +113,14 @@ export default function usePropertySelector(params: UsePropertySelectorParams): 
         setSelectedPropertyValue('');
     }, [analysisId]);
 
+    const savedOption = propertyOptions.find((option) => option.value === saved?.propertyValue)
+        ?? (saved?.property
+            ? propertyOptions.find((option) => option.property === saved.property
+                && option.exposureId === (saved.exposureId ?? null))
+                ?? propertyOptions.find((option) => option.property === saved.property)
+            : undefined);
     const activePropertyValue = (propertyOptions.find((option) => option.value === selectedPropertyValue)
+        ?? savedOption
         ?? findDefaultPropertyOption(propertyOptions))?.value ?? '';
     const selection = resolvePropertySelection(propertyOptions, activePropertyValue);
 

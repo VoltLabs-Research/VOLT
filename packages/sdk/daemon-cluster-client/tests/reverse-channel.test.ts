@@ -1,86 +1,109 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { ReverseChannelBridge } from '../src/reverse-channel/ReverseChannelBridge';
-import { DaemonSocketEvent } from '../src/contracts/events';
+import { ReverseChannelBridge, type ReverseChannelBridgeLink } from '../src/reverse-channel/ReverseChannelBridge';
+import type { DaemonLinkCommandHandler } from '../src/link/DaemonLink';
+import type { TeamClusterDaemonCommandRequest, TeamClusterDaemonInboundMessage } from '../src/contracts/reverseChannel';
 import type { CommandResult } from '../src/reverse-channel/types';
 
-type Listener = (payload: unknown) => unknown | Promise<unknown>;
+class FakeLink implements ReverseChannelBridgeLink {
+    handler: DaemonLinkCommandHandler | null = null;
+    readonly listeners: Array<(message: TeamClusterDaemonInboundMessage) => void> = [];
+    readonly streams: Array<{ streamId: string; chunks: Uint8Array[] }> = [];
 
-class FakeSocket {
-    readonly listeners = new Map<string, Listener[]>();
-    readonly emitted: Array<{ event: string; payload: any }> = [];
-
-    on(event: string, cb: Listener): this {
-        const list = this.listeners.get(event) ?? [];
-        list.push(cb);
-        this.listeners.set(event, list);
-        return this;
+    answerCommands(handler: DaemonLinkCommandHandler): () => void {
+        this.handler = handler;
+        return () => undefined;
     }
 
-    emit(event: string, payload: unknown): this {
-        this.emitted.push({ event, payload });
-        return this;
+    onMessage(listener: (message: TeamClusterDaemonInboundMessage) => void): () => void {
+        this.listeners.push(listener);
+        return () => undefined;
     }
 
-    async receive(event: string, payload: unknown): Promise<void> {
-        for (const cb of this.listeners.get(event) ?? []) {
-            await cb(payload);
-        }
+    async sendStream(streamId: string, source: AsyncIterable<Uint8Array>): Promise<void> {
+        const chunks: Uint8Array[] = [];
+        for await (const chunk of source) chunks.push(chunk);
+        this.streams.push({ streamId, chunks });
     }
 
-    lastResponse(): any {
-        return this.emitted[this.emitted.length - 1]?.payload;
+    ask(request: TeamClusterDaemonCommandRequest) {
+        return this.handler!(request);
     }
 }
 
-function bind(bridge: ReverseChannelBridge, socket: FakeSocket): void {
-    bridge.bindToSocket(socket as never, 1, () => 1);
-}
+const bound = (bridge: ReverseChannelBridge): FakeLink => {
+    const link = new FakeLink();
+    bridge.bindToLink(link);
+    return link;
+};
 
 describe('ReverseChannelBridge command dispatch', () => {
-    it('routes a command to its handler and replies ok', async () => {
+    it('routes a command to its handler and answers ok', async () => {
         const bridge = new ReverseChannelBridge();
         bridge.registerHandler('runtime.uninstall', {
             handle: (): CommandResult => ({ data: { removed: true }, status: 202 })
         });
-        const socket = new FakeSocket();
-        bind(bridge, socket);
 
-        await socket.receive(DaemonSocketEvent.TeamClusterDaemonMessage, {
-            type: 'command',
-            requestId: 'r1',
-            command: 'runtime.uninstall',
-            responseType: 'json',
-            payload: {}
-        });
+        const { answer, body } = await bound(bridge).ask({ command: 'runtime.uninstall', responseType: 'json', payload: {} });
 
-        const response = socket.lastResponse();
-        assert.equal(response.type, 'response');
-        assert.equal(response.requestId, 'r1');
-        assert.equal(response.ok, true);
-        assert.equal(response.status, 202);
-        assert.deepEqual(response.data, { status: 'success', data: { removed: true } });
+        assert.equal(answer.ok, true);
+        assert.equal(answer.status, 202);
+        assert.deepEqual(answer.data, { removed: true });
+        assert.equal(body, undefined);
     });
 
-    it('replies 404 for an unknown command', async () => {
+    it('answers a buffer command with the body as bytes', async () => {
         const bridge = new ReverseChannelBridge();
-        const socket = new FakeSocket();
-        bind(bridge, socket);
+        bridge.registerHandler('object.read', { handle: () => ({ body: Uint8Array.from([7, 8]) }) });
 
-        await socket.receive(DaemonSocketEvent.TeamClusterDaemonMessage, {
-            type: 'command',
-            requestId: 'r2',
-            command: 'does.not.exist',
-            responseType: 'json'
-        });
+        const { answer, body } = await bound(bridge).ask({ command: 'object.read', responseType: 'buffer' });
 
-        const response = socket.lastResponse();
-        assert.equal(response.ok, false);
-        assert.equal(response.status, 404);
+        assert.equal(answer.ok, true);
+        assert.deepEqual(body, Uint8Array.from([7, 8]));
     });
 
-    it('replies 500 and notifies on handler error', async () => {
+    it('streams a stream answer under the id the server chose', async () => {
+        const bridge = new ReverseChannelBridge();
+        bridge.registerHandler('object.stream', {
+            handle: () => ({
+                stream: new ReadableStream<Uint8Array>({
+                    start(controller) {
+                        controller.enqueue(Uint8Array.from([1]));
+                        controller.enqueue(Uint8Array.from([2]));
+                        controller.close();
+                    }
+                })
+            })
+        });
+        const link = bound(bridge);
+
+        const { answer } = await link.ask({ command: 'object.stream', responseType: 'stream', streamId: 's1' });
+        await new Promise((resolve) => setImmediate(resolve));
+        await new Promise((resolve) => setImmediate(resolve));
+
+        assert.equal(answer.ok, true);
+        assert.deepEqual(link.streams, [{ streamId: 's1', chunks: [Uint8Array.from([1]), Uint8Array.from([2])] }]);
+    });
+
+    it('answers 404 for an unknown command', async () => {
+        const { answer } = await bound(new ReverseChannelBridge()).ask({ command: 'does.not.exist', responseType: 'json' });
+
+        assert.equal(answer.ok, false);
+        assert.equal(answer.status, 404);
+        assert.equal(answer.error, 'DaemonCommand::Unknown:does.not.exist');
+    });
+
+    it('answers a refusal with its code and status', async () => {
+        const bridge = new ReverseChannelBridge();
+        bridge.registerHandler('trajectory.clone', { handle: () => ({ status: 400, error: 'DaemonTrajectory::CloneInvalidTimestep' }) });
+
+        const { answer } = await bound(bridge).ask({ command: 'trajectory.clone', responseType: 'json' });
+
+        assert.deepEqual(answer, { ok: false, status: 400, error: 'DaemonTrajectory::CloneInvalidTimestep' });
+    });
+
+    it('answers 500 and notifies on handler error', async () => {
         const bridge = new ReverseChannelBridge();
         const errors: unknown[] = [];
         bridge.onError((err) => errors.push(err));
@@ -89,30 +112,23 @@ describe('ReverseChannelBridge command dispatch', () => {
                 throw new Error('handler exploded');
             }
         });
-        const socket = new FakeSocket();
-        bind(bridge, socket);
 
-        await socket.receive(DaemonSocketEvent.TeamClusterDaemonMessage, {
-            type: 'command',
-            requestId: 'r3',
-            command: 'runtime.boom',
-            responseType: 'json'
-        });
+        const { answer } = await bound(bridge).ask({ command: 'runtime.boom', responseType: 'json' });
 
-        assert.equal(socket.lastResponse().ok, false);
-        assert.equal(socket.lastResponse().status, 500);
+        assert.equal(answer.ok, false);
+        assert.equal(answer.status, 500);
+        assert.equal(answer.error, 'Server::Internal');
         assert.equal(errors.length, 1);
     });
 
-    it('forwards non-command messages to onMessage subscribers', async () => {
+    it('forwards inbound messages to onMessage subscribers', () => {
         const bridge = new ReverseChannelBridge();
         const received: unknown[] = [];
         bridge.onMessage((message) => received.push(message));
-        const socket = new FakeSocket();
-        bind(bridge, socket);
+        const link = bound(bridge);
 
-        const sessionInput = { type: 'session-input', sessionId: 's1', chunkBase64: 'AA==', isBinary: false };
-        await socket.receive(DaemonSocketEvent.TeamClusterDaemonMessage, sessionInput);
+        const sessionInput: TeamClusterDaemonInboundMessage = { type: 'session-input', sessionId: 's1', chunk: Uint8Array.from([0]), isBinary: false };
+        link.listeners.forEach((listener) => listener(sessionInput));
 
         assert.deepEqual(received, [sessionInput]);
     });
@@ -121,17 +137,9 @@ describe('ReverseChannelBridge command dispatch', () => {
         const bridge = new ReverseChannelBridge();
         bridge.registerHandler('runtime.x', { handle: () => ({ data: {} }) });
         bridge.unregisterHandler('runtime.x');
-        const socket = new FakeSocket();
-        bind(bridge, socket);
 
-        await socket.receive(DaemonSocketEvent.TeamClusterDaemonMessage, {
-            type: 'command',
-            requestId: 'r4',
-            command: 'runtime.x',
-            responseType: 'json'
-        });
+        const { answer } = await bound(bridge).ask({ command: 'runtime.x', responseType: 'json' });
 
-        assert.equal(socket.lastResponse().ok, false);
-        assert.equal(socket.lastResponse().status, 404);
+        assert.equal(answer.status, 404);
     });
 });

@@ -1,38 +1,50 @@
-import type SocketIOEmitter from '@modules/socket/services/SocketIOEmitter';
-import { socketIOEmitter } from '@modules/socket/services/SocketIOEmitter';
+import { browserRealtime } from '@shared/realtime/browser-channel';
 import type { ExecutionLogSegment } from '@volt/contracts/modules/cluster/daemon-events';
 
 interface PluginDebugSessionRegistryEntry {
-    socketId: string;
+    // The tab that started the session, on this instance: the daemon running it reports here.
+    connectionId: string;
     teamClusterId: string;
 }
 
-class PluginDebugSessionRegistryService {
-    private readonly sessions = new Map<string, PluginDebugSessionRegistryEntry>();
+interface TrackedSession extends PluginDebugSessionRegistryEntry {
+    // The time its nodes ran, summed as they complete: stepping waits on the user, so the session's
+    // wall time says nothing about the plugin.
+    runMs: number;
+}
 
-    constructor(
-        private readonly emitter: SocketIOEmitter
-    ) {}
+class PluginDebugSessionRegistryService {
+    private readonly sessions = new Map<string, TrackedSession>();
 
     registerSession(sessionId: string, entry: PluginDebugSessionRegistryEntry): void {
-        this.sessions.set(sessionId, entry);
+        this.sessions.set(sessionId, {
+            ...entry,
+            runMs: 0
+        });
     }
 
-    getSession(sessionId: string): PluginDebugSessionRegistryEntry | undefined {
+    recordNodeRun(sessionId: string, durationMs: number): void {
+        const session = this.sessions.get(sessionId);
+        if (session) {
+            session.runMs += durationMs;
+        }
+    }
+
+    getSession(sessionId: string): TrackedSession | undefined {
         return this.sessions.get(sessionId);
     }
 
-    unregisterSession(sessionId: string): PluginDebugSessionRegistryEntry | undefined {
+    unregisterSession(sessionId: string): TrackedSession | undefined {
         const entry = this.sessions.get(sessionId);
         this.sessions.delete(sessionId);
         return entry;
     }
 
-    unregisterSessionsForSocket(socketId: string): Array<[string, PluginDebugSessionRegistryEntry]> {
+    unregisterSessionsOf(connectionId: string): Array<[string, PluginDebugSessionRegistryEntry]> {
         const removed: Array<[string, PluginDebugSessionRegistryEntry]> = [];
 
         for (const [sessionId, entry] of this.sessions.entries()) {
-            if (entry.socketId !== socketId) {
+            if (entry.connectionId !== connectionId) {
                 continue;
             }
 
@@ -58,14 +70,12 @@ class PluginDebugSessionRegistryService {
             return false;
         }
 
-        this.emitter.emitToSocket(entry.socketId, 'debug:node:log-chunk', {
+        return browserRealtime.send(entry.connectionId, 'debug:node:log-chunk', {
             sessionId,
             nodeId,
             segments
         });
-
-        return true;
     }
 }
 
-export default new PluginDebugSessionRegistryService(socketIOEmitter);
+export default new PluginDebugSessionRegistryService();

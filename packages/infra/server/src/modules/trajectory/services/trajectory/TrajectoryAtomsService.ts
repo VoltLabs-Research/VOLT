@@ -1,16 +1,16 @@
-import { ErrorCodes } from '@core/constants/error-codes';
 import AnalysisEntity from '@modules/analysis/models/Analysis';
 import teamClusterSelectionService from '@modules/cluster/services/team-cluster/TeamClusterSelectionService';
 import Trajectory from '@modules/trajectory/models/Trajectory';
 import { concatAtomsColumnarOutputs, toAtomsColumnarOutput } from '@modules/trajectory/services/trajectory/atoms-columnar';
 import { readAtomsPage } from '@modules/trajectory/services/trajectory/TrajectoryReader';
 import { normalizeAnalysisId } from '@modules/trajectory/services/trajectory/TrajectoryAnalysis';
-import ApplicationError from '@shared/errors/ApplicationError';
 
 import type {
     GetAtomsColumnarInput,
     GetAtomsColumnarOutput
 } from '@modules/trajectory/services/TrajectoryServiceTypes';
+import { AnalysisErrors } from '@volt/contracts/modules/analysis/errors';
+import { TrajectoryErrors } from '@volt/contracts/modules/trajectory/errors';
 
 const MAX_ATOMS_PER_PAGE = 5_000_000;
 
@@ -24,13 +24,10 @@ const resolveComputeClusterId = async (
     if (analysisId) {
         const analysis = await AnalysisEntity.findOneBy({ id: analysisId });
         if (!analysis) {
-            throw ApplicationError.notFound(ErrorCodes.ANALYSIS_NOT_FOUND, 'Analysis not found');
+            throw AnalysisErrors.NotFound();
         }
         if (analysis.trajectory !== trajectoryId) {
-            throw ApplicationError.badRequest(
-                ErrorCodes.TRAJECTORY_ANALYSIS_MISMATCH,
-                'Analysis does not belong to the requested trajectory'
-            );
+            throw TrajectoryErrors.AnalysisMismatch();
         }
         if (analysis.computeClusterId) {
             return analysis.computeClusterId;
@@ -52,7 +49,7 @@ export const getTrajectoryAtoms = async (input: GetAtomsColumnarInput): Promise<
 
     const trajectory = await Trajectory.findOneBy({ id: trajectoryId });
     if (!trajectory) {
-        throw ApplicationError.notFound(ErrorCodes.TRAJECTORY_NOT_FOUND, 'Trajectory not found');
+        throw TrajectoryErrors.NotFound();
     }
 
     const computeClusterId = await resolveComputeClusterId(trajectory, trajectoryId, analysisId);

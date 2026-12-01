@@ -1,7 +1,5 @@
-import { after, before, describe, test } from 'node:test';
-import assert from 'node:assert/strict';
+import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import { connectDaemonDataSource, disconnectDaemonDataSource, getDaemonDataSource } from '@shared/persistence/DataSource';
@@ -16,7 +14,21 @@ import { getEventDispatcher } from '@shared/events/EventDispatcher';
 import { getFilesystemObjectStore } from '@shared/storage/FilesystemObjectStore';
 import { PIPELINE_QUEUE_NAME, TRAJECTORY_GLB_QUEUE_NAME, TRAJECTORY_RASTER_QUEUE_NAME } from '@core/constants/queue-names';
 
-let objectStoreRoot = '';
+const objectStoreRoot = vi.hoisted(() => {
+    // Hoisted above the imports, which may read the config, so the built-ins are fetched here.
+    const { mkdtempSync } = process.getBuiltinModule('node:fs');
+    const { tmpdir } = process.getBuiltinModule('node:os');
+    const { join } = process.getBuiltinModule('node:path');
+    const root = mkdtempSync(join(tmpdir(), 'volt-job-cancellation-'));
+    Object.assign(process.env, {
+        DATABASE_URL: 'sqlite::memory:',
+        OBJECT_STORE_ROOT: root,
+        TEAM_CLUSTER_ID: 'cluster-under-test',
+        TEAM_CLUSTER_DAEMON_PASSWORD: 'unused',
+        VOLT_CLOUD_URL: 'http://127.0.0.1:1'
+    });
+    return root;
+});
 
 const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -38,40 +50,39 @@ const countJobsOf = async (trajectoryId: string): Promise<number> => {
 
 const publishedJobIds = async (operation: () => Promise<void>): Promise<string[]> => {
     const dispatcher = getEventDispatcher();
-    const publish = dispatcher.publish.bind(dispatcher);
     const published: string[] = [];
-    dispatcher.publish = async (event) => {
+    const publish = vi.spyOn(dispatcher, 'publish').mockImplementation(async (event) => {
         published.push(String((event as unknown as { payload?: { jobId?: string } }).payload?.jobId));
-    };
+    });
     try {
         await operation();
     } finally {
-        dispatcher.publish = publish;
+        publish.mockRestore();
     }
     return published;
 };
 
-before(async () => {
-    objectStoreRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'volt-job-cancellation-'));
-    process.env.DATABASE_URL = 'sqlite::memory:';
-    process.env.OBJECT_STORE_ROOT = objectStoreRoot;
-    process.env.TEAM_CLUSTER_ID ??= 'cluster-test';
-    process.env.TEAM_CLUSTER_DAEMON_PASSWORD ??= 'test';
-    process.env.VOLT_CLOUD_URL ??= 'http://localhost';
+const job = (jobId: string, trajectoryId: string) => ({
+    jobId,
+    trajectoryId
+});
 
+beforeAll(async () => {
     await connectDaemonDataSource(getDaemonEntities());
 });
 
-after(async () => {
+afterAll(async () => {
+    await getQueueService().close();
     await disconnectDaemonDataSource();
     fs.rmSync(objectStoreRoot, {
- recursive: true, force: true 
-});
+        recursive: true,
+        force: true
+    });
 });
 
 describe('trajectory runtime cleanup', () => {
-    // The worker checks only its job's signal and the object store refuses the write by key,
-    // as in the browser runtime, whose AsyncLocalStorage keeps no context across awaits.
+    // The worker checks only its job's signal and the object store refuses the write by key, so the
+    // purge holds where the job's async context does not reach.
     test('cancels the running job, removes the queued ones and refuses new jobs and writes', async () => {
         const queue = getQueueService();
         const started: string[] = [];
@@ -79,11 +90,11 @@ describe('trajectory runtime cleanup', () => {
 
         const worker = queue.createWorker<{ jobId: string; trajectoryId: string }>(
             TRAJECTORY_RASTER_QUEUE_NAME,
-            async (payload, job) => {
+            async (payload, handle) => {
                 started.push(payload.jobId);
                 if (payload.trajectoryId !== 'trajectory-deleted') return;
 
-                while (!job.signal.aborted) {
+                while (!handle.signal.aborted) {
                     await wait(10);
                 }
                 try {
@@ -96,65 +107,46 @@ describe('trajectory runtime cleanup', () => {
                 } catch (error) {
                     refusedWrite = error;
                 }
-                throwIfAborted(job.signal);
+                throwIfAborted(handle.signal);
             },
             { concurrency: 1 }
         );
 
         try {
-            await queue.enqueue(TRAJECTORY_RASTER_QUEUE_NAME, {
- jobId: 'raster-1', trajectoryId: 'trajectory-deleted' 
-});
-            await queue.enqueue(TRAJECTORY_RASTER_QUEUE_NAME, {
- jobId: 'raster-2', trajectoryId: 'trajectory-deleted' 
-});
-            await queue.enqueue(TRAJECTORY_GLB_QUEUE_NAME, {
- jobId: 'glb-1', trajectoryId: 'trajectory-deleted' 
-});
-            await queue.enqueue(TRAJECTORY_GLB_QUEUE_NAME, {
- jobId: 'glb-2', trajectoryId: 'trajectory-kept' 
-});
+            await queue.enqueue(TRAJECTORY_RASTER_QUEUE_NAME, job('raster-1', 'trajectory-deleted'));
+            await queue.enqueue(TRAJECTORY_RASTER_QUEUE_NAME, job('raster-2', 'trajectory-deleted'));
+            await queue.enqueue(TRAJECTORY_GLB_QUEUE_NAME, job('glb-1', 'trajectory-deleted'));
+            await queue.enqueue(TRAJECTORY_GLB_QUEUE_NAME, job('glb-2', 'trajectory-kept'));
             await waitFor(() => started.includes('raster-1'));
 
             const result = await getRuntimeStateCleanupControl().cleanupTrajectoryRuntimeState({
                 trajectoryId: 'trajectory-deleted'
             });
 
-            assert.equal(result.cancelledJobs, 1);
-            assert.equal(result.unsettledJobs, 0);
-            assert.equal(result.removedJobs, 3);
-            assert.equal(await countJobsOf('trajectory-deleted'), 0);
-            assert.equal(await countJobsOf('trajectory-kept'), 1);
-            assert.ok(refusedWrite, 'the cancelled job could still write');
-            assert.equal(
-                fs.existsSync(path.join(objectStoreRoot, 'rasterizer', 'trajectory-trajectory-deleted', 'previews', 'late.png')),
-                false
-            );
+            expect(result.cancelledJobs).toBe(1);
+            expect(result.unsettledJobs).toBe(0);
+            expect(result.removedJobs).toBe(3);
+            expect(await countJobsOf('trajectory-deleted')).toBe(0);
+            expect(await countJobsOf('trajectory-kept')).toBe(1);
+            expect(refusedWrite, 'the cancelled job could still write').toBeTruthy();
+            expect(fs.existsSync(path.join(objectStoreRoot, 'rasterizer', 'trajectory-trajectory-deleted', 'previews', 'late.png'))).toBe(false);
 
-            assert.equal(
-                await queue.enqueue(TRAJECTORY_RASTER_QUEUE_NAME, {
- jobId: 'raster-3', trajectoryId: 'trajectory-deleted' 
-}),
-                false
-            );
+            expect(await queue.enqueue(TRAJECTORY_RASTER_QUEUE_NAME, job('raster-3', 'trajectory-deleted'))).toBe(false);
             await queue.enqueueBulk(TRAJECTORY_RASTER_QUEUE_NAME, [
-                {
- jobId: 'raster-4', trajectoryId: 'trajectory-deleted' 
-},
-                {
- jobId: 'raster-5', trajectoryId: 'trajectory-kept' 
-}
+                job('raster-4', 'trajectory-deleted'),
+                job('raster-5', 'trajectory-kept')
             ]);
-            assert.equal(await countJobsOf('trajectory-deleted'), 0);
+            expect(await countJobsOf('trajectory-deleted')).toBe(0);
 
             await waitFor(() => started.includes('raster-5'));
-            assert.deepEqual(started, ['raster-1', 'raster-5']);
+            expect(started).toEqual(['raster-1', 'raster-5']);
 
-            await assert.rejects(getFilesystemObjectStore().putObject({
+            // A write outside any job must not land in the deleted trajectory either.
+            await expect(getFilesystemObjectStore().putObject({
                 bucket: 'plugins',
                 objectKey: 'plugins/trajectory-trajectory-deleted/analysis-1/output.json',
                 body: Buffer.from('{}')
-            }), 'a write outside any job landed in the deleted trajectory');
+            })).rejects.toThrow();
         } finally {
             await worker.close();
         }
@@ -168,14 +160,18 @@ describe('job reports', () => {
 
         const published = await publishedJobIds(async () => {
             await reporter.reportRasterStarted({
- jobId: 'raster-purged', teamId: 'team', trajectoryId: 'trajectory-purged' 
-});
+                jobId: 'raster-purged',
+                teamId: 'team',
+                trajectoryId: 'trajectory-purged'
+            });
             await reporter.reportRasterStarted({
- jobId: 'raster-live', teamId: 'team', trajectoryId: 'trajectory-live' 
-});
+                jobId: 'raster-live',
+                teamId: 'team',
+                trajectoryId: 'trajectory-live'
+            });
         });
 
-        assert.deepEqual(published, ['raster-live']);
+        expect(published).toEqual(['raster-live']);
     });
 
     test('drops the reports of a job cancelled by id, through its async context', async () => {
@@ -183,19 +179,23 @@ describe('job reports', () => {
         const reporter = getDaemonJobReporter();
 
         const published = await publishedJobIds(async () => {
-            await assert.rejects(registry.run({
- queue: 'queue', jobKey: 'job-cancelled', trajectoryId: 'trajectory-k' 
-}, async () => {
+            await expect(registry.run({
+                queue: 'queue',
+                jobKey: 'job-cancelled',
+                trajectoryId: 'trajectory-k'
+            }, async () => {
                 registry.cancelJob('job-cancelled');
                 await wait(1);
                 await reporter.reportRasterStarted({
- jobId: 'job-cancelled', teamId: 'team', trajectoryId: 'trajectory-k' 
-});
+                    jobId: 'job-cancelled',
+                    teamId: 'team',
+                    trajectoryId: 'trajectory-k'
+                });
                 throwIfJobCancelled();
-            }));
+            })).rejects.toThrow();
         });
 
-        assert.deepEqual(published, []);
+        expect(published).toEqual([]);
     });
 });
 
@@ -204,9 +204,11 @@ describe('jobs.remove-running', () => {
         const registry = getJobCancellationRegistry();
         let refused: unknown = null;
 
-        await assert.rejects(registry.run({
- queue: 'queue', jobKey: 'pipeline-c-t-1-run', trajectoryId: 'trajectory-s' 
-}, async () => {
+        await expect(registry.run({
+            queue: 'queue',
+            jobKey: 'pipeline-c-t-1-run',
+            trajectoryId: 'trajectory-s'
+        }, async () => {
             await wait(1);
             registry.cancelJob('pipeline-c-t-1-run');
             try {
@@ -215,9 +217,9 @@ describe('jobs.remove-running', () => {
                 refused = error;
                 throw error;
             }
-        }));
+        })).rejects.toThrow();
 
-        assert.ok(refused);
+        expect(refused).toBeTruthy();
     });
 
     test('cancels a pipeline job only once its last analysis stage is removed', async () => {
@@ -227,27 +229,31 @@ describe('jobs.remove-running', () => {
             trajectoryId: 'trajectory-p',
             stages: [
                 {
- kind: 'plugin', analysisId: 'analysis-1' 
-},
+                    kind: 'plugin',
+                    analysisId: 'analysis-1'
+                },
                 { kind: 'slice' },
                 {
- kind: 'plugin', analysisId: 'analysis-2' 
-},
+                    kind: 'plugin',
+                    analysisId: 'analysis-2'
+                },
                 {
- kind: 'plugin', analysisId: 'analysis-cached', cacheHit: true 
-}
+                    kind: 'plugin',
+                    analysisId: 'analysis-cached',
+                    cacheHit: true
+                }
             ]
         });
 
         const first = await getJobControl().removeRunningJobs({ jobIds: [`${pipelineJobId}:analysis-1`] });
-        assert.deepEqual(first.affectedJobIds, [`${pipelineJobId}:analysis-1`]);
-        assert.ok(await getQueueJobStore().findLiveJob(PIPELINE_QUEUE_NAME, pipelineJobId), 'analysis-2 still needs it');
+        expect(first.affectedJobIds).toEqual([`${pipelineJobId}:analysis-1`]);
+        expect(await getQueueJobStore().findLiveJob(PIPELINE_QUEUE_NAME, pipelineJobId), 'analysis-2 still needs it').toBeTruthy();
 
         const cached = await getJobControl().removeRunningJobs({ jobIds: [`${pipelineJobId}:analysis-cached`] });
-        assert.equal(cached.affectedJobs, 0, 'a cache-hit stage is no job of its own');
+        expect(cached.affectedJobs, 'a cache-hit stage is no job of its own').toBe(0);
 
         const second = await getJobControl().removeRunningJobs({ jobIds: [`${pipelineJobId}:analysis-2`] });
-        assert.deepEqual(second.affectedJobIds, [`${pipelineJobId}:analysis-2`]);
-        assert.equal(await getQueueJobStore().findLiveJob(PIPELINE_QUEUE_NAME, pipelineJobId), null);
+        expect(second.affectedJobIds).toEqual([`${pipelineJobId}:analysis-2`]);
+        expect(await getQueueJobStore().findLiveJob(PIPELINE_QUEUE_NAME, pipelineJobId)).toBeNull();
     });
 });

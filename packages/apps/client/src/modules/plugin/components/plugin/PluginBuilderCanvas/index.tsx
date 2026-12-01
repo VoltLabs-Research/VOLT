@@ -11,8 +11,8 @@ import { usePluginBuilderStore } from '@/modules/plugin/store/plugin/use-plugin-
 import useTip from '@/shared/tips/use-tip';
 import { useColorScheme } from '@/shared/ui/hooks/use-color-scheme';
 import type { SaveStatus } from '@/modules/plugin/hooks/plugin/use-workflow-save-status';
-import { Background, MiniMap, ReactFlow } from '@xyflow/react';
-import { useCallback, useState } from 'react';
+import { Background, MiniMap, ReactFlow, useNodesInitialized, useReactFlow } from '@xyflow/react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import type { ReactFlowInstance } from '@xyflow/react';
 
@@ -74,6 +74,21 @@ const PluginBuilderCanvas = ({ saveStatus, onSave }: PluginBuilderCanvasProps) =
 
     const { onDragOver, onDrop, isValidConnection } = useCanvasHandlers({ reactFlowInstance });
 
+    // A saved workflow opens fitted to all its nodes. React Flow's own fitView prop fits as soon as the
+    // first nodes report a size, which for a large workflow is only the first one, so it opened at
+    // full zoom on the metadata node. A builder that opens empty keeps the default zoom: fitting the
+    // first node someone drops would zoom in on it.
+    const { fitView } = useReactFlow();
+    const nodesInitialized = useNodesInitialized();
+    const pendingFitRef = useRef(nodes.length > 0);
+    useEffect(() => {
+        if (!nodesInitialized || !pendingFitRef.current) {
+            return;
+        }
+        pendingFitRef.current = false;
+        void fitView({ padding: 0.2 });
+    }, [nodesInitialized, fitView]);
+
     const handleInit = useCallback((instance: ReactFlowInstance) => {
         setReactFlowInstance(instance);
         setCurrentZoom(instance.getZoom());
@@ -106,7 +121,6 @@ const PluginBuilderCanvas = ({ saveStatus, onSave }: PluginBuilderCanvasProps) =
                 onDragOver={onDragOver}
                 onDrop={onDrop}
                 isValidConnection={isValidConnection}
-                fitView
                 snapToGrid
                 snapGrid={[16, 16]}
             >

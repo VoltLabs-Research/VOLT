@@ -10,7 +10,7 @@ import ClusterStatusBadge from '@/modules/cluster/components/shared/ClusterStatu
 import DeleteClusterModal from '@/modules/cluster/components/DeleteClusterModal';
 import useClusterPageState from '@/modules/cluster/hooks/use-cluster-page-state';
 import useClustersListingPage from './use-clusters-listing-page';
-import { useRegenerateTeamClusterEnrollmentTokenMutation, TEAM_CLUSTER_QUERY_KEYS, teamClusterListQueryKeys } from '@/modules/cluster/hooks/team-cluster/queries';
+import { clusterCopy } from '@/modules/cluster/i18n/errors';
 import { formatClusterTimestamp } from '@/modules/cluster/utils/format-cluster-timestamp';
 import { getTeamClusterStatusLabel, getTeamClusterStatusVariant } from '@/modules/cluster/utils/team-cluster-status';
 import {
@@ -21,13 +21,13 @@ import {
 } from '@/modules/cluster/utils/team-cluster-role';
 import { TeamClusterStatus } from '@volt/contracts/modules/cluster/domain';
 import { isTeamClusterWaiting } from '@/modules/cluster/utils/is-team-cluster-waiting';
-import { SOCKET_TEAM_CLUSTER_EVENTS } from '@/modules/socket/events/cluster';
 import DocumentListing from '@/shared/ui/components/DocumentListing';
 import { ArrowRightLeft, Monitor, Settings2, TerminalSquare, Trash2 } from 'lucide-react';
-import { useMemo } from 'react';
+import { reportError } from '@/shared/errors/core/report-error';
+import { teamClusterRoutes } from '@volt/contracts/modules/cluster/routes';
+import { useMutation } from '@pollium/readable-react/query/useMutation';
 import type { ReactNode } from 'react';
 import type { TeamCluster } from '@volt/contracts/modules/cluster/domain';
-import type { SocketInvalidationConfig } from '@/shared/ui/components/DocumentListing';
 import type { ColumnConfig } from '@/shared/ui/components/DocumentListingTable';
 import type { MenuOption } from '@/shared/contracts/menu';
 import type { ServerRow } from '@/modules/cluster/utils/transform-cluster-row';
@@ -150,7 +150,7 @@ const ClustersListing = () => {
     const state = useClusterPageState();
     const vm = useClustersListingPage();
     const installCommand = useModalPayload<ClusterInstallCommand>(CLUSTER_INSTALL_COMMAND_MODAL_ID);
-    const regenerateTokenMutation = useRegenerateTeamClusterEnrollmentTokenMutation();
+    const regenerateToken = useMutation(teamClusterRoutes.regenerateEnrollmentToken);
 
     const handleDeleteCluster = (cluster: TeamCluster) => {
         openModal(DELETE_CLUSTER_MODAL_ID, cluster);
@@ -171,31 +171,17 @@ const ClustersListing = () => {
     const handleShowInstallCommand = (cluster: TeamCluster) => {
         if (!vm.selectedTeamId) return;
 
-        regenerateTokenMutation.mutate({
-            teamId: vm.selectedTeamId,
-            teamClusterId: cluster._id
-        }, {
-            onSuccess: (data) => {
+        regenerateToken.run({ path: { teamId: vm.selectedTeamId, teamClusterId: cluster._id } })
+            .then((data) => {
                 openModal<ClusterInstallCommand>(CLUSTER_INSTALL_COMMAND_MODAL_ID, {
                     clusterId: cluster._id,
                     enrollmentToken: data.enrollmentToken
                 });
-            }
-        });
+            })
+            .catch((error: unknown) => {
+                reportError(error, { fallbackTitle: 'Could not make a new install command', copy: clusterCopy });
+            });
     };
-
-    const socketInvalidation = useMemo<SocketInvalidationConfig[] | undefined>(() => {
-        if (!vm.selectedTeamId) {
-            return undefined;
-        }
-
-        return [
-            {
-                event: SOCKET_TEAM_CLUSTER_EVENTS.LIFECYCLE_UPDATED,
-                queryKeys: teamClusterListQueryKeys(vm.selectedTeamId)
-            }
-        ];
-    }, [vm.selectedTeamId]);
 
     const getMenuOptions = (row: ServerRow): MenuOption[] => [
         {
@@ -259,15 +245,14 @@ const ClustersListing = () => {
             />
             <DocumentListing<ServerRow>
                 title='Clusters'
-                queryKey={TEAM_CLUSTER_QUERY_KEYS.listingByTeam(vm.selectedTeamId ?? '')}
+                name='clusters'
+                rows={vm.rows}
                 columns={CLUSTER_COLUMNS}
-                fetchData={vm.fetchClusters}
                 getMenuOptions={getMenuOptions}
                 onItemClick={(row) => {
                     navigate(`/dashboard/clusters/${row.id}`);
                     return true;
                 }}
-                defaultLimit={20}
                 emptyMessage='Create a team cluster to provision your first compute environment and unlock live metrics on this dashboard.'
                 emptyButtonText='Add New Cluster'
                 onEmptyButtonClick={() => navigate('/onboarding/cluster/setup')}
@@ -276,8 +261,6 @@ const ClustersListing = () => {
                     onCreate: () => navigate('/onboarding/cluster/setup')
                 }}
                 hideTabs
-                enabled={Boolean(vm.selectedTeamId)}
-                socketInvalidation={socketInvalidation}
             />
         </>
     );

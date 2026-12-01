@@ -37,7 +37,7 @@ export const toPluginSelectOption = (plugin: Plugin): SelectOption => ({
 });
 
 const usePluginSelectors = () => {
-    const { data: plugins = [] } = usePluginCatalogQuery();
+    const plugins = usePluginCatalogQuery().items;
 
     const pluginsById = useMemo(() => buildPluginsById(plugins), [plugins]);
 

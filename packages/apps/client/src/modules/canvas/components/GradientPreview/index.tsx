@@ -24,20 +24,20 @@ const formatLegendValue = (value: number): string => {
 
 interface GradientPreviewProps {
     gradient: string;
-    startValue: number;
-    endValue: number;
+    // The values at the bar's ends; without them the bar shows the gradient alone.
+    range?: { start: number; end: number };
 }
 
-const GradientPreview = ({ gradient, startValue, endValue }: GradientPreviewProps) => {
+const GradientPreview = ({ gradient, range }: GradientPreviewProps) => {
     const [tooltipValue, setTooltipValue] = useState<string | null>(null);
     const [tooltipX, setTooltipX] = useState(0);
     const barRef = useRef<HTMLDivElement>(null);
     const calculateValue = (e: React.MouseEvent<HTMLDivElement>) => {
-        if (!barRef.current) return null;
+        if (!barRef.current || !range) return null;
         const rect = barRef.current.getBoundingClientRect();
         const x = e.clientX - rect.left;
         const ratio = Math.max(0, Math.min(1, x / rect.width));
-        const value = startValue + ratio * (endValue - startValue);
+        const value = range.start + ratio * (range.end - range.start);
         return {
             value: formatLegendValue(value),
             x
@@ -68,17 +68,19 @@ const GradientPreview = ({ gradient, startValue, endValue }: GradientPreviewProp
 
     return (
         <div className='mt-1 w-full'>
-            <div className='relative h-3.5 cursor-pointer rounded-md' ref={barRef} style={{ background: gradientStyle }} onMouseMove={handleMouseMove} onMouseLeave={handleMouseLeave} onClick={handleClick}>
+            <div className={range ? 'relative h-3.5 cursor-pointer rounded-md' : 'relative h-3.5 rounded-md'} ref={barRef} style={{ background: gradientStyle }} onMouseMove={handleMouseMove} onMouseLeave={handleMouseLeave} onClick={handleClick}>
                 {tooltipValue !== null && (
                     <div className='absolute -top-[22px] -translate-x-1/2 rounded-md bg-surface-tertiary px-1.5 py-0.5 text-xs' style={{ left: tooltipX }}>
                         {tooltipValue}
                     </div>
                 )}
             </div>
-            <div className='flex flex-row items-center justify-between text-xs text-muted'>
-                <span>{formatLegendValue(startValue)}</span>
-                <span>{formatLegendValue(endValue)}</span>
-            </div>
+            {range && (
+                <div className='flex flex-row items-center justify-between text-xs text-muted'>
+                    <span>{formatLegendValue(range.start)}</span>
+                    <span>{formatLegendValue(range.end)}</span>
+                </div>
+            )}
         </div>
     );
 };

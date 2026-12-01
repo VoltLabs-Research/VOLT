@@ -1,10 +1,8 @@
 import { getGlbExporter } from '@modules/trajectory/services/glb/GlbExporter';
-import { getTrajectoryParser } from '@modules/trajectory/services/parsing/TrajectoryParser';
+import { getTrajectoryParser, readColumnarAtomIds } from '@modules/trajectory/services/parsing/TrajectoryParser';
 import { getPluginPropertyStore } from '@modules/plugin/services/ParquetPluginPropertyStore';
 import { getFilterEvaluator } from '@modules/trajectory/services/FilterEvaluator';
 import { Command, commandGroupFactory } from '@shared/commands/command';
-import ApplicationError from '@shared/errors/ApplicationError';
-import { ErrorCodes } from '@core/constants/error-codes';
 import type { GlbExporter } from '@modules/trajectory/services/glb/GlbExporter';
 import type {
     AtomsPageInput,
@@ -21,6 +19,8 @@ import type {
 } from '@modules/trajectory/services/FilterEvaluator';
 import type { TrajectoryFrameLookupInput } from '@shared/contracts/types/trajectory-frame-store';
 import { DaemonCommand } from '@volt/contracts/modules/cluster/daemon-commands';
+import { isColumnarAtomsPage } from '@volt/contracts/modules/trajectory/daemon';
+import { DaemonTrajectoryErrors } from '@volt/contracts/modules/cluster/daemon-errors';
 
 interface AtomsCommandInput extends AtomsPageInput {
     analysisId?: string;
@@ -57,13 +57,12 @@ export class TrajectoryNativeCommands {
         }
 
         if (!payload.ownerClusterId) {
-            throw ApplicationError.badRequest(
-                ErrorCodes.TRAJECTORY_OWNER_CLUSTER_REQUIRED,
-                `ownerClusterId is required to load per-atom analysis data for trajectory ${payload.trajectoryId}`
-            );
+            throw DaemonTrajectoryErrors.OwnerClusterRequired();
         }
 
-        const atomIds = new Set<number>(nativeResult.atoms.map((atom) => atom.id));
+        const atomIds = new Set<number>(isColumnarAtomsPage(nativeResult)
+            ? readColumnarAtomIds(nativeResult)
+            : nativeResult.atoms.map((atom) => atom.id));
         const analysisResult = await this.pluginPropertyStore.getAnalysisAllPerAtomData({
             trajectoryId: payload.trajectoryId,
             analysisId: payload.analysisId,

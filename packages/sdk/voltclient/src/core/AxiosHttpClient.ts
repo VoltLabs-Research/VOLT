@@ -1,6 +1,6 @@
 import axios from 'axios';
 import ApiError from '../errors/ApiError';
-import extractServerCode from '../errors/extract-server-code';
+import extractServerCode, { extractFieldErrors } from '../errors/extract-server-code';
 import { getHttpFallbackCode, toParams } from './http-utils';
 import type { CredentialProvider } from '../auth/CredentialProvider';
 import type { HttpClient, HttpRequest } from './HttpClient';
@@ -45,7 +45,7 @@ export default class AxiosHttpClient implements HttpClient {
         if (axios.isCancel(error)) throw error;
 
         if (!axios.isAxiosError(error)) {
-            return new ApiError('Internal::Server::Error', undefined, error);
+            return new ApiError('Server::Internal', undefined, error);
         }
 
         if (error.code === 'ERR_CANCELED') throw error;
@@ -55,13 +55,13 @@ export default class AxiosHttpClient implements HttpClient {
         }
 
         if (!error.response) {
-            return new ApiError('Network::ConnectionError', undefined, error);
+            return new ApiError('Network::Unreachable', undefined, error);
         }
 
         const codeFromServer = extractServerCode(error.response.data);
         const fallbackCode = getHttpFallbackCode(error.response.status);
 
-        return new ApiError(codeFromServer ?? fallbackCode, error.response.status, error);
+        return new ApiError(codeFromServer ?? fallbackCode, error.response.status, error, { fields: extractFieldErrors(error.response.data) });
     }
 
     async request<T>(req: HttpRequest): Promise<T> {

@@ -1,59 +1,83 @@
-// Browsers have no async context propagation yet (TC39 AsyncContext), so the store is visible to
-// synchronous code inside run() and to nothing that resumes after an await. The backends keep only
-// request tracing there, which is then absent from logs; nothing depends on it for correctness.
+// Node's async_hooks over the worker's async context (./async-context): a store set by run() or
+// enterWith() is the store of everything scheduled under it, awaits, timers and events included.
+import { bindToContext, currentContext, enterContext, runInContext } from './async-context';
+import type { AsyncContext } from './async-context';
+
+type Callback<R> = (...args: unknown[]) => R;
+
+const withStore = (context: AsyncContext, storage: object, store: unknown): AsyncContext =>
+    new Map(context).set(storage, store);
+
+const withoutStore = (context: AsyncContext, storage: object): AsyncContext => {
+    if(!context.has(storage)){
+        return context;
+    }
+    const next = new Map(context);
+    next.delete(storage);
+    return next;
+};
+
 export class AsyncLocalStorage<T> {
-    private store: T | undefined;
+    // disable() leaves every context without a store until run() or enterWith() sets one again.
+    #enabled = true;
+
+    static bind<F extends (...args: never[]) => unknown>(callback: F): F {
+        return bindToContext(callback as unknown as Callback<unknown>) as unknown as F;
+    }
+
+    static snapshot(): <R>(callback: Callback<R>, ...args: unknown[]) => R {
+        const context = currentContext();
+        return (callback, ...args) => runInContext(context, () => callback(...args));
+    }
 
     getStore(): T | undefined {
-        return this.store;
+        return this.#enabled ? currentContext().get(this) as T | undefined : undefined;
     }
 
-    run<R>(store: T, callback: (...args: unknown[]) => R, ...args: unknown[]): R {
-        const previous = this.store;
-        this.store = store;
-        try{
-            return callback(...args);
-        }finally{
-            this.store = previous;
-        }
+    run<R>(store: T, callback: Callback<R>, ...args: unknown[]): R {
+        this.#enabled = true;
+        return runInContext(withStore(currentContext(), this, store), () => callback(...args));
     }
 
-    exit<R>(callback: (...args: unknown[]) => R, ...args: unknown[]): R {
-        const previous = this.store;
-        this.store = undefined;
-        try{
-            return callback(...args);
-        }finally{
-            this.store = previous;
-        }
+    exit<R>(callback: Callback<R>, ...args: unknown[]): R {
+        return runInContext(withoutStore(currentContext(), this), () => callback(...args));
     }
 
     enterWith(store: T): void {
-        this.store = store;
+        this.#enabled = true;
+        enterContext(withStore(currentContext(), this, store));
     }
 
     disable(): void {
-        this.store = undefined;
+        this.#enabled = false;
     }
 }
 
+// Runs callbacks in the context it was made in: what a library that queues work of its own (Fastify's
+// body parsing among them) hands back to the code that asked for it.
 export class AsyncResource {
-    constructor(readonly type: string){}
+    readonly #context = currentContext();
 
-    runInAsyncScope<R>(callback: (...args: unknown[]) => R, thisArg?: unknown, ...args: unknown[]): R {
-        return callback.apply(thisArg, args);
+    constructor(readonly type: string, _options?: unknown){}
+
+    runInAsyncScope<R>(callback: Callback<R>, thisArg?: unknown, ...args: unknown[]): R {
+        return runInContext(this.#context, () => callback.apply(thisArg, args));
     }
 
-    bind<F extends (...args: never[]) => unknown>(callback: F): F {
-        return callback;
+    bind<F extends (...args: never[]) => unknown>(callback: F, thisArg?: unknown): F & { asyncResource: AsyncResource } {
+        const resource = this;
+        const bound = function(this: unknown, ...args: unknown[]): unknown {
+            return resource.runInAsyncScope(callback as unknown as Callback<unknown>, thisArg === undefined ? this : thisArg, ...args);
+        };
+        return Object.assign(bound, { asyncResource: this }) as unknown as F & { asyncResource: AsyncResource };
     }
 
     emitDestroy(): this {
         return this;
     }
 
-    static bind<F extends (...args: never[]) => unknown>(callback: F): F {
-        return callback;
+    static bind<F extends (...args: never[]) => unknown>(callback: F, type?: string, thisArg?: unknown): F & { asyncResource: AsyncResource } {
+        return new AsyncResource(type ?? 'bound-anonymous-fn').bind(callback, thisArg);
     }
 }
 

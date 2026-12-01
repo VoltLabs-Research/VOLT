@@ -1,4 +1,4 @@
-import { findCachedAnalysisById } from '@/modules/analysis/services/cache';
+import useCanvasTrajectoryAnalyses from '../../hooks/use-canvas-trajectory-analyses';
 import { CanvasAnalysisStatusEnum, normalizeCanvasAnalysisStatus } from '../../utils/analysis-status';
 import useCanvasAnalysisStatus from '../../hooks/use-canvas-analysis-status';
 import useDownloadTrajectoryAnalyses from '@/modules/trajectory/hooks/trajectory/use-download-trajectory-analyses';
@@ -17,6 +17,7 @@ const useCanvasDownloads = ({ trajectory, analysisId }: CanvasDownloadsParams) =
         isDownloading: isDownloadingTrajectoryAnalyses
     } = useDownloadTrajectoryAnalyses();
     const { statusMap } = useCanvasAnalysisStatus({ trajectoryId: trajectory?._id });
+    const { analyses } = useCanvasTrajectoryAnalyses(trajectory?._id);
 
     const downloadAllTrajectoryAnalyses = useCallback(() => {
         if (!trajectory?._id) {
@@ -34,15 +35,11 @@ const useCanvasDownloads = ({ trajectory, analysisId }: CanvasDownloadsParams) =
             return false;
         }
 
-        const selectedAnalysis = findCachedAnalysisById({
-            analysisId,
-            trajectoryId: trajectory?._id,
-            fallbackAnalyses: trajectory?.analysis
-        });
+        const selectedAnalysis = analyses.find((analysis) => analysis._id === analysisId);
         const status = statusMap.get(analysisId)?.status ?? normalizeCanvasAnalysisStatus(selectedAnalysis?.status);
 
         return status === CanvasAnalysisStatusEnum.Completed;
-    }, [analysisId, statusMap, trajectory?._id, trajectory?.analysis]);
+    }, [analyses, analysisId, statusMap]);
 
     return {
         downloadAllTrajectoryAnalyses,

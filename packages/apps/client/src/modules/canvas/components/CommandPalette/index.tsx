@@ -120,6 +120,7 @@ const CommandPalette = () => {
     return (
         <Modal
             id={MODAL_ID}
+            ariaLabel='Commands'
             className='max-w-[560px] w-[min(560px,calc(100vw-2rem))]'
             width='560px'
             onClose={() => useCommandPaletteStore.getState().close()}

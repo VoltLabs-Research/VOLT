@@ -12,9 +12,8 @@ import { createTogetherAI } from '@ai-sdk/togetherai';
 import { createXai } from '@ai-sdk/xai';
 import { createOllama } from 'ollama-ai-provider-v2';
 import type { LanguageModel } from 'ai';
-import { ErrorCodes } from '@core/constants/error-codes';
-import { AIProvider, AI_PROVIDERS } from '@volt/contracts/modules/ai/domain';
-import ApplicationError from '@shared/errors/ApplicationError';
+import { AIProvider } from '@volt/contracts/modules/ai/domain';
+import { AIErrors } from '@volt/contracts/modules/ai/errors';
 
 interface SdkOptions{
     apiKey?: string;
@@ -49,10 +48,7 @@ const SDK_FACTORIES: Record<AIProvider, SdkFactory> = {
 export const buildLanguageModel = (provider: AIProvider, modelName: string, options: SdkOptions): LanguageModel => {
     const factory = SDK_FACTORIES[provider];
     if(!factory){
-        throw ApplicationError.badRequest(
-            ErrorCodes.AI_PROVIDER_UNAVAILABLE,
-            `Provider "${provider}" is not supported. Available: ${AI_PROVIDERS.join(', ')}`
-        );
+        throw AIErrors.ProviderUnavailable(provider);
     }
 
     return factory(options)(modelName);

@@ -20,14 +20,17 @@ const setPlayback: ClientToolHandler<SetPlaybackInput> = {
             applied.targetFps = input.targetFps;
         }
 
+        // Range ends snap to timesteps the trajectory has; report where they landed.
         if (input.rangeStart !== undefined) {
             store.setRangeStart(input.rangeStart);
-            applied.rangeStart = input.rangeStart;
+            const { rangeStart } = useEditorStore.getState();
+            if (rangeStart !== undefined) applied.rangeStart = rangeStart;
         }
 
         if (input.rangeEnd !== undefined) {
             store.setRangeEnd(input.rangeEnd);
-            applied.rangeEnd = input.rangeEnd;
+            const { rangeEnd } = useEditorStore.getState();
+            if (rangeEnd !== undefined) applied.rangeEnd = rangeEnd;
         }
 
         const parts = Object.entries(applied).map(([key, value]) => `${key}=${value}`);

@@ -1,14 +1,10 @@
-import { ErrorCodes } from '@core/constants/error-codes';
-import ApplicationError from '@shared/errors/ApplicationError';
+import { ObjectGatewayErrors } from '@volt/contracts/modules/cluster/daemon-errors';
 
 export interface ObjectByteRange {
     start: number;
     end: number;
     length: number;
 }
-
-const invalidRange = (message: string): ApplicationError =>
-    new ApplicationError(ErrorCodes.OBJECT_GATEWAY_INVALID_RANGE, message, 416);
 
 export const parseRangeHeader = (value: string | undefined, objectSize: number): ObjectByteRange | null => {
     if (!value) {
@@ -17,19 +13,19 @@ export const parseRangeHeader = (value: string | undefined, objectSize: number):
 
     const match = value.match(/^bytes=(\d*)-(\d*)$/i);
     if (!match) {
-        throw invalidRange('Range header must use the form bytes=start-end');
+        throw ObjectGatewayErrors.InvalidRange();
     }
 
     const [, rawStart, rawEnd] = match;
 
     if (!rawStart && !rawEnd) {
-        throw invalidRange('Range header must include a start or end offset');
+        throw ObjectGatewayErrors.InvalidRange();
     }
 
     if (!rawStart) {
         const suffixLength = Number(rawEnd);
         if (!Number.isInteger(suffixLength) || suffixLength <= 0) {
-            throw invalidRange('Range suffix length must be a positive integer');
+            throw ObjectGatewayErrors.InvalidRange();
         }
 
         const boundedLength = Math.min(suffixLength, objectSize);
@@ -44,11 +40,11 @@ export const parseRangeHeader = (value: string | undefined, objectSize: number):
     const requestedEnd = rawEnd ? Number(rawEnd) : objectSize - 1;
 
     if (!Number.isInteger(start) || start < 0 || !Number.isInteger(requestedEnd) || requestedEnd < start) {
-        throw invalidRange('Range header contains invalid byte offsets');
+        throw ObjectGatewayErrors.InvalidRange();
     }
 
     if (start >= objectSize) {
-        throw new ApplicationError(ErrorCodes.OBJECT_GATEWAY_RANGE_NOT_SATISFIABLE, 'Range start exceeds object size', 416);
+        throw ObjectGatewayErrors.RangeNotSatisfiable();
     }
 
     const end = Math.min(requestedEnd, objectSize - 1);

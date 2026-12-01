@@ -1,15 +1,10 @@
 
 import type { TeamClusterObjectGatewayPutRequest } from '@shared/contracts/types/TeamClusterObjectGateway';
 import {
+    TEAM_CLUSTER_OBJECT_GATEWAY_BASE_PATH,
     TEAM_CLUSTER_OBJECT_STORE_METADATA_HEADER_PREFIX,
     TEAM_CLUSTER_OBJECT_STORE_SKIP_METADATA_HEADER
 } from '@voltstack/daemon-cluster-client';
-
-
-const OBJECT_GATEWAY_BASE_PATH = '/internal/object-gateway/v1';
-
-export const OBJECT_GATEWAY_EXPOSURE_ID = 'daemon:object-gateway';
-export const OBJECT_GATEWAY_EXPOSURE_NAME = 'object-gateway';
 
 export interface TeamClusterObjectGatewayReadOptions {
     skipMetadata?: boolean;
@@ -21,7 +16,7 @@ const encodeObjectKeyPath = (objectKey: string): string => (
 );
 
 export const buildCollectionPath = (bucket: string): string => {
-    return `${OBJECT_GATEWAY_BASE_PATH}/buckets/${encodeURIComponent(bucket)}/objects`;
+    return `${TEAM_CLUSTER_OBJECT_GATEWAY_BASE_PATH}/buckets/${encodeURIComponent(bucket)}/objects`;
 };
 
 export const buildObjectPath = (bucket: string, objectKey: string): string => {

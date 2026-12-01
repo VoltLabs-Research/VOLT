@@ -1,8 +1,6 @@
 import { errorMessage } from '@shared/utilities/error-message';
-import { OrchestrationAction } from '@shared/contracts/types/http-runtime';
-import { ProgressStageType } from '@voltstack/daemon-cluster-client';
 import { logger } from '@shared/logger';
-import type { RuntimeEventBroker } from '@shared/events/RuntimeEventBroker';
+import { DaemonDockerErrors } from '@volt/contracts/modules/cluster/daemon-errors';
 import type Docker from 'dockerode';
 
 interface DockerImagePullProgressEvent {
@@ -58,7 +56,6 @@ const drainImagePullStream = (
 
 export const ensureDockerImage = async (
     docker: Docker,
-    eventBroker: RuntimeEventBroker,
     imageName: string
 ): Promise<void> => {
     const startedAt = Date.now();
@@ -73,22 +70,12 @@ export const ensureDockerImage = async (
     const pullStartedAt = Date.now();
     logger.info(`Provisioning Docker image from registry for imageName=${imageName}`);
 
-    eventBroker.emitProgress({
-        action: OrchestrationAction.ContainerCreate,
-        stage: ProgressStageType.Running,
-        timestamp: new Date().toISOString(),
-        payload: {
-            image: imageName,
-            step: 'pulling-image'
-        }
-    });
-
     try {
         const stream = await openImagePullStream(docker, imageName);
         await drainImagePullStream(docker, imageName, stream);
         logger.info(`Docker image pull completed for imageName=${imageName}, durationMs=${Date.now() - pullStartedAt}`);
     } catch (error) {
         logger.error(`Docker image pull failed for imageName=${imageName}, durationMs=${Date.now() - pullStartedAt}: ${errorMessage(error)}`);
-        throw error;
+        throw DaemonDockerErrors.ImagePullFailed();
     }
 };

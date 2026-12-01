@@ -1,3 +1,3 @@
-import type { DaemonJobEvent, DaemonStreamEvent } from '@volt/contracts/modules/cluster/daemon-events';
+import type { DaemonJobEvent, DaemonReportEvent } from '@volt/contracts/modules/cluster/daemon-events';
 
-export type TeamClusterDaemonServerEventMessage = DaemonJobEvent | DaemonStreamEvent;
+export type TeamClusterDaemonServerEventMessage = DaemonJobEvent | DaemonReportEvent;

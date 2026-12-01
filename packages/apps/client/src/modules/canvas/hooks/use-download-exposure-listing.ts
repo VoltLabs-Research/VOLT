@@ -1,17 +1,24 @@
-import { DEFAULT_LISTING_EXPORT_FORMAT } from '@/modules/plugin/api/services/listing-service';
-import { useExportListingMutation } from '@/modules/plugin/hooks/listing/queries';
+import { pluginCopy } from '@/modules/plugin/i18n/errors';
 import { createCrudToastOptions } from '@/shared/ui/utils/toast-options';
-import useBlobDownload from '@/shared/ui/hooks/use-blob-download';
+import useDownload from '@/shared/ui/hooks/use-download';
+import { call } from '@pollium/readable-react/http/call';
+import { pluginRoutes } from '@volt/contracts/modules/plugin/routes';
+import type { ListingExportFormat, PluginListingExportQuery } from '@volt/contracts/modules/plugin/http';
 
-import type { ExportPluginListingInput } from '@/modules/plugin/api/services/listing-service';
+export const DEFAULT_LISTING_EXPORT_FORMAT: ListingExportFormat = 'json';
 
-type DownloadExposureListingParams = ExportPluginListingInput;
+export interface DownloadExposureListingParams extends PluginListingExportQuery {
+    pluginId: string;
+}
 
-const DOWNLOAD_LISTING_TOAST = createCrudToastOptions({
-    action: 'Downloading',
-    subject: 'listing',
-    success: 'Listing downloaded successfully'
-});
+const DOWNLOAD_LISTING_TOAST = {
+    ...createCrudToastOptions({
+        action: 'Downloading',
+        subject: 'listing',
+        success: 'Listing downloaded successfully'
+    }),
+    copy: pluginCopy
+};
 
 const buildFilename = ({ pluginId, exposureId, analysisId, format }: DownloadExposureListingParams): string => {
     const extension = format ?? DEFAULT_LISTING_EXPORT_FORMAT;
@@ -19,8 +26,17 @@ const buildFilename = ({ pluginId, exposureId, analysisId, format }: DownloadExp
     return `${pluginId}_${exposureId ?? 'all'}_${analysisId ?? 'all'}_listing.${extension}`;
 };
 
+const readListing = ({ pluginId, format, ...filters }: DownloadExposureListingParams): Promise<Blob> => (
+    call(pluginRoutes.exportPluginListingDocuments, {
+        path: { pluginId },
+        query: { ...filters, format: format ?? DEFAULT_LISTING_EXPORT_FORMAT },
+        as: 'blob',
+        timeoutMs: 0
+    })
+);
+
 const useDownloadExposureListing = () => {
-    return useBlobDownload(useExportListingMutation(), {
+    return useDownload(readListing, {
         toast: DOWNLOAD_LISTING_TOAST,
         filename: buildFilename
     });

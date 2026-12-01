@@ -16,7 +16,7 @@ class Analysis(BaseResource):
         from .listings import ListingCollection
 
         team_id = self._client.team_id
-        return ListingCollection(self._client, path=f'/plugins/{team_id}/listings/analyses/{self.id}')
+        return ListingCollection(self._client, path=f'/teams/{team_id}/plugins/listings/analyses/{self.id}')
 
     def df(self, columns: list[str] | None = None) -> pd.DataFrame:
         """Shortcut for ``analysis.listings.to_dataframe()`` — the analysis results table."""
@@ -25,7 +25,7 @@ class Analysis(BaseResource):
     def download_artifacts(self, dest: str = '.', unzip: bool = True) -> str:
         team_id = self._client.team_id
         zip_path = self._client.download_stream(
-            f'/plugins/{team_id}/exposures/analyses/{self.id}/export',
+            f'/teams/{team_id}/plugins/exposures/analyses/{self.id}/export',
             fallback_name=f'analysis-{self.id}-artifacts.zip',
             dest=dest,
         )

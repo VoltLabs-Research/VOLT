@@ -1,9 +1,9 @@
 import { useState, useEffect } from 'react';
-import useNodeEditorForm from '@/modules/plugin/components/plugin/NodeEditor/hooks/use-node-editor-form';
+import useNodeForm from '@/modules/plugin/components/plugin/NodeEditor/hooks/use-node-form';
 import { Exporter, WorkflowExportType as ExportType } from '@volt/contracts/modules/plugin/enums';
 import { EXPORTER_OPTIONS, EXPORT_TYPE_OPTIONS } from '@/modules/plugin/utils/plugin/node-registry';
 import FormSection from '@/shared/ui/components/FormSection';
-import FormFieldRHF from '@/shared/ui/components/FormFieldRHF';
+import FormField from '@/shared/ui/components/FormField';
 import CodeEditor from '@/shared/ui/components/CodeEditor';
 import type { EditorProps } from '@/modules/plugin/contracts/node-editors';
 
@@ -49,7 +49,7 @@ const CHART_TYPE_OPTIONS = [
 ];
 
 const ExportEditor = ({ node }: EditorProps) => {
-    const form = useNodeEditorForm<ExportEditorFormValues>(node, 'export', EXPORT_EDITOR_DEFAULT_VALUES);
+    const form = useNodeForm<ExportEditorFormValues>(node, 'export', EXPORT_EDITOR_DEFAULT_VALUES);
 
     const isChartExporter = form.watch('exporter') === Exporter.CHART;
     const options = form.watch('options') ?? {};
@@ -66,18 +66,15 @@ const ExportEditor = ({ node }: EditorProps) => {
     const optionsJson = JSON.stringify(options, null, 2);
     const [jsonValue, setJsonValue] = useState(optionsJson);
 
-    const createChartOptionChangeHandler = (key: string) =>
-        (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
-            form.setValue('options', {
-                ...form.getValues().options,
-                [key]: e.target.value
-            }, { shouldDirty: true });
-        };
+    const createChartOptionChangeHandler = (key: string) => (value: string) => {
+        form.setValues({ options: { ...form.values.options, [key]: value } });
+    };
 
+    // Half-typed JSON is kept in the editor and reaches the node only once it parses.
     const handleJsonChange = (value: string) => {
         setJsonValue(value);
         try {
-            form.setValue('options', JSON.parse(value), { shouldDirty: true });
+            form.setValues({ options: JSON.parse(value) });
         } catch {
         }
     };
@@ -89,20 +86,18 @@ const ExportEditor = ({ node }: EditorProps) => {
     return (
         <>
             <FormSection title='Export Configuration'>
-                <FormFieldRHF<ExportEditorFormValues>
+                <FormField
                     variant='inline'
                     label='Exporter'
                     fieldType='select'
-                    name='exporter'
-                    control={form.control}
+                    {...form.field('exporter')}
                     options={EXPORTER_SELECT_OPTIONS}
                 />
-                <FormFieldRHF<ExportEditorFormValues>
+                <FormField
                     variant='inline'
                     label='Export Type'
                     fieldType='select'
-                    name='type'
-                    control={form.control}
+                    {...form.field('type')}
                     options={EXPORT_TYPE_SELECT_OPTIONS}
                 />
             </FormSection>
@@ -110,7 +105,7 @@ const ExportEditor = ({ node }: EditorProps) => {
             {isChartExporter && (
                 <>
                     <FormSection title='Chart Data Mapping'>
-                        <FormFieldRHF
+                        <FormField
                             variant='inline'
                             label='X-Axis Key'
                             name='xAxisKey'
@@ -119,7 +114,7 @@ const ExportEditor = ({ node }: EditorProps) => {
                             onChange={createChartOptionChangeHandler('xAxisKey')}
                             placeholder='e.g., timestep'
                         />
-                        <FormFieldRHF
+                        <FormField
                             variant='inline'
                             label='Y-Axis Key'
                             name='yAxisKey'
@@ -128,7 +123,7 @@ const ExportEditor = ({ node }: EditorProps) => {
                             onChange={createChartOptionChangeHandler('yAxisKey')}
                             placeholder='e.g., strain'
                         />
-                        <FormFieldRHF
+                        <FormField
                             variant='inline'
                             label='Chart Type'
                             name='chartType'
@@ -139,7 +134,7 @@ const ExportEditor = ({ node }: EditorProps) => {
                         />
                     </FormSection>
                     <FormSection title='Chart Labels'>
-                        <FormFieldRHF
+                        <FormField
                             variant='inline'
                             label='Chart Title'
                             name='title'
@@ -148,7 +143,7 @@ const ExportEditor = ({ node }: EditorProps) => {
                             onChange={createChartOptionChangeHandler('title')}
                             placeholder='My Chart Title'
                         />
-                        <FormFieldRHF
+                        <FormField
                             variant='inline'
                             label='X-Axis Label'
                             name='xAxisLabel'
@@ -157,7 +152,7 @@ const ExportEditor = ({ node }: EditorProps) => {
                             onChange={createChartOptionChangeHandler('xAxisLabel')}
                             placeholder='X Axis'
                         />
-                        <FormFieldRHF
+                        <FormField
                             variant='inline'
                             label='Y-Axis Label'
                             name='yAxisLabel'

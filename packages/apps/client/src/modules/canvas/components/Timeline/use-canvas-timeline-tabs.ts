@@ -1,18 +1,23 @@
-import usePluginCatalog, { useEnsurePluginCatalogLoaded } from '@/modules/plugin/hooks/plugin/use-plugin-catalog';
+import { useEnsurePluginCatalogLoaded } from '@/modules/plugin/hooks/plugin/use-plugin-catalog';
 import usePluginSelectors from '@/modules/plugin/hooks/plugin/use-plugin-selectors';
-import { useAnalysesByTrajectoryQuery } from '@/modules/analysis/hooks/queries';
-import { findCachedAnalysisById } from '@/modules/analysis/services/cache';
+import useCanvasTrajectoryAnalyses from '@/modules/canvas/hooks/use-canvas-trajectory-analyses';
+import { useCanvasAccessMode } from '@/modules/canvas/api/access/use-canvas-access-store';
 import { resolveAnalysisPluginId } from '@/modules/analysis/utils/resolve-plugin-id';
 import { getListingRelevantExposures } from '@/modules/plugin/utils/listing/listing-exposures';
-import { sceneArtifactsQuery } from '@/modules/trajectory/hooks/scene-artifacts/queries';
+import { useSceneArtifacts } from '@/modules/trajectory/hooks/scene-artifacts/queries';
+import { useQuery } from '@pollium/readable-react/query/useQuery';
+import { pluginRoutes } from '@volt/contracts/modules/plugin/routes';
+import { trajectoryRoutes } from '@volt/contracts/modules/trajectory/routes';
 import useAnalysisAtomPropertiesAvailability from '@/modules/trajectory/hooks/trajectory/use-analysis-atom-properties-availability';
 import { useEditorStore } from '@/modules/canvas/store/editor';
 import { ErrorSurface } from '@/shared/contracts/errors';
 import { isAccessDeniedError, reportError } from '@/shared/errors/core/report-error';
 import { useEffect, useMemo } from 'react';
 
-import type { RenderableExposurePayload } from '@/modules/trajectory/api/services/scene-artifacts-service';
+import type { RenderableSceneExposure } from '@volt/contracts/modules/trajectory/domain';
 import type { Trajectory } from '@volt/contracts/modules/trajectory/domain';
+
+const PLUGIN_STALE_MS = 5 * 60 * 1000;
 
 interface FallbackListingExposure {
     exposureId: string;
@@ -25,38 +30,36 @@ interface UseCanvasTimelineTabsParams {
 }
 
 const useCanvasTimelineTabs = ({ trajectory, analysisId }: UseCanvasTimelineTabsParams) => {
-    const { ensurePluginById } = usePluginCatalog();
     const { pluginsById } = usePluginSelectors();
     const currentTimestep = useEditorStore((state) => state.currentTimestep);
+    const firstTimestep = useEditorStore((state) => state.trajectoryTimesteps[0]);
 
     const trajectoryId = trajectory?._id;
-    const fallbackTimestep = trajectory?.frames?.[0]?.timestep;
+    const fallbackTimestep = firstTimestep;
     const atomPropertiesTimestep = currentTimestep ?? fallbackTimestep;
-    const analysesQuery = useAnalysesByTrajectoryQuery(
-        {
-            trajectoryId: trajectoryId ?? '',
-            page: 1,
-            limit: 100
-        },
-        { enabled: !!trajectoryId && !!analysisId }
-    );
-    const analysesData = analysesQuery.data?.data;
-    const trajectoryAnalyses = trajectory?.analysis;
-    const analyses = useMemo(() => analysesData ?? trajectoryAnalyses ?? [], [analysesData, trajectoryAnalyses]);
+    const { analyses } = useCanvasTrajectoryAnalyses(trajectoryId, { enabled: Boolean(analysisId) });
 
     const selectedAnalysis = useMemo(() => {
-        if (!analysisId) {
-            return undefined;
-        }
-
-        return analyses.find((analysis) => analysis._id === analysisId) ?? findCachedAnalysisById({
-            analysisId,
-            trajectoryId,
-            fallbackAnalyses: analyses
-        });
-    }, [analyses, analysisId, trajectoryId]);
+        return analysisId ? analyses.find((analysis) => analysis._id === analysisId) : undefined;
+    }, [analyses, analysisId]);
     const pluginId = selectedAnalysis ? resolveAnalysisPluginId(selectedAnalysis) : undefined;
-    const plugin = pluginId ? pluginsById[pluginId] : undefined;
+
+    // A plugin outside the team's catalog, a public trajectory's say, is read by id.
+    const isPublic = useCanvasAccessMode() === 'public';
+    const catalogPlugin = pluginId ? pluginsById[pluginId] : undefined;
+    const readsPlugin = Boolean(pluginId) && !catalogPlugin;
+    const teamPluginQuery = useQuery(
+        pluginRoutes.get,
+        readsPlugin && !isPublic && { path: { pluginId } },
+        { staleMs: PLUGIN_STALE_MS }
+    );
+    const publicPluginQuery = useQuery(
+        trajectoryRoutes.canvasPlugin,
+        readsPlugin && isPublic && trajectoryId && { path: { trajectoryId, pluginId } },
+        { staleMs: PLUGIN_STALE_MS }
+    );
+    const pluginQuery = isPublic ? publicPluginQuery : teamPluginQuery;
+    const plugin = catalogPlugin ?? pluginQuery.data ?? undefined;
 
     const pluginListingExposures = useMemo(() => {
         return getListingRelevantExposures(plugin?.exposures);
@@ -64,17 +67,13 @@ const useCanvasTimelineTabs = ({ trajectory, analysisId }: UseCanvasTimelineTabs
 
     const shouldUseSceneExposureFallback = !pluginId || !plugin || pluginListingExposures.length === 0;
 
-    const sceneArtifactsQueryResult = sceneArtifactsQuery(
-        {
-            trajectoryId: trajectoryId ?? '',
-            analysisId: analysisId ?? '',
-            sourceType: 'plugin-exposure',
-            projection: 'renderable-exposures',
-            page: 1,
-            limit: 1000
-        },
-        { enabled: !!trajectoryId && !!analysisId && shouldUseSceneExposureFallback }
-    );
+    const sceneArtifactsQueryResult = useSceneArtifacts(Boolean(trajectoryId && analysisId && shouldUseSceneExposureFallback) && {
+        trajectoryId: trajectoryId ?? '',
+        analysisId,
+        sourceType: 'plugin-exposure',
+        projection: 'renderable-exposures',
+        limit: 1000
+    });
 
     useEffect(() => {
         if (!sceneArtifactsQueryResult.error) return;
@@ -87,22 +86,20 @@ const useCanvasTimelineTabs = ({ trajectory, analysisId }: UseCanvasTimelineTabs
     }, [sceneArtifactsQueryResult.error]);
 
     const sceneExposureFallback = useMemo(() => {
-        return (sceneArtifactsQueryResult.data?.data ?? []) as RenderableExposurePayload[];
-    }, [sceneArtifactsQueryResult.data?.data]);
+        return (sceneArtifactsQueryResult.data?.items ?? []) as RenderableSceneExposure[];
+    }, [sceneArtifactsQueryResult.data]);
 
     useEnsurePluginCatalogLoaded(Boolean(pluginId || sceneExposureFallback.length));
 
     useEffect(() => {
-        if (!pluginId || plugin) return;
-        ensurePluginById(pluginId).catch((error: unknown) => {
-            if (isAccessDeniedError(error)) {
-                reportError(error, {
-                    surface: ErrorSurface.Toast,
-                    fallbackTitle: 'You do not have permission to perform this action.'
-                });
-            }
-        });
-    }, [pluginId, plugin, ensurePluginById]);
+        if (!pluginQuery.error) return;
+        if (isAccessDeniedError(pluginQuery.error)) {
+            reportError(pluginQuery.error, {
+                surface: ErrorSurface.Toast,
+                fallbackTitle: 'You do not have permission to perform this action.'
+            });
+        }
+    }, [pluginQuery.error]);
 
     const fallbackListingExposures = useMemo(() => {
         const uniqueById = new Map<string, FallbackListingExposure>();

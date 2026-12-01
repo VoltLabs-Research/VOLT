@@ -66,8 +66,8 @@ const run = async (): Promise<void> => {
             env: {
                 NODE_ENV: 'production',
                 DEPLOYMENT_MODE: 'local',
-                SERVER_PORT: String(SERVER_PORT),
-                SERVER_HOST: '127.0.0.1',
+                PORT: String(SERVER_PORT),
+                HOST: '127.0.0.1',
                 SERVER_ENDPOINT: `http://127.0.0.1:${SERVER_PORT}`,
                 CLIENT_HOST: `http://127.0.0.1:${SERVER_PORT}`,
                 DATABASE_URL: 'sqlite:/data/server/server.sqlite',
@@ -96,6 +96,13 @@ const run = async (): Promise<void> => {
     const avatarFile = await request('GET', new URL(avatar).pathname, undefined, token);
     const isSvg = String(avatarFile.body).startsWith('<svg');
     check('avatar', { status: avatarFile.status, contentType: avatarFile.headers['content-type'], isSvg }, avatarFile.status === 200 && isSvg);
+    // A second cluster of the same name breaks a unique index, which the server reads from the
+    // database's error code: SQLite's WASM build must report it as better-sqlite3 does.
+    const team = await request('POST', '/api/teams', { name: 'Smoke', description: '' }, token);
+    const teamId = (team.body as { data?: { _id?: string } }).data?._id;
+    await request('POST', `/api/teams/${teamId}/clusters`, { name: 'Smoke Cluster' }, token);
+    const duplicate = await request('POST', `/api/teams/${teamId}/clusters`, { name: 'Smoke Cluster' }, token);
+    check('uniqueConflict', duplicate.body, duplicate.status === 409 && (duplicate.body as { error?: string }).error === 'TeamCluster::AlreadyExists');
     report('done', true);
 };
 

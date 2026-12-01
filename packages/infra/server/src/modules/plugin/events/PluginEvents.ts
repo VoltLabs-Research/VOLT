@@ -1,11 +1,7 @@
-import { DefineEventGroup, Event } from '@shared/events/EventGroup';
-import { cascadeDeleteEach } from '@shared/events/cascadeDeleteEach';
+import { DefineEventGroup, Event } from '@pollium/readable/events/EventBus';
 import teamClusterDaemonClient from '@modules/cluster/services/team-cluster/TeamClusterDaemonClient';
 import TeamCluster from '@modules/cluster/models/TeamCluster';
 import storagePlacementService from '@modules/cluster/services/storage/StoragePlacementService';
-import PipelineRunEntity from '@modules/plugin/models/PipelineRun';
-import PluginEntity from '@modules/plugin/models/Plugin';
-import pluginCrudService from '@modules/plugin/services/plugin/PluginCrudService';
 import SceneArtifact from '@modules/trajectory/models/SceneArtifact';
 import logger from '@shared/logger';
 import { DaemonCommand } from '@volt/contracts/modules/cluster/daemon-commands';
@@ -13,8 +9,7 @@ import type { PluginWarmupRequest, PluginWarmupResult } from '@volt/contracts/mo
 
 @DefineEventGroup('plugin')
 export default class PluginEvents {
-
-    @Event('plugin.deleted')
+    @Event('deleted')
     async deletePluginExposures({ pluginId }: EventMap['plugin.deleted']) {
         await SceneArtifact.delete({
             plugin: pluginId,
@@ -22,7 +17,7 @@ export default class PluginEvents {
         });
     }
 
-    @Event('plugin.published')
+    @Event('published')
     async warmupPluginBinaries(payload: EventMap['plugin.published']) {
         const { pluginId, teamId, binaryObjectPath, requirementsFile, entrypointScript, binaryHash } = payload;
 
@@ -81,39 +76,5 @@ export default class PluginEvents {
                 );
             }
         }));
-    }
-
-    @Event('team.deleted')
-    async deleteTeamPlugins({ teamId }: EventMap['team.deleted']) {
-        const plugins = await PluginEntity.find({
-            where: { team: teamId },
-            select: { id: true }
-        });
-
-        await cascadeDeleteEach({
-            label: 'PluginEvents',
-            ids: plugins.map((plugin) => plugin.id),
-            deleteOne: async (pluginId) => {
-                await pluginCrudService.deletePluginById({ pluginId }.pluginId);
-            }
-        });
-    }
-
-    @Event('trajectory.deleted')
-    async deleteTrajectoryExposures({ trajectoryId }: EventMap['trajectory.deleted']) {
-        await SceneArtifact.delete({
-            trajectory: trajectoryId,
-            sourceType: 'plugin-exposure'
-        });
-    }
-
-    @Event('trajectory.deleted')
-    async deleteTrajectoryPipelineRuns({ trajectoryId }: EventMap['trajectory.deleted']) {
-        await PipelineRunEntity.delete({ trajectory: trajectoryId });
-    }
-
-    @Event('team.deleted')
-    async deleteTeamPipelineRuns({ teamId }: EventMap['team.deleted']) {
-        await PipelineRunEntity.delete({ team: teamId });
     }
 }

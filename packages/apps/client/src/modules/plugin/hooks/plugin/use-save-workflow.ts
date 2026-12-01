@@ -1,5 +1,8 @@
 import { usePluginBuilderStore } from '@/modules/plugin/store/plugin/use-plugin-builder-store';
-import { useSavePluginMutation } from './queries';
+import { syncPluginEntityCaches } from './catalog-query';
+import { pluginCopy } from '@/modules/plugin/i18n/errors';
+import { pluginRoutes } from '@volt/contracts/modules/plugin/routes';
+import { useMutation } from '@pollium/readable-react/query/useMutation';
 import { isAccessDeniedError, reportError } from '@/shared/errors/core/report-error';
 import { ErrorSurface } from '@/shared/contracts/errors';
 import { applySearchParamUpdates } from '@/shared/ui/hooks/use-search-params';
@@ -13,7 +16,9 @@ const useSaveWorkflow = () => {
     const getWorkflow = usePluginBuilderStore((state) => state.getWorkflow);
     const setSaving = usePluginBuilderStore((state) => state.setSaving);
 
-    const savePluginMutationResult = useSavePluginMutation();
+    // Both are on the plugins' branch, so a save refreshes the catalog.
+    const createPlugin = useMutation(pluginRoutes.create);
+    const updatePlugin = useMutation(pluginRoutes.update, { onSuccess: syncPluginEntityCaches });
 
     const saveWorkflow = useCallback(async (): Promise<Plugin | null> => {
         const currentPluginId = searchParams.get('id') ?? null;
@@ -24,14 +29,14 @@ const useSaveWorkflow = () => {
             const isUpdate = !!currentPluginId;
 
             const plugin = await showPromise(
-                savePluginMutationResult.mutateAsync({
-                    pluginId: currentPluginId || undefined,
-                    workflow
-                }),
+                currentPluginId
+                    ? updatePlugin.run({ path: { pluginId: currentPluginId }, body: { workflow } })
+                    : createPlugin.run({ body: { workflow } }).then(({ plugin }) => plugin),
                 {
                     loading: { title: isUpdate ? 'Saving workflow...' : 'Creating workflow...' },
                     success: { title: isUpdate ? 'Workflow saved' : 'Workflow created' },
-                    error: { title: 'Failed to save workflow' }
+                    error: { title: 'Failed to save workflow' },
+                    copy: pluginCopy
                 }
             );
 
@@ -44,7 +49,8 @@ const useSaveWorkflow = () => {
             if (isAccessDeniedError(error)) {
                 reportError(error, {
                     surface: ErrorSurface.Toast,
-                    fallbackTitle: 'You do not have permission to save this workflow'
+                    fallbackTitle: 'You do not have permission to save this workflow',
+                    copy: pluginCopy
                 });
             }
 
@@ -54,7 +60,8 @@ const useSaveWorkflow = () => {
         }
     }, [
         getWorkflow,
-        savePluginMutationResult,
+        createPlugin,
+        updatePlugin,
         setSaving,
         searchParams,
         setSearchParams

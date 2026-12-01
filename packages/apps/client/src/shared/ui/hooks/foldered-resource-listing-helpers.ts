@@ -1,38 +1,34 @@
-import { createEmptyPaginatedResponse } from '@/shared/pagination/create-empty-paginated-response';
-import type { PaginatedResponse } from '@voltstack/voltclient';
 import type { FolderBreadcrumbEntity } from '@/shared/ui/hooks/use-folder-breadcrumbs';
-import type { FolderedListingContext } from '@/shared/ui/hooks/use-foldered-listing';
-import type { PaginationParams } from '@/shared/ui/hooks/use-pagination-params';
 import { createCrudToastOptions } from '@/shared/ui/utils/toast-options';
 import { createListingDeleteConfirmation } from '@/shared/ui/utils/listing-messages';
+import type { ErrorCopy } from '@pollium/readable-react/errors/copy';
+import type { PageOf } from '@pollium/readable-contracts/http';
+import type { Endpoint } from '@pollium/readable-contracts/routing';
 import type { TeamArea } from '@volt/contracts/modules/team/access';
 import { writeAccess } from '@/modules/team/utils/team/team-access';
 
-const FOLDER_LIST_LIMIT = 500;
-const ROOT_FOLDER_ID = 'root';
-
-interface FolderedItemListQueryParams {
-    page: number;
-    limit: number;
-    folderId: string;
-    search?: string;
+export interface FolderCreateInput {
+    title: string;
+    parentId?: string | null;
 }
 
-interface FolderedFolderListQueryParams {
-    page: number;
-    limit: number;
-    parentId?: string;
+export interface FolderUpdateInput {
+    title: string;
 }
 
-interface FolderedFolderQueryParams {
-    folderId: string;
+/** A resource's folder routes, as its contract writes them; each is team-scoped. */
+export interface FolderRoutes<TFolder> {
+    list: Endpoint<never, PageOf<TFolder>>;
+    get: Endpoint<never, TFolder>;
+    create: Endpoint<FolderCreateInput, TFolder>;
+    update: Endpoint<FolderUpdateInput, TFolder>;
+    remove: Endpoint<never, void>;
 }
 
-interface CreateFolderedResourceFetchersOptions<TItem, TFolder> {
-    listItems: (params: FolderedItemListQueryParams) => Promise<PaginatedResponse<TItem>>;
-    listFolders: (params: FolderedFolderListQueryParams) => Promise<PaginatedResponse<TFolder>>;
-    getFolder: (params: FolderedFolderQueryParams) => Promise<TFolder>;
-    includeSearch?: boolean;
+/** What a foldered listing reads: a page of items in one folder, and that folder's subfolders. */
+export interface FolderedListingRoutes<TItem, TFolder> {
+    items: Endpoint<never, PageOf<TItem>>;
+    folders: FolderRoutes<TFolder>;
 }
 
 interface FolderDeleteConfirmOptions<TFolder extends FolderBreadcrumbEntity> {
@@ -40,24 +36,6 @@ interface FolderDeleteConfirmOptions<TFolder extends FolderBreadcrumbEntity> {
     singularName: string;
     getFolderTitle?: (folder: TFolder) => string;
 }
-
-const createItemListParams = (
-    params: PaginationParams & FolderedListingContext,
-    includeSearch: boolean
-): FolderedItemListQueryParams => ({
-    page: params.page,
-    limit: params.limit,
-    folderId: params.folderId ?? ROOT_FOLDER_ID,
-    ...(includeSearch && params.search ? { search: params.search } : {})
-});
-
-const createFolderListParams = (folderId: string | null): FolderedFolderListQueryParams => ({
-    page: 1,
-    limit: FOLDER_LIST_LIMIT,
-    ...(folderId ? { parentId: folderId } : {})
-});
-
-const createFolderParams = (folderId: string): FolderedFolderQueryParams => ({ folderId });
 
 const FOLDER_RESOURCE_TOASTS = {
     create: createCrudToastOptions({
@@ -73,18 +51,6 @@ const FOLDER_RESOURCE_TOASTS = {
         subject: 'Folder'
     })
 };
-
-const createFolderedResourceFetchers = <TItem, TFolder>({
-    listItems,
-    listFolders,
-    getFolder,
-    includeSearch = true
-}: CreateFolderedResourceFetchersOptions<TItem, TFolder>) => ({
-    fetchItems: (params: PaginationParams & FolderedListingContext) => listItems(createItemListParams(params, includeSearch)),
-    fetchFolders: (folderId: string | null) => listFolders(createFolderListParams(folderId)),
-    getFolder: (folderId: string) => getFolder(createFolderParams(folderId)),
-    createEmptyResponse: createEmptyPaginatedResponse
-});
 
 const createFolderResourceDeleteConfirm = <TFolder extends FolderBreadcrumbEntity>({
     pluralName,
@@ -130,7 +96,12 @@ interface FolderedListingModalIds {
     move: string;
 }
 
-interface CreateFolderedListingResourceOptions<TItem, TFolder> extends CreateFolderedResourceFetchersOptions<TItem, TFolder> {
+interface CreateFolderedListingResourceOptions<TItem, TFolder> {
+    routes: FolderedListingRoutes<TItem, TFolder>;
+    // Whether the items endpoint takes the listing's search.
+    includeSearch?: boolean;
+    // The domain's error copy, from copyFor() over its error table.
+    copy?: ErrorCopy;
     subject: string;
     singularName: string;
     pluralName: string;
@@ -145,6 +116,9 @@ interface CreateFolderedListingResourceOptions<TItem, TFolder> extends CreateFol
 }
 
 export const createFolderedListingResource = <TItem, TFolder extends FolderBreadcrumbEntity>({
+    routes,
+    includeSearch = true,
+    copy: errorCopy,
     subject,
     singularName,
     pluralName,
@@ -155,8 +129,7 @@ export const createFolderedListingResource = <TItem, TFolder extends FolderBread
     folderModalNoun = singularName,
     moveModalNoun = singularName,
     untitledItemLabel = `Untitled ${subject}`,
-    getItemTitle,
-    ...fetcherOptions
+    getItemTitle
 }: CreateFolderedListingResourceOptions<TItem, TFolder>) => {
     const modalIds: FolderedListingModalIds = {
         newFolder: `new-${folderModalNoun}-folder-modal`,
@@ -192,7 +165,9 @@ export const createFolderedListingResource = <TItem, TFolder extends FolderBread
     };
 
     const listingOptions = {
-        ...createFolderedResourceFetchers<TItem, TFolder>(fetcherOptions),
+        routes,
+        includeSearch,
+        copy: errorCopy,
         onFetchErrorTitle: `Failed to fetch ${pluralLabel}`,
         invalidFolderMessage: `This ${folderLabel} folder no longer exists. Showing Root instead.`,
         createFolderToast: FOLDER_RESOURCE_TOASTS.create,

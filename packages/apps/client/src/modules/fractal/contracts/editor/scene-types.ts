@@ -83,6 +83,8 @@ interface ModelActions {
     setModelDragOffsetForScene: (sceneKey: string, offset: ModelDragOffset) => void;
     mergeScenes: (sceneKeys: string[]) => void;
     unmergeScene: (sceneKey: string) => void;
+    removeScenes: (isRemoved: (scene: SceneObjectType) => boolean) => void;
+    removeAnalysisScenes: (analysisId: string) => void;
     addViewportPane: () => boolean;
     focusViewportPane: (paneId: string) => void;
     closeViewportPane: (paneId: string) => void;
@@ -103,6 +105,10 @@ export interface PlaybackState {
     rangeStart?: number;
     rangeEnd?: number;
     targetFps: number;
+    // The trajectory's timesteps, sorted, and those of the analysis on screen when it covers only
+    // some of them. The canvas page sets both; every control steps and plays through them.
+    trajectoryTimesteps: number[];
+    analysisTimesteps?: number[];
 }
 
 interface PlaybackActions {
@@ -114,7 +120,10 @@ interface PlaybackActions {
     resetPlayback: (options?: { preserveTimestep?: boolean }) => void;
     setRangeStart: (value: number | undefined) => void;
     setRangeEnd: (value: number | undefined) => void;
-    
+    setTimelineTimesteps: (trajectoryTimesteps: number[], analysisTimesteps?: number[]) => void;
+    // Moves `delta` frames through the frames playback goes through, held at the range's ends.
+    stepTimestep: (delta: number) => void;
+    seekTimestep: (position: 'first' | 'last') => void;
     tick: (now: number) => void;
 }
 
@@ -123,7 +132,6 @@ type TimelineGLBMap = Record<number, string>;
 
 export interface PlaybackTimelineParams {
     trajectoryId?: string;
-    timesteps: number[];
 }
 
 interface TimestepActions {
@@ -141,8 +149,6 @@ interface LoadTimelineModelsParams {
     trajectoryId: string;
     timesteps: number[];
     onProgress?: (progress: TimelineModelsProgress) => void;
-    maxFramesToPreload?: number;
-    currentFrameIndex?: number;
     signal?: AbortSignal;
 }
 

@@ -1,4 +1,6 @@
-import { colorCodingPropertiesQuery } from '@/modules/trajectory/hooks/color-coding/queries';
+import useCanvasRoute from '@/modules/trajectory/hooks/canvas-access/use-canvas-route';
+import { useQuery } from '@pollium/readable-react/query/useQuery';
+import { trajectoryRoutes } from '@volt/contracts/modules/trajectory/routes';
 
 interface UseAnalysisAtomPropertiesAvailabilityParams {
     trajectoryId?: string;
@@ -16,17 +18,14 @@ const useAnalysisAtomPropertiesAvailability = ({
     analysisId,
     timestep
 }: UseAnalysisAtomPropertiesAvailabilityParams): UseAnalysisAtomPropertiesAvailabilityResult => {
+    const endpoint = useCanvasRoute(trajectoryRoutes.colorCodingProperties, trajectoryRoutes.canvasColorCodingProperties);
     const isEnabled = Boolean(trajectoryId && analysisId && analysisId !== 'default' && timestep !== undefined);
 
-    const atomPropertiesQuery = colorCodingPropertiesQuery(
-        {
-            trajectoryId: trajectoryId ?? '',
-            analysisId,
-            timestep: timestep ?? 0
-        },
-        {
-            enabled: isEnabled
-        }
+    const atomPropertiesQuery = useQuery(
+        endpoint,
+        isEnabled && trajectoryId && timestep !== undefined
+            ? { path: { trajectoryId }, query: { timestep, analysisId } }
+            : null
     );
 
     const atomPropertiesByExposureId = atomPropertiesQuery.data?.modifiers ?? {};

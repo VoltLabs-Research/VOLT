@@ -1,3 +1,5 @@
+import { scriptingCopy } from '@/modules/scripting/i18n/errors';
+import { resolveErrorTitle } from '@/shared/errors/core/report-error';
 import type { GetScriptingSessionStatusResponse } from '@volt/contracts/modules/scripting/domain';
 
 interface WaitForReadyScriptingSessionOptions {
@@ -59,10 +61,6 @@ export const startAndWaitForReadyScriptingSession = async (
             break;
         }
 
-        if (isCancelled?.()) {
-            break;
-        }
-
         await sleep(Math.min(JUPYTER_SESSION_POLL_INTERVAL_MS, getRemainingTimeMs(deadlineMs)));
 
         if (isCancelled?.()) {
@@ -92,10 +90,7 @@ export const startAndWaitForReadyScriptingSession = async (
     };
 };
 
+// A refusal's message is its code, so it is described by the scripting copy, never shown as it is.
 export const getJupyterStartErrorMessage = (error: unknown): string => {
-    if (error instanceof Error && error.message.trim().length > 0) {
-        return error.message;
-    }
-
-    return JUPYTER_START_ERROR_MESSAGE;
+    return resolveErrorTitle(error, JUPYTER_START_ERROR_MESSAGE, scriptingCopy);
 };

@@ -1,10 +1,9 @@
 import PluginExposureTable from '@/modules/plugin/components/listing/PluginExposureTable';
-import { LISTING_QUERY_KEYS } from '@/modules/plugin/hooks/listing/queries';
 import { useSelectedTeam } from '@/modules/team/hooks/team/use-selected-team';
 import TrajectoryPicker from '@/modules/trajectory/components/TrajectoryPicker';
-import { useTrajectoryByIdQuery } from '@/modules/trajectory/hooks/trajectory/queries';
-import { useQueryClient } from '@tanstack/react-query';
-import { useCallback, useEffect } from 'react';
+import { useQuery } from '@pollium/readable-react/query/useQuery';
+import { trajectoryRoutes } from '@volt/contracts/modules/trajectory/routes';
+import { useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 
 const PluginListingPage = () => {
@@ -19,18 +18,9 @@ const PluginListingPage = () => {
         : undefined;
 
     const navigate = useNavigate();
-    const queryClient = useQueryClient();
     const team = useSelectedTeam()!;
-    const trajectoryQuery = useTrajectoryByIdQuery(trajectoryId ?? '', { enabled: Boolean(trajectoryId) });
-
-    useEffect(() => {
-        return () => {
-            queryClient.removeQueries({ queryKey: LISTING_QUERY_KEYS.listing() });
-            queryClient.removeQueries({ queryKey: LISTING_QUERY_KEYS.listingInfinite() });
-            queryClient.removeQueries({ queryKey: LISTING_QUERY_KEYS.subListing() });
-            queryClient.removeQueries({ queryKey: LISTING_QUERY_KEYS.subListingInfinite() });
-        };
-    }, [queryClient]);
+    // Names the picked trajectory on the picker, which lists them only while it is open.
+    const trajectoryQuery = useQuery(trajectoryRoutes.get, trajectoryId ? { path: { trajectoryId } } : null);
 
     const handleTrajectorySelect = useCallback((value: string | null) => {
         if(!exposureId && !exposureName){

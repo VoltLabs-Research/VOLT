@@ -1,11 +1,13 @@
-import { useRemoveTeamMemberMutation, useUpdateTeamMemberMutation } from '@/modules/team/hooks/member/queries';
-import { useUpdateTeamMutation } from '@/modules/team/hooks/team/queries';
+import { upsertLoadedTeam } from '@/modules/team/hooks/team/queries';
+import { teamCopy, teamMemberCopy } from '@/modules/team/i18n/errors';
 import useLeaveTeam from '@/modules/team/hooks/team/use-leave-team';
 import { runAction } from '@/shared/ui/actions/run-action';
 import { confirm, ConfirmActionTone } from '@/shared/ui/hooks/use-confirm';
 import useListingActions from '@/shared/ui/hooks/use-listing-actions';
 import { createPromiseToastOptions } from '@/shared/ui/utils/toast-options';
 import { LogOut, UserMinus } from 'lucide-react';
+import { teamMemberRoutes, teamRoutes } from '@volt/contracts/modules/team/routes';
+import { useMutation } from '@pollium/readable-react/query/useMutation';
 import { useCallback } from 'react';
 import type { Team, TeamMemberStats } from '@volt/contracts/modules/team/domain';
 import { TeamArea, hasTeamRole, type TeamRole } from '@volt/contracts/modules/team/access';
@@ -44,29 +46,25 @@ export default function useTeamMemberListingActions({
     actorRole,
     canManageMembers
 }: UseTeamMemberListingActionsOptions) {
-    const updateTeamMutation = useUpdateTeamMutation();
-    const updateTeamMemberMutation = useUpdateTeamMemberMutation();
-    const removeTeamMemberMutation = useRemoveTeamMemberMutation();
+    const updateTeamMutation = useMutation(teamRoutes.updateById, { onSuccess: upsertLoadedTeam });
+    const updateTeamMemberMutation = useMutation(teamMemberRoutes.update);
+    const removeTeamMemberMutation = useMutation(teamMemberRoutes.remove);
     const leaveTeam = useLeaveTeam();
 
     const handleSaveTeamName = useCallback(async (newName: string) => {
         await runAction({
-            action: () => updateTeamMutation.mutateAsync({
-                teamId: selectedTeam._id,
-                name: newName
-            }),
-            toast: updateTeamNameToastOptions
+            action: () => updateTeamMutation.run({ path: { teamId: selectedTeam._id }, body: { name: newName } }),
+            toast: { ...updateTeamNameToastOptions, copy: teamCopy }
         });
     }, [selectedTeam._id, updateTeamMutation]);
 
     const handleRoleChange = useCallback(async (memberId: string, role: TeamRole) => {
         await runAction({
-            action: () => updateTeamMemberMutation.mutateAsync({
-                teamId: selectedTeam._id,
-                teamMemberId: memberId,
-                role
+            action: () => updateTeamMemberMutation.run({
+                path: { teamId: selectedTeam._id, teamMemberId: memberId },
+                body: { role }
             }),
-            toast: updateRoleToastOptions
+            toast: { ...updateRoleToastOptions, copy: teamMemberCopy }
         });
     }, [selectedTeam._id, updateTeamMemberMutation]);
 
@@ -86,11 +84,8 @@ export default function useTeamMemberListingActions({
 
         for (const member of members) {
             await runAction({
-                action: () => removeTeamMemberMutation.mutateAsync({
-                    teamId: selectedTeam._id,
-                    memberId: member._id
-                }),
-                toast: getRemoveMemberToastOptions(member)
+                action: () => removeTeamMemberMutation.run({ path: { teamId: selectedTeam._id, teamMemberId: member._id } }),
+                toast: { ...getRemoveMemberToastOptions(member), copy: teamMemberCopy }
             });
         }
     }, [selectedTeam._id, removeTeamMemberMutation]);

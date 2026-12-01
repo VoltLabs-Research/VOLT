@@ -1,19 +1,18 @@
 import { useSelectedTeamId } from '@/modules/team/hooks/team/use-selected-team';
 import { SOCKET_TEAM_EVENTS } from '@/modules/socket/events/team';
-import { TRAJECTORY_QUERY_KEYS } from '@/modules/trajectory/hooks/trajectory/queries';
+import { refreshTrajectories, refreshTrajectoryPreview } from '@/modules/trajectory/hooks/trajectory/refresh';
 import useSocket from '@/modules/socket/hooks/use-socket';
 import useSocketEvent from '@/modules/socket/hooks/use-socket-event';
-import queryClient from '@/shared/query/query-client';
 import { useCallback, useEffect, useRef } from 'react';
 import { JobStatus } from '@volt/contracts/modules/jobs/domain';
 import useTeamJobsStore from '../store/use-team-jobs-store';
 import { applyJobUpdate } from '../utils/job-group-updates';
 import {
-    setTeamJobsGroupsQueryData,
+    setTeamJobsSnapshot,
     updateTeamJobsGroupsQueryData,
-    teamJobsGroups
+    useTeamJobsGroups
 } from './queries';
-import type { Job, TeamJobsSnapshot, TrajectoryJobGroup } from '@volt/contracts/modules/jobs/domain';
+import type { Job, TeamJobsSnapshot } from '@volt/contracts/modules/jobs/domain';
 
 interface UseTeamJobsOptions {
     subscribe?: boolean;
@@ -46,7 +45,7 @@ const useTeamJobs = ({ subscribe = true }: UseTeamJobsOptions = {}) => {
     const setLatestAppliedRevision = useTeamJobsStore((state) => state.setLatestAppliedRevision);
     const reset = useTeamJobsStore((state) => state.reset);
 
-    const { data: groups = [] } = teamJobsGroups();
+    const groups = useTeamJobsGroups();
 
     const clearJobsLoadingTimeout = useCallback(() => {
         clearTimeout(jobsLoadingTimeoutRef.current);
@@ -67,14 +66,12 @@ const useTeamJobs = ({ subscribe = true }: UseTeamJobsOptions = {}) => {
         }
     }, [clearJobsLoadingTimeout, setLoading]);
 
-    const handleTeamJobs = useCallback((incomingGroups: TrajectoryJobGroup[], revision?: number) => {
+    const handleTeamJobs = useCallback((snapshot: TeamJobsSnapshot) => {
         clearJobsLoadingTimeout();
+        setLatestAppliedRevision(snapshot.revision);
 
-        if (revision !== undefined) {
-            setLatestAppliedRevision(revision);
-        }
-
-        setTeamJobsGroupsQueryData(incomingGroups);
+        const teamId = useTeamJobsStore.getState().currentTeamId;
+        if (teamId) setTeamJobsSnapshot(teamId, snapshot);
         setLoading(false);
     }, [clearJobsLoadingTimeout, setLatestAppliedRevision, setLoading]);
 
@@ -101,7 +98,9 @@ const useTeamJobs = ({ subscribe = true }: UseTeamJobsOptions = {}) => {
         }
 
 
-        updateTeamJobsGroupsQueryData((currentGroups) => {
+        const teamId = useTeamJobsStore.getState().currentTeamId;
+        if (!teamId) return;
+        updateTeamJobsGroupsQueryData(teamId, (currentGroups) => {
             let groups = currentGroups;
             for (const event of queued) {
                 groups = applyJobUpdate(groups, event);
@@ -122,18 +121,12 @@ const useTeamJobs = ({ subscribe = true }: UseTeamJobsOptions = {}) => {
         }
 
         for (const trajectoryId of rasterCompletedTrajectoryIds) {
-            queryClient.invalidateQueries({
-                queryKey: TRAJECTORY_QUERY_KEYS.preview({ trajectoryId }),
-                exact: true
-            });
+            refreshTrajectoryPreview(trajectoryId);
         }
 
         if (hasTerminalNonRaster) {
             clearTimeout(trajectoryInvalidationTimer.current);
-            trajectoryInvalidationTimer.current = setTimeout(() => {
-                queryClient.invalidateQueries({ queryKey: TRAJECTORY_QUERY_KEYS.simulationGrid() });
-                queryClient.invalidateQueries({ queryKey: TRAJECTORY_QUERY_KEYS.trajectories() });
-            }, 500);
+            trajectoryInvalidationTimer.current = setTimeout(refreshTrajectories, 500);
         }
     }, [setLatestAppliedRevision]);
 
@@ -159,7 +152,7 @@ const useTeamJobs = ({ subscribe = true }: UseTeamJobsOptions = {}) => {
             return;
         }
 
-        handleTeamJobs(payload.groups, payload.revision);
+        handleTeamJobs(payload);
     }, [clearJobsLoadingTimeout, handleTeamJobs, latestAppliedRevision, setLoading]);
 
     const prepareTeamJobs = useCallback((teamId: string) => {
@@ -171,7 +164,6 @@ const useTeamJobs = ({ subscribe = true }: UseTeamJobsOptions = {}) => {
 
         setCurrentTeamId(teamId);
         setLatestAppliedRevision(0);
-        setTeamJobsGroupsQueryData([]);
         setLoading(true);
         startJobsLoadingTimeout();
     }, [setCurrentTeamId, setLatestAppliedRevision, setLoading, startJobsLoadingTimeout]);
@@ -183,7 +175,6 @@ const useTeamJobs = ({ subscribe = true }: UseTeamJobsOptions = {}) => {
             jobUpdateFlushTimerRef.current = undefined;
         }
         pendingJobUpdatesRef.current = [];
-        setTeamJobsGroupsQueryData([]);
         reset();
     }, [clearJobsLoadingTimeout, reset]);
 

@@ -1,13 +1,13 @@
 import {
+    bufferOf,
     clearPendingTimeout,
     createTunnelOpenPayload,
     resolveTunnelChannel,
-    unwrapEnvelopeBuffer,
+    sendToDaemon,
     type TeamClusterTunnelOpenOptions,
     type TeamClusterTunnelOpenRequest
 } from '@modules/cluster/services/reverse-channel/reverse-channel-protocol';
 import {
-    encodeStreamChunk,
     REVERSE_CHANNEL,
     type TeamClusterDaemonSocketChannel,
     type TeamClusterDaemonTunnelClosePayload,
@@ -25,25 +25,25 @@ import {
 } from '@modules/cluster/services/reverse-channel/reverse-channel-pending';
 import type ReverseChannelPendingEntries from '@modules/cluster/services/reverse-channel/reverse-channel-pending';
 import { TeamClusterReverseTunnelStream } from '@modules/cluster/services/reverse-channel/TeamClusterReverseTunnelStream';
-import type { TeamClusterDaemonMessage } from '@modules/cluster/socket/TeamClusterSocketProtocol';
-import logger from '@shared/logger';
+import type { DaemonConnection } from '@modules/cluster/services/team-cluster/TeamClusterDaemonConnectionRegistry';
 import { randomUUID } from 'node:crypto';
 
 interface TeamClusterReverseTunnelSessionsOptions {
     pending: ReverseChannelPendingEntries;
-    requireSocketId: (teamClusterId: string, channel: TeamClusterDaemonSocketChannel) => Promise<string>;
-    emitToDaemon: (socketId: string, payload: TeamClusterDaemonMessage) => void;
+    requireConnection: (teamClusterId: string, plane: TeamClusterDaemonSocketChannel) => Promise<DaemonConnection>;
 }
+
+// Bytes the websocket may hold unsent before a tunnel writer waits for it to drain, on top of the
+// window of bytes the daemon has not yet acknowledged.
+const SOCKET_HIGH_WATER_BYTES = 1024 * 1024;
 
 export default class TeamClusterReverseTunnelSessions {
     readonly #pending: ReverseChannelPendingEntries;
-    readonly #requireSocketId: TeamClusterReverseTunnelSessionsOptions['requireSocketId'];
-    readonly #emitToDaemon: TeamClusterReverseTunnelSessionsOptions['emitToDaemon'];
+    readonly #requireConnection: TeamClusterReverseTunnelSessionsOptions['requireConnection'];
 
     constructor(options: TeamClusterReverseTunnelSessionsOptions) {
         this.#pending = options.pending;
-        this.#requireSocketId = options.requireSocketId;
-        this.#emitToDaemon = options.emitToDaemon;
+        this.#requireConnection = options.requireConnection;
     }
 
     async open(
@@ -51,13 +51,13 @@ export default class TeamClusterReverseTunnelSessions {
         request: TeamClusterTunnelOpenRequest,
         options?: TeamClusterTunnelOpenOptions
     ): Promise<TeamClusterReverseTunnelStream> {
-        const socketId = await this.#requireSocketId(teamClusterId, resolveTunnelChannel(request));
+        const connection = await this.#requireConnection(teamClusterId, resolveTunnelChannel(request));
         const sessionId = randomUUID();
         const openPayload = createTunnelOpenPayload(sessionId, request);
 
         const stream = new TeamClusterReverseTunnelStream({
             onWrite: (chunk, callback) => {
-                this.#emitData(socketId, sessionId, chunk.data, chunk.isBinary, callback);
+                this.#emitData(connection, sessionId, chunk.data, chunk.isBinary, callback);
             },
             onClose: () => {
                 this.close(sessionId);
@@ -66,12 +66,11 @@ export default class TeamClusterReverseTunnelSessions {
 
         return this.#pending.create({
             correlationId: sessionId,
-            entryType: 'tunnel',
             timeoutMs: options?.timeoutMs ?? SESSION_ATTACH_TIMEOUT_MS,
             timeoutMessage: options?.timeoutMessage ?? 'Timed out waiting for daemon tunnel attachment',
             createEntry: (resolve, reject, timeout) => ({
                 type: 'tunnel',
-                socketId,
+                connection,
                 timeout,
                 stream,
                 resolve,
@@ -81,7 +80,7 @@ export default class TeamClusterReverseTunnelSessions {
                 pendingWriteBytes: 0
             }),
             emitMessage: () => {
-                this.#emitToDaemon(socketId, openPayload);
+                sendToDaemon(connection, openPayload);
             }
         });
     }
@@ -130,22 +129,11 @@ export default class TeamClusterReverseTunnelSessions {
 
         this.#pending.touch(payload.sessionId);
 
-        let chunk: Buffer;
-        try {
-            chunk = unwrapEnvelopeBuffer(payload.chunk);
-        } catch (error: unknown) {
-            const decodeError = error instanceof Error ? error : new Error(String(error));
-            logger.warn(`[ReverseChannel] tunnel-data decode failed sessionId=${payload.sessionId} bytes=${payload.chunk.byteLength} error=${decodeError.message}`);
-            failPendingTunnelWrites(entry, decodeError);
-            entry.stream.fail(decodeError);
-            this.#pending.delete(payload.sessionId);
-            return;
-        }
-
+        const chunk = bufferOf(payload.chunk);
         const sequence = payload.sequence;
         if (payload.requiresAck && sequence !== undefined) {
             entry.stream.pushChunk(chunk, () => {
-                this.#emitDrain(entry.socketId, payload.sessionId, sequence);
+                this.#emitDrain(entry.connection, payload.sessionId, sequence);
             });
             return;
         }
@@ -189,7 +177,7 @@ export default class TeamClusterReverseTunnelSessions {
             return;
         }
 
-        this.#emitToDaemon(entry.socketId, {
+        sendToDaemon(entry.connection, {
             type: 'tunnel-close',
             sessionId
         });
@@ -203,7 +191,7 @@ export default class TeamClusterReverseTunnelSessions {
     }
 
     #emitData(
-        socketId: string,
+        connection: DaemonConnection,
         sessionId: string,
         chunk: Buffer,
         isBinary: boolean,
@@ -238,25 +226,32 @@ export default class TeamClusterReverseTunnelSessions {
         });
         entry.pendingWriteBytes += chunk.byteLength;
 
-        this.#emitToDaemon(socketId, {
+        sendToDaemon(connection, {
             type: 'tunnel-data',
             sessionId,
-            chunk: encodeStreamChunk(chunk),
+            chunk,
             isBinary,
             sequence,
             requiresAck: true
         });
 
-        if (entry.pendingWriteBytes <= TUNNEL_FLOW_CONTROL_WINDOW_BYTES) {
-            callback();
+        const proceed = (): void => {
+            if (entry.pendingWriteBytes <= TUNNEL_FLOW_CONTROL_WINDOW_BYTES) {
+                callback();
+                return;
+            }
+            entry.blockedWriteCallback = callback;
+        };
+
+        if (connection.bufferedAmount > SOCKET_HIGH_WATER_BYTES) {
+            void connection.drained().then(proceed);
             return;
         }
-
-        entry.blockedWriteCallback = callback;
+        proceed();
     }
 
-    #emitDrain(socketId: string, sessionId: string, sequence: number): void {
-        this.#emitToDaemon(socketId, {
+    #emitDrain(connection: DaemonConnection, sessionId: string, sequence: number): void {
+        sendToDaemon(connection, {
             type: 'tunnel-drain',
             sessionId,
             sequence

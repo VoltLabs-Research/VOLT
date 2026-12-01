@@ -1,11 +1,11 @@
 import { useCanvasAccessStore, useCanvasCanCollaborate } from '@/modules/canvas/api/access/use-canvas-access-store';
 import { useEffect } from 'react';
 
-import type { PublicCanvasAccess } from '@/modules/canvas/api/services/canvas-service';
+import type { CanvasAccess } from '@volt/contracts/modules/trajectory/domain';
 
 interface CanvasAccessPublicationParams {
     trajectoryId: string;
-    access: PublicCanvasAccess | null;
+    access: CanvasAccess | null;
     isLocalGlbViewer: boolean;
 }
 

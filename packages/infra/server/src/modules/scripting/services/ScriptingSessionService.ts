@@ -1,4 +1,4 @@
-import { ErrorCodes } from '@core/constants/error-codes';
+import { RuntimeError } from '@pollium/readable/app/errors';
 import ScriptingNotebook from '@modules/scripting/models/ScriptingNotebook';
 import daemonScriptingSessionOrchestrator from '@modules/scripting/services/DaemonScriptingSessionOrchestrator';
 import type { ScriptingSessionStartInput } from '@modules/scripting/services/DaemonScriptingSessionOrchestrator';
@@ -19,9 +19,12 @@ import type {
     GetScriptingSessionStatusResponse,
     NotebookContainerStage
 } from '@volt/contracts/modules/scripting/domain';
-import ApplicationError from '@shared/errors/ApplicationError';
 import teamClusterExposureRegistryService from '@modules/cluster/services/team-cluster/TeamClusterExposureRegistryService';
 import teamClusterSelectionService from '@modules/cluster/services/team-cluster/TeamClusterSelectionService';
+import { ScriptingErrors } from '@volt/contracts/modules/scripting/errors';
+import { upstreamCodeOf } from '@shared/errors/upstream-error';
+import type { DaemonDockerErrors } from '@volt/contracts/modules/cluster/daemon-errors';
+import type { ErrorCode } from '@pollium/readable-contracts/errors';
 
 const LOCK_TTL_MS = 90_000;
 
@@ -61,8 +64,13 @@ const buildLockKey = (input: CreateJupyterSessionInput): string | null => {
     return null;
 };
 
-const mapSessionError = (error: unknown): ApplicationError => {
-    if(error instanceof ApplicationError){
+const IMAGE_PULL_FAILED: ErrorCode<typeof DaemonDockerErrors> = 'DaemonDocker::ImagePullFailed';
+
+const mapSessionError = (error: unknown): RuntimeError => {
+    if(upstreamCodeOf(error) === IMAGE_PULL_FAILED){
+        return ScriptingErrors.JupyterImageUnavailable();
+    }
+    if(error instanceof RuntimeError){
         return error;
     }
     if(error instanceof Error){
@@ -70,12 +78,10 @@ const mapSessionError = (error: unknown): ApplicationError => {
             || error.message.includes('Daemon')
             || error.message.includes('Timed out')
             || error.message.includes('connection was lost');
-        const errorCode = isDaemonError ? ErrorCodes.SCRIPTING_DAEMON_UNAVAILABLE : ErrorCodes.SCRIPTING_SESSION_FAILED;
-        const statusCode = isDaemonError ? 502 : 500;
-        return new ApplicationError(errorCode, error.message, statusCode);
+        if(isDaemonError) return ScriptingErrors.DaemonUnavailable();
     }
 
-    return new ApplicationError(ErrorCodes.SCRIPTING_SESSION_FAILED, 'Unexpected scripting error', 500);
+    return ScriptingErrors.SessionFailed();
 };
 
 class ScriptingSessionService{
@@ -83,7 +89,7 @@ class ScriptingSessionService{
     async createJupyterSession(input: CreateJupyterSessionInput): Promise<CreateJupyterSessionResult>{
         const lockKey = buildLockKey(input);
         if(!lockKey){
-            throw ApplicationError.badRequest(ErrorCodes.VALIDATION_MISSING_REQUIRED_FIELDS, 'Trajectory id or notebook id is required');
+            throw ScriptingErrors.TargetRequired();
         }
 
         let lease: ScriptingSessionLockLease | null = null;
@@ -98,7 +104,7 @@ class ScriptingSessionService{
 
             const notebook = await scriptingSessionNotebookResolver.resolve(input);
             if(!notebook.teamCluster){
-                throw ApplicationError.badRequest(ErrorCodes.VALIDATION_MISSING_REQUIRED_FIELDS, 'Notebook deployment cluster is not configured');
+                throw ScriptingErrors.ClusterRequired();
             }
 
             const secretKey = await notebookCredentialService.resolveSecretKey(notebook, input.userId);
@@ -133,7 +139,7 @@ class ScriptingSessionService{
             team: input.teamId
         });
         if(!notebook){
-            throw ApplicationError.notFound(ErrorCodes.SCRIPTING_NOTEBOOK_NOT_FOUND, 'Notebook not found');
+            throw ScriptingErrors.NotebookNotFound();
         }
 
         const notebookId = notebook.id;
@@ -179,7 +185,7 @@ class ScriptingSessionService{
             team: input.teamId
         });
         if(!notebook){
-            throw ApplicationError.notFound(ErrorCodes.SCRIPTING_NOTEBOOK_NOT_FOUND, 'Notebook not found');
+            throw ScriptingErrors.NotebookNotFound();
         }
 
         const runtimeNotebookId = notebook.runtimeNotebookId;

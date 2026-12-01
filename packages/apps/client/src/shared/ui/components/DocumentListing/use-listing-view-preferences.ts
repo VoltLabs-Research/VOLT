@@ -4,7 +4,6 @@ import { useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import type { ColumnConfig } from '@/shared/ui/components/DocumentListingTable';
 import type { SortConfig } from '@/shared/utils/sort';
-import type { QueryKey } from '@tanstack/react-query';
 
 const NONE_HIDDEN = '-';
 
@@ -16,8 +15,9 @@ const hashString = (value: string): string => {
     return Math.abs(hash).toString(36);
 };
 
-export const resolvePersistenceKey = (queryKey: QueryKey): string => {
-    return `list-${hashString(JSON.stringify(queryKey))}`;
+// Hashed as a one-item list, the shape listing keys had, so the URL keys saved before still read.
+export const resolvePersistenceKey = (name: string): string => {
+    return `list-${hashString(JSON.stringify([name]))}`;
 };
 
 const resolveActiveTabId = (tabIds: string[], preferredTabId: string | null | undefined): string => {
@@ -56,7 +56,7 @@ const encodeHiddenColumns = (hiddenKeys: Set<string>, defaultHiddenKeys: Set<str
 };
 
 interface UseListingViewPreferencesParams<TRow> {
-    queryKey: QueryKey;
+    name: string;
     columns: ColumnConfig<TRow>[];
     tabIds: string[];
     defaultTabId?: string;
@@ -74,14 +74,14 @@ export interface ListingViewPreferences<TRow> {
 };
 
 const useListingViewPreferences = <TRow,>({
-    queryKey,
+    name,
     columns,
     tabIds,
     defaultTabId,
     onTabChange
 }: UseListingViewPreferencesParams<TRow>): ListingViewPreferences<TRow> => {
     const [searchParams, setSearchParams] = useSearchParams();
-    const persistenceKey = resolvePersistenceKey(queryKey);
+    const persistenceKey = resolvePersistenceKey(name);
     const tabParamKey = `${persistenceKey}-tab`;
     const sortKeyParamKey = `${persistenceKey}-sort`;
     const sortDirectionParamKey = `${persistenceKey}-dir`;

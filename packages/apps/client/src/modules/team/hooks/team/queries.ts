@@ -1,193 +1,37 @@
-import teamService from '../../api/services/team-service';
-import queryClient from '@/shared/query/query-client';
-import { buildKeys } from '@/shared/query/query-keys';
-import { createMutation, createInvalidatingMutation } from '@/shared/query/create-mutation';
-import { createQuery } from '@/shared/query/create-query';
-import type { QueryOptions } from '@/shared/query/create-query';
-import { registerPreservedQueryKey } from '@/shared/utils/app-cleanup-registry';
-import { useMutation } from '@tanstack/react-query';
+import { teamRoutes } from '@volt/contracts/modules/team/routes';
+import { getData, setData } from '@pollium/readable-react/query/data';
+import { fetchQuery, useQuery } from '@pollium/readable-react/query/useQuery';
 import type { Team } from '@volt/contracts/modules/team/domain';
-import type { UpdateTeamParams } from '../../api/services/team-service';
-import type { JoinTeamByCodeInput } from '@volt/contracts/modules/team/http';
-import type { JoinTeamResponse, PreviewJoinTeamResponse } from '@volt/contracts/modules/team/domain';
-import type { TeamScopedParams } from '@/shared/api/request-params';
-import type { CreateTeamInput } from '@volt/contracts/modules/team/http';
-import type { TeamRole } from '@volt/contracts/modules/team/access';
 
-const TEAM_BOOT_STALE_TIME = 5 * 60 * 1000;
+// The teams and the user's role in them change rarely and are read on every page, so they stay fresh a while.
+const TEAM_BOOT_STALE_MS = 5 * 60 * 1000;
 
-const teamKeys = buildKeys<{
-    teams: void;
-}>('teams');
-
-const roleKeys = buildKeys<{
-    role: void;
-    teamRole: string;
-}>('team-role');
-
-export const TEAM_QUERY_KEYS = {
-    teams: teamKeys.teams,
-    role: roleKeys.role,
-    teamRole: roleKeys.teamRole,
-    joinByCodePreview: (code: string) => ['team-join-by-code-preview', code] as const
+/** The signed-in user's teams. */
+export const useTeams = (enabled = true) => {
+    return useQuery(teamRoutes.listUserTeams, {}, { enabled, staleMs: TEAM_BOOT_STALE_MS });
 };
 
-registerPreservedQueryKey(TEAM_QUERY_KEYS.teams()[0] as string);
+// Read by the route guards outside React.
+export const getLoadedTeams = (): Team[] | undefined => getData(teamRoutes.listUserTeams);
 
-const TEAM_SCOPED_QUERY_ROOTS = new Set<string>([
-    'team-role',
-    'team-members',
-    'team-invitations',
-    'secret-keys',
-    'secret-key-usage',
-    'secret-key-team-metrics',
-    'team-ai-integrations',
-    'team-ai-integration-models'
-]);
-
-interface TeamScopedValue {
-    teamId?: unknown;
-}
-
-const extractTeamId = (value: unknown): string | null => {
-    if (typeof value === 'string') return value;
-    if (typeof value !== 'object' || value === null || !('teamId' in value)) return null;
-    const { teamId } = value as TeamScopedValue;
-    return typeof teamId === 'string' ? teamId : null;
+export const loadTeams = (): Promise<Team[]> => {
+    return fetchQuery(teamRoutes.listUserTeams, {}, { staleMs: TEAM_BOOT_STALE_MS });
 };
 
-const getQueryTeamId = (queryKey: readonly unknown[]): string | null => {
-    for (let i = 2; i < queryKey.length; i++) {
-        const result = extractTeamId(queryKey[i]);
-        if (result) return result;
-    }
-    return extractTeamId(queryKey[1]);
-};
-
-const matchesTeamScopedQuery = (queryKey: readonly unknown[], teamId: string) => {
-    const root = queryKey[0];
-    if (typeof root !== 'string' || !TEAM_SCOPED_QUERY_ROOTS.has(root)) return false;
-    return getQueryTeamId(queryKey) === teamId;
-};
-
-const setTeamsQueryData = (updater: (previous?: Team[]) => Team[] | undefined) => {
-    queryClient.setQueryData<Team[]>(TEAM_QUERY_KEYS.teams(), updater);
-};
-
-export const invalidateTeamsQuery = () => queryClient.invalidateQueries({ queryKey: TEAM_QUERY_KEYS.teams() });
-
-const removeTeamScopedQueries = (teamId: string) => {
-    queryClient.removeQueries({
-        predicate: (query) => matchesTeamScopedQuery(query.queryKey, teamId)
+/** Puts a team the api just answered into the teams list, at the top when it is new. */
+export const upsertLoadedTeam = (team: Team): void => {
+    setData(teamRoutes.listUserTeams, {}, (teams) => {
+        if (!teams) return undefined;
+        return teams.some((each) => each._id === team._id)
+            ? teams.map((each) => each._id === team._id ? team : each)
+            : [team, ...teams];
     });
 };
 
-const useTeamsQueryBase = createQuery<void, Team[]>(
-    TEAM_QUERY_KEYS.teams,
-    () => teamService.getAll({})
-);
-
-export const useTeamsQuery = (_params?: void, options?: QueryOptions<Team[]>) => {
-    return useTeamsQueryBase(undefined, {
-        staleTime: TEAM_BOOT_STALE_TIME,
-        ...options
+/** The signed-in user's role in a team; waits while there is none. */
+export const useTeamRoleQuery = (teamId: string | null | undefined) => {
+    return useQuery(teamRoutes.getMyRole, teamId ? { path: { teamId } } : null, {
+        staleMs: TEAM_BOOT_STALE_MS,
+        select: (answer) => answer.role
     });
 };
-
-const useTeamRoleQueryBase = createQuery<string, TeamRole>(
-    TEAM_QUERY_KEYS.teamRole,
-    (teamId: string) => teamService.getMyRole({ teamId })
-);
-
-export const useTeamRoleQuery = (teamId: string, options?: QueryOptions<TeamRole>) => {
-    return useTeamRoleQueryBase(teamId, {
-        staleTime: TEAM_BOOT_STALE_TIME,
-        ...options
-    });
-};
-
-export const usePreviewJoinByCodeQuery = createQuery<JoinTeamByCodeInput, PreviewJoinTeamResponse>(
-    (params) => TEAM_QUERY_KEYS.joinByCodePreview(params.code),
-    (params) => teamService.previewJoinByCode(params)
-);
-
-export const useCreateTeamMutation = createMutation<Team, CreateTeamInput>(
-    teamService.create,
-    (newTeam) => {
-        setTeamsQueryData((previous) => {
-            if (!previous) return [newTeam];
-            return [newTeam, ...previous];
-        });
-    }
-);
-
-export const useUpdateTeamMutation = createMutation<Team, UpdateTeamParams>(
-    teamService.update,
-    (updatedTeam) => {
-        setTeamsQueryData((previous) => {
-            if (!previous) return previous;
-            return previous.map((team) => team._id === updatedTeam._id ? updatedTeam : team);
-        });
-    }
-);
-
-export const useLeaveTeamMutation = () => {
-    return useMutation<void, Error, TeamScopedParams, { previousTeams?: Team[] }>({
-        mutationFn: teamService.leave,
-        onMutate: async (variables) => {
-            await queryClient.cancelQueries({ queryKey: TEAM_QUERY_KEYS.teams() });
-
-            const previousTeams = queryClient.getQueryData<Team[]>(TEAM_QUERY_KEYS.teams());
-
-            setTeamsQueryData((previous) => {
-                if (!previous) return previous;
-                return previous.filter((team) => team._id !== variables.teamId);
-            });
-
-            return { previousTeams };
-        },
-        onError: (_error, _variables, context) => {
-            if (context?.previousTeams) {
-                queryClient.setQueryData<Team[]>(TEAM_QUERY_KEYS.teams(), context.previousTeams);
-            }
-        },
-        onSuccess: (_data, variables) => {
-            removeTeamScopedQueries(variables.teamId);
-
-            window.setTimeout(() => {
-                invalidateTeamsQuery();
-            }, 1500);
-        }
-    });
-};
-
-export const useGenerateInviteCodeMutation = createMutation<Team, TeamScopedParams>(
-    teamService.generateInviteCode,
-    (updatedTeam) => {
-        setTeamsQueryData((previous) => {
-            if (!previous) return previous;
-            return previous.map((team) => team._id === updatedTeam._id ? updatedTeam : team);
-        });
-    }
-);
-
-export const useDeleteInviteCodeMutation = createMutation<void, TeamScopedParams>(
-    teamService.deleteInviteCode,
-    (_data, variables) => {
-        setTeamsQueryData((previous) => {
-            if (!previous) return previous;
-            return previous.map((team) => {
-                if (team._id !== variables.teamId) return team;
-                return {
-                    ...team,
-                    inviteCode: undefined
-                };
-            });
-        });
-    }
-);
-
-export const useJoinByCodeMutation = createInvalidatingMutation<JoinTeamResponse, JoinTeamByCodeInput>(
-    teamService.joinByCode,
-    [TEAM_QUERY_KEYS.teams()]
-);

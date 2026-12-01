@@ -7,6 +7,7 @@ import type { Notification } from '@volt/contracts/modules/notification/domain';
 interface NotificationListProps {
     notifications: Notification[];
     isLoading: boolean;
+    isLoadingMore: boolean;
     hasMore: boolean;
     onLoadMore: () => void;
     onClose: () => void;
@@ -24,6 +25,7 @@ const skeletonLines = (
 const NotificationList = ({
     notifications,
     isLoading,
+    isLoadingMore,
     hasMore,
     onLoadMore,
     onClose
@@ -35,7 +37,7 @@ const NotificationList = ({
         if (!container) return;
 
         const handleScroll = () => {
-            if (isLoading || !hasMore) return;
+            if (isLoading || isLoadingMore || !hasMore) return;
 
             if (container.scrollHeight - container.scrollTop - container.clientHeight < LOAD_MORE_THRESHOLD) {
                 onLoadMore();
@@ -44,9 +46,9 @@ const NotificationList = ({
 
         container.addEventListener('scroll', handleScroll);
         return () => container.removeEventListener('scroll', handleScroll);
-    }, [isLoading, hasMore, onLoadMore]);
+    }, [isLoading, isLoadingMore, hasMore, onLoadMore]);
 
-    if (isLoading && notifications.length === 0) {
+    if (isLoading) {
         return (
             <div className='flex flex-col gap-0.5'>
                 {Array.from({ length: 5 }).map((_, i) => (
@@ -74,7 +76,7 @@ const NotificationList = ({
         >
             <ul
                 className='m-0 flex list-none flex-col gap-0.5 p-0'
-                aria-busy={isLoading}
+                aria-busy={isLoadingMore}
             >
                 {notifications.map((notification) => (
                     <NotificationItem
@@ -83,7 +85,7 @@ const NotificationList = ({
                         onClose={onClose}
                     />
                 ))}
-                {isLoading && (
+                {isLoadingMore && (
                     <li className='list-none'>
                         <div className='flex flex-col gap-2 px-3.5 py-3'>
                             {skeletonLines}

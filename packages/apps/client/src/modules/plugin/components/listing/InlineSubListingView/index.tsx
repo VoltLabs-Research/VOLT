@@ -1,9 +1,10 @@
-import { useCallback, useMemo } from 'react';
+import { useMemo } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import PluginCompactTable from '@/modules/plugin/components/listing/PluginCompactTable';
 import { Button, cn } from '@heroui/react';
 import formatSnakeCaseToTitle from '@/modules/plugin/utils/listing/format-snake-case';
-import { useSubListingInfiniteQuery } from '@/modules/plugin/hooks/listing/queries';
+import { useSubListingPages } from '@/modules/plugin/hooks/listing/queries';
+import { pluginCopy } from '@/modules/plugin/i18n/errors';
 import { buildCompactSubListingColumns } from '@/modules/plugin/components/listing/sub-listing-columns';
 import { ErrorSurface } from '@/shared/contracts/errors';
 import { isAccessDeniedError, reportError } from '@/shared/errors/core/report-error';
@@ -30,51 +31,24 @@ const InlineSubListingView = ({
     onActiveNameChange,
     onClose
 }: InlineSubListingViewProps) => {
-    const {
-        data: infiniteData,
-        isLoading,
-        isFetchingNextPage,
-        fetchNextPage,
-        hasNextPage,
-        error
-    } = useSubListingInfiniteQuery(
-        {
-            analysisId,
-            exposureId,
-            timestep,
-            subListingName: activeName,
-            limit: SUB_LISTING_PAGE_SIZE
-        },
-        {
-            getNextPageParam: (lastPage) => (
-                lastPage.page < lastPage.totalPages ? lastPage.page + 1 : undefined
-            ),
-            enabled: Boolean(analysisId && exposureId && activeName)
-        }
+    const pages = useSubListingPages(
+        { analysisId, exposureId, timestep, subListingName: activeName },
+        { limit: SUB_LISTING_PAGE_SIZE }
     );
-
-    const rows = useMemo(
-        () => infiniteData?.pages.flatMap((page) => page.rows) ?? [],
-        [infiniteData]
-    );
+    const { items: rows, meta, error } = pages;
 
     const columns = useMemo(
-        () => buildCompactSubListingColumns(infiniteData?.pages[0]?.columns ?? [], rows),
-        [infiniteData, rows]
+        () => buildCompactSubListingColumns(meta?.columns ?? [], rows),
+        [meta?.columns, rows]
     );
-
-    const handleLoadMore = useCallback(() => {
-        if(hasNextPage && !isFetchingNextPage){
-            fetchNextPage();
-        }
-    }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
 
     const errorMessage = useMemo(() => {
         if(!error) return null;
         if(isAccessDeniedError(error)) return 'Access denied';
         return reportError(error, {
             surface: ErrorSurface.Silent,
-            fallbackTitle: 'Failed to load sub-listing.'
+            fallbackTitle: 'Failed to load sub-listing.',
+            copy: pluginCopy
         }).title;
     }, [error]);
 
@@ -115,10 +89,10 @@ const InlineSubListingView = ({
                 <PluginCompactTable
                     columns={columns}
                     data={rows}
-                    isLoading={isLoading}
-                    isFetchingMore={isFetchingNextPage}
-                    hasMore={hasNextPage}
-                    onLoadMore={handleLoadMore}
+                    isLoading={pages.loading}
+                    isFetchingMore={pages.loadingMore}
+                    hasMore={pages.hasMore}
+                    onLoadMore={pages.loadMore}
                     error={errorMessage}
                 />
             </div>

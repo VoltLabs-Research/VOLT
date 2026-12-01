@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import useSimulationCell from '@/modules/simulation-cell/hooks/use-simulation-cell';
+import useDisplayedSimulationCell from '@/modules/simulation-cell/hooks/use-displayed-simulation-cell';
 import AccessDenied from '@/shared/ui/components/AccessDenied';
 import { Button, Checkbox, Label, NumberField } from '@heroui/react';
 import { useCellDisplayStore } from '@/modules/fractal/store/use-cell-display-store';
@@ -36,18 +36,18 @@ const CellCheckbox = ({ isSelected, label, onChange }: CellCheckboxProps) => (
 );
 
 const SimulationCellView = ({ trajectory, currentTimestep }: SimulationCellViewProps) => {
-    const teamId = typeof trajectory?.team === 'object' ? trajectory.team._id : trajectory?.team;
     const trajectoryId = trajectory?._id;
+    // The same cell the viewer draws, with the same edit applied.
     const {
-        simulationCell: cell,
+        cell,
+        cellVectors: vectors,
+        cellOrigin: origin,
+        pbc,
+        boundingBox,
         isLoading,
         accessDenied: accessDeniedState,
-        accessDeniedMessage: accessDeniedMessage
-    } = useSimulationCell({
-        trajectoryId,
-        timestep: currentTimestep,
-        enabled: !!trajectoryId && !!teamId
-    });
+        accessDeniedMessage
+    } = useDisplayedSimulationCell(trajectoryId, currentTimestep);
 
     const showPbcImages = useCellDisplayStore((state) => state.showPbcImages);
     const setShowPbcImages = useCellDisplayStore((state) => state.setShowPbcImages);
@@ -89,16 +89,13 @@ const SimulationCellView = ({ trajectory, currentTimestep }: SimulationCellViewP
         );
     }
 
-    const pbc = cellOverride?.pbc ?? cell.geometry?.periodic_boundary_conditions;
     const pbcStr = pbc ? [pbc.x && 'X', pbc.y && 'Y', pbc.z && 'Z'].filter(Boolean).join(', ') : undefined;
-    const vectors = cellOverride?.cellVectors ?? cell.geometry?.cell_vectors;
-    const origin = cellOverride?.cellOrigin ?? cell.geometry?.cell_origin;
     const canEdit = !!trajectoryId && hasValidCellVectors(vectors);
 
     const boundingBoxRows: [string, ReactNode][] = [
-        ['Width', cell.boundingBox?.width?.toFixed(4)],
-        ['Height', cell.boundingBox?.height?.toFixed(4)],
-        ['Length', cell.boundingBox?.length?.toFixed(4)]
+        ['Width', boundingBox?.width?.toFixed(4)],
+        ['Height', boundingBox?.height?.toFixed(4)],
+        ['Length', boundingBox?.length?.toFixed(4)]
     ];
 
     const boundaryRows: [string, ReactNode][] = [

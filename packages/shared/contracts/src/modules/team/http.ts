@@ -1,6 +1,8 @@
 
 
-import type { EnabledModel } from './domain';
+import type { tags } from 'typia';
+import type { PageQuery } from '@pollium/readable-contracts/http';
+import type { EnabledModel, TeamInvitationStatus } from './domain';
 import type { TeamRole } from './access';
 
 export interface CreateTeamInput{
@@ -19,7 +21,6 @@ export interface JoinTeamByCodeInput{
 
 export interface SetDefaultTeamInput{
     enabled: boolean;
-    teamId?: string;
 }
 
 export interface UpdateTeamMemberInput{
@@ -32,7 +33,7 @@ export interface SendTeamInvitationInput{
 }
 
 export interface UpdateTeamInvitationInput{
-    status?: string;
+    status?: TeamInvitationStatus;
     role?: TeamRole;
     email?: string;
 }
@@ -52,4 +53,14 @@ export interface TeamAIIntegrationMutationInput{
     defaultModel?: string;
     enabledModels?: EnabledModel[];
     metadata?: Record<string, unknown>;
+}
+
+// How many days back a secret key's usage is counted.
+export interface SecretKeyUsageQuery{
+    days?: number & tags.Type<'uint32'> & tags.Minimum<1>;
+}
+
+export interface TeamInvitationListQuery extends PageQuery{
+    // Pending when not given.
+    status?: TeamInvitationStatus;
 }

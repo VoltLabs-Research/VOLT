@@ -1,11 +1,10 @@
-import { ErrorCodes } from '@core/constants/error-codes';
-import ApplicationError from '@shared/errors/ApplicationError';
 import { createHash } from 'node:crypto';
 import { createWriteStream } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import fg from 'fast-glob';
 import { NodeType } from '@volt/contracts/modules/plugin/enums';
+import { PluginRegistryErrors } from '@volt/contracts/modules/cluster/daemon-errors';
 
 
 interface RegistryEntrypoint {
@@ -31,13 +30,13 @@ type ZipArchiveConstructor = new (options?: { zlib?: { level?: number } }) => Pr
 export const downloadVerifiedTarball = async (url: string, expectedSha256: string): Promise<Buffer> => {
     const response = await fetch(url);
     if (!response.ok) {
-        throw new ApplicationError(ErrorCodes.PLUGIN_REGISTRY_DOWNLOAD_FAILED, `Registry download failed with status ${response.status}`, { statusCode: 502 });
+        throw PluginRegistryErrors.DownloadFailed(String(response.status));
     }
 
     const buffer = Buffer.from(await response.arrayBuffer());
     const actualSha256 = createHash('sha256').update(buffer).digest('hex');
     if (actualSha256 !== expectedSha256) {
-        throw new ApplicationError(ErrorCodes.PLUGIN_REGISTRY_CHECKSUM_MISMATCH, 'Downloaded plugin tarball failed checksum verification', { statusCode: 422 });
+        throw PluginRegistryErrors.ChecksumMismatch();
     }
 
     return buffer;
@@ -50,12 +49,12 @@ export const readRegistryWorkflow = async (extractDir: string): Promise<unknown>
         dot: true
     });
     if (!pluginJsonPath) {
-        throw new ApplicationError(ErrorCodes.PLUGIN_REGISTRY_WORKFLOW_MISSING, 'plugin.json not found in registry package', { statusCode: 422 });
+        throw PluginRegistryErrors.WorkflowMissing('plugin.json');
     }
 
     const parsed = JSON.parse(await fs.readFile(pluginJsonPath, 'utf-8')) as { workflow?: unknown };
     if (!parsed.workflow) {
-        throw new ApplicationError(ErrorCodes.PLUGIN_REGISTRY_WORKFLOW_MISSING, 'plugin.json does not contain a workflow', { statusCode: 422 });
+        throw PluginRegistryErrors.WorkflowMissing();
     }
 
     return parsed.workflow;
@@ -65,7 +64,7 @@ export const resolveRegistryEntrypoint = (workflow: unknown): RegistryEntrypoint
     const nodes = (workflow as { nodes?: RegistryEntrypointNode[] }).nodes ?? [];
     const entrypoint = nodes.find((node) => node.type === NodeType.ENTRYPOINT)?.data?.entrypoint;
     if (!entrypoint || !(entrypoint.binaryFileName ?? entrypoint.binary)) {
-        throw new ApplicationError(ErrorCodes.PLUGIN_REGISTRY_BINARY_MISSING, 'Workflow entrypoint does not declare a binary', { statusCode: 422 });
+        throw PluginRegistryErrors.BinaryMissing();
     }
 
     return entrypoint;
@@ -85,7 +84,7 @@ export const locateRegistryExecutable = async (extractDir: string, binaryName: s
         onlyFiles: true
     }))[0];
     if (!found) {
-        throw new ApplicationError(ErrorCodes.PLUGIN_REGISTRY_BINARY_MISSING, `Binary ${binaryName} not found in registry package`, { statusCode: 422 });
+        throw PluginRegistryErrors.BinaryMissing(binaryName);
     }
 
     return found;

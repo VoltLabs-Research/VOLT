@@ -6,7 +6,6 @@ import type { KeyboardEvent, PointerEvent, RefObject } from 'react';
 interface UseTimelineScrubberParams {
     trackRef: RefObject<HTMLDivElement | null>;
     rangedTimesteps: number[];
-    currentFrame: number | undefined;
     // One frame's share of the track's width; past the last frame the pointer stays on it.
     frameStep: number;
 }
@@ -18,7 +17,7 @@ export const indexAtClientX = (track: HTMLElement, clientX: number, count: numbe
     return Math.min(count - 1, Math.max(0, index));
 };
 
-const useTimelineScrubber = ({ trackRef, rangedTimesteps, currentFrame, frameStep }: UseTimelineScrubberParams) => {
+const useTimelineScrubber = ({ trackRef, rangedTimesteps, frameStep }: UseTimelineScrubberParams) => {
     const setCurrentTimestep = useEditorStore((state) => state.setCurrentTimestep);
 
     const isDraggingRef = useRef(false);
@@ -74,25 +73,22 @@ const useTimelineScrubber = ({ trackRef, rangedTimesteps, currentFrame, frameSte
         onPointerUp: stopDragging,
         onPointerCancel: stopDragging,
 
+        // The keys step as the transport buttons do; clicking or dragging picks any tick.
         onKeyDown: (event: KeyboardEvent<HTMLDivElement>) => {
-            if (!rangedTimesteps.length || currentFrame === undefined) return;
-
-            const frameIndex = Math.max(0, rangedTimesteps.indexOf(currentFrame));
-            const lastIndex = rangedTimesteps.length - 1;
-            const nextIndexByKey: Record<string, number | undefined> = {
-                ArrowLeft: Math.max(0, frameIndex - 1),
-                ArrowDown: Math.max(0, frameIndex - 1),
-                ArrowRight: Math.min(lastIndex, frameIndex + 1),
-                ArrowUp: Math.min(lastIndex, frameIndex + 1),
-                Home: 0,
-                End: lastIndex
+            const { stepTimestep, seekTimestep } = useEditorStore.getState();
+            const actionByKey: Record<string, (() => void) | undefined> = {
+                ArrowLeft: () => stepTimestep(-1),
+                ArrowDown: () => stepTimestep(-1),
+                ArrowRight: () => stepTimestep(1),
+                ArrowUp: () => stepTimestep(1),
+                Home: () => seekTimestep('first'),
+                End: () => seekTimestep('last')
             };
-            const nextIndex = nextIndexByKey[event.key];
-
-            if (nextIndex === undefined || nextIndex === frameIndex) return;
+            const action = actionByKey[event.key];
+            if (!action) return;
 
             event.preventDefault();
-            setCurrentTimestep(rangedTimesteps[nextIndex]);
+            action();
         }
     };
 

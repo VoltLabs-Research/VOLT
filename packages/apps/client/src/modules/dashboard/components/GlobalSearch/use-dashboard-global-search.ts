@@ -1,9 +1,10 @@
 import useDebouncedValue from '@/shared/ui/hooks/use-debounced-value';
-import { useGlobalSearchQuery } from '@/modules/dashboard/hooks/queries';
-import { EMPTY_GLOBAL_SEARCH_RESULTS, MIN_SEARCH_QUERY_LENGTH } from '@/modules/dashboard/api/service';
+import { EMPTY_GLOBAL_SEARCH_RESULTS, MIN_SEARCH_QUERY_LENGTH } from '@/modules/dashboard/utils/global-search';
 import useGlobalSearchKeyboardNavigation from './use-global-search-keyboard-navigation';
 import { buildGlobalSearchSections } from '@/modules/dashboard/utils/global-search-sections';
 import { useTeamStore } from '@/modules/team/store/team/use-team-store';
+import { dashboardRoutes } from '@volt/contracts/modules/dashboard/routes';
+import { useQuery } from '@pollium/readable-react/query/useQuery';
 import {
     autoUpdate,
     flip,
@@ -53,11 +54,9 @@ const useDashboardGlobalSearch = () => {
     const dismiss = useDismiss(context);
     const { getReferenceProps, getFloatingProps } = useInteractions([dismiss]);
 
-    const searchQuery = useGlobalSearchQuery(
-        {
-            query: debouncedQuery,
-            limit: SEARCH_RESULT_LIMIT
-        },
+    const searchQuery = useQuery(
+        dashboardRoutes.getGlobalSearch,
+        { query: { query: debouncedQuery, limit: SEARCH_RESULT_LIMIT } },
         { enabled: debouncedQuery.length >= MIN_SEARCH_QUERY_LENGTH }
     );
 
@@ -110,7 +109,7 @@ const useDashboardGlobalSearch = () => {
         sections,
         activeIndex,
         totalResults: flattenedItems.length,
-        isLoading: isDebouncing || (debouncedQuery.length >= MIN_SEARCH_QUERY_LENGTH && searchQuery.isLoading),
+        isLoading: isDebouncing || (debouncedQuery.length >= MIN_SEARCH_QUERY_LENGTH && searchQuery.loading),
         setQuery,
         handleFocus,
         handleKeyDown,

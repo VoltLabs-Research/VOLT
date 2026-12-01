@@ -1,9 +1,9 @@
-import { ErrorCodes } from '@core/constants/error-codes';
 import logger from '@shared/logger';
-import ApplicationError from '@shared/errors/ApplicationError';
 import AnalysisProvenanceEntity from '@modules/analysis/models/AnalysisProvenance';
-import { Between, LessThanOrEqual, MoreThanOrEqual } from 'typeorm';
-import type { FindOptionsWhere } from 'typeorm';
+import { tableRef } from '@pollium/readable/database/queries';
+import { And, Between, Equal, LessThanOrEqual, MoreThanOrEqual, Raw } from 'typeorm';
+import type { FindOperator, FindOptionsWhere } from 'typeorm';
+import { AnalysisProvenanceErrors } from '@volt/contracts/modules/analysis/errors';
 
 const QUERY_DEFAULT_LIMIT = 50;
 
@@ -29,6 +29,7 @@ interface ProvenanceReproduction{
 }
 
 interface QueryProvenanceFilters{
+    teamId: string;
     pluginName?: string;
     pluginVersion?: string;
     trajectoryId?: string;
@@ -38,6 +39,17 @@ interface QueryProvenanceFilters{
     limit?: number;
     skip?: number;
 }
+
+// A record belongs to the team of the trajectory it was computed on; a team reaches no other team's
+// records, whatever ids it names.
+const ofTeamTrajectories = (teamId: string): FindOperator<string> => {
+    const trajectories = tableRef(AnalysisProvenanceEntity.getRepository().manager, 'Trajectory');
+
+    return Raw(
+        (alias) => `${alias} IN (SELECT "${trajectories.primaryKey}" FROM ${trajectories.table} WHERE "${trajectories.column('team')}" = :teamId)`,
+        { teamId }
+    );
+};
 
 export class ProvenanceService{
 
@@ -76,16 +88,19 @@ export class ProvenanceService{
         return provenance;
     }
 
-    async getRequired(id: string): Promise<AnalysisProvenanceEntity>{
-        const record = await AnalysisProvenanceEntity.findOneBy({ id });
+    async getRequired(teamId: string, id: string): Promise<AnalysisProvenanceEntity>{
+        const record = await AnalysisProvenanceEntity.findOneBy({
+            id,
+            trajectoryId: ofTeamTrajectories(teamId)
+        });
         if(!record){
-            throw ApplicationError.notFound(ErrorCodes.ANALYSIS_PROVENANCE_NOT_FOUND, 'Provenance record not found');
+            throw AnalysisProvenanceErrors.NotFound();
         }
         return record;
     }
 
-    async getReproduction(id: string): Promise<ProvenanceReproduction>{
-        const record = await this.getRequired(id);
+    async getReproduction(teamId: string, id: string): Promise<ProvenanceReproduction>{
+        const record = await this.getRequired(teamId, id);
         return {
             command: record.reproductionCommand,
             provenanceId: id
@@ -93,10 +108,13 @@ export class ProvenanceService{
     }
 
     async queryProvenance(filters: QueryProvenanceFilters): Promise<AnalysisProvenanceEntity[]>{
-        const where: FindOptionsWhere<AnalysisProvenanceEntity> = {};
+        const where: FindOptionsWhere<AnalysisProvenanceEntity> = {
+            trajectoryId: filters.trajectoryId
+                ? And(Equal(filters.trajectoryId), ofTeamTrajectories(filters.teamId))
+                : ofTeamTrajectories(filters.teamId)
+        };
         if(filters.pluginName) where.pluginName = filters.pluginName;
         if(filters.pluginVersion) where.pluginVersion = filters.pluginVersion;
-        if(filters.trajectoryId) where.trajectoryId = filters.trajectoryId;
         if(filters.executedBy) where.executedBy = filters.executedBy;
         if(filters.fromDate && filters.toDate){
             where.executedAt = Between(filters.fromDate, filters.toDate);
