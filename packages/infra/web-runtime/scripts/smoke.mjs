@@ -7,6 +7,7 @@ import { createReadStream, existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import puppeteer from 'puppeteer-core';
+import { LOWERED_ASYNC } from './lowered-async.mjs';
 
 const packageDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const distDir = path.join(packageDir, 'dist');
@@ -18,6 +19,30 @@ const CONTENT_TYPES = { '.js': 'text/javascript', '.html': 'text/html', '.wasm':
 // `node scripts/smoke.mjs stack` runs smoke/stack.ts; the default is smoke/page.ts.
 const smokePage = process.argv[2] ?? 'page';
 
+// `import source from './x.program.ts?program'`: a Node program for a smoke to run in the runtime,
+// as the CommonJS source of a file the runtime has, with async syntax lowered as the backends' is.
+const programPlugin = {
+    name: 'program',
+    setup(build){
+        build.onResolve({ filter: /\?program$/ }, (args) => ({
+            path: path.resolve(args.resolveDir, args.path.slice(0, -'?program'.length)),
+            namespace: 'program'
+        }));
+        build.onLoad({ filter: /.*/, namespace: 'program' }, async (args) => {
+            const { outputFiles } = await esbuild.build({
+                entryPoints: [args.path],
+                write: false,
+                format: 'cjs',
+                platform: 'node',
+                target: 'es2022',
+                supported: LOWERED_ASYNC,
+                logLevel: 'warning'
+            });
+            return { contents: `export default ${JSON.stringify(outputFiles[0].text)};`, loader: 'js', watchFiles: [args.path] };
+        });
+    }
+};
+
 await esbuild.build({
     entryPoints: [path.join(packageDir, 'smoke', `${smokePage}.ts`)],
     outfile: path.join(distDir, 'smoke', `${smokePage}.js`),
@@ -25,6 +50,7 @@ await esbuild.build({
     format: 'esm',
     platform: 'browser',
     target: 'es2022',
+    plugins: [programPlugin],
     logLevel: 'warning'
 });
 

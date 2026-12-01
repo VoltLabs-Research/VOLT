@@ -1,7 +1,9 @@
 // Programs smoke page: Node programs of the file system, run by the node runner. A parent script
 // spawns children as executables (by their #!/usr/bin/env node line, found on PATH), pipes bytes
-// through their stdin and stdout, and checks exit codes, stdio modes and a missing command.
+// through their stdin and stdout, and checks exit codes, stdio modes and a missing command. It also
+// runs ./async-context.program.ts, which checks that AsyncLocalStorage follows what it schedules.
 import { BackendHost } from '../src/host/BackendHost';
+import ASYNC_CONTEXT from './async-context.program.ts?program';
 
 const report = (step: string, value: unknown): void => console.log(`SMOKE ${step} ${JSON.stringify(value)}`);
 
@@ -38,6 +40,11 @@ const run = (command, args, options, input) => new Promise((resolve) => {
     }
 });
 (async () => {
+    const contexts = await require('/tmp/async-context.js').default();
+    report('async-context', contexts);
+    if(!contexts.passed){
+        throw new Error('an AsyncLocalStorage store was lost or leaked');
+    }
     const input = crypto.randomBytes(3 * 1024 * 1024 + 17);
     const piped = await run('copy', ['0'], { env: { PATH: '/usr/local/bin' } }, input);
     report('pipe', { code: piped.code, same: piped.stdout.equals(input), stderr: piped.stderr.trim() });
@@ -74,6 +81,7 @@ const run = async (): Promise<void> => {
     const root = await (await navigator.storage.getDirectory()).getDirectoryHandle(DIRECTORY, { create: true });
     await writeFile(root, '/usr/local/bin/copy', COPY);
     await writeFile(root, '/tmp/parent.js', PARENT);
+    await writeFile(root, '/tmp/async-context.js', ASYNC_CONTEXT);
 
     const host = new BackendHost();
     host.onExit = (name, code) => report('exit', { name, code });
