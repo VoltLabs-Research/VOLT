@@ -67,18 +67,6 @@ _COARSE: dict[str, int] = {
     'SC': 5,
 }
 
-_OVITO_TO_COARSE: dict[int, int] = {
-    OVITO_STRUCTURE['OTHER']: _COARSE['OTHER'],
-    OVITO_STRUCTURE['FCC']: _COARSE['FCC'],
-    OVITO_STRUCTURE['HCP']: _COARSE['HCP'],
-    OVITO_STRUCTURE['BCC']: _COARSE['BCC'],
-    OVITO_STRUCTURE['ICO']: _COARSE['OTHER'],
-    OVITO_STRUCTURE['SC']: _COARSE['SC'],
-    OVITO_STRUCTURE['CUBIC_DIAMOND']: _COARSE['DIAMOND'],
-    OVITO_STRUCTURE['HEX_DIAMOND']: _COARSE['DIAMOND'],
-    OVITO_STRUCTURE['GRAPHENE']: _COARSE['OTHER'],
-}
-
 
 def coarse_structure_code(name: str) -> int:
     """Map a structure name (any case, OVITO or VOLT spelling) to a coarse code."""
@@ -169,10 +157,8 @@ def extract_burgers_vectors(
             'available in this build; Burgers parity cannot be computed via OVITO.'
         ) from exc
 
-    structure = (DislocationAnalysisModifier.Lattice.FCC if classifier_name.upper() == 'PTM'
-                 else DislocationAnalysisModifier.Lattice.FCC)
     data = frame_to_data(frame)
-    data.apply(DislocationAnalysisModifier(input_crystal_structure=structure))
+    data.apply(DislocationAnalysisModifier(input_crystal_structure=DislocationAnalysisModifier.Lattice.FCC))
     network = data.dislocations
     vectors = np.array([seg.true_burgers_vector for seg in network.segments], dtype=np.float64) \
         if len(network.segments) else np.empty((0, 3), dtype=np.float64)
@@ -190,9 +176,7 @@ def reference_structure_fractions(structure: str) -> dict[int, float]:
     boundaries and a commensurate cell it is exactly 100%. They serve as the
     parity reference when OVITO is unavailable.
     """
-    s = str(structure).strip().upper()
-    code = coarse_structure_code(s)
-    return {code: 1.0}
+    return {coarse_structure_code(structure): 1.0}
 
 
 def reference_burgers_families(structure: str) -> dict[str, float]:

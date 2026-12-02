@@ -57,10 +57,6 @@ interface MultiClientConfig {
     clients: Record<string, ClientDescriptor>;
 };
 
-interface ResponseEnvelope {
-    data?: unknown;
-};
-
 export type BuiltService<T extends Record<string, unknown>> = {
     [K in keyof T]: T[K] extends Descriptor<infer P, infer R, unknown>
         ? (params: P) => Promise<R>
@@ -83,17 +79,6 @@ const isDescriptor = (value: unknown): value is AnyDescriptor => {
         && 'kind' in value
         && (value.kind === 'standard' || value.kind === 'custom');
 };
-
-const hasEnvelope = (value: unknown): value is ResponseEnvelope => {
-    return isUnknownRecord(value);
-};
-
-const toUnknownRecord = (value: unknown): UnknownRecord => {
-    if (isUnknownRecord(value)) return value;
-    return {};
-};
-
-const toTypedResult = <T>(value: unknown): T => value as T;
 
 const createDefaultClients = (basePath: string): Record<string, ClientDescriptor> => ({
     default: { basePath }
@@ -130,7 +115,7 @@ const stripKeys = (obj: UnknownRecord, keys: Iterable<string | number | symbol>)
 const unwrapResponse = (raw: unknown, mode: UnwrapMode): unknown => {
     if (mode === 'raw' || mode === 'paginated') return raw;
     if (mode === 'void') return undefined;
-    if (!hasEnvelope(raw)) return undefined;
+    if (!isUnknownRecord(raw)) return undefined;
     if (mode === 'data') return raw.data;
     if (!isUnknownRecord(raw.data)) return undefined;
     return raw.data[mode.field];
@@ -145,7 +130,7 @@ const DEFAULT_UNWRAP: Record<Op, UnwrapMode> = {
     request: 'data'
 };
 
-const OP_TO_HTTP: Record<string, HttpMethod> = {
+const OP_TO_HTTP: Record<Exclude<Op, 'request' | 'getPaginated'>, HttpMethod> = {
     get: 'GET',
     post: 'POST',
     patch: 'PATCH',
@@ -168,7 +153,7 @@ const execute = async <P, R, TRaw>(
 ): Promise<R> => {
     const opts = desc.opts ?? {};
     const op = desc.op!;
-    const raw = toUnknownRecord(params);
+    const raw = isUnknownRecord(params) ? params : {};
 
     opts.validate?.(params);
 
@@ -191,43 +176,19 @@ const execute = async <P, R, TRaw>(
     const uploadProgress = opts.onUploadProgress?.(params);
     const responseType = opts.responseType;
 
-    let result: unknown;
-    const needsRaw = Boolean(headers || responseType || uploadProgress) || (op === 'delete' && body != null);
-
-    if (op === 'getPaginated') {
-        result = await client.getPaginated(path, query);
-    } else if (op === 'request') {
-        result = await client.request(desc.httpMethod!, path, {
-            query,
-            body,
-            headers,
-            responseType,
-            onUploadProgress: uploadProgress
-        });
-    } else if (needsRaw) {
-        result = await client.request(OP_TO_HTTP[op], path, {
-            query,
-            body,
-            headers,
-            responseType,
-            onUploadProgress: uploadProgress
-        });
-    } else {
-        switch (op) {
-            case 'get':
-                result = await client.get(path, query);
-                break;
-            case 'post':
-                result = await client.post(path, body);
-                break;
-            case 'patch':
-                result = await client.patch(path, body);
-                break;
-            case 'delete':
-                result = await client.delete(path, query);
-                break;
-        }
-    }
+    // A plain GET goes through client.get, which shares one request among identical calls in flight.
+    const isPlainGet = op === 'get' && !headers && !responseType && !uploadProgress;
+    const result: unknown = op === 'getPaginated'
+        ? await client.getPaginated(path, query)
+        : isPlainGet
+            ? await client.get(path, query)
+            : await client.request(op === 'request' ? desc.httpMethod! : OP_TO_HTTP[op], path, {
+                query,
+                body,
+                headers,
+                responseType,
+                onUploadProgress: uploadProgress
+            });
 
     const unwrap = opts.unwrap ?? DEFAULT_UNWRAP[op];
     const unwrapped = unwrapResponse(result, unwrap);
@@ -236,7 +197,7 @@ const execute = async <P, R, TRaw>(
         return opts.map(unwrapped as TRaw, params);
     }
 
-    return toTypedResult<R>(unwrapped);
+    return unwrapped as R;
 };
 
 export const createService = <const T extends Record<string, unknown>>(
@@ -307,87 +268,46 @@ export const createService = <const T extends Record<string, unknown>>(
     return service;
 };
 
-export const get = <P, R, TRaw = unknown>(
+const standard = <P, R, TRaw>(
+    op: Op,
     path: PathLike<P>,
-    opts?: MethodOpts<P, R, TRaw>
+    opts?: MethodOpts<P, R, TRaw>,
+    httpMethod?: HttpMethod
 ): Descriptor<P, R, TRaw> => ({
     kind: 'standard',
-    op: 'get',
+    op,
+    httpMethod,
     path,
     opts
 });
 
-export const post = <P, R, TRaw = unknown>(
-    path: PathLike<P>,
-    opts?: MethodOpts<P, R, TRaw>
-): Descriptor<P, R, TRaw> => ({
-    kind: 'standard',
-    op: 'post',
-    path,
-    opts
-});
+export const get = <P, R, TRaw = unknown>(path: PathLike<P>, opts?: MethodOpts<P, R, TRaw>) =>
+    standard('get', path, opts);
 
-export const patch = <P, R, TRaw = unknown>(
-    path: PathLike<P>,
-    opts?: MethodOpts<P, R, TRaw>
-): Descriptor<P, R, TRaw> => ({
-    kind: 'standard',
-    op: 'patch',
-    path,
-    opts
-});
+export const post = <P, R, TRaw = unknown>(path: PathLike<P>, opts?: MethodOpts<P, R, TRaw>) =>
+    standard('post', path, opts);
 
-export const del = <P, R = void, TRaw = unknown>(
-    path: PathLike<P>,
-    opts?: MethodOpts<P, R, TRaw>
-): Descriptor<P, R, TRaw> => ({
-    kind: 'standard',
-    op: 'delete',
-    path,
-    opts
-});
+export const patch = <P, R, TRaw = unknown>(path: PathLike<P>, opts?: MethodOpts<P, R, TRaw>) =>
+    standard('patch', path, opts);
 
-export const paginated = <P, R, TRaw = unknown>(
-    path: PathLike<P>,
-    opts?: MethodOpts<P, R, TRaw>
-): Descriptor<P, R, TRaw> => ({
-    kind: 'standard',
-    op: 'getPaginated',
-    path,
-    opts
-});
+export const del = <P, R = void, TRaw = unknown>(path: PathLike<P>, opts?: MethodOpts<P, R, TRaw>) =>
+    standard('delete', path, opts);
 
-export const request = <P, R, TRaw = unknown>(
-    method: HttpMethod,
-    path: PathLike<P>,
-    opts?: MethodOpts<P, R, TRaw>
-): Descriptor<P, R, TRaw> => ({
-    kind: 'standard',
-    op: 'request',
-    httpMethod: method,
-    path,
-    opts
-});
+export const paginated = <P, R, TRaw = unknown>(path: PathLike<P>, opts?: MethodOpts<P, R, TRaw>) =>
+    standard('getPaginated', path, opts);
+
+export const request = <P, R, TRaw = unknown>(method: HttpMethod, path: PathLike<P>, opts?: MethodOpts<P, R, TRaw>) =>
+    standard('request', path, opts, method);
 
 export const download = <P>(
     method: HttpMethod,
     path: PathLike<P>,
     opts?: Omit<MethodOpts<P, Blob, Blob>, 'unwrap' | 'responseType'>
-): Descriptor<P, Blob, Blob> => {
-    const downloadOpts: MethodOpts<P, Blob, Blob> = {
-        ...opts,
-        responseType: 'blob',
-        unwrap: 'raw'
-    };
-
-    return {
-        kind: 'standard',
-        op: 'request',
-        httpMethod: method,
-        path,
-        opts: downloadOpts
-    };
-};
+): Descriptor<P, Blob, Blob> => standard('request', path, {
+    ...opts,
+    responseType: 'blob',
+    unwrap: 'raw'
+}, method);
 
 export const custom = <P, R>(
     run: (ctx: ServiceExecutionContext, params: P) => Promise<R> | R,

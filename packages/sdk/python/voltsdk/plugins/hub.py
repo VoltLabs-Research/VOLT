@@ -5,7 +5,7 @@ from pathlib import Path
 
 from .errors import PluginNotFoundError
 from .plugin import Plugin
-from .registry import PluginRegistry
+from .registry import PluginRegistry, _resolve_key
 
 class PluginHub:
 
@@ -64,7 +64,5 @@ class PluginHub:
         )
 
 def _canonical_key(key: str) -> str:
-    from .registry import _resolve_key
-
     scope, name = _resolve_key(key)
     return f'@{scope}/{name}'

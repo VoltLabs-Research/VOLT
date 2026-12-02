@@ -1,34 +1,19 @@
 import { spawn } from 'node:child_process';
 import { access, constants } from 'node:fs/promises';
 import { join } from 'node:path';
-import bus from '@/services/EventBus';
+import { deployLog } from '@/services/EventBus';
 import { probe } from '@/services/ProbeRunner';
 import { run } from '@/services/ProcessRunner';
-import { augmentedPath } from '@/services/DockerBinary';
+import { augmentedPath, findOnPath, programFilesRoots } from '@/services/DockerBinary';
 
-type ProvisionAction = 'start' | 'install';
-
-interface ProvisionAttempt{
-    action: ProvisionAction;
-
-    attempted: boolean;
+interface InstallAttempt{
     ok: boolean;
     detail?: string;
 }
 
-const log = (line: string): void => {
-    bus.emit('deploy:log', {
-        stream: 'stdout',
-        line: `[runtime] ${line}`
-    });
-};
+const log = (line: string): void => deployLog('stdout', `[runtime] ${line}`);
 
-const logError = (line: string): void => {
-    bus.emit('deploy:log', {
-        stream: 'stderr',
-        line: `[runtime] ${line}`
-    });
-};
+const logError = (line: string): void => deployLog('stderr', `[runtime] ${line}`);
 
 const exists = async (path: string): Promise<boolean> => {
     try{
@@ -39,18 +24,11 @@ const exists = async (path: string): Promise<boolean> => {
     }
 };
 
-const hasCommand = async (name: string): Promise<boolean> => {
-    const [bin, arg] = process.platform === 'win32' ? ['where.exe', `${name}.exe`] : ['which', name];
-    const result = await probe(bin, [arg], {
-        env: { PATH: augmentedPath() },
-        timeoutMs: 4_000
-    });
-    return result.code === 0;
-};
+const hasCommand = async (name: string): Promise<boolean> => await findOnPath(name) !== null;
 
 const IDLE_TIMEOUT_MS = 180_000;
 
-const runLogged = async (bin: string, args: string[], timeoutMs?: number): Promise<ProvisionAttempt['ok']> => {
+const runLogged = async (bin: string, args: string[], timeoutMs?: number): Promise<boolean> => {
     log(`$ ${bin} ${args.join(' ')}`);
     try{
         await run(bin, args, {
@@ -67,7 +45,7 @@ const runLogged = async (bin: string, args: string[], timeoutMs?: number): Promi
     }
 };
 
-const launchDetached = (bin: string, args: string[]): boolean => {
+const launchDetached = (bin: string, args: string[]): void => {
     try{
         log(`$ ${bin} ${args.join(' ')}`);
         const child = spawn(bin, args, {
@@ -76,94 +54,48 @@ const launchDetached = (bin: string, args: string[]): boolean => {
             shell: false
         });
         child.unref();
-        return true;
     }catch(err){
         logError(err instanceof Error ? err.message : String(err));
-        return false;
     }
 };
 
-const DOCKER_DESKTOP_WINDOWS_CANDIDATES = [
-    process.env['ProgramW6432'],
-    process.env['ProgramFiles'],
-    'C:\\Program Files'
-]
-    .filter((root): root is string => Boolean(root))
-    .map((root) => join(root, 'Docker', 'Docker', 'Docker Desktop.exe'));
-
-const startOnDarwin = async (): Promise<ProvisionAttempt> => {
-    const ok = await runLogged('/usr/bin/open', ['-a', 'Docker'], 30_000);
-    return {
-        action: 'start',
-        attempted: true,
-        ok
-    };
-};
-
-const startOnWindows = async (): Promise<ProvisionAttempt> => {
-    for(const candidate of DOCKER_DESKTOP_WINDOWS_CANDIDATES){
+const startOnWindows = async (): Promise<void> => {
+    for(const root of programFilesRoots()){
+        const candidate = join(root, 'Docker', 'Docker', 'Docker Desktop.exe');
         if(!await exists(candidate)) continue;
-        return {
-            action: 'start',
-            attempted: true,
-            ok: launchDetached(candidate, [])
-        };
+        launchDetached(candidate, []);
+        return;
     }
-
-    return {
-        action: 'start',
-        attempted: false,
-        ok: false,
-        detail: 'Docker Desktop executable not found'
-    };
+    logError('Docker Desktop executable not found');
 };
 
-const startOnLinux = async (): Promise<ProvisionAttempt> => {
-    if(await hasCommand('systemctl')){
-        if(await runLogged('systemctl', ['--user', 'start', 'docker'], 30_000)){
-            return {
-                action: 'start',
-                attempted: true,
-                ok: true
-            };
-        }
-
-        if(await hasCommand('pkexec')){
-            const ok = await runLogged('pkexec', ['systemctl', 'start', 'docker'], 120_000);
-            return {
-                action: 'start',
-                attempted: true,
-                ok
-            };
-        }
-
-        return {
-            action: 'start',
-            attempted: true,
-            ok: false,
-            detail: 'Starting the system Docker service needs elevation and pkexec is unavailable'
-        };
+const startOnLinux = async (): Promise<void> => {
+    if(!await hasCommand('systemctl')){
+        logError('systemctl not available');
+        return;
     }
+    if(await runLogged('systemctl', ['--user', 'start', 'docker'], 30_000)) return;
 
-    return {
-        action: 'start',
-        attempted: false,
-        ok: false,
-        detail: 'systemctl not available'
-    };
+    if(await hasCommand('pkexec')){
+        await runLogged('pkexec', ['systemctl', 'start', 'docker'], 120_000);
+        return;
+    }
+    logError('Starting the system Docker service needs elevation and pkexec is unavailable');
 };
 
-export const startRuntime = (): Promise<ProvisionAttempt> => {
-    if(process.platform === 'darwin') return startOnDarwin();
+// Whether it worked shows in the preflight that follows, so a failure is only logged.
+export const startRuntime = async (): Promise<void> => {
+    if(process.platform === 'darwin'){
+        await runLogged('/usr/bin/open', ['-a', 'Docker'], 30_000);
+        return;
+    }
     if(process.platform === 'win32') return startOnWindows();
     return startOnLinux();
 };
 
-const installOnWindows = async (): Promise<ProvisionAttempt> => {
+const installOnWindows = async (): Promise<InstallAttempt> => {
     if(!await hasCommand('winget')){
         return {
-            action: 'install',
-            attempted: false,
             ok: false,
             detail: 'winget is not available on this version of Windows'
         };
@@ -175,8 +107,6 @@ const installOnWindows = async (): Promise<ProvisionAttempt> => {
     });
     if(version.code !== 0){
         return {
-            action: 'install',
-            attempted: false,
             ok: false,
             detail: version.errno === 'ETIMEDOUT'
                 ? 'winget is present but did not respond, so it cannot be used to install Docker'
@@ -198,38 +128,24 @@ const installOnWindows = async (): Promise<ProvisionAttempt> => {
     ], 20 * 60_000);
 
     return {
-        action: 'install',
-        attempted: true,
         ok,
         detail: ok ? 'Docker Desktop may need a reboot to finish enabling WSL2' : undefined
     };
 };
 
-const installOnDarwin = async (): Promise<ProvisionAttempt> => {
+const installOnDarwin = async (): Promise<InstallAttempt> => {
     if(!await hasCommand('brew')){
         return {
-            action: 'install',
-            attempted: false,
             ok: false,
             detail: 'Homebrew is not installed'
         };
     }
 
     log('installing Docker Desktop with Homebrew; macOS will ask for your password');
-    const ok = await runLogged('brew', ['install', '--cask', 'docker'], 30 * 60_000);
-    return {
-        action: 'install',
-        attempted: true,
-        ok
-    };
+    return { ok: await runLogged('brew', ['install', '--cask', 'docker'], 30 * 60_000) };
 };
 
-interface LinuxPackageManager{
-    bin: string;
-    args: string[];
-}
-
-const LINUX_PACKAGE_MANAGERS: readonly LinuxPackageManager[] = [
+const LINUX_PACKAGE_MANAGERS: ReadonlyArray<{ bin: string; args: string[] }> = [
     {
         bin: 'apt-get',
         args: ['install', '-y', 'docker.io', 'docker-compose-v2']
@@ -248,11 +164,9 @@ const LINUX_PACKAGE_MANAGERS: readonly LinuxPackageManager[] = [
     }
 ];
 
-const installOnLinux = async (): Promise<ProvisionAttempt> => {
+const installOnLinux = async (): Promise<InstallAttempt> => {
     if(!await hasCommand('pkexec')){
         return {
-            action: 'install',
-            attempted: false,
             ok: false,
             detail: 'pkexec is unavailable, so the installer cannot request elevation'
         };
@@ -262,14 +176,7 @@ const installOnLinux = async (): Promise<ProvisionAttempt> => {
         if(!await hasCommand(manager.bin)) continue;
 
         log(`installing Docker with ${manager.bin}; your desktop will ask for permission`);
-        const installed = await runLogged('pkexec', [manager.bin, ...manager.args], 30 * 60_000);
-        if(!installed){
-            return {
-                action: 'install',
-                attempted: true,
-                ok: false
-            };
-        }
+        if(!await runLogged('pkexec', [manager.bin, ...manager.args], 30 * 60_000)) return { ok: false };
 
         await runLogged('pkexec', ['systemctl', 'enable', '--now', 'docker'], 120_000);
 
@@ -278,22 +185,16 @@ const installOnLinux = async (): Promise<ProvisionAttempt> => {
             await runLogged('pkexec', ['usermod', '-aG', 'docker', user], 60_000);
         }
 
-        return {
-            action: 'install',
-            attempted: true,
-            ok: true
-        };
+        return { ok: true };
     }
 
     return {
-        action: 'install',
-        attempted: false,
         ok: false,
         detail: 'No supported package manager found (apt-get, dnf, pacman, zypper)'
     };
 };
 
-export const installRuntime = (): Promise<ProvisionAttempt> => {
+export const installRuntime = (): Promise<InstallAttempt> => {
     if(process.platform === 'darwin') return installOnDarwin();
     if(process.platform === 'win32') return installOnWindows();
     return installOnLinux();

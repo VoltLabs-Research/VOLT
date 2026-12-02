@@ -33,13 +33,6 @@ class _FrameSource:
     label: str | None
     timestep: int | None
 
-@dataclass(frozen=True)
-class _StagedView:
-    root: Path | None = None
-    direct_url: str | None = None
-    asset_rel_path: PurePosixPath | None = None
-    manifest_rel_path: PurePosixPath | None = None
-
 def open_in_volt(
     source: ViewerSource,
     *,
@@ -47,9 +40,11 @@ def open_in_volt(
     volt_url: str | None = None,
     open_browser: bool = True,
 ) -> str:
-
     frames = _normalize_source(source)
-    if _can_use_jupyter_proxy():
+    # A single URL is loaded as it is; only local files need staging and serving.
+    if len(frames) == 1 and frames[0].is_url:
+        route = _build_glb_route(url=str(frames[0].value))
+    elif _can_use_jupyter_proxy():
         route = _build_notebook_viewer_route(frames, title)
     else:
         route = _build_local_viewer_route(frames, title)
@@ -95,26 +90,12 @@ def _build_canvas_route(
 def _build_local_viewer_route(frames: list[_FrameSource], title: str | None) -> str:
     server_root = _session_viewer_root()
     stage_root = server_root / uuid.uuid4().hex
-    staged = _stage_view(frames, title=title, stage_root=stage_root)
-    if staged.direct_url:
-        return _build_glb_route(url=staged.direct_url)
-
-    if staged.root is None:
-        raise RuntimeError('Local viewer stage did not produce a root directory.')
-
+    target, rel_path = _stage_view(frames, title=title, stage_root=stage_root)
     base_url = _ensure_local_viewer_server(server_root)
-
     prefix = PurePosixPath(stage_root.relative_to(server_root).as_posix())
-    if staged.asset_rel_path is not None:
-        return _build_glb_route(url=f'{base_url}/{_encode_posix_path(prefix / staged.asset_rel_path)}')
-    if staged.manifest_rel_path is not None:
-        return _build_glb_route(manifest=f'{base_url}/{_encode_posix_path(prefix / staged.manifest_rel_path)}')
-    raise RuntimeError('Local viewer stage did not produce a renderable target.')
+    return _build_glb_route(**{target: f'{base_url}/{_encode_posix_path(prefix / rel_path)}'})
 
 def _build_notebook_viewer_route(frames: list[_FrameSource], title: str | None) -> str:
-    if len(frames) == 1 and frames[0].is_url:
-        return _build_glb_route(url=str(frames[0].value))
-
     notebook_root = _infer_notebook_root()
     if notebook_root is None:
         raise RuntimeError(
@@ -124,14 +105,8 @@ def _build_notebook_viewer_route(frames: list[_FrameSource], title: str | None) 
         )
 
     stage_root = notebook_root / _NOTEBOOK_VIEWER_ROOT / uuid.uuid4().hex
-    staged = _stage_view(frames, title=title, stage_root=stage_root, copy_files=True)
-    if staged.direct_url:
-        return _build_glb_route(url=staged.direct_url)
-    if staged.asset_rel_path is not None:
-        return _build_glb_route(url=_build_jupyter_file_url(stage_root / staged.asset_rel_path, notebook_root))
-    if staged.manifest_rel_path is not None:
-        return _build_glb_route(manifest=_build_jupyter_file_url(stage_root / staged.manifest_rel_path, notebook_root))
-    raise RuntimeError('Notebook viewer stage did not produce a renderable target.')
+    target, rel_path = _stage_view(frames, title=title, stage_root=stage_root, copy_files=True)
+    return _build_glb_route(**{target: _build_jupyter_file_url(stage_root / rel_path, notebook_root)})
 
 def _build_glb_route(*, url: str | None = None, manifest: str | None = None) -> str:
     params: dict[str, str] = {}
@@ -164,24 +139,16 @@ def _normalize_source(source: ViewerSource) -> list[_FrameSource]:
     raise TypeError('Viewer source must be a path, URL, sequence, or timestep mapping.')
 
 def _normalize_frame(value: Pathish, *, timestep: int | None = None) -> _FrameSource:
-    if isinstance(value, os.PathLike):
-        path = Path(value).expanduser().resolve()
-        if not path.is_file():
-            raise FileNotFoundError(f'Viewer asset not found: {path}')
-        return _FrameSource(value=path, is_url=False, label=path.name, timestep=timestep)
+    if isinstance(value, str) and _is_url(value):
+        label = PurePosixPath(urlparse(value).path).name or None
+        return _FrameSource(value=value, is_url=True, label=label, timestep=timestep)
 
-    if isinstance(value, str):
-        if _is_url(value):
-            parsed = urlparse(value)
-            label = PurePosixPath(parsed.path).name or None
-            return _FrameSource(value=value, is_url=True, label=label, timestep=timestep)
-
-        path = Path(value).expanduser().resolve()
-        if not path.is_file():
-            raise FileNotFoundError(f'Viewer asset not found: {path}')
-        return _FrameSource(value=path, is_url=False, label=path.name, timestep=timestep)
-
-    raise TypeError(f'Unsupported viewer asset type: {type(value)!r}')
+    if not isinstance(value, (str, os.PathLike)):
+        raise TypeError(f'Unsupported viewer asset type: {type(value)!r}')
+    path = Path(value).expanduser().resolve()
+    if not path.is_file():
+        raise FileNotFoundError(f'Viewer asset not found: {path}')
+    return _FrameSource(value=path, is_url=False, label=path.name, timestep=timestep)
 
 def _is_url(value: str) -> bool:
     parsed = urlparse(value)
@@ -193,14 +160,12 @@ def _stage_view(
     title: str | None,
     stage_root: Path,
     copy_files: bool = False,
-) -> _StagedView:
-    if len(frames) == 1 and frames[0].is_url:
-        return _StagedView(direct_url=str(frames[0].value))
-
+) -> tuple[str, PurePosixPath]:
+    """Stages the frames under ``stage_root`` and answers what the canvas loads: ``('url', asset)``
+    for a single file, ``('manifest', manifest.json)`` for several."""
     stage_root.mkdir(parents=True, exist_ok=True)
     assets_dir = stage_root / 'assets'
     manifest_frames: list[dict[str, Any]] = []
-    asset_rel_path: PurePosixPath | None = None
 
     for index, frame in enumerate(frames):
         if frame.is_url:
@@ -214,7 +179,7 @@ def _stage_view(
             relative_path = PurePosixPath('assets') / target_name
             frame_url = relative_path.as_posix()
             if len(frames) == 1:
-                asset_rel_path = relative_path
+                return 'url', relative_path
 
         manifest_frame: dict[str, Any] = {
             'url': frame_url,
@@ -224,13 +189,6 @@ def _stage_view(
         if frame.timestep is not None:
             manifest_frame['timestep'] = frame.timestep
         manifest_frames.append(manifest_frame)
-
-    if len(frames) == 1:
-        if frames[0].is_url:
-            return _StagedView(direct_url=str(frames[0].value))
-        if asset_rel_path is None:
-            raise RuntimeError('Single local viewer asset was not staged.')
-        return _StagedView(root=stage_root, asset_rel_path=asset_rel_path)
 
     manifest = {
         'title': title or 'VoltSDK scene',
@@ -242,7 +200,7 @@ def _stage_view(
         json.dumps(manifest, indent=2, ensure_ascii=True) + '\n',
         encoding='utf-8',
     )
-    return _StagedView(root=stage_root, manifest_rel_path=manifest_rel_path)
+    return 'manifest', manifest_rel_path
 
 def _build_staged_name(index: int, original_name: str, frame_count: int) -> str:
     if frame_count == 1:
@@ -426,7 +384,6 @@ def _open_browser_in_notebook(browser_url: str) -> None:
             '})();'
         )
         display(Javascript(script))
-        return
     except Exception:
         webbrowser.open(browser_url)
 

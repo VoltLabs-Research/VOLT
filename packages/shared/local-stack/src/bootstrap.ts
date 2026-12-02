@@ -103,7 +103,14 @@ export default class Bootstrap{
         let reused = false;
         try{
             this.props.log('stdout', `[bootstrap] creating user ${email}`);
-            auth = await this.#signUp(email, password, firstName, rest.join(' '));
+            auth = await this.#api.request<AuthResponse>(authRoutes.signUp, {
+                body: {
+                    email,
+                    firstName: firstName || 'Local',
+                    lastName: rest.join(' '),
+                    password
+                }
+            });
         }catch(err){
             if(err instanceof HttpError && err.status === 409){
                 this.props.log('stdout', `[bootstrap] user ${email} exists; signing in`);
@@ -121,7 +128,11 @@ export default class Bootstrap{
 
         if(acc?.autoJoinNewUsers){
             this.props.log('stdout', '[bootstrap] enabling auto-join for new users');
-            await this.#setDefaultTeamForNewUsers(auth.token, team._id);
+            await this.#api.request<unknown>(teamRoutes.setDefaultForNewUsers, {
+                params: { teamId: team._id },
+                body: { enabled: true },
+                token: auth.token
+            });
         }
 
         const clusterName = acc?.clusterName ?? LOCAL_DEFAULTS.clusterName;
@@ -213,23 +224,16 @@ export default class Bootstrap{
 
     async #createClusterWithCredentials(token: string, teamId: string, name: string, password: string): Promise<ClusterCredentials>{
         this.props.log('stdout', `[bootstrap] creating cluster ${name}`);
-        const created = await this.#createCluster(token, teamId, name);
+        const created = await this.#api.request<TeamClusterResponse>(teamClusterRoutes.create, {
+            params: { teamId },
+            body: { name },
+            token
+        });
         const teamClusterId = created.teamCluster._id;
         return {
             teamClusterId,
             daemonPassword: await this.#revealDaemonPassword(token, teamId, teamClusterId, password)
         };
-    }
-
-    async #signUp(email: string, password: string, firstName: string, lastName: string): Promise<AuthResponse>{
-        return this.#api.request<AuthResponse>(authRoutes.signUp, {
-            body: {
-                email,
-                firstName: firstName || 'Local',
-                lastName,
-                password
-            }
-        });
     }
 
     async #createTeam(token: string, name: string): Promise<TeamResponse>{
@@ -238,22 +242,6 @@ export default class Bootstrap{
                 name,
                 description: ''
             },
-            token
-        });
-    }
-
-    async #setDefaultTeamForNewUsers(token: string, teamId: string): Promise<void>{
-        await this.#api.request<unknown>(teamRoutes.setDefaultForNewUsers, {
-            params: { teamId },
-            body: { enabled: true },
-            token
-        });
-    }
-
-    async #createCluster(token: string, teamId: string, name: string): Promise<TeamClusterResponse>{
-        return this.#api.request<TeamClusterResponse>(teamClusterRoutes.create, {
-            params: { teamId },
-            body: { name },
             token
         });
     }

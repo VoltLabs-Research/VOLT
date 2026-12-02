@@ -58,7 +58,6 @@ class VoltClient:
             secret_key=self._secret_key,
         )
 
-        self._team: dict | None = None
         self._plugins: PluginHub | None = None
 
     @classmethod
@@ -75,9 +74,7 @@ class VoltClient:
 
     @property
     def team(self) -> dict:
-        if self._team is None:
-            self._team = self._http.get('/teams/secret-keys/me')
-        return self._team
+        return self._http.team
 
     @property
     def trajectories(self) -> TrajectoryCollection:

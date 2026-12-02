@@ -2,9 +2,33 @@ import Docker from 'dockerode';
 import { augmentedPath, dockerPath, resetDockerPath } from '@/services/DockerBinary';
 import { probe } from '@/services/ProbeRunner';
 import { installRuntime, startRuntime } from '@/services/RuntimeInstaller';
-import type { AppEvents, PreflightReason } from '@/types/events';
 
-type PreflightResult = AppEvents['deploy:preflight'];
+type PreflightReason =
+    | 'ok'
+    | 'cli-missing'
+    | 'compose-missing'
+    | 'daemon-down'
+    | 'daemon-starting'
+    | 'permission-denied'
+    | 'unknown'
+    | 'install-failed'
+    | 'reboot-required'
+    | 'relogin-required';
+
+interface PreflightResult{
+    ok: boolean;
+    reason: PreflightReason;
+    platform: NodeJS.Platform;
+    message: string;
+    remediation: string;
+    cta: string;
+    docsUrl?: string;
+    command?: string;
+    cliPath?: string;
+    serverVersion?: string;
+    composeVersion?: string;
+    detail?: string;
+}
 
 export class PreflightError extends Error{
     constructor(public readonly result: PreflightResult){
@@ -95,16 +119,6 @@ const COPY: Record<PreflightReason, (platform: NodeJS.Platform) => Copy> = {
         message: 'Couldn\'t verify Docker',
         remediation: 'Volt couldn\'t determine Docker\'s status. Make sure Docker is running, then re-check.',
         cta: 'Re-check'
-    }),
-    'auto-starting': () => ({
-        message: 'Starting Docker',
-        remediation: 'Volt is starting Docker for you. This can take a minute on first launch.',
-        cta: ''
-    }),
-    'auto-installing': () => ({
-        message: 'Installing Docker',
-        remediation: 'Volt is installing Docker for you. Your system may ask for permission, and the download can take several minutes.',
-        cta: ''
     }),
     'install-failed': (platform) => ({
         message: 'Couldn\'t install Docker automatically',
@@ -234,17 +248,13 @@ const sleep = (ms: number): Promise<void> => new Promise((resolve) => {
     setTimeout(resolve, ms).unref();
 });
 
-const waitUntilReady = async (
-    onProgress: (status: PreflightResult) => void,
-    timeoutMs = READY_TIMEOUT_MS
-): Promise<PreflightResult> => {
-    const deadline = Date.now() + timeoutMs;
+const waitUntilReady = async (): Promise<PreflightResult> => {
+    const deadline = Date.now() + READY_TIMEOUT_MS;
     let last = await dockerPreflight();
 
     while(!last.ok && Date.now() < deadline){
         if(last.reason === 'permission-denied' || last.reason === 'compose-missing') return last;
 
-        onProgress(last);
         await sleep(READY_POLL_MS);
         resetDockerPath();
         last = await dockerPreflight();
@@ -253,26 +263,20 @@ const waitUntilReady = async (
     return last;
 };
 
-export const ensureDockerReady = async (
-    onProgress: (status: PreflightResult) => void
-): Promise<PreflightResult> => {
+export const ensureDockerReady = async (): Promise<PreflightResult> => {
     const platform = process.platform;
 
     let status = await dockerPreflight();
     if(status.ok) return status;
 
-    onProgress(status);
-
     if(status.reason === 'daemon-down' || status.reason === 'daemon-starting'){
-        onProgress(result('auto-starting', { platform }));
         await startRuntime();
 
-        status = await waitUntilReady(onProgress);
+        status = await waitUntilReady();
         if(status.ok) return status;
     }
 
     if(status.reason === 'cli-missing'){
-        onProgress(result('auto-installing', { platform }));
         const install = await installRuntime();
         resetDockerPath();
 
@@ -283,10 +287,9 @@ export const ensureDockerReady = async (
             });
         }
 
-        onProgress(result('auto-starting', { platform }));
         await startRuntime();
 
-        status = await waitUntilReady(onProgress);
+        status = await waitUntilReady();
         if(status.ok) return status;
 
         if(status.reason === 'cli-missing' && platform === 'win32'){

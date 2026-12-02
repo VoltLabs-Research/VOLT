@@ -2,7 +2,7 @@ import { useLatestRelease } from '@/hooks/use-latest-release';
 import { detectDesktopOs } from '@/utils/detect-desktop-os';
 import { formatInstallerSize, listDesktopInstallers } from '@/utils/list-desktop-installers';
 import { ChevronDown } from 'lucide-react';
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 
 const NAVIGATION_KEYS = new Set(['ArrowDown', 'ArrowUp', 'Home', 'End']);
@@ -10,17 +10,13 @@ const NAVIGATION_KEYS = new Set(['ArrowDown', 'ArrowUp', 'Home', 'End']);
 /* The hero's Download pill: it opens a menu with the latest release's installer for each OS. */
 const LandingDownloadMenu = () => {
     const release = useLatestRelease();
-    const installers = useMemo(() => listDesktopInstallers(release), [release]);
+    const installers = listDesktopInstallers(release);
     const [open, setOpen] = useState(false);
     const rootRef = useRef<HTMLDivElement>(null);
     const triggerRef = useRef<HTMLButtonElement>(null);
     const menuRef = useRef<HTMLDivElement>(null);
     const menuId = useId();
 
-    const close = useCallback((restoreFocus: boolean) => {
-        setOpen(false);
-        if (restoreFocus) triggerRef.current?.focus();
-    }, []);
 
     useEffect(() => {
         if (!open) return;
@@ -42,7 +38,8 @@ const LandingDownloadMenu = () => {
     const handleMenuKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
         if (event.key === 'Escape') {
             event.preventDefault();
-            close(true);
+            setOpen(false);
+            triggerRef.current?.focus();
             return;
         }
         if (event.key === 'Tab') {

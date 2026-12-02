@@ -119,7 +119,7 @@ class HttpTransport:
     ) -> None:
         self.base_url = base_url.rstrip('/')
         self.timeout = timeout
-        self._team_id: str | None = None
+        self._team: dict | None = None
 
         self.session = requests.Session()
         self.session.headers.update({
@@ -141,11 +141,15 @@ class HttpTransport:
         self.session.mount('https://', adapter)
 
     @property
+    def team(self) -> dict:
+        """The team the secret key belongs to, asked for once."""
+        if self._team is None:
+            self._team = self.get('/teams/secret-keys/me')
+        return self._team
+
+    @property
     def team_id(self) -> str:
-        if self._team_id is None:
-            data = self.get('/teams/secret-keys/me')
-            self._team_id = data.get('team')
-        return self._team_id
+        return self.team.get('team')
 
     def get(self, path: str, params: dict[str, Any] | None = None) -> dict:
         return self._request('GET', path, params=params)
@@ -155,16 +159,7 @@ class HttpTransport:
         path: str,
         params: dict[str, Any] | None = None,
     ) -> bytes:
-        url = f"{self.base_url}/{path.lstrip('/')}"
-        try:
-            response = self.session.get(url, params=params, timeout=self.timeout)
-        except requests.ConnectionError as exc:
-            raise VoltConnectionError(f'Cannot connect to {url}') from exc
-        except requests.Timeout as exc:
-            raise VoltTimeoutError(f'Request timed out: {url}') from exc
-
-        _raise_for_status(response, url, path)
-        return response.content
+        return self._open('GET', path, params=params).content
 
     def get_page(
         self,
@@ -209,23 +204,31 @@ class HttpTransport:
     def _send(self, method: str, path: str, **kwargs: Any) -> Any:
         """Sends the request and answers the decoded body: ``{ data }``, ``{ data, meta }``, or
         ``None`` for an answer without one (``204``)."""
-        url = f"{self.base_url}/{path.lstrip('/')}"
-        kwargs.setdefault('timeout', self.timeout)
+        response = self._open(method, path, **kwargs)
+        if response.status_code == 204 or not response.content:
+            return None
+        try:
+            return response.json()
+        except ValueError as exc:
+            raise VoltAPIError(
+                response.status_code, 'The server answered something that is not JSON', self._url(path),
+            ) from exc
 
+    def _open(self, method: str, path: str, **kwargs: Any) -> requests.Response:
+        """Sends the request and answers the response, raising for any answer the server refused."""
+        url = self._url(path)
+        kwargs.setdefault('timeout', self.timeout)
         try:
             response = self.session.request(method, url, **kwargs)
         except requests.ConnectionError as exc:
             raise VoltConnectionError(f'Cannot connect to {url}') from exc
         except requests.Timeout as exc:
             raise VoltTimeoutError(f'Request timed out: {url}') from exc
-
         _raise_for_status(response, url, path)
-        if response.status_code == 204 or not response.content:
-            return None
-        try:
-            return response.json()
-        except ValueError as exc:
-            raise VoltAPIError(response.status_code, 'The server answered something that is not JSON', url) from exc
+        return response
+
+    def _url(self, path: str) -> str:
+        return f"{self.base_url}/{path.lstrip('/')}"
 
     def download_stream(
         self,
@@ -234,7 +237,7 @@ class HttpTransport:
         dest: str = '.',
         params: dict[str, Any] | None = None,
     ) -> str:
-        url = f"{self.base_url}/{path.lstrip('/')}"
+        url = self._url(path)
         os.makedirs(dest, exist_ok=True)
 
         with self.session.get(
@@ -245,7 +248,6 @@ class HttpTransport:
             filename = _attachment_name(response.headers.get('Content-Disposition', '')) or fallback_name
 
             file_path = os.path.join(dest, filename)
-            total = int(response.headers.get('Content-Length', 0) or 0)
             downloaded = 0
 
             with open(file_path, 'wb') as fh:

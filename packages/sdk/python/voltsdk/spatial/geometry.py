@@ -32,12 +32,7 @@ def _build_point_cloud_data(export_data: Mapping[str, Any]) -> dict[str, Any] | 
                 continue
             x, y, z = float(pos[0]), float(pos[1]), float(pos[2])
             positions.extend([x, y, z])
-            min_bound[0] = min(min_bound[0], x)
-            min_bound[1] = min(min_bound[1], y)
-            min_bound[2] = min(min_bound[2], z)
-            max_bound[0] = max(max_bound[0], x)
-            max_bound[1] = max(max_bound[1], y)
-            max_bound[2] = max(max_bound[2], z)
+            _extend_bounds(min_bound, max_bound, x, y, z)
             colors.extend(color)
 
     if not positions:
@@ -107,7 +102,7 @@ def _process_lines(
     if not isinstance(lines, list):
         return None
 
-    colors: list[list[float]] | None = None
+    colors: list[float] | None = None
     category_colors: dict[str, list[float]] = {}
     if color_by:
         colors = []
@@ -135,38 +130,32 @@ def _process_lines(
         normals.extend(geometry['normals'])
         indices.extend(index + vertex_offset for index in geometry['indices'])
 
-        for index in range(0, len(geometry['positions']), 3):
-            x = geometry['positions'][index]
-            y = geometry['positions'][index + 1]
-            z = geometry['positions'][index + 2]
-            min_bound[0] = min(min_bound[0], x)
-            min_bound[1] = min(min_bound[1], y)
-            min_bound[2] = min(min_bound[2], z)
-            max_bound[0] = max(max_bound[0], x)
-            max_bound[1] = max(max_bound[1], y)
-            max_bound[2] = max(max_bound[2], z)
+        line_positions = geometry['positions']
+        for index in range(0, len(line_positions), 3):
+            _extend_bounds(min_bound, max_bound, *line_positions[index:index + 3])
 
-        if colors is not None and color_by:
-            color = category_colors[_line_category(line, color_by)]
-            colors.extend(color for _ in range(len(geometry['positions']) // 3))
+        if colors is not None:
+            colors.extend(category_colors[_line_category(line, color_by)] * (len(line_positions) // 3))
 
     if not positions or not indices:
         return None
-
-    flat_colors = None
-    if colors is not None:
-        flat_colors = []
-        for rgba in colors:
-            flat_colors.extend(rgba)
 
     return {
         'positions': positions,
         'normals': normals,
         'indices': indices,
-        'colors': flat_colors,
+        'colors': colors,
         'min': min_bound,
         'max': max_bound,
     }
+
+def _extend_bounds(min_bound: list[float], max_bound: list[float], x: float, y: float, z: float) -> None:
+    min_bound[0] = min(min_bound[0], x)
+    min_bound[1] = min(min_bound[1], y)
+    min_bound[2] = min(min_bound[2], z)
+    max_bound[0] = max(max_bound[0], x)
+    max_bound[1] = max(max_bound[1], y)
+    max_bound[2] = max(max_bound[2], z)
 
 def _line_category(line: Mapping[str, Any], property_name: str) -> str:
     value = line.get(property_name)

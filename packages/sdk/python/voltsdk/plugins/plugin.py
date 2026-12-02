@@ -36,11 +36,7 @@ class PluginArtifact(os.PathLike[str]):
     def json(self, key: str | None = None) -> Any:
         if self.path.suffix.lower() != '.json':
             raise PluginError(f'Artifact {self.path.name!r} is not a JSON artifact.')
-
-        from ..io.msgpack import get_nested_value
-
-        with self.path.open('r', encoding='utf-8') as fh:
-            return get_nested_value(json.load(fh), key)
+        return _read_json(self.path, key)
 
     def df(self, key: str | None = None):
         return _artifact_df(self.path, key)
@@ -52,10 +48,10 @@ class PluginArtifact(os.PathLike[str]):
         exporter: str | None = None,
         **options: Any,
     ) -> Path:
-        from ..spatial import SpatialAssembler
-
         if _is_glb_artifact(self.path):
             return self.path
+
+        from ..spatial import SpatialAssembler
 
         target = Path(output_path).expanduser().resolve() if output_path else _default_glb_output_path(self.path)
         result = SpatialAssembler().glb(self.path, output_path=target, exporter=exporter, **options)
@@ -71,8 +67,7 @@ class PluginArtifact(os.PathLike[str]):
     ) -> str:
         from ..viewer import open_in_volt
 
-        source = self.path if _is_glb_artifact(self.path) else self.glb()
-        return open_in_volt(source, volt_url=volt_url, open_browser=open_browser)
+        return open_in_volt(self.glb(), volt_url=volt_url, open_browser=open_browser)
 
     def __repr__(self) -> str:
         return f"<PluginArtifact name={self.name!r} path={str(self.path)!r}>"
@@ -90,7 +85,10 @@ class PluginRun:
     unmet: dict[str, tuple[str, ...]] = field(default_factory=dict)
 
     def __getitem__(self, name: str) -> PluginArtifact:
-        path = self._resolve_artifact_path(name)
+        path = self._find_artifact_path(name)
+        if path is None:
+            available = ', '.join(sorted(self.artifacts)) or '<none>'
+            raise PluginError(f'Artifact {name!r} not found. Available artifacts: {available}.')
         return PluginArtifact(run=self, name=name, path=path)
 
     def __iter__(self):
@@ -98,13 +96,6 @@ class PluginRun:
 
     def __contains__(self, name: str) -> bool:
         return self._find_artifact_path(name) is not None
-
-    def _resolve_artifact_path(self, name: str) -> Path:
-        artifact = self._find_artifact_path(name)
-        if artifact is not None:
-            return artifact
-        available = ', '.join(sorted(self.artifacts)) or '<none>'
-        raise PluginError(f'Artifact {name!r} not found. Available artifacts: {available}.')
 
     def _find_artifact_path(self, name: str) -> Path | None:
         artifact = self.artifacts.get(name)
@@ -436,8 +427,6 @@ def _subprocess_run(
     )
 
 def _canonical_artifact_name(prefix: str, filename: str) -> str:
-    if filename == prefix:
-        return filename
     if filename.startswith(f"{prefix}_"):
         return filename[len(prefix) + 1 :]
     return filename
@@ -483,11 +472,15 @@ def _parquet_df(path: Path, key: str | None):
     return frame[key]
 
 def _json_df(path: Path, key: str | None):
-    from ..io.msgpack import frame_from_data, get_nested_value
+    from ..io.msgpack import frame_from_data
+
+    return frame_from_data(_read_json(path, key))
+
+def _read_json(path: Path, key: str | None) -> Any:
+    from ..io.msgpack import get_nested_value
 
     with path.open('r', encoding='utf-8') as fh:
-        data = get_nested_value(json.load(fh), key)
-    return frame_from_data(data)
+        return get_nested_value(json.load(fh), key)
 
 def _env(root: Path) -> dict[str, str]:
     env = os.environ.copy()
