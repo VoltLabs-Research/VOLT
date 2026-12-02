@@ -1,11 +1,12 @@
 import ConversationNavRow from '@/modules/ai/components/AINav/ConversationNavRow';
 import NavItem from '@/shared/ui/components/NavItem';
+import NavItemTooltip from '@/shared/ui/components/NavItem/NavItemTooltip';
 import RecoveryState, { RecoveryStateTone } from '@/shared/ui/components/RecoveryState';
 import SidebarPanel, { SidebarPanelTitle } from '@/shared/ui/components/SidebarPanel';
 import useConversations from '@/modules/ai/hooks/use-conversations';
 import { useChatSurfaceStore } from '@/modules/ai/store/use-chat-surface-store';
 import { resolveErrorTitle } from '@/shared/errors/core/report-error';
-import { SearchField, Skeleton, Tooltip } from '@heroui/react';
+import { SearchField, Skeleton } from '@heroui/react';
 import { ArrowLeft, Plus } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
@@ -111,27 +112,22 @@ const AINav = ({ active, collapsed }: AINavProps) => {
 
     return (
         <SidebarPanel name='ai' label='AI conversations' active={active}>
-            <Tooltip isDisabled={!collapsed}>
-                <Tooltip.Trigger className='w-full' role='presentation' tabIndex={-1}>
-                    <NavItem label='Go back' icon={ArrowLeft} to='/dashboard' collapsed={collapsed} />
-                </Tooltip.Trigger>
-                <Tooltip.Content placement='right'>Go back</Tooltip.Content>
-            </Tooltip>
+            <NavItemTooltip tooltip='Go back' isDisabled={!collapsed}>
+                <NavItem label='Go back' icon={ArrowLeft} to='/dashboard' collapsed={collapsed} />
+            </NavItemTooltip>
 
-            <Tooltip isDisabled={!collapsed && canCreate}>
-                <Tooltip.Trigger className='w-full' role='presentation' tabIndex={-1}>
-                    <NavItem
-                        label='New conversation'
-                        icon={Plus}
-                        collapsed={collapsed}
-                        isDisabled={!canCreate}
-                        onClick={handleCreateConversation}
-                    />
-                </Tooltip.Trigger>
-                <Tooltip.Content placement='right'>
-                    {canCreate ? 'New conversation' : 'You do not have permission to create conversations.'}
-                </Tooltip.Content>
-            </Tooltip>
+            <NavItemTooltip
+                tooltip={canCreate ? 'New conversation' : 'You do not have permission to create conversations.'}
+                isDisabled={!collapsed && canCreate}
+            >
+                <NavItem
+                    label='New conversation'
+                    icon={Plus}
+                    collapsed={collapsed}
+                    isDisabled={!canCreate}
+                    onClick={handleCreateConversation}
+                />
+            </NavItemTooltip>
 
             {!collapsed && (
                 <div className='flex min-h-0 flex-col'>

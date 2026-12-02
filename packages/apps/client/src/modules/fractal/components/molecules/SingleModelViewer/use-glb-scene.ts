@@ -4,13 +4,16 @@ import { useRef, useState, useCallback, useEffect } from 'react';
 import * as THREE from 'three';
 import { useThree, useFrame } from '@react-three/fiber';
 import useModelInteraction from './use-model-interaction';
-import { createFractalEngine } from '@/modules/fractal/services/fractal-engine-factory';
+import { FractalAssetLoader } from '@/modules/fractal/services/asset-loader';
+import { FractalEngine } from '@/modules/fractal/services/fractal-engine';
 import { debugFractal, warnFractal } from '@/modules/fractal/utils/debug-log';
 import type { UseGlbSceneParams } from '@/modules/fractal/contracts';
 import type { ModelLoadingState } from '@/modules/fractal/contracts/model';
 import type { BoundsInfo } from '@/modules/fractal/utils/model-transform';
 import type { FractalParams } from '@/modules/fractal/services/fractal-engine';
 import type { RefObject } from 'react';
+
+const assetLoader = new FractalAssetLoader();
 
 function extractEngineParams(params: UseGlbSceneParams): FractalParams {
     return {
@@ -31,6 +34,20 @@ function extractEngineParams(params: UseGlbSceneParams): FractalParams {
     };
 }
 
+// Runs both when params change and when a freshly loaded model arrives, so the new model
+// shows the current look instead of the engine defaults.
+function applyVisualSettings(engine: FractalEngine, params: UseGlbSceneParams): void {
+    engine.updatePointCloudSettings(
+        params.pointCloudSettings,
+        params.pointCloudSettings?.pointSizeMultiplier ?? params.pointSizeMultiplier
+    );
+    engine.updateOpacity(params.sceneKey, params.sceneVisualOverrides, params.pointCloudSettings);
+    engine.updateSceneColor(params.sceneKey, params.sceneVisualOverrides);
+    engine.updateLineWidth(params.lineSettings);
+    engine.updateMeshDepthBias(Boolean(params.depthBias));
+    engine.updateEdges(params.sceneKey, params.sceneVisualOverrides);
+}
+
 export default function useGlbScene(
     params: UseGlbSceneParams,
     modelContainerRef?: RefObject<THREE.Group | null>
@@ -40,7 +57,7 @@ export default function useGlbScene(
     const modelRef = useRef<THREE.Object3D | null>(null);
     const [modelBounds, setLocalModelBounds] = useState<BoundsInfo | null>(null);
 
-    const engineRef = useRef<ReturnType<typeof createFractalEngine> | null>(null);
+    const engineRef = useRef<FractalEngine | null>(null);
     const paramsRef = useRef(params);
     paramsRef.current = params;
 
@@ -52,7 +69,7 @@ export default function useGlbScene(
 
     useEffect(() => {
         const engineParams = extractEngineParams(paramsRef.current);
-        engineRef.current = createFractalEngine(
+        engineRef.current = new FractalEngine(
             {
                 scene,
                 camera,
@@ -60,6 +77,7 @@ export default function useGlbScene(
                 invalidate
             },
             engineParams,
+            assetLoader,
             {
                 onModelLoaded: (bounds) => {
                     setLocalModelBounds(bounds);
@@ -89,25 +107,7 @@ export default function useGlbScene(
                     });
                     const engine = engineRef.current;
                     if (engine) {
-                        engine.updatePointCloudSettings(
-                            paramsRef.current.pointCloudSettings,
-                            paramsRef.current.pointCloudSettings?.pointSizeMultiplier ?? 1
-                        );
-                        engine.updateOpacity(
-                            paramsRef.current.sceneKey,
-                            paramsRef.current.sceneVisualOverrides,
-                            paramsRef.current.pointCloudSettings
-                        );
-                        engine.updateSceneColor(
-                            paramsRef.current.sceneKey,
-                            paramsRef.current.sceneVisualOverrides
-                        );
-                        engine.updateLineWidth(paramsRef.current.lineSettings);
-                        engine.updateMeshDepthBias(Boolean(paramsRef.current.depthBias));
-                        engine.updateEdges(
-                            paramsRef.current.sceneKey,
-                            paramsRef.current.sceneVisualOverrides
-                        );
+                        applyVisualSettings(engine, paramsRef.current);
                         engine.setVisibilityMask(paramsRef.current.visibilityMask ?? null);
                         engine.setSelectionHighlight(
                             paramsRef.current.selectionHighlightMask ?? null,
@@ -143,25 +143,7 @@ export default function useGlbScene(
         const engine = engineRef.current;
         if (!engine) return;
         engine.configure(extractEngineParams(paramsRef.current));
-        engine.updatePointCloudSettings(
-            paramsRef.current.pointCloudSettings,
-            paramsRef.current.pointCloudSettings?.pointSizeMultiplier ?? paramsRef.current.pointSizeMultiplier
-        );
-        engine.updateOpacity(
-            paramsRef.current.sceneKey,
-            paramsRef.current.sceneVisualOverrides,
-            paramsRef.current.pointCloudSettings
-        );
-        engine.updateSceneColor(
-            paramsRef.current.sceneKey,
-            paramsRef.current.sceneVisualOverrides
-        );
-        engine.updateLineWidth(paramsRef.current.lineSettings);
-        engine.updateMeshDepthBias(Boolean(params.depthBias));
-        engine.updateEdges(
-            paramsRef.current.sceneKey,
-            paramsRef.current.sceneVisualOverrides
-        );
+        applyVisualSettings(engine, paramsRef.current);
     }, [
         params.depthBias,
         params.url,

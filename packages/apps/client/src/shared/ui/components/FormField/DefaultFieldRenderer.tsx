@@ -80,36 +80,39 @@ const DefaultFieldRenderer = ({
             );
         }
 
-        if (fieldType === 'textarea') {
-            return (
-                <TextField
-                    id={fieldId}
-                    name={fieldName}
-                    value={String(field.value ?? '')}
-                    onChange={field.onChange}
-                    onBlur={field.onBlur}
-                    isDisabled={disabled}
-                    isInvalid={isInvalid}
-                    validationBehavior='aria'
-                    fullWidth
-                    aria-labelledby={ariaLabelledBy}
-                    aria-describedby={describedBy}
-                    aria-errormessage={errorMessageId}
-                >
-                    <TextArea
-                        ref={field.ref}
-                        rows={rows}
-                        placeholder={placeholder}
-                        autoComplete={inputProps?.autoComplete}
-                        inputMode={inputProps?.inputMode}
-                        spellCheck={inputProps?.spellCheck}
-                        className={cn('resize-y', className)}
-                    />
-                </TextField>
-            );
-        }
-
         const { size: _size, ...restInputProps } = inputProps ?? {};
+        const inputControlProps = {
+            ref: field.ref,
+            ...restInputProps,
+            type: type ?? 'text',
+            placeholder,
+            autoFocus,
+            className
+        };
+
+        let control;
+        if (fieldType === 'textarea') {
+            control = (
+                <TextArea
+                    ref={field.ref}
+                    rows={rows}
+                    placeholder={placeholder}
+                    autoComplete={inputProps?.autoComplete}
+                    inputMode={inputProps?.inputMode}
+                    spellCheck={inputProps?.spellCheck}
+                    className={cn('resize-y', className)}
+                />
+            );
+        } else if (icon) {
+            control = (
+                <InputGroup fullWidth>
+                    <InputGroup.Prefix aria-hidden='true'>{icon}</InputGroup.Prefix>
+                    <InputGroup.Input {...inputControlProps} />
+                </InputGroup>
+            );
+        } else {
+            control = <Input {...inputControlProps} />;
+        }
 
         return (
             <TextField
@@ -126,28 +129,7 @@ const DefaultFieldRenderer = ({
                 aria-describedby={describedBy}
                 aria-errormessage={errorMessageId}
             >
-                {icon ? (
-                    <InputGroup fullWidth>
-                        <InputGroup.Prefix aria-hidden='true'>{icon}</InputGroup.Prefix>
-                        <InputGroup.Input
-                            ref={field.ref}
-                            {...restInputProps}
-                            type={type ?? 'text'}
-                            placeholder={placeholder}
-                            autoFocus={autoFocus}
-                            className={className}
-                        />
-                    </InputGroup>
-                ) : (
-                    <Input
-                        ref={field.ref}
-                        {...restInputProps}
-                        type={type ?? 'text'}
-                        placeholder={placeholder}
-                        autoFocus={autoFocus}
-                        className={className}
-                    />
-                )}
+                {control}
             </TextField>
         );
     };

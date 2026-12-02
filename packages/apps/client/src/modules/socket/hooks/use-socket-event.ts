@@ -1,4 +1,4 @@
-import useSocket from './use-socket';
+import socketService from '@/modules/socket/services/socket-service';
 import { useEffect, useRef } from 'react';
 
 interface UseSocketEventOptions {
@@ -11,7 +11,6 @@ const useSocketEvent = <T = unknown>(
     options: UseSocketEventOptions = {}
 ): void => {
     const { enabled = true } = options;
-    const socketService = useSocket();
     const callbackRef = useRef(callback);
 
     callbackRef.current = callback;
@@ -32,7 +31,7 @@ const useSocketEvent = <T = unknown>(
         return () => {
             unsubscribe();
         };
-    }, [event, enabled, socketService]);
+    }, [event, enabled]);
 };
 
 export default useSocketEvent;

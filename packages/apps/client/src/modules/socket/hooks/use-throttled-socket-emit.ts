@@ -1,4 +1,4 @@
-import useSocket from './use-socket';
+import socketService from '@/modules/socket/services/socket-service';
 import { socketErrorReporter } from '../services/socket-error-reporter';
 import { useEffect, useMemo, useRef } from 'react';
 
@@ -31,7 +31,6 @@ const useThrottledSocketEmit = <TPayload extends object>(
         flushOnUnmount = false
     } = options;
 
-    const socketService = useSocket();
     const lastEmitAtRef = useRef(0);
     const pendingPayloadRef = useRef<TPayload | null>(null);
     const trailingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -122,7 +121,7 @@ const useThrottledSocketEmit = <TPayload extends object>(
                 pendingPayloadRef.current = null;
             }
         };
-    }, [socketService, intervalMs, mode]);
+    }, [intervalMs, mode]);
 
     useEffect(() => {
         return () => {

@@ -1,10 +1,9 @@
 import { SOCKET_TEAM_EVENTS } from '@/modules/socket/events/team';
-import useSocket from '@/modules/socket/hooks/use-socket';
+import socketService from '@/modules/socket/services/socket-service';
 import teamSocketRoomService from '@/modules/socket/services/team-room-service';
 import { useEffect } from 'react';
 
 export default function useSocketPageLifecycle(): void {
-    const socketService = useSocket();
 
     useEffect(() => {
         const handlePageExit = () => {
@@ -24,5 +23,5 @@ export default function useSocketPageLifecycle(): void {
             window.removeEventListener('pagehide', handlePageExit);
             window.removeEventListener('beforeunload', handlePageExit);
         };
-    }, [socketService]);
+    }, []);
 }

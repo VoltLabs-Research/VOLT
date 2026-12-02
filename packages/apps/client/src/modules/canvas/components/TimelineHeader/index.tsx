@@ -1,4 +1,4 @@
-import CanvasOptionSelect from '../CanvasOptionSelect';
+import OptionSelect from '@/shared/ui/components/OptionSelect';
 import ContextMenuPopover from '@/shared/ui/components/ContextMenuPopover';
 import Scrollable from '@/shared/ui/components/Scrollable';
 import useDownloadExposureListing from '../../hooks/use-download-exposure-listing';
@@ -213,7 +213,7 @@ const TimelineHeader = ({
                 {renderOutputsTab()}
             </Scrollable>
             <div className='hidden max-md:block max-md:min-w-0 max-md:overflow-hidden max-md:rounded-full max-md:bg-foreground/[0.06]' data-tour-id='canvas-timeline-tab-selector'>
-                <CanvasOptionSelect
+                <OptionSelect
                     ariaLabel='Timeline tab'
                     options={tabSelectOptions}
                     value={activeTab}

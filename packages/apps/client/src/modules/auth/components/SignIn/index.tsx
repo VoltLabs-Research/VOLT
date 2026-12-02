@@ -11,7 +11,6 @@ import { ErrorSurface } from '@/shared/contracts/errors';
 import { isApiError, reportError } from '@/shared/errors/core/report-error';
 import { fieldChecks } from '@/shared/forms/field-checks';
 import { Button } from '@heroui/react';
-import { useStepper } from '@/shared/ui/hooks/use-stepper';
 import { buildBackendUrl, isEndpointPinnedByEnv } from '@/app/backend/backend-origin';
 import { resetBackendEndpoint } from '@/modules/auth/services/endpoint-session';
 import { authRoutes } from '@volt/contracts/modules/auth/routes';
@@ -113,7 +112,7 @@ const FIELD_OF_CODE = {
 } as const;
 
 const SignInTemplate = () => {
-    const { step, goTo } = useStepper<SignInStep>(SignInStep.Email);
+    const [step, setStep] = useState<SignInStep>(SignInStep.Email);
     const oauthFailure = useOAuthFailure();
     const availableProviders = useQuery(authRoutes.oauthProviders, undefined, { staleMs: Infinity }).data?.providers ?? [];
 
@@ -159,7 +158,7 @@ const SignInTemplate = () => {
 
     const submitEmail = async ({ email }: SignInValues) => {
         const { exists } = await call(authRoutes.checkEmail, { path: { email: email.trim() } });
-        goTo(exists ? SignInStep.Password : SignInStep.Register);
+        setStep(exists ? SignInStep.Password : SignInStep.Register);
     };
 
     const submitPassword = async ({ email, password }: SignInValues) => {
@@ -205,7 +204,7 @@ const SignInTemplate = () => {
     const { title, subtitle } = stepTitles[step];
 
     const goBack = () => {
-        goTo(SignInStep.Email);
+        setStep(SignInStep.Email);
     };
 
     let stepContent = (

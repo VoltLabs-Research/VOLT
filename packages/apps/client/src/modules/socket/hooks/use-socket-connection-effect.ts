@@ -1,4 +1,4 @@
-import useSocket from './use-socket';
+import socketService from '@/modules/socket/services/socket-service';
 import { useEffect, useRef } from 'react';
 
 interface UseSocketConnectionEffectOptions {
@@ -10,7 +10,6 @@ const useSocketConnectionEffect = (
     options: UseSocketConnectionEffectOptions = {}
 ): void => {
     const { runOnMount = false } = options;
-    const socketService = useSocket();
     const callbackRef = useRef(callback);
 
     callbackRef.current = callback;
@@ -25,7 +24,7 @@ const useSocketConnectionEffect = (
         }
 
         return unsubscribe;
-    }, [socketService, runOnMount]);
+    }, [runOnMount]);
 };
 
 export default useSocketConnectionEffect;

@@ -6,7 +6,6 @@ import { isTeamClusterWaiting } from '@/modules/cluster/utils/is-team-cluster-wa
 import { resolveSelectedClusterId } from '@/modules/cluster/utils/resolve-selected-cluster-id';
 import { showPromise } from '@/shared/ui/hooks/toast';
 import { useSelectedTeamId } from '@/modules/team/hooks/team/use-selected-team';
-import useRequiredSelectedTeamId from '@/modules/team/hooks/ai-integration/use-required-selected-team-id';
 import { teamClusterRoutes } from '@volt/contracts/modules/cluster/routes';
 import { useMutation } from '@pollium/readable-react/query/useMutation';
 import { useMemo } from 'react';
@@ -61,7 +60,6 @@ const WAITING_POLL_MS = 5000;
 
 const useClusterManagement = () => {
     const selectedTeamId = useSelectedTeamId();
-    const requireSelectedTeamId = useRequiredSelectedTeamId();
     const selectedClusterId = useClusterStore((state) => state.selectedClusterId);
     const setSelectedClusterId = useClusterStore((state) => state.setSelectedClusterId);
 
@@ -81,6 +79,15 @@ const useClusterManagement = () => {
     const resolvedSelectedClusterId = useMemo(() => {
         return resolveSelectedClusterId(selectedClusterId, clusters);
     }, [clusters, selectedClusterId]);
+
+    // Every action here is reached only with a team selected; a missing one is a bug worth naming.
+    const requireSelectedTeamId = (): string => {
+        if (!selectedTeamId) {
+            throw new Error('No team selected');
+        }
+
+        return selectedTeamId;
+    };
 
     const createCluster = async (name: string) => {
         const result = await showPromise(createMutation.run({

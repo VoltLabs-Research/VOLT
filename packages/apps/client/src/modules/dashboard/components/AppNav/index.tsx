@@ -11,11 +11,10 @@ import { TRAJECTORIES_LIST_PATH } from '@/modules/dashboard/utils/sidebar-panels
 import { localStackMode } from '@/modules/local-stack/services/local-stack-mode';
 import NavItem from '@/shared/ui/components/NavItem';
 import SidebarPanel from '@/shared/ui/components/SidebarPanel';
-import { Tooltip } from '@heroui/react';
+import NavItemTooltip from '@/shared/ui/components/NavItem/NavItemTooltip';
 import { BarChart3, BookOpen, Box as CubeIcon, Server, Settings, Workflow } from 'lucide-react';
 import { useMemo } from 'react';
 import { useLocation } from 'react-router-dom';
-import type { ReactNode } from 'react';
 import type { DashboardNavigationItem } from '@/modules/dashboard/utils/navigation';
 import type { NavTreeNode } from '@/modules/dashboard/components/AppNav/NavTreeSection';
 
@@ -94,15 +93,6 @@ const AppNav = ({ active, collapsed, setSidebarOpen, onExpandSidebar }: AppNavPr
 
     const handleOpenDocs = () => window.open(DOCS_URL, '_blank', 'noopener,noreferrer');
 
-    const renderRow = (key: string, tooltip: string, isTooltipDisabled: boolean, row: ReactNode) => (
-        <Tooltip key={key} isDisabled={isTooltipDisabled}>
-            <Tooltip.Trigger className='w-full' role='presentation' tabIndex={-1}>
-                {row}
-            </Tooltip.Trigger>
-            <Tooltip.Content placement='right'>{tooltip}</Tooltip.Content>
-        </Tooltip>
-    );
-
     const renderNavItem = (item: DashboardNavigationItem) => {
         const isAllowed = canAccess(item);
         const iconPair = item.icon ? DASHBOARD_NAVIGATION_ICONS[item.icon] : null;
@@ -115,16 +105,18 @@ const AppNav = ({ active, collapsed, setSidebarOpen, onExpandSidebar }: AppNavPr
         const Icon = selected ? iconPair.active : iconPair.inactive;
         const tooltip = isAllowed ? item.label : (item.disabledReason ?? DEFAULT_PERMISSION_DENIED_REASON);
 
-        return renderRow(item.path, tooltip, isAllowed && !collapsed, (
-            <NavItem
-                label={item.label}
-                icon={Icon}
-                collapsed={collapsed}
-                to={isAllowed ? item.path : undefined}
-                isActive={selected}
-                isDisabled={!isAllowed}
-            />
-        ));
+        return (
+            <NavItemTooltip key={item.path} tooltip={tooltip} isDisabled={isAllowed && !collapsed}>
+                <NavItem
+                    label={item.label}
+                    icon={Icon}
+                    collapsed={collapsed}
+                    to={isAllowed ? item.path : undefined}
+                    isActive={selected}
+                    isDisabled={!isAllowed}
+                />
+            </NavItemTooltip>
+        );
     };
 
     return (
@@ -132,36 +124,32 @@ const AppNav = ({ active, collapsed, setSidebarOpen, onExpandSidebar }: AppNavPr
             {visibleNavigationItems(mainNavigationItems).map(renderNavItem)}
 
             {/* Trajectories is a section: its pages take over the sidebar (TrajectoriesNav). */}
-            {renderRow(
-                'trajectories',
-                canAccessTrajectories ? 'Trajectories' : 'You do not have permission to view trajectories.',
-                canAccessTrajectories && !collapsed,
-                (
-                    <NavItem
-                        label='Trajectories'
-                        icon={CubeIcon}
-                        collapsed={collapsed}
-                        to={canAccessTrajectories ? TRAJECTORIES_LIST_PATH : undefined}
-                        isDisabled={!canAccessTrajectories}
-                    />
-                )
-            )}
+            <NavItemTooltip
+                tooltip={canAccessTrajectories ? 'Trajectories' : 'You do not have permission to view trajectories.'}
+                isDisabled={canAccessTrajectories && !collapsed}
+            >
+                <NavItem
+                    label='Trajectories'
+                    icon={CubeIcon}
+                    collapsed={collapsed}
+                    to={canAccessTrajectories ? TRAJECTORIES_LIST_PATH : undefined}
+                    isDisabled={!canAccessTrajectories}
+                />
+            </NavItemTooltip>
 
-            {renderRow(
-                'analysis',
-                canAccessAnalysis ? 'Analysis' : 'You do not have permission to view analysis.',
-                canAccessAnalysis && !collapsed,
-                (
-                    <NavItem
-                        label='Analysis'
-                        icon={BarChart3}
-                        collapsed={collapsed}
-                        to={canAccessAnalysis ? ANALYSIS_PATH : undefined}
-                        isActive={analysisActive}
-                        isDisabled={!canAccessAnalysis}
-                    />
-                )
-            )}
+            <NavItemTooltip
+                tooltip={canAccessAnalysis ? 'Analysis' : 'You do not have permission to view analysis.'}
+                isDisabled={canAccessAnalysis && !collapsed}
+            >
+                <NavItem
+                    label='Analysis'
+                    icon={BarChart3}
+                    collapsed={collapsed}
+                    to={canAccessAnalysis ? ANALYSIS_PATH : undefined}
+                    isActive={analysisActive}
+                    isDisabled={!canAccessAnalysis}
+                />
+            </NavItemTooltip>
 
             <NavTreeSection
                 label='Plugins'
@@ -193,23 +181,23 @@ const AppNav = ({ active, collapsed, setSidebarOpen, onExpandSidebar }: AppNavPr
 
             <span className='flex-1' />
 
-            {renderRow('settings', 'Settings', !collapsed, (
+            <NavItemTooltip tooltip='Settings' isDisabled={!collapsed}>
                 <NavItem
                     label='Settings'
                     icon={Settings}
                     collapsed={collapsed}
                     to={defaultSettingsPath}
                 />
-            ))}
+            </NavItemTooltip>
 
-            {renderRow('docs', 'Read the docs', !collapsed, (
+            <NavItemTooltip tooltip='Read the docs' isDisabled={!collapsed}>
                 <NavItem
                     label='Read the docs'
                     icon={BookOpen}
                     collapsed={collapsed}
                     onClick={handleOpenDocs}
                 />
-            ))}
+            </NavItemTooltip>
 
         </SidebarPanel>
     );

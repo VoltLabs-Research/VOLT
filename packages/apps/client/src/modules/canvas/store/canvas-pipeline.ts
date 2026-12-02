@@ -134,8 +134,25 @@ export interface NewStage {
 export const useCanvasPipelineStore = create<CanvasPipelineStore>()(
     persist(
         (set, get) => {
-            const resolveTrajectoryId = (trajectoryId?: string): string | null =>
-                trajectoryId ?? get().activeTrajectoryId;
+            // Stage calls without a key edit the pipeline the canvas shows. Returning the same
+            // array leaves the store untouched; false means there was no pipeline to edit.
+            const updateStages = (
+                trajectoryId: string | undefined,
+                update: (stages: PipelineStage[]) => PipelineStage[]
+            ): boolean => {
+                const target = trajectoryId ?? get().activeTrajectoryId;
+                if (!target) return false;
+                const current = get().byTrajectory[target] ?? EMPTY_STAGES;
+                const next = update(current);
+                if (next === current) return true;
+                set((state) => ({
+                    byTrajectory: {
+                        ...state.byTrajectory,
+                        [target]: next
+                    }
+                }));
+                return true;
+            };
 
             return {
                 activeTrajectoryId: null,
@@ -200,120 +217,59 @@ export const useCanvasPipelineStore = create<CanvasPipelineStore>()(
                 },
 
                 addStage: (type, config, trajectoryId) => {
-                    const target = resolveTrajectoryId(trajectoryId);
-                    if (!target) return null;
-
                     const id = uuidv4();
-                    set((state) => ({
-                        byTrajectory: {
-                            ...state.byTrajectory,
-                            [target]: [...(state.byTrajectory[target] ?? EMPTY_STAGES), {
-                                id,
-                                type,
-                                config,
-                                enabled: true,
-                                executed: false
-                            }]
-                        }
-                    }));
-                    return id;
+                    const added = updateStages(trajectoryId, (stages) => [...stages, {
+                        id,
+                        type,
+                        config,
+                        enabled: true,
+                        executed: false
+                    }]);
+                    return added ? id : null;
                 },
 
                 removeStage: (id, trajectoryId) => {
-                    const target = resolveTrajectoryId(trajectoryId);
-                    if (!target) return;
-                    set((state) => ({
-                        byTrajectory: {
-                            ...state.byTrajectory,
-                            [target]: (state.byTrajectory[target] ?? EMPTY_STAGES).filter((stage) => stage.id !== id)
-                        }
-                    }));
+                    updateStages(trajectoryId, (stages) => stages.filter((stage) => stage.id !== id));
                 },
 
                 reorderStage: (id, newIndex, trajectoryId) => {
-                    const target = resolveTrajectoryId(trajectoryId);
-                    if (!target) return;
-                    const stages = get().byTrajectory[target] ?? EMPTY_STAGES;
-                    const fromIndex = stages.findIndex((stage) => stage.id === id);
-                    if (fromIndex === -1) return;
-                    const next = [...stages];
-                    const [item] = next.splice(fromIndex, 1);
-                    next.splice(newIndex, 0, item);
-                    set((state) => ({
-                        byTrajectory: {
-                            ...state.byTrajectory,
-                            [target]: next
-                        }
-                    }));
+                    updateStages(trajectoryId, (stages) => {
+                        const fromIndex = stages.findIndex((stage) => stage.id === id);
+                        if (fromIndex === -1) return stages;
+                        const next = [...stages];
+                        const [item] = next.splice(fromIndex, 1);
+                        next.splice(newIndex, 0, item);
+                        return next;
+                    });
                 },
 
                 updateStageConfig: (id, config, trajectoryId) => {
-                    const target = resolveTrajectoryId(trajectoryId);
-                    if (!target) return;
-                    set((state) => ({
-                        byTrajectory: {
-                            ...state.byTrajectory,
-                            [target]: (state.byTrajectory[target] ?? EMPTY_STAGES).map((stage) =>
-                                stage.id === id ? {
-                                    ...stage,
-                                    config: {
-                                        ...stage.config,
-                                        ...config
-                                    }
-                                } : stage
-                            )
-                        }
-                    }));
+                    updateStages(trajectoryId, (stages) => stages.map((stage) =>
+                        stage.id === id ? { ...stage, config: { ...stage.config, ...config } } : stage
+                    ));
                 },
 
                 toggleStageEnabled: (id, trajectoryId) => {
-                    const target = resolveTrajectoryId(trajectoryId);
-                    if (!target) return;
-                    set((state) => ({
-                        byTrajectory: {
-                            ...state.byTrajectory,
-                            [target]: (state.byTrajectory[target] ?? EMPTY_STAGES).map((stage) =>
-                                stage.id === id ? {
-                                    ...stage,
-                                    enabled: !stage.enabled
-                                } : stage
-                            )
-                        }
-                    }));
+                    updateStages(trajectoryId, (stages) => stages.map((stage) =>
+                        stage.id === id ? { ...stage, enabled: !stage.enabled } : stage
+                    ));
                 },
 
                 markStagesExecuted: (ids, trajectoryId) => {
-                    const target = resolveTrajectoryId(trajectoryId);
-                    if (!target) return;
                     const idSet = new Set(ids);
-                    set((state) => ({
-                        byTrajectory: {
-                            ...state.byTrajectory,
-                            [target]: (state.byTrajectory[target] ?? EMPTY_STAGES).map((stage) =>
-                                idSet.has(stage.id) ? {
-                                    ...stage,
-                                    executed: true
-                                } : stage
-                            )
-                        }
-                    }));
+                    updateStages(trajectoryId, (stages) => stages.map((stage) =>
+                        idSet.has(stage.id) ? { ...stage, executed: true } : stage
+                    ));
                 },
 
                 replaceStages: (stages, trajectoryId) => {
-                    const target = resolveTrajectoryId(trajectoryId);
-                    if (!target) return;
-                    set((state) => ({
-                        byTrajectory: {
-                            ...state.byTrajectory,
-                            [target]: stages.map((stage) => ({
-                                id: uuidv4(),
-                                type: stage.type,
-                                config: stage.config,
-                                enabled: true,
-                                executed: false
-                            }))
-                        }
-                    }));
+                    updateStages(trajectoryId, () => stages.map((stage) => ({
+                        id: uuidv4(),
+                        type: stage.type,
+                        config: stage.config,
+                        enabled: true,
+                        executed: false
+                    })));
                 }
             };
         },

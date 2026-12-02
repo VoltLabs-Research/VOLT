@@ -20,7 +20,7 @@ import { applyMeshColorOverride, applyMeshDepthBias, applyMeshOpacity } from '@/
 import { applyMeshEdgesOverlay, syncMeshEdgesClippingPlanes } from '@/modules/fractal/utils/mesh-edges-overlay';
 import { applyLineWidth } from '@/modules/fractal/utils/line-geometry-styling';
 import { applyBoundedMeshRaycast } from '@/modules/fractal/utils/mesh-raycast-bounds';
-import type IFractalAssetLoader from '@/modules/fractal/contracts/asset-loader';
+import type { FractalAssetLoader } from '@/modules/fractal/services/asset-loader';
 import type { SceneVisualOverrides } from '@/modules/fractal/contracts/scene';
 import type { BoundsInfo } from '@/modules/fractal/utils/model-transform';
 import type { LineSceneSettings, PointCloudSceneSettings } from '@/modules/fractal/contracts/scene-config';
@@ -139,7 +139,7 @@ export class FractalEngine {
     constructor(
         private surface: FractalSurface,
         private params: FractalParams,
-        private assetLoader: IFractalAssetLoader,
+        private assetLoader: FractalAssetLoader,
         private callbacks: EngineCallbacks
     ) {}
 

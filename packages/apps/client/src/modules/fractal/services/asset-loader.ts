@@ -7,7 +7,6 @@ import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { geometryPool } from '@/modules/fractal/services/geometry-pool';
-import type IFractalAssetLoader from '@/modules/fractal/contracts/asset-loader';
 import type { Endpoint } from '@pollium/readable-contracts/routing';
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
@@ -102,7 +101,7 @@ const expandQuantizedPositions = (root: THREE.Object3D): void => {
 // eslint-disable-next-line react-hooks/rules-of-hooks -- meshoptimizer's API, not a React hook.
 MeshoptDecoder.useWorkers(Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1)));
 
-export class FractalAssetLoader implements IFractalAssetLoader {
+export class FractalAssetLoader {
     private static sharedDracoLoader: DRACOLoader | null = null;
 
     private static createAbortError() {

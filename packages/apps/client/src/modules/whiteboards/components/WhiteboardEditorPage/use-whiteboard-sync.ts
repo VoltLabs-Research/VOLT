@@ -5,7 +5,7 @@ import {
     mergeWhiteboardAppState,
     mergeWhiteboardElements
 } from '@/modules/whiteboards/utils/whiteboards';
-import useSocket from '@/modules/socket/hooks/use-socket';
+import socketService from '@/modules/socket/services/socket-service';
 import useSocketEvent from '@/modules/socket/hooks/use-socket-event';
 import { SOCKET_WHITEBOARD_EVENTS } from '@/modules/socket/events/whiteboards';
 import type {
@@ -54,7 +54,6 @@ const useWhiteboardSync = ({
     enabled = true,
     onRemoteState
 }: UseWhiteboardSyncProps) => {
-    const socketService = useSocket();
     const clientIdRef = useRef(uuidv4());
     const revisionRef = useRef(0);
     const hasSnapshotRef = useRef(false);
@@ -161,7 +160,7 @@ const useWhiteboardSync = ({
                 isSendingPatchRef.current = false;
                 flushQueuedState();
             });
-    }, [applyPatchAck, enabled, notifyConflictSync, whiteboardId, socketService]);
+    }, [applyPatchAck, enabled, notifyConflictSync, whiteboardId]);
 
     const sendDelta = useCallback((elements: WhiteboardElements, appState: WhiteboardAppState) => {
         if (!enabled || !whiteboardId) {
@@ -301,7 +300,7 @@ const useWhiteboardSync = ({
                 socketService.emitWithoutAck(SOCKET_WHITEBOARD_EVENTS.UNSUBSCRIBE, { whiteboardId });
             }
         };
-    }, [applyRemoteState, flushQueuedState, socketService, subscriptionEnabled, whiteboardId]);
+    }, [applyRemoteState, flushQueuedState, subscriptionEnabled, whiteboardId]);
 
     useEffect(() => {
         if (!subscriptionEnabled) return;

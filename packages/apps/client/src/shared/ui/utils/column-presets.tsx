@@ -157,36 +157,11 @@ const resolvePopulatedName = (value: unknown): string | null => {
 export function clusterColumn<TRow = unknown>(
     options?: ClusterColumnOptions<TRow>
 ): ColumnConfig<TRow> {
-    const key = options?.key ?? 'teamCluster';
-
-    return {
-        key,
-        title: 'Cluster',
-        sortable: false,
-        render: (_value: unknown, row: TRow) => {
-            if (options?.isFolder?.(row)) {
-                return <span className='text-muted'>-</span>;
-            }
-
-            const rawValue = (row as Record<string, unknown>)[key];
-            const cluster = (!rawValue || typeof rawValue === 'string') ? null : rawValue as Record<string, unknown>;
-            const name = resolvePopulatedName(rawValue);
-
-            const content = name
-                ? <span>{name}</span>
-                : <span className='text-muted'>-</span>;
-
-            return (
-                <PopulatedCellPopover document={cluster} modelName='TeamCluster'>
-                    {content}
-                </PopulatedCellPopover>
-            );
-        },
-        skeleton: {
-            variant: 'text',
-            width: options?.width ?? 140
-        }
-    };
+    return populatedNameColumn(options?.key ?? 'teamCluster', 'Cluster', {
+        width: options?.width,
+        isFolder: options?.isFolder,
+        modelName: 'TeamCluster'
+    });
 }
 
 export function populatedNameColumn<TRow = unknown>(

@@ -4,7 +4,8 @@ import { DebugNodeStatus } from '@/modules/plugin/store/plugin/use-plugin-debug-
 import { NODE_CONFIGS } from '@/modules/plugin/utils/plugin/node-registry';
 import { formatTraceDuration } from '@/modules/plugin/components/plugin/BaseNode/use-node-debug-view';
 import { AlertCircle, CheckCircle2, ChevronDown, ChevronRight, SkipForward } from 'lucide-react';
-import type { DebugNodeState, DebugTraceNode } from '@/modules/plugin/store/plugin/use-plugin-debug-store';
+import type { DebugNodeState } from '@/modules/plugin/store/plugin/use-plugin-debug-store';
+import type { DebugTraceNode } from '@volt/contracts/modules/plugin/debug';
 import type { NodeType } from '@volt/contracts/modules/plugin/enums';
 import Scrollable from '@/shared/ui/components/Scrollable';
 
