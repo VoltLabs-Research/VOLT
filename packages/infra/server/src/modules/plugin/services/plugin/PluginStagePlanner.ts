@@ -80,8 +80,8 @@ class PluginStagePlanner {
             WorkflowValidationMode.Strict
         );
         if (!isValid) {
-            const detail = errors?.length ? `: ${errors.join('; ')}` : '';
-            throw PluginErrors.NotValidCannotExecute();
+            // What the validator found is the only way to tell why the plugin cannot run.
+            throw PluginErrors.NotValidCannotExecute(errors?.length ? errors.join('; ') : undefined);
         }
 
         const pluginDisplayName = resolvePluginDisplayName(plugin.props.workflow);

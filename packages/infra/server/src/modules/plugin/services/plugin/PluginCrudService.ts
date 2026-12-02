@@ -57,7 +57,7 @@ class PluginCrudService {
     async createPlugin(workflowProps: IWorkflow, teamId: string): Promise<{ plugin: PluginRecord }> {
         const validation = await workflowValidatorService.validate(workflowProps, undefined, WorkflowValidationMode.Draft);
         if (!validation.isValid) {
-            throw PluginErrors.NotValidCannotPublish();
+            throw PluginErrors.NotValidCannotPublish(validation.errors?.length ? validation.errors.join('; ') : undefined);
         }
 
         return { plugin: await this.#createDraft(this.#withoutBinaryFields(workflowProps), teamId) };
@@ -158,7 +158,7 @@ class PluginCrudService {
         const { isValid, errors } = await workflowValidatorService.validate(workflow, pluginId, mode);
 
         if (status === PluginStatus.PUBLISHED && !isValid) {
-            throw PluginErrors.NotValidCannotPublish();
+            throw PluginErrors.NotValidCannotPublish(errors?.length ? errors.join('; ') : undefined);
         }
     }
 
