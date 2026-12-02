@@ -1,5 +1,5 @@
 import type { CpuArch, DesktopOs, GitHubRelease, GitHubReleaseAsset } from '@/contracts/release';
-import { GITHUB_RELEASES_LATEST } from '@/contracts/release';
+import { GITHUB_RELEASES_PAGE } from '@/contracts/release';
 
 const INSTALLER_EXTENSIONS: Record<Exclude<DesktopOs, 'unknown'>, string[]> = {
     windows: ['.exe'],
@@ -40,7 +40,7 @@ export const resolveDesktopDownload = (
 
     if (!release || os === 'unknown') {
         return {
-            href: release?.html_url ?? GITHUB_RELEASES_LATEST,
+            href: release?.html_url ?? GITHUB_RELEASES_PAGE,
             version
         };
     }

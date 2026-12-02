@@ -30,12 +30,23 @@ interface PreflightResult{
     detail?: string;
 }
 
+// The deploy CLI prints only the error's message, so the message carries what to do about it.
+const describeFailure = (result: PreflightResult): string => [
+    `${result.message}. ${result.remediation}`,
+    result.command && `Run: ${result.command}`,
+    result.docsUrl && `See: ${result.docsUrl}`,
+    result.detail && `Detail: ${result.detail}`
+].filter(Boolean).join('\n');
+
 export class PreflightError extends Error{
     constructor(public readonly result: PreflightResult){
-        super(result.message);
+        super(describeFailure(result));
         this.name = 'PreflightError';
     }
 };
+
+// What ensureDockerReady is about to do on the user's behalf, so the caller can say so before a long wait.
+export type PreflightStep = 'install' | 'start';
 
 const PING_TIMEOUT = 5_000;
 const SOCKET_TIMEOUT = 8_000;
@@ -71,36 +82,36 @@ const COPY: Record<PreflightReason, (platform: NodeJS.Platform) => Copy> = {
     'cli-missing': (platform) => ({
         message: 'Docker isn\'t installed',
         remediation: isLinux(platform)
-            ? 'Volt runs its services with Docker. Install Docker Engine and the Compose v2 plugin, then re-check.'
+            ? 'Volt runs its services with Docker. Install Docker Engine and the Compose v2 plugin, then run the deploy again.'
             : platform === 'win32'
-                ? 'Volt runs its services with Docker. Install Docker Desktop, then re-check. If you just installed it, sign out and back in so Windows picks up the new PATH.'
-                : 'Volt runs its services with Docker. Install Docker Desktop, then re-check.',
+                ? 'Volt runs its services with Docker. Install Docker Desktop, then run the deploy again. If you just installed it, sign out and back in so Windows picks up the new PATH.'
+                : 'Volt runs its services with Docker. Install Docker Desktop, then run the deploy again.',
         cta: 'Install Docker',
         docsUrl: isLinux(platform) ? ENGINE_URL : DESKTOP_URL
     }),
     'compose-missing': (platform) => ({
         message: 'Docker Compose is missing',
         remediation: isLinux(platform)
-            ? 'Docker is running, but the Compose v2 plugin isn\'t installed. Install the docker-compose-plugin package, then re-check.'
-            : 'Docker is running, but the Compose v2 plugin isn\'t installed. Update Docker Desktop, then re-check.',
+            ? 'Docker is running, but the Compose v2 plugin isn\'t installed. Install the docker-compose-plugin package, then run the deploy again.'
+            : 'Docker is running, but the Compose v2 plugin isn\'t installed. Update Docker Desktop, then run the deploy again.',
         cta: 'Install Compose',
         docsUrl: COMPOSE_URL
     }),
     'daemon-down': (platform) => isLinux(platform)
         ? {
             message: 'Docker isn\'t running',
-            remediation: 'Start the Docker service, then re-check.',
+            remediation: 'Start the Docker service, then run the deploy again.',
             cta: 'Re-check',
             command: 'sudo systemctl start docker'
         }
         : {
             message: 'Docker isn\'t running',
-            remediation: 'Open Docker and wait for it to finish starting, then re-check.',
+            remediation: 'Open Docker and wait for it to finish starting, then run the deploy again.',
             cta: 'Re-check'
         },
     'daemon-starting': () => ({
         message: 'Docker is still starting',
-        remediation: 'Docker is starting up. This can take a moment on first launch, and Volt will continue automatically.',
+        remediation: 'Docker did not finish starting in time. Wait until it is up, then run the deploy again.',
         cta: 'Re-check'
     }),
     'permission-denied': (platform) => isLinux(platform)
@@ -112,32 +123,32 @@ const COPY: Record<PreflightReason, (platform: NodeJS.Platform) => Copy> = {
         }
         : {
             message: 'Docker permission denied',
-            remediation: 'Volt isn\'t allowed to connect to Docker. Restart Docker, then re-check.',
+            remediation: 'Volt isn\'t allowed to connect to Docker. Restart Docker, then run the deploy again.',
             cta: 'Re-check'
         },
     'unknown': () => ({
         message: 'Couldn\'t verify Docker',
-        remediation: 'Volt couldn\'t determine Docker\'s status. Make sure Docker is running, then re-check.',
+        remediation: 'Volt couldn\'t determine Docker\'s status. Make sure Docker is running, then run the deploy again.',
         cta: 'Re-check'
     }),
     'install-failed': (platform) => ({
         message: 'Couldn\'t install Docker automatically',
         remediation: isLinux(platform)
-            ? 'Volt tried to install Docker with your package manager and it did not complete. Install Docker Engine and the Compose v2 plugin manually, then re-check.'
+            ? 'Volt tried to install Docker with your package manager and it did not complete. Install Docker Engine and the Compose v2 plugin manually, then run the deploy again.'
             : platform === 'win32'
-                ? 'Volt tried to install Docker Desktop with winget and it did not complete. Install it manually, then re-check.'
-                : 'Volt tried to install Docker Desktop with Homebrew and it did not complete. Install it manually, then re-check.',
+                ? 'Volt tried to install Docker Desktop with winget and it did not complete. Install it manually, then run the deploy again.'
+                : 'Volt tried to install Docker Desktop with Homebrew and it did not complete. Install it manually, then run the deploy again.',
         cta: 'Install Docker',
         docsUrl: isLinux(platform) ? ENGINE_URL : DESKTOP_URL
     }),
     'reboot-required': () => ({
         message: 'Restart to finish installing Docker',
-        remediation: 'Docker Desktop is installed but Windows needs a restart to finish enabling WSL2. Restart, then reopen Volt.',
+        remediation: 'Docker Desktop is installed but Windows needs a restart to finish enabling WSL2. Restart, then run the deploy again.',
         cta: 'Re-check'
     }),
     'relogin-required': () => ({
         message: 'Sign out to finish setting up Docker',
-        remediation: 'Docker is installed and running, and your user was added to the docker group. Group membership only applies to a new session, so sign out and back in, then reopen Volt.',
+        remediation: 'Docker is installed and running, and your user was added to the docker group. Group membership only applies to a new session, so sign out and back in, then run the deploy again.',
         cta: 'Re-check'
     })
 };
@@ -263,13 +274,14 @@ const waitUntilReady = async (): Promise<PreflightResult> => {
     return last;
 };
 
-export const ensureDockerReady = async (): Promise<PreflightResult> => {
+export const ensureDockerReady = async (onStep?: (step: PreflightStep) => void): Promise<PreflightResult> => {
     const platform = process.platform;
 
     let status = await dockerPreflight();
     if(status.ok) return status;
 
     if(status.reason === 'daemon-down' || status.reason === 'daemon-starting'){
+        onStep?.('start');
         await startRuntime();
 
         status = await waitUntilReady();
@@ -277,6 +289,7 @@ export const ensureDockerReady = async (): Promise<PreflightResult> => {
     }
 
     if(status.reason === 'cli-missing'){
+        onStep?.('install');
         const install = await installRuntime();
         resetDockerPath();
 
@@ -287,6 +300,7 @@ export const ensureDockerReady = async (): Promise<PreflightResult> => {
             });
         }
 
+        onStep?.('start');
         await startRuntime();
 
         status = await waitUntilReady();

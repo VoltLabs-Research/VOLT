@@ -3,7 +3,7 @@ import SourceResolver from '@/services/SourceResolver';
 import { composeDown, composePull, composeUp, containerEnvValue, removeVolumes, runningServiceId, type ComposeOptions } from '@/services/Stack';
 import Bootstrap, { ProvisionAccount } from '@volt/local-stack/bootstrap';
 import type { BootstrapState } from '@volt/local-stack/state';
-import { ensureDockerReady, PreflightError } from '@/services/DockerPreflight';
+import { ensureDockerReady, PreflightError, type PreflightStep } from '@/services/DockerPreflight';
 import bus, { deployLog } from '@/services/EventBus';
 import { PhaseSpec } from '@/types/events';
 import { isUp, PROBE_PATH, webProbeUrl } from '@/shared/health';
@@ -31,6 +31,26 @@ const waitForUrl = (url: string) =>
         interval: 500,
         timeout: 120_000
     });
+
+const DOCKER_PHASES: PhaseSpec[] = [
+    {
+        id: 'docker',
+        label: 'Check Docker'
+    },
+    {
+        id: 'docker-install',
+        label: 'Install Docker (this can take several minutes)'
+    },
+    {
+        id: 'docker-start',
+        label: 'Start Docker'
+    }
+];
+
+const DOCKER_STEP_PHASE: Record<PreflightStep, string> = {
+    install: 'docker-install',
+    start: 'docker-start'
+};
 
 const START_PHASES: PhaseSpec[] = [
     {
@@ -87,8 +107,7 @@ export default class Deploy{
     }
 
     async start(){
-        const status = await ensureDockerReady();
-        if(!status.ok) throw new PreflightError(status);
+        await this.#ensureDocker();
 
         const env = await this.props.appConfig.getStackEnv();
         const serverOrigin = `http://localhost:${env.SERVER_PORT ?? '8100'}`;
@@ -212,6 +231,36 @@ export default class Deploy{
 
         deployLog('stderr', '[stack] prebuilt images unavailable; building from source instead');
         return [];
+    }
+
+    // Installing or starting Docker can take minutes, so each step it takes shows as its own phase
+    // instead of a silent wait. The failure's phase carries no detail: the PreflightError says it in full.
+    async #ensureDocker(): Promise<void>{
+        bus.emit('deploy:phases', { phases: DOCKER_PHASES });
+        let current = 'docker';
+        bus.emit('deploy:phase', {
+            id: current,
+            status: 'running'
+        });
+
+        try{
+            const status = await ensureDockerReady((step) => {
+                markDone([current]);
+                current = DOCKER_STEP_PHASE[step];
+                bus.emit('deploy:phase', {
+                    id: current,
+                    status: 'running'
+                });
+            });
+            if(!status.ok) throw new PreflightError(status);
+        }catch(err){
+            bus.emit('deploy:phase', {
+                id: current,
+                status: 'error'
+            });
+            throw err;
+        }
+        markDone([current]);
     }
 
     async #phase<T>(id: string, fn: () => Promise<T>): Promise<T>{

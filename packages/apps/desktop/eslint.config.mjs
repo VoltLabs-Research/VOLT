@@ -1,30 +1,7 @@
-import stylistic from '@stylistic/eslint-plugin';
-import tseslint from 'typescript-eslint';
+import { backendEslintConfig } from '@volt/tooling/eslint-backend';
 
-export default tseslint.config(
-    {
-        ignores: [
-            'out/**',
-            'dist/**',
-            'node_modules/**'
-        ]
-    },
-    tseslint.configs.base,
-    {
-        files: [
-            'src/**/*.ts'
-        ],
-        plugins: {
-            '@stylistic': stylistic
-        },
-        rules: {
-            '@stylistic/object-curly-newline': ['error', {
-                ObjectExpression: {
-                    multiline: true,
-                    minProperties: 2,
-                    consistent: true
-                }
-            }]
-        }
-    }
-);
+export default backendEslintConfig({
+    files: ['src/**/*.ts'],
+    // electron-vite builds the app into out/.
+    ignores: ['out/**']
+});

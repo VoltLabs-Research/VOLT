@@ -1,5 +1,5 @@
 import type { DesktopInstaller, DesktopOs, GitHubRelease } from '@/contracts/release';
-import { GITHUB_RELEASES_LATEST } from '@/contracts/release';
+import { GITHUB_RELEASES_PAGE } from '@/contracts/release';
 import { installerAssets } from '@/utils/resolve-desktop-download';
 
 type InstallerOs = Exclude<DesktopOs, 'unknown'>;
@@ -38,7 +38,7 @@ export const listDesktopInstallers = (release: GitHubRelease | null): DesktopIns
             os,
             name: OS_NAMES[os],
             detail: null,
-            href: release?.html_url ?? GITHUB_RELEASES_LATEST,
+            href: release?.html_url ?? GITHUB_RELEASES_PAGE,
             size: null
         };
 
