@@ -1,7 +1,6 @@
 import objectGatewayClient from '@modules/cluster/services/object-gateway/TeamClusterObjectGatewayClient';
 import teamClusterDaemonClient from '@modules/cluster/services/team-cluster/TeamClusterDaemonClient';
 import Trajectory from '@modules/trajectory/models/Trajectory';
-import type { TrajectoryNativeObjectStreamResponse } from '@modules/trajectory/services/native/TrajectoryNativeTypes';
 import teamClusterSelectionService from '@modules/cluster/services/team-cluster/TeamClusterSelectionService';
 import { toBytes } from '@voltstack/daemon-cluster-client';
 import { DaemonCommand } from '@volt/contracts/modules/cluster/daemon-commands';
@@ -12,6 +11,9 @@ import type {
 } from '@volt/contracts/modules/trajectory/daemon';
 import { getModelStream } from '@shared/utilities/model-stream';
 import type { RawResponse } from '@pollium/readable/http/responses';
+import { buildTrajectoryDumpObjectName } from '@modules/trajectory/services/trajectory/TrajectoryStoragePaths';
+import { TrajectoryErrors } from '@volt/contracts/modules/trajectory/errors';
+import type { Readable } from 'node:stream';
 
 interface TrajectoryNativeRequest {
     teamClusterId: string;
@@ -65,19 +67,24 @@ interface TrajectoryNativeParticleFilterRequest extends TrajectoryNativeRequest 
     mask: Uint8Array;
 }
 
+interface TrajectoryNativeObjectStreamResponse {
+    stream: Readable;
+    contentEncoding?: string;
+    contentLength?: number;
+}
+
 interface TrajectoryNativeClusterContext {
-    trajectory: Trajectory;
     storageClusterId: string;
     computeClusterId: string;
 }
 
 export const resolveTrajectoryNativeClusterContext = async (
     trajectoryId: string
-): Promise<TrajectoryNativeClusterContext | null> => {
+): Promise<TrajectoryNativeClusterContext> => {
     const trajectory = await Trajectory.findOneBy({ id: trajectoryId });
 
     if (!trajectory) {
-        return null;
+        throw TrajectoryErrors.StorageClusterRequired();
     }
 
     const storageClusterId = trajectory.storageClusterId;
@@ -88,9 +95,24 @@ export const resolveTrajectoryNativeClusterContext = async (
     );
 
     return {
-        trajectory,
         storageClusterId,
         computeClusterId
+    };
+};
+
+// What every read of one frame's dump sends: run on the compute cluster, read from the storage cluster.
+export const resolveTrajectoryDumpRequest = async (
+    trajectoryId: string,
+    timestep: string
+): Promise<TrajectoryNativeRequest> => {
+    const { computeClusterId, storageClusterId } = await resolveTrajectoryNativeClusterContext(trajectoryId);
+
+    return {
+        teamClusterId: computeClusterId,
+        trajectoryId,
+        timestep: Number(timestep),
+        objectKey: buildTrajectoryDumpObjectName(trajectoryId, timestep),
+        ownerClusterId: storageClusterId
     };
 };
 

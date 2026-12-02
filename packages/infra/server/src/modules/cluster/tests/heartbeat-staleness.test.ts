@@ -1,16 +1,9 @@
 import { describe, expect, test } from 'vitest';
 import { useVoltApp } from '@tests/app';
-import { createTeam, createUser } from '@tests/fixtures';
+import { createTeam, createTeamCluster, createUser } from '@tests/fixtures';
 import TeamClusterEntity from '@modules/cluster/models/TeamCluster';
 import clusterDaemonLifecycleService from '@modules/cluster/services/daemon/ClusterDaemonLifecycleService';
 import teamClusterHeartbeatMonitor from '@modules/cluster/services/team-cluster/TeamClusterHeartbeatMonitor';
-import {
-    buildTeamClusterProps,
-    createDaemonPassword,
-    createServiceCredentials,
-    encryptTeamClusterServices,
-    insertTeamCluster
-} from '@modules/cluster/services/team-cluster/TeamClusterFactory';
 import { TeamClusterStatus } from '@volt/contracts/modules/cluster/domain';
 
 // TEAM_CLUSTER_DAEMON_DISCONNECT_GRACE_MS's default.
@@ -24,16 +17,7 @@ describe('the heartbeat staleness sweep', () => {
     const createCluster = async (status: TeamClusterStatus, heartbeatAgoMs: number) => {
         const owner = await createUser();
         const team = await createTeam(owner.id);
-        const entity = await insertTeamCluster(buildTeamClusterProps({
-            name: 'Lab cluster',
-            teamId: team.id,
-            createdBy: owner.id,
-            enrollmentTokenHash: 'unused',
-            services: await encryptTeamClusterServices({
-                postgres: createServiceCredentials('postgres'),
-                daemon: { password: createDaemonPassword() }
-            })
-        }));
+        const entity = await createTeamCluster(team.id, owner.id);
         await TeamClusterEntity.update({ id: entity.id }, {
             status,
             lastHeartbeatAt: new Date(Date.now() - heartbeatAgoMs),

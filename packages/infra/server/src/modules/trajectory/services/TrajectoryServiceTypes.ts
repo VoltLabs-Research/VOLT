@@ -1,5 +1,4 @@
 import type { TrajectoryProps } from '@shared/contracts/types/Trajectory';
-import type { SceneArtifactProps } from '@shared/contracts/types/SceneArtifact';
 import type { RawResponse } from '@pollium/readable/http/responses';
 import type { ParticleFilterCombinator } from '@volt/contracts/modules/trajectory/http';
 import type { ReadStream } from 'node:fs';
@@ -205,7 +204,7 @@ export interface LineExposureScope {
 
 export interface ListTeamSceneArtifactsInput {
     teamId: string;
-    sourceType?: SceneArtifactProps['sourceType'];
+    sourceType?: SceneArtifactSourceType;
     analysisId?: string;
     timestep?: number;
 }

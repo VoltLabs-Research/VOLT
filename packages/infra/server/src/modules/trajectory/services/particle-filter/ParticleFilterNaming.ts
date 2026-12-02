@@ -2,8 +2,7 @@ import type { ParticleFilterRequest } from '@modules/trajectory/services/particl
 import { formatValueForPath } from '@shared/utilities/format-value';
 import { createHash } from 'node:crypto';
 import { MODEL_OBJECT_SUFFIX } from '@shared/utilities/model-stream';
-
-const DEFAULT_ANALYSIS_ID = 'default';
+import { buildSceneModelPrefix } from '@modules/trajectory/services/trajectory/TrajectoryStoragePaths';
 
 interface SingleConditionObjectNameParams{
     trajectoryId: string;
@@ -26,10 +25,9 @@ const buildSingleConditionObjectName = ({
     value,
     action
 }: SingleConditionObjectNameParams): string => {
-    const segment = analysisSegment || DEFAULT_ANALYSIS_ID;
     const formattedValue = typeof value === 'number' ? formatValueForPath(value) : value;
     const exposurePart = exposureId || 'dump';
-    return `trajectory-${trajectoryId}/analysis-${segment}/glb/${timestep}/particle-filter/${exposurePart}/${property}-${operator}-${formattedValue}-${action}${MODEL_OBJECT_SUFFIX}`;
+    return `${buildSceneModelPrefix(trajectoryId, analysisSegment, timestep)}/particle-filter/${exposurePart}/${property}-${operator}-${formattedValue}-${action}${MODEL_OBJECT_SUFFIX}`;
 };
 
 export const buildParticleFilterObjectName = (
@@ -54,9 +52,8 @@ export const buildParticleFilterObjectName = (
     }
 
     const filterHash = createHash('sha1').update(JSON.stringify(request)).digest('hex').slice(0, 12);
-    const segment = analysisId || DEFAULT_ANALYSIS_ID;
 
-    return `trajectory-${trajectoryId}/analysis-${segment}/glb/${timestep}/particle-filter/composite/${request.combinator.toLowerCase()}-${filterHash}-${action}${MODEL_OBJECT_SUFFIX}`;
+    return `${buildSceneModelPrefix(trajectoryId, analysisId, timestep)}/particle-filter/composite/${request.combinator.toLowerCase()}-${filterHash}-${action}${MODEL_OBJECT_SUFFIX}`;
 };
 
 export const buildParticleFilterArtifactParams = (

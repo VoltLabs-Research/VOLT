@@ -4,10 +4,8 @@ import Trajectory from '@modules/trajectory/models/Trajectory';
 import clusterObjectArchiveService from '@modules/cluster/services/object-store/ClusterObjectArchiveService';
 import objectGatewayClient from '@modules/cluster/services/object-gateway/TeamClusterObjectGatewayClient';
 import pluginExposureArtifactService from '@modules/plugin/services/exposure/PluginExposureArtifactService';
-import {
-    ALL_ANALYSES_PAGE,
-    findAnalyses
-} from '@modules/trajectory/services/trajectory/TrajectoryQueries';
+import { ALL_ANALYSES_PAGE } from '@modules/trajectory/services/trajectory/TrajectoryQueries';
+import { findAnalyses } from '@modules/analysis/services/AnalysisQueries';
 import trajectoryDumpStorageService from '@modules/trajectory/services/trajectory/TrajectoryDumpStorageService';
 import { buildTrajectoryDumpObjectName } from '@modules/trajectory/services/trajectory/TrajectoryStoragePaths';
 

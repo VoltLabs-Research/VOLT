@@ -55,7 +55,7 @@ export default class AnalysisEvents{
         }
 
         await Promise.all([
-            teamClusterId ? this.#deleteRemotePrefixes(teamClusterId, targets) : Promise.resolve(),
+            teamClusterId ? objectGatewayClient.deleteEachPrefix(teamClusterId, targets) : Promise.resolve(),
             StoragePlacement.delete({
                 scopeType: StoragePlacementScopeType.Analysis,
                 scopeId: analysisId
@@ -86,25 +86,6 @@ export default class AnalysisEvents{
                 );
             }
         }
-    }
-
-    async #deleteRemotePrefixes(
-        teamClusterId: string,
-        targets: ReturnType<typeof getAnalysisStorageCleanupTargets>
-    ): Promise<void>{
-        const results = await Promise.allSettled(
-            targets.map((target) => objectGatewayClient.deleteByPrefix(teamClusterId, target.bucket, target.prefix))
-        );
-
-        results.forEach((result, index) => {
-            if(result.status === 'rejected'){
-                const target = targets[index];
-                logger.warn(
-                    result.reason,
-                    `[AnalysisEvents] Failed to delete team cluster ${teamClusterId} storage prefix ${target.bucket}/${target.prefix}`
-                );
-            }
-        });
     }
 
     async #removeProjectedJobHistory(analysisId: string, teamId: string): Promise<void>{

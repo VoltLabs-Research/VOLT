@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { request } from '@pollium/readable/testing/request';
 import { useVoltApp } from '@tests/app';
-import { createTeam, createUser } from '@tests/fixtures';
+import { createTeam, createTeamCluster, createUser } from '@tests/fixtures';
 import AnalysisEntity from '@modules/analysis/models/Analysis';
 import analysisExecutionLogService from '@modules/analysis/services/AnalysisExecutionLogService';
 import { AnalysisStatus } from '@modules/analysis/contracts/analysis';
@@ -9,13 +9,6 @@ import Plugin from '@modules/plugin/models/Plugin';
 import Trajectory from '@modules/trajectory/models/Trajectory';
 import daemonAnalysisCompletionService from '@modules/cluster/services/daemon/DaemonAnalysisCompletionService';
 import teamClusterDaemonEventRouter from '@modules/cluster/services/daemon/TeamClusterDaemonEventRouter';
-import {
-    buildTeamClusterProps,
-    createDaemonPassword,
-    createServiceCredentials,
-    encryptTeamClusterServices,
-    insertTeamCluster
-} from '@modules/cluster/services/team-cluster/TeamClusterFactory';
 import { TrajectoryStatus } from '@shared/contracts/types/Trajectory';
 import { jobsRoutes } from '@volt/contracts/modules/jobs/routes';
 import { JobStatus, type TeamJobsSnapshot } from '@volt/contracts/modules/jobs/domain';
@@ -40,16 +33,7 @@ describe('a daemon job that outlived its worker twice', () => {
     const startAnalysis = async (frames: number) => {
         const owner = await createUser();
         const team = await createTeam(owner.id);
-        const cluster = await insertTeamCluster(buildTeamClusterProps({
-            name: 'Lab cluster',
-            teamId: team.id,
-            createdBy: owner.id,
-            enrollmentTokenHash: 'unused',
-            services: await encryptTeamClusterServices({
-                postgres: createServiceCredentials('postgres'),
-                daemon: { password: createDaemonPassword() }
-            })
-        }));
+        const cluster = await createTeamCluster(team.id, owner.id);
         const plugin = await Plugin.create({
             team: team.id,
             workflow: {} as IWorkflow,

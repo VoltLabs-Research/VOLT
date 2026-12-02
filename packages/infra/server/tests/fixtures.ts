@@ -4,6 +4,13 @@ import TeamMember from '@modules/team/models/TeamMember';
 import secretKeyService from '@modules/team/services/SecretKeyService';
 import teamService from '@modules/team/services/TeamService';
 import { generateEntityId } from '@shared/persistence/entity-id';
+import {
+    buildTeamClusterProps,
+    createDaemonPassword,
+    createServiceCredentials,
+    encryptTeamClusterServices,
+    insertTeamCluster
+} from '@modules/cluster/services/team-cluster/TeamClusterFactory';
 import { TeamRole } from '@volt/contracts/modules/team/access';
 
 export const createUser = (firstName = 'Ada'): Promise<User> => User.create({
@@ -35,5 +42,21 @@ export const createSecretKey = async (teamId: string, createdBy: string, role: T
 
     return created.secretKey;
 };
+
+// An enrolled cluster, whose daemon signs in with the password given.
+export const createTeamCluster = async (
+    teamId: string,
+    createdBy: string,
+    password: string = createDaemonPassword()
+): ReturnType<typeof insertTeamCluster> => insertTeamCluster(buildTeamClusterProps({
+    name: 'Lab cluster',
+    teamId,
+    createdBy,
+    enrollmentTokenHash: 'unused',
+    services: await encryptTeamClusterServices({
+        postgres: createServiceCredentials('postgres'),
+        daemon: { password }
+    })
+}));
 
 export const bearer = (token: string): Record<string, string> => ({ authorization: `Bearer ${token}` });

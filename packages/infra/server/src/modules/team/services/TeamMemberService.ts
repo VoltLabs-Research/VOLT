@@ -3,11 +3,11 @@ import TeamMember from '@modules/team/models/TeamMember';
 import teamRoomPresenceService from '@modules/team/services/team-member/TeamRoomPresenceService';
 import teamMembershipService from '@modules/team/services/team/TeamMembershipService';
 import { resolvePublicFileUrl } from '@shared/services/FilesystemStorageService';
-import type { IMemberContentCounter } from '@shared/contracts/types/IMemberContentCounter';
 import { paginate, type Page } from '@shared/persistence/paginate';
-import analysisMemberContentCounter from '@modules/analysis/services/AnalysisMemberContentCounter';
-import trajectoryMemberContentCounter from '@modules/trajectory/services/TrajectoryMemberContentCounter';
-import whiteboardMemberContentCounter from '@modules/whiteboards/services/WhiteboardMemberContentCounter';
+import Analysis from '@modules/analysis/models/Analysis';
+import Trajectory from '@modules/trajectory/models/Trajectory';
+import Whiteboard from '@modules/whiteboards/models/Whiteboard';
+import type { ObjectLiteral, Repository } from 'typeorm';
 import type { UpdateTeamMemberInput } from '@volt/contracts/modules/team/http';
 import { TeamErrors, TeamMemberErrors } from '@volt/contracts/modules/team/errors';
 import { TeamRole } from '@volt/contracts/modules/team/access';
@@ -18,14 +18,28 @@ export const TEAM_MEMBER_PAGE = {
     maxLimit: 500
 };
 
-const buildContentCounters = (): IMemberContentCounter[] => [
-    trajectoryMemberContentCounter,
-    analysisMemberContentCounter,
-    whiteboardMemberContentCounter
-];
+// How many rows of a team's content each member created.
+const countByCreator = async <Entity extends ObjectLiteral>(
+    repository: Repository<Entity>,
+    teamId: string,
+    userIds: string[]
+): Promise<Map<string, number>> => {
+    if(userIds.length === 0){
+        return new Map();
+    }
+
+    const rows = await repository.createQueryBuilder('content')
+        .select('content.createdBy', 'createdBy')
+        .addSelect('COUNT(content.id)', 'count')
+        .where('content.team = :teamId', { teamId })
+        .andWhere('content.createdBy IN (:...userIds)', { userIds })
+        .groupBy('content.createdBy')
+        .getRawMany<{ createdBy: string; count: string | number }>();
+
+    return new Map(rows.map((row) => [row.createdBy, Number(row.count)]));
+};
 
 class TeamMemberService{
-    #contentCounters: IMemberContentCounter[] = buildContentCounters();
 
     async listByTeamId(teamId: string, page: Page){
         const [members, total] = await TeamMember.findAndCount({
@@ -37,12 +51,13 @@ class TeamMemberService{
 
         const userIds = members.map((member) => member.user);
 
-        const [countResults, onlineUserIds] = await Promise.all([
-            Promise.all(this.#contentCounters.map((counter) => counter.countForTeamMembers(teamId, userIds))),
+        const [trajectoryCounts, analysisCounts, whiteboardCounts, onlineUserIds] = await Promise.all([
+            countByCreator(Trajectory.getRepository(), teamId, userIds),
+            countByCreator(Analysis.getRepository(), teamId, userIds),
+            countByCreator(Whiteboard.getRepository(), teamId, userIds),
             teamRoomPresenceService.getOnlineUserIds(teamId)
         ]);
 
-        const countsByMetric = new Map(countResults.map((result) => [result.key, result.counts]));
         const onlineUserIdSet = new Set(onlineUserIds);
 
         const data = members.map((member) => {
@@ -67,9 +82,9 @@ class TeamMemberService{
                 joinedAt: member.joinedAt,
                 createdAt: member.createdAt,
                 updatedAt: member.updatedAt,
-                trajectoriesCount: countsByMetric.get('trajectoriesCount')?.get(member.user) || 0,
-                analysesCount: countsByMetric.get('analysesCount')?.get(member.user) || 0,
-                whiteboardsCount: countsByMetric.get('whiteboardsCount')?.get(member.user) || 0
+                trajectoriesCount: trajectoryCounts.get(member.user) ?? 0,
+                analysesCount: analysisCounts.get(member.user) ?? 0,
+                whiteboardsCount: whiteboardCounts.get(member.user) ?? 0
             };
         });
 

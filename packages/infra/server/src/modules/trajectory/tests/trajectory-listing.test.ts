@@ -4,14 +4,7 @@ import { useVoltApp } from '@tests/app';
 import Trajectory from '@modules/trajectory/models/Trajectory';
 import { TrajectoryStatus } from '@shared/contracts/types/Trajectory';
 import { trajectoryRoutes } from '@volt/contracts/modules/trajectory/routes';
-import { createTeam, createUser } from '@tests/fixtures';
-import {
-    buildTeamClusterProps,
-    createDaemonPassword,
-    createServiceCredentials,
-    encryptTeamClusterServices,
-    insertTeamCluster
-} from '@modules/cluster/services/team-cluster/TeamClusterFactory';
+import { createTeam, createTeamCluster, createUser } from '@tests/fixtures';
 
 describe('trajectory listing', () => {
     const ctx = useVoltApp();
@@ -19,16 +12,7 @@ describe('trajectory listing', () => {
     test('a page smaller than the list still counts the whole list', async () => {
         const owner = await createUser();
         const team = await createTeam(owner.id);
-        const cluster = await insertTeamCluster(buildTeamClusterProps({
-            name: 'Lab cluster',
-            teamId: team.id,
-            createdBy: owner.id,
-            enrollmentTokenHash: 'unused',
-            services: await encryptTeamClusterServices({
-                postgres: createServiceCredentials('postgres'),
-                daemon: { password: createDaemonPassword() }
-            })
-        }));
+        const cluster = await createTeamCluster(team.id, owner.id);
         for (const name of ['a', 'b', 'c']) {
             await Trajectory.create({
                 name,

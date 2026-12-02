@@ -1,52 +1,22 @@
 import type { TeamClusterServiceExposure } from '@voltstack/daemon-cluster-client';
 
-const buildRegistryKey = (teamClusterId: string, exposureId: string): string => {
-    return `${teamClusterId}:${exposureId}`;
-};
-
 class TeamClusterExposureRegistryService {
-    private readonly exposuresByRegistryKey = new Map<string, TeamClusterServiceExposure>();
-    private readonly registryKeysByTeamClusterId = new Map<string, Set<string>>();
+    // Keyed by exposure id within each cluster, so an id announced twice keeps its last exposure.
+    readonly #exposuresByTeamClusterId = new Map<string, Map<string, TeamClusterServiceExposure>>();
 
     replaceTeamClusterExposures(teamClusterId: string, exposures: TeamClusterServiceExposure[]): void {
-        this.clearTeamCluster(teamClusterId);
-
-        const registryKeys = new Set<string>();
-        for (const exposure of exposures) {
-            const registryKey = buildRegistryKey(teamClusterId, exposure.id);
-            this.exposuresByRegistryKey.set(registryKey, exposure);
-            registryKeys.add(registryKey);
-        }
-
-        this.registryKeysByTeamClusterId.set(teamClusterId, registryKeys);
+        this.#exposuresByTeamClusterId.set(
+            teamClusterId,
+            new Map(exposures.map((exposure) => [exposure.id, exposure]))
+        );
     }
 
     clearTeamCluster(teamClusterId: string): void {
-        const registryKeys = this.registryKeysByTeamClusterId.get(teamClusterId);
-        if (registryKeys) {
-            for (const registryKey of registryKeys) {
-                this.exposuresByRegistryKey.delete(registryKey);
-            }
-        }
-
-        this.registryKeysByTeamClusterId.delete(teamClusterId);
+        this.#exposuresByTeamClusterId.delete(teamClusterId);
     }
 
     listTeamClusterExposures(teamClusterId: string): TeamClusterServiceExposure[] {
-        const registryKeys = this.registryKeysByTeamClusterId.get(teamClusterId);
-        if (!registryKeys) {
-            return [];
-        }
-
-        const exposures: TeamClusterServiceExposure[] = [];
-        for (const registryKey of registryKeys) {
-            const exposure = this.exposuresByRegistryKey.get(registryKey);
-            if (exposure) {
-                exposures.push(exposure);
-            }
-        }
-
-        return exposures;
+        return [...this.#exposuresByTeamClusterId.get(teamClusterId)?.values() ?? []];
     }
 }
 

@@ -1,5 +1,5 @@
-import { ILike, In } from 'typeorm';
-import type { FindOptionsRelations, FindOptionsSelect, FindOptionsWhere } from 'typeorm';
+import { In } from 'typeorm';
+import type { FindOptionsOrder, FindOptionsRelations, FindOptionsSelect, FindOptionsWhere } from 'typeorm';
 import AnalysisEntity from '@modules/analysis/models/Analysis';
 import BaseModel from '@shared/persistence/BaseModel';
 import { isEntityId } from '@shared/persistence/entity-id';
@@ -8,6 +8,7 @@ import { AnalysisRelation } from '@modules/analysis/contracts/analysis';
 import type { AnalysisRelationName } from '@modules/analysis/contracts/analysis';
 import type { Analysis, AnalysisProps } from '@shared/contracts/types/AnalysisProps';
 import type { Paginated } from '@pollium/readable/http/responses';
+import { containsText } from '@shared/persistence/contains-text';
 
 const NAME_SELECTION = {
     id: true,
@@ -62,8 +63,6 @@ const RELATION_WIRE_KEYS = [
     AnalysisRelation.StorageCluster
 ] as const;
 
-export const escapeLikePattern = (value: string): string => value.replace(/[\\%_]/g, '\\$&');
-
 export const buildAnalysisRelationOptions = (relations: readonly AnalysisRelationName[] = []): AnalysisRelationOptions => {
     if(relations.length === 0){
         return {};
@@ -105,6 +104,31 @@ export const toAnalysisLike = (analysis: AnalysisEntity): Analysis => {
     };
 };
 
+interface FindAnalysesOptions{
+    where: FindOptionsWhere<AnalysisEntity> | FindOptionsWhere<AnalysisEntity>[];
+    relations?: readonly AnalysisRelationName[];
+    order?: FindOptionsOrder<AnalysisEntity>;
+    page: Page;
+}
+
+export const findAnalyses = async (options: FindAnalysesOptions): Promise<Paginated<AnalysisEntity>> => {
+    const { where, relations, order, page } = options;
+
+    const [analyses, total] = await AnalysisEntity.findAndCount({
+        where,
+        ...buildAnalysisRelationOptions(relations),
+        ...(order === undefined ? {} : { order }),
+        skip: page.offset,
+        take: page.limit
+    });
+
+    return paginate([analyses, total], page);
+};
+
+export const toAnalysisLikePage = (analyses: Paginated<AnalysisEntity>, page: Page): Paginated<Analysis> => (
+    paginate([analyses.items.map(toAnalysisLike), analyses.total], page)
+);
+
 interface AnalysisRuntimeTarget{
     analysisId: string;
     computeClusterId: string | undefined;
@@ -141,7 +165,7 @@ export const findByTeamAndSearch = async ({
     const normalizedSearch = search.trim();
     const where: FindOptionsWhere<AnalysisEntity>[] = [{
         team: teamId,
-        pluginDisplayName: ILike(`%${escapeLikePattern(normalizedSearch)}%`)
+        pluginDisplayName: containsText(normalizedSearch)
     }];
 
     if(trajectoryIds.length > 0){
@@ -158,13 +182,10 @@ export const findByTeamAndSearch = async ({
         });
     }
 
-    const [analyses, total] = await AnalysisEntity.findAndCount({
+    return toAnalysisLikePage(await findAnalyses({
         where,
-        ...buildAnalysisRelationOptions(relations),
+        relations,
         order: { createdAt: 'DESC' },
-        skip: page.offset,
-        take: page.limit
-    });
-
-    return paginate([analyses.map((analysis) => toAnalysisLike(analysis)), total], page);
+        page
+    }), page);
 };

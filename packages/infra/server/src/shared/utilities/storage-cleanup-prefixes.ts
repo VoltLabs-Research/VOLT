@@ -1,7 +1,6 @@
 import { TEAM_CLUSTER_OBJECT_STORE_BUCKET } from '@voltstack/daemon-cluster-client';
 
-
-interface AnalysisStorageCleanupTarget {
+export interface StorageCleanupTarget {
     bucket: string;
     prefix: string;
 }
@@ -9,7 +8,7 @@ interface AnalysisStorageCleanupTarget {
 export const getAnalysisStorageCleanupTargets = (
     trajectoryId: string,
     analysisId: string
-): AnalysisStorageCleanupTarget[] => {
+): StorageCleanupTarget[] => {
     const analysisPrefix = `trajectory-${trajectoryId}/analysis-${analysisId}/`;
 
     return [
@@ -32,6 +31,33 @@ export const getAnalysisStorageCleanupTargets = (
         {
             bucket: TEAM_CLUSTER_OBJECT_STORE_BUCKET.AnalysisLogs,
             prefix: analysisPrefix
+        }
+    ];
+};
+
+export const getTrajectoryStorageCleanupTargets = (trajectoryId: string): StorageCleanupTarget[] => {
+    const trajectoryPrefix = `trajectory-${trajectoryId}/`;
+
+    return [
+        {
+            bucket: TEAM_CLUSTER_OBJECT_STORE_BUCKET.Dumps,
+            prefix: trajectoryPrefix
+        },
+        {
+            bucket: TEAM_CLUSTER_OBJECT_STORE_BUCKET.Models,
+            prefix: trajectoryPrefix
+        },
+        {
+            bucket: TEAM_CLUSTER_OBJECT_STORE_BUCKET.Rasterizer,
+            prefix: trajectoryPrefix
+        },
+        {
+            bucket: TEAM_CLUSTER_OBJECT_STORE_BUCKET.Plugins,
+            prefix: trajectoryPrefix
+        },
+        {
+            bucket: TEAM_CLUSTER_OBJECT_STORE_BUCKET.Plugins,
+            prefix: `plugins/trajectory-${trajectoryId}/`
         }
     ];
 };

@@ -1,6 +1,5 @@
 // Payloads of the notebook commands in DaemonCommand.
-
-export type NotebookContainerStage = 'creating' | 'starting' | 'ready';
+import type { NotebookContainerStage } from './domain';
 
 export interface NotebookSessionSnapshot{
     _id: string;

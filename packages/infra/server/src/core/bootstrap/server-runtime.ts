@@ -2,7 +2,7 @@ import { AI_TOOL_CONTROLLERS } from '@core/bootstrap/ai-tools';
 import { startRuntimeStateMaintenance, stopRuntimeStateMaintenance } from '@core/bootstrap/runtime-state-maintenance';
 import { startTempStorageLifecycle } from '@core/bootstrap/start-temp-storage-lifecycle';
 import toolRegistry from '@modules/ai/services/tools/ToolRegistry';
-import { ClusterTransferRunner } from '@modules/cluster/services/transfer/ClusterTransferRunner';
+import clusterTransferRunner from '@modules/cluster/services/transfer/ClusterTransferRunner';
 import scriptingJupyterProxyService from '@modules/scripting/services/ScriptingJupyterProxyService';
 import trajectoryCloneRunner from '@modules/trajectory/services/trajectory/TrajectoryCloneRunner';
 import logger from '@shared/logger';
@@ -74,8 +74,6 @@ const boundShutdown = (app: FastifyInstance): void => {
 };
 
 export const serverRuntime = (): AppRuntime => {
-    const clusterTransferRunner = new ClusterTransferRunner();
-
     return {
         plugins: async (app) => {
             toolRegistry.register(AI_TOOL_CONTROLLERS);

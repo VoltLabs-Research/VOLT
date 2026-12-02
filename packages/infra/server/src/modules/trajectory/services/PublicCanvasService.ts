@@ -2,7 +2,7 @@
 import AnalysisEntity from '@modules/analysis/models/Analysis';
 import { AnalysisRelation } from '@modules/analysis/contracts/analysis';
 import analysisExecutionLogService from '@modules/analysis/services/AnalysisExecutionLogService';
-import { toAnalysisLike } from '@modules/analysis/services/AnalysisQueries';
+import { findAnalyses, toAnalysisLike } from '@modules/analysis/services/AnalysisQueries';
 
 import objectGatewayClient from '@modules/cluster/services/object-gateway/TeamClusterObjectGatewayClient';
 import pluginCrudService from '@modules/plugin/services/plugin/PluginCrudService';
@@ -14,10 +14,7 @@ import { isTeamMember } from '@modules/team/services/team/team-membership-guard'
 import { PublicCanvasAccessMode } from '@modules/trajectory/services/TrajectoryServiceTypes';
 import trajectoryDumpStorageService from '@modules/trajectory/services/trajectory/TrajectoryDumpStorageService';
 import trajectoryAccessGuard from '@modules/trajectory/services/trajectory/TrajectoryAccessGuard';
-import {
-    ALL_ANALYSES_PAGE,
-    findAnalyses
-} from '@modules/trajectory/services/trajectory/TrajectoryQueries';
+import { ALL_ANALYSES_PAGE } from '@modules/trajectory/services/trajectory/TrajectoryQueries';
 import {
     getTrajectoryFrames,
     readTrajectoryPreview,

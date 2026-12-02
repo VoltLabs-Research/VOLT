@@ -27,10 +27,8 @@ export interface UpdateTrajectoryInput{
     isPublic: boolean;
 }
 
-export interface CloneTrajectoryInput{
-    sourceTrajectoryId: string;
-    targetClusterId?: string;
-}
+// An AI tool clones with the same input the route takes.
+export type { CloneTrajectoryInput } from './http';
 
 export interface MoveTrajectoryInput{
     trajectoryId: string;

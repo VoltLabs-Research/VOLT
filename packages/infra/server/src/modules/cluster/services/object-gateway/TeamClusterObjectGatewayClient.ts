@@ -41,6 +41,7 @@ import {
 } from '@voltstack/daemon-cluster-client';
 import type { ApiError, ApiResponse } from '@pollium/readable-contracts/http';
 import logger from '@shared/logger';
+import type { StorageCleanupTarget } from '@shared/utilities/storage-cleanup-prefixes';
 import { UpstreamError, isNotFound } from '@shared/errors/upstream-error';
 import { ClusterObjectErrors } from '@volt/contracts/modules/cluster/errors';
 
@@ -216,6 +217,23 @@ class TeamClusterObjectGatewayClient {
         }, 'delete-prefix');
 
         return response.deletedCount;
+    }
+
+    // Each prefix is tried even when another fails; a failure is logged and leaves that prefix behind.
+    async deleteEachPrefix(teamClusterId: string, targets: StorageCleanupTarget[]): Promise<void> {
+        const results = await Promise.allSettled(
+            targets.map((target) => this.deleteByPrefix(teamClusterId, target.bucket, target.prefix))
+        );
+
+        results.forEach((result, index) => {
+            if (result.status === 'rejected') {
+                const target = targets[index];
+                logger.warn(
+                    result.reason,
+                    `@object-gateway: failed to delete team cluster ${teamClusterId} storage prefix ${target.bucket}/${target.prefix}`
+                );
+            }
+        });
     }
 
     private async fetchJson<T>(
