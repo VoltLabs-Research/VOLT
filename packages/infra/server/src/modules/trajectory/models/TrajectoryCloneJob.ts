@@ -1,5 +1,5 @@
 import { Column, Entity, Index, JoinColumn, ManyToOne } from 'typeorm';
-import BaseModel from '@shared/persistence/BaseModel';
+import ClaimableJobModel from '@shared/persistence/ClaimableJobModel';
 import { ReferenceColumn } from '@shared/persistence/ReferenceColumn';
 import Team from '@modules/team/models/Team';
 import { TrajectoryCloneJobState } from '@modules/trajectory/contracts/trajectory-clone-job';
@@ -13,7 +13,7 @@ import type { TrajectoryCloneJobStats } from '@modules/trajectory/contracts/traj
 @Index(['requestedBy'])
 @Index(['team', 'state', 'updatedAt'])
 @Index(['destinationTrajectoryId', 'state'])
-export default class TrajectoryCloneJob extends BaseModel{
+export default class TrajectoryCloneJob extends ClaimableJobModel{
     @ManyToOne(() => Team, { onDelete: 'CASCADE' })
     @JoinColumn({ name: 'team' })
     teamRef?: Team;
@@ -51,40 +51,4 @@ export default class TrajectoryCloneJob extends BaseModel{
 
     @Column('varchar')
     requestedBy!: string;
-
-    @Column({
-        type: 'varchar',
-        nullable: true
-    })
-    errorCode!: string | null;
-
-    @Column({
-        type: 'varchar',
-        nullable: true
-    })
-    errorMessage!: string | null;
-
-    @Column({
-        type: Date,
-        nullable: true
-    })
-    startedAt!: Date | null;
-
-    @Column({
-        type: Date,
-        nullable: true
-    })
-    finishedAt!: Date | null;
-
-    @Column({
-        type: 'varchar',
-        nullable: true
-    })
-    claimedBy!: string | null;
-
-    @Column({
-        type: Date,
-        nullable: true
-    })
-    claimExpiresAt!: Date | null;
 }

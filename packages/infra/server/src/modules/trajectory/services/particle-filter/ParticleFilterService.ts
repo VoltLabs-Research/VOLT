@@ -22,8 +22,8 @@ import trajectoryNativeDaemonService, {
     resolveTrajectoryNativeClusterContext
 } from '@modules/trajectory/services/native/TrajectoryNativeDaemonService';
 
-import { ParticleFilterCombinator } from '@volt/contracts/modules/trajectory/http';
 import { requireTimestep } from '@modules/trajectory/services/trajectory/require-timestep';
+import { loadAtomPropertyCatalog } from '@modules/trajectory/services/trajectory/atom-property-catalog';
 import type {
     ApplyParticleFilterActionInput,
     GetFilteredModelStreamInput,
@@ -33,7 +33,6 @@ import type {
     TrajectoryExposureScope
 } from '@modules/trajectory/services/TrajectoryServiceTypes';
 
-export { ParticleFilterCombinator };
 import { buildParticleFilterRequest } from '@modules/trajectory/services/particle-filter/ParticleFilterRequest';
 import { TrajectoryErrors } from '@volt/contracts/modules/trajectory/errors';
 import type { RawResponse } from '@pollium/readable/http/responses';
@@ -51,46 +50,19 @@ class ParticleFilterService {
         perAtomTypes: Record<string, Record<string, 'number' | 'string'>>;
         exposureNames: Record<string, string>;
     }> {
-        const { trajectoryId, analysisId } = input;
-        const timestep = requireTimestep(input.timestep);
-        const resolvedAnalysisId = normalizeAnalysisId(analysisId);
-        const clusterContext = await resolveTrajectoryNativeClusterContext(trajectoryId);
-
-        if (!clusterContext) {
-            throw TrajectoryErrors.StorageClusterRequired();
-        }
-
-        const metadata = await trajectoryNativeDaemonService.getTrajectoryMetadata({
-            teamClusterId: clusterContext.computeClusterId,
-            trajectoryId,
-            timestep: Number(timestep),
-            objectKey: buildTrajectoryDumpObjectName(trajectoryId, timestep),
-            ownerClusterId: clusterContext.storageClusterId
-        });
-
+        const { dumpHeaders, exposures } = await loadAtomPropertyCatalog(input);
         const modifierProps: Record<string, string[]> = {};
         const perAtomTypes: Record<string, Record<string, 'number' | 'string'>> = {};
         const exposureNames: Record<string, string> = {};
 
-        if (resolvedAnalysisId) {
-            const configs = await atomPropertiesService.getAnalysisExposureAtomConfigs(
-                resolvedAnalysisId,
-                String(timestep)
-            );
-
-            for (const config of configs) {
-                if (config.perAtomProperties.length === 0) {
-                    continue;
-                }
-
-                modifierProps[config.exposureId] = config.perAtomProperties;
-                perAtomTypes[config.exposureId] = config.perAtomPropertyTypes;
-                exposureNames[config.exposureId] = config.exposureName;
-            }
+        for (const config of exposures) {
+            modifierProps[config.exposureId] = config.perAtomProperties;
+            perAtomTypes[config.exposureId] = config.perAtomPropertyTypes;
+            exposureNames[config.exposureId] = config.exposureName;
         }
 
         return {
-            dump: metadata.headers,
+            dump: dumpHeaders,
             perAtom: modifierProps,
             perAtomTypes,
             exposureNames

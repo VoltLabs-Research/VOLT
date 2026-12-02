@@ -1,9 +1,6 @@
 import {
     Input,
     InputGroup,
-    ListBox,
-    Select,
-    Switch,
     TextArea,
     TextField,
     cn
@@ -11,7 +8,7 @@ import {
 import { useId } from 'react';
 import type { FieldRendererProps } from '@/shared/contracts/form-field';
 import { buildFieldAccessibilityState } from './field-accessibility';
-import OptionListBoxItem from '@/shared/ui/components/OptionListBoxItem';
+import { FieldSelect, FieldSwitch } from './FieldChoiceControls';
 
 const DefaultFieldRenderer = ({
     field,
@@ -47,64 +44,24 @@ const DefaultFieldRenderer = ({
     });
 
     const isInvalid = Boolean(error);
+    const choiceControlProps = { field, fieldId, disabled, isInvalid, ariaLabelledBy, fieldStatusAriaProps };
     const describedBy = fieldStatusAriaProps['aria-describedby'];
     const errorMessageId = fieldStatusAriaProps['aria-errormessage'];
 
     const renderField = () => {
         if (fieldType === 'select') {
             return (
-                <Select
-                    id={fieldId}
+                <FieldSelect
+                    {...choiceControlProps}
                     className='flex-1 min-w-0'
-                    selectedKey={String(field.value ?? '') || null}
-                    onSelectionChange={(key) => field.onChange(key === null ? '' : String(key))}
+                    options={options}
                     placeholder={placeholder}
-                    isDisabled={disabled}
-                    isInvalid={isInvalid}
-                    validationBehavior='aria'
-                    fullWidth
-                    aria-labelledby={ariaLabelledBy}
-                    aria-describedby={describedBy}
-                    aria-errormessage={errorMessageId}
-                >
-                    <Select.Trigger>
-                        <Select.Value>
-                            {({ isPlaceholder, selectedText, defaultChildren }) => (
-                                isPlaceholder ? defaultChildren : selectedText
-                            )}
-                        </Select.Value>
-                        <Select.Indicator />
-                    </Select.Trigger>
-                    <Select.Popover>
-                        <ListBox>
-                            {options.map((option) => (
-                                <OptionListBoxItem key={option.value} option={option} />
-                            ))}
-                        </ListBox>
-                    </Select.Popover>
-                </Select>
+                />
             );
         }
 
         if (fieldType === 'checkbox') {
-            return (
-                <Switch
-                    id={fieldId}
-                    isSelected={Boolean(field.value)}
-                    onChange={(next) => field.onChange(next)}
-                    isInvalid={isInvalid}
-                    validationBehavior='aria'
-                    aria-labelledby={ariaLabelledBy}
-                    aria-describedby={describedBy}
-                    aria-errormessage={errorMessageId}
-                >
-                    <Switch.Content>
-                        <Switch.Control>
-                            <Switch.Thumb />
-                        </Switch.Control>
-                    </Switch.Content>
-                </Switch>
-            );
+            return <FieldSwitch {...choiceControlProps} />;
         }
 
         if (fieldType === 'color') {

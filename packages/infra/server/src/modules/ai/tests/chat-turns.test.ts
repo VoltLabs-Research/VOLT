@@ -92,6 +92,37 @@ describe('AI chat turns', () => {
         harness.role = TeamRole.Owner;
     });
 
+    // Runs a turn whose write tool stops at the approval card, and hands back that card's id.
+    const holdWrite = async (value: string, reply: string) => {
+        const model = scriptedModel([toolStep('call-write', 'probe_write', { value }), textStep(reply)]);
+        harness.useModel(model);
+        const conversation = await harness.conversation();
+        await harness.turn(say(conversation.id, 'delete it'));
+
+        const held = await AIMessage.findOneByOrFail({
+            conversationId: conversation.id,
+            position: 2
+        });
+        const [card] = toolParts(held.parts);
+        const approvalId = card.state === 'approval-requested' ? card.approval.id : '';
+
+        return {
+            model,
+            conversation,
+            held,
+            card,
+            approvalId
+        };
+    };
+
+    const answerApproval = (conversationId: string, approvalId: string, approved: boolean) => harness.turn({
+        conversationId,
+        approvals: [{
+            approvalId,
+            approved
+        }]
+    });
+
     test('stores the user message under its own id and the reply as the parts it streamed', async () => {
         harness.useModel(scriptedModel([textStep('Hello there')]));
         const conversation = await harness.conversation();
@@ -154,28 +185,11 @@ describe('AI chat turns', () => {
     });
 
     test('holds a write until the user approves it, then runs it once and carries on in the same reply', async () => {
-        const model = scriptedModel([toolStep('call-write', 'probe_write', { value: 'frame-7' }), textStep('It is deleted.')]);
-        harness.useModel(model);
-        const conversation = await harness.conversation();
-
-        await harness.turn(say(conversation.id, 'delete it'));
+        const { model, conversation, held, card, approvalId } = await holdWrite('frame-7', 'It is deleted.');
         assert.deepEqual(written, []);
-
-        const held = await AIMessage.findOneByOrFail({
-            conversationId: conversation.id,
-            position: 2
-        });
-        const [card] = toolParts(held.parts);
         assert.equal(card.state, 'approval-requested');
-        const approvalId = card.state === 'approval-requested' ? card.approval.id : '';
 
-        const frames = await harness.turn({
-            conversationId: conversation.id,
-            approvals: [{
-                approvalId,
-                approved: true
-            }]
-        });
+        const frames = await answerApproval(conversation.id, approvalId, true);
 
         assert.deepEqual(written, ['frame-7']);
 
@@ -206,24 +220,9 @@ describe('AI chat turns', () => {
     });
 
     test('records a rejection as denied and never runs the tool', async () => {
-        harness.useModel(scriptedModel([toolStep('call-write', 'probe_write', { value: 'frame-9' }), textStep('Kept it.')]));
-        const conversation = await harness.conversation();
-        await harness.turn(say(conversation.id, 'delete it'));
+        const { conversation, held, approvalId } = await holdWrite('frame-9', 'Kept it.');
 
-        const held = await AIMessage.findOneByOrFail({
-            conversationId: conversation.id,
-            position: 2
-        });
-        const [card] = toolParts(held.parts);
-        const approvalId = card.state === 'approval-requested' ? card.approval.id : '';
-
-        await harness.turn({
-            conversationId: conversation.id,
-            approvals: [{
-                approvalId,
-                approved: false
-            }]
-        });
+        await answerApproval(conversation.id, approvalId, false);
 
         assert.deepEqual(written, []);
         const settled = await AIMessage.findOneByOrFail({ id: held.id });
@@ -233,25 +232,10 @@ describe('AI chat turns', () => {
     });
 
     test('checks the role again when the card is approved', async () => {
-        harness.useModel(scriptedModel([toolStep('call-write', 'probe_write', { value: 'frame-3' }), textStep('Could not.')]));
-        const conversation = await harness.conversation();
-        await harness.turn(say(conversation.id, 'delete it'));
-
-        const held = await AIMessage.findOneByOrFail({
-            conversationId: conversation.id,
-            position: 2
-        });
-        const [card] = toolParts(held.parts);
-        const approvalId = card.state === 'approval-requested' ? card.approval.id : '';
+        const { conversation, held, approvalId } = await holdWrite('frame-3', 'Could not.');
 
         harness.role = TeamRole.Member;
-        await harness.turn({
-            conversationId: conversation.id,
-            approvals: [{
-                approvalId,
-                approved: true
-            }]
-        });
+        await answerApproval(conversation.id, approvalId, true);
 
         assert.deepEqual(written, []);
         const [failed] = toolParts((await AIMessage.findOneByOrFail({ id: held.id })).parts);

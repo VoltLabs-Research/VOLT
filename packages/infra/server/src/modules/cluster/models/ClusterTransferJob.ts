@@ -1,5 +1,5 @@
 import { Column, Entity, Index, JoinColumn, ManyToOne } from 'typeorm';
-import BaseModel from '@shared/persistence/BaseModel';
+import ClaimableJobModel from '@shared/persistence/ClaimableJobModel';
 import { ReferenceColumn } from '@shared/persistence/ReferenceColumn';
 import Team from '@modules/team/models/Team';
 import { ClusterTransferJobReason, ClusterTransferJobState } from '@modules/cluster/contracts/cluster-transfer-job';
@@ -25,7 +25,7 @@ import type {
     unique: true,
     where: '"state" IN (\'queued\', \'freezing\', \'copying\', \'verifying\', \'switching\', \'cleaning\')'
 })
-export default class ClusterTransferJob extends BaseModel{
+export default class ClusterTransferJob extends ClaimableJobModel{
     @ManyToOne(() => Team, { onDelete: 'CASCADE' })
     @JoinColumn({ name: 'team' })
     teamRef?: Team;
@@ -88,40 +88,4 @@ export default class ClusterTransferJob extends BaseModel{
         default: '{"copiedObjects":0,"copiedBytes":0,"verifiedObjects":0,"verifiedBytes":0,"deletedObjects":0}'
     })
     stats!: ClusterTransferJobStats;
-
-    @Column({
-        type: 'varchar',
-        nullable: true
-    })
-    errorCode!: string | null;
-
-    @Column({
-        type: 'varchar',
-        nullable: true
-    })
-    errorMessage!: string | null;
-
-    @Column({
-        type: Date,
-        nullable: true
-    })
-    startedAt!: Date | null;
-
-    @Column({
-        type: Date,
-        nullable: true
-    })
-    finishedAt!: Date | null;
-
-    @Column({
-        type: 'varchar',
-        nullable: true
-    })
-    claimedBy!: string | null;
-
-    @Column({
-        type: Date,
-        nullable: true
-    })
-    claimExpiresAt!: Date | null;
 }

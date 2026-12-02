@@ -2,7 +2,7 @@
 // spawns children as executables (by their #!/usr/bin/env node line, found on PATH), pipes bytes
 // through their stdin and stdout, and checks exit codes, stdio modes and a missing command. It also
 // runs ./async-context.program.ts, which checks that AsyncLocalStorage follows what it schedules.
-import { BackendHost } from '../src/host/BackendHost';
+import { startParent, writeFile } from './node-parent';
 import ASYNC_CONTEXT from './async-context.program.ts?program';
 
 const report = (step: string, value: unknown): void => console.log(`SMOKE ${step} ${JSON.stringify(value)}`);
@@ -66,32 +66,13 @@ const run = (command, args, options, input) => new Promise((resolve) => {
 );
 `;
 
-const writeFile = async (root: FileSystemDirectoryHandle, filePath: string, text: string): Promise<void> => {
-    const parts = filePath.split('/').filter(Boolean);
-    let directory = root;
-    for(const part of parts.slice(0, -1)){
-        directory = await directory.getDirectoryHandle(part, { create: true });
-    }
-    const writable = await (await directory.getFileHandle(parts.at(-1)!, { create: true })).createWritable();
-    await writable.write(text);
-    await writable.close();
-};
-
 const run = async (): Promise<void> => {
     const root = await (await navigator.storage.getDirectory()).getDirectoryHandle(DIRECTORY, { create: true });
     await writeFile(root, '/usr/local/bin/copy', COPY);
     await writeFile(root, '/tmp/parent.js', PARENT);
     await writeFile(root, '/tmp/async-context.js', ASYNC_CONTEXT);
 
-    const host = new BackendHost();
-    host.onExit = (name, code) => report('exit', { name, code });
-    // The runner serves no port: the parent reports its checks itself and exits.
-    void host.start({
-        name: 'parent',
-        scriptUrl: new URL('../node-runner.worker.js', import.meta.url),
-        port: -1,
-        boot: { env: {}, script: '/tmp/parent.js', argv: [], cwd: '/tmp', fs: { directory: DIRECTORY } }
-    }).catch((error: Error) => report('error', error.message));
+    startParent(DIRECTORY, report);
 };
 
 run().catch((error: Error) => report('error', error.stack ?? error.message));
