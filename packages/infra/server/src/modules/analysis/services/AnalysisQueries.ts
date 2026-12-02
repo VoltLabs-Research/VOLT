@@ -3,7 +3,7 @@ import type { FindOptionsOrder, FindOptionsRelations, FindOptionsSelect, FindOpt
 import AnalysisEntity from '@modules/analysis/models/Analysis';
 import BaseModel from '@shared/persistence/BaseModel';
 import { isEntityId } from '@shared/persistence/entity-id';
-import { paginate, type Page } from '@shared/persistence/paginate';
+import { findPage, paginate, type Page } from '@shared/persistence/paginate';
 import { AnalysisRelation } from '@modules/analysis/contracts/analysis';
 import type { AnalysisRelationName } from '@modules/analysis/contracts/analysis';
 import type { Analysis, AnalysisProps } from '@shared/contracts/types/AnalysisProps';
@@ -114,13 +114,11 @@ interface FindAnalysesOptions{
 export const findAnalyses = async (options: FindAnalysesOptions): Promise<Paginated<AnalysisEntity>> => {
     const { where, relations, order, page } = options;
 
-    const [analyses, total] = await AnalysisEntity.findAndCount({
+    const [analyses, total] = await findPage(AnalysisEntity.getRepository(), {
         where,
         ...buildAnalysisRelationOptions(relations),
-        ...(order === undefined ? {} : { order }),
-        skip: page.offset,
-        take: page.limit
-    });
+        ...(order === undefined ? {} : { order })
+    }, page);
 
     return paginate([analyses, total], page);
 };
