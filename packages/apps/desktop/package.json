@@ -50,13 +50,14 @@
       ],
       "category": "public.app-category.developer-tools",
       "identity": null,
-      "hardenedRuntime": false
+      "hardenedRuntime": false,
+      "artifactName": "VOLT-Desktop-macOS-${arch}.${ext}"
     },
     "win": {
       "target": [
         "nsis"
       ],
-      "artifactName": "VOLT Desktop ${version}.${ext}"
+      "artifactName": "VOLT-Desktop-Windows-${arch}.${ext}"
     },
     "nsis": {
       "oneClick": true,
@@ -76,7 +77,8 @@
       ],
       "category": "Development",
       "synopsis": "Run the VOLT stack on this machine",
-      "syncDesktopName": true
+      "syncDesktopName": true,
+      "artifactName": "VOLT-Desktop-Linux-${arch}.${ext}"
     }
   },
   "dependencies": {
