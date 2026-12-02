@@ -5,7 +5,7 @@ from .errors import (
     PluginError,
     PluginNotFoundError,
     PluginVerificationError,
-    PluginYankedError,
+    PluginDeprecationWarning,
 )
 from .hub import PluginHub
 from .interface import (
@@ -32,7 +32,7 @@ __all__ = [
     'PluginRegistry',
     'PluginRun',
     'PluginVerificationError',
-    'PluginYankedError',
+    'PluginDeprecationWarning',
     'Requirement',
     'params_checksum',
 ]
