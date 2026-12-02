@@ -44,3 +44,7 @@ tools/local-stack/.generated/
 # MCP and Claude
 .mcp.json
 .claude
+
+# Python bytecode
+__pycache__/
+*.pyc
