@@ -36,10 +36,13 @@ class PluginHub:
     def get(self, key: str, version: str | None = None) -> Plugin:
         plugin_key = self._plugin_key(key)
 
+        # A range or tag names no install folder; what it resolves to does.
+        if version is not None and not self.registry.installed(plugin_key, version):
+            version = self.registry.resolve(plugin_key, version).version
         installed = self.registry.installed(plugin_key, version)
         root = installed or self.registry.install(plugin_key, version)
-        resolved_version = version or root.parent.name
-        return Plugin(_canonical_key(plugin_key), resolved_version, root)
+        # The install folder is named after the version it holds; `version` may be a range or a tag.
+        return Plugin(_canonical_key(plugin_key), root.parent.name, root)
 
     def __getitem__(self, key: str) -> Plugin:
         return self.get(key)

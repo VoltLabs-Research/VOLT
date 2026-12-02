@@ -10,6 +10,7 @@ from typing import Any
 
 import requests
 from requests.adapters import HTTPAdapter
+from urllib3.exceptions import MaxRetryError, ReadTimeoutError
 from urllib3.util.retry import Retry
 
 from .exceptions import (
@@ -108,6 +109,19 @@ def _raise_for_status(response: requests.Response, url: str, path: str) -> None:
 
     error_cls = _ERRORS_BY_STATUS.get(response.status_code, VoltAPIError)
     raise error_cls(response.status_code, message, url, code=code, detail=detail, fields=fields)
+
+def _transport_error(exc: requests.RequestException, url: str) -> VoltError:
+    """The SDK error for a request that never got a whole answer."""
+    reason = exc.args[0].reason if exc.args and isinstance(exc.args[0], MaxRetryError) else None
+    # Once the retries run out, requests reports a read timeout as a ConnectionError.
+    if isinstance(exc, requests.Timeout) or isinstance(reason, ReadTimeoutError):
+        return VoltTimeoutError(f'Request timed out: {url}')
+    if isinstance(exc, requests.ConnectionError):
+        return VoltConnectionError(f'Cannot connect to {url}')
+    # A body cut short mid-download.
+    if isinstance(exc, requests.exceptions.ChunkedEncodingError):
+        return VoltConnectionError(f'The connection to {url} broke before the answer was complete')
+    return VoltError(f'Request failed: {url} ({exc})')
 
 class HttpTransport:
 
@@ -220,10 +234,8 @@ class HttpTransport:
         kwargs.setdefault('timeout', self.timeout)
         try:
             response = self.session.request(method, url, **kwargs)
-        except requests.ConnectionError as exc:
-            raise VoltConnectionError(f'Cannot connect to {url}') from exc
-        except requests.Timeout as exc:
-            raise VoltTimeoutError(f'Request timed out: {url}') from exc
+        except requests.RequestException as exc:
+            raise _transport_error(exc, url) from exc
         _raise_for_status(response, url, path)
         return response
 
@@ -236,27 +248,41 @@ class HttpTransport:
         fallback_name: str,
         dest: str = '.',
         params: dict[str, Any] | None = None,
+        *,
+        filename: str | None = None,
     ) -> str:
+        """Streams ``path`` into ``dest``, as ``filename`` when given and otherwise under the name the
+        server gives it (``fallback_name`` when it gives none). Answers the path written."""
         url = self._url(path)
         os.makedirs(dest, exist_ok=True)
+        file_path: str | None = None
 
-        with self.session.get(
-            url, stream=True, timeout=self.timeout, params=params,
-        ) as response:
-            _raise_for_status(response, url, path)
+        try:
+            with self.session.get(
+                url, stream=True, timeout=self.timeout, params=params,
+            ) as response:
+                _raise_for_status(response, url, path)
 
-            filename = _attachment_name(response.headers.get('Content-Disposition', '')) or fallback_name
+                filename = (
+                    filename
+                    or _attachment_name(response.headers.get('Content-Disposition', ''))
+                    or fallback_name
+                )
+                file_path = os.path.join(dest, filename)
+                downloaded = 0
 
-            file_path = os.path.join(dest, filename)
-            downloaded = 0
+                with open(file_path, 'wb') as fh:
+                    for chunk in response.iter_content(chunk_size=8192):
+                        if chunk:
+                            fh.write(chunk)
+                            downloaded += len(chunk)
 
-            with open(file_path, 'wb') as fh:
-                for chunk in response.iter_content(chunk_size=8192):
-                    if chunk:
-                        fh.write(chunk)
-                        downloaded += len(chunk)
-
-            logger.info('Downloaded %s (%d bytes)', filename, downloaded)
+                logger.info('Downloaded %s (%d bytes)', filename, downloaded)
+        except requests.RequestException as exc:
+            # A truncated file would pass for the whole download.
+            if file_path is not None and os.path.exists(file_path):
+                os.remove(file_path)
+            raise _transport_error(exc, url) from exc
 
         return file_path
 

@@ -24,6 +24,7 @@ from voltsdk.integrations.ovito_validator import (
     OVITO_STRUCTURE,
     OvitoUnavailableError,
     coarse_structure_code,
+    dxa_lattice_name,
     extract_burgers_vectors,
     extract_strain_invariants,
     extract_structure_types,
@@ -61,6 +62,50 @@ def test_reference_burgers_families():
     bcc = reference_burgers_families('BCC')
     assert bcc['1/2<111>'] == pytest.approx(np.sqrt(3) / 2)
     assert reference_burgers_families('HCP')['1/3<11-20>'] == pytest.approx(1.0)
+
+
+def test_dxa_lattice_follows_the_structure():
+    assert dxa_lattice_name('FCC') == 'FCC'
+    assert dxa_lattice_name('bcc') == 'BCC'
+    assert dxa_lattice_name('HCP') == 'HCP'
+    assert dxa_lattice_name('cubic_diamond') == 'CubicDiamond'
+    assert dxa_lattice_name('hex_diamond') == 'HexagonalDiamond'
+    with pytest.raises(ValueError):
+        dxa_lattice_name('SC')
+
+
+def test_extract_burgers_vectors_runs_the_dxa_on_the_frames_lattice(monkeypatch):
+    import types
+
+    from voltsdk.integrations import ovito_validator
+
+    applied = []
+
+    class _Lattice:
+        FCC, HCP, BCC, CubicDiamond, HexagonalDiamond = range(5)
+
+    class _DXA:
+        Lattice = _Lattice
+
+        def __init__(self, input_crystal_structure):
+            self.input_crystal_structure = input_crystal_structure
+
+    class _Data:
+        dislocations = types.SimpleNamespace(segments=[])
+
+        def apply(self, modifier):
+            applied.append(modifier)
+
+    monkeypatch.setattr(ovito_validator, 'OVITO_AVAILABLE', True)
+    monkeypatch.setitem(sys.modules, 'ovito', types.ModuleType('ovito'))
+    monkeypatch.setitem(sys.modules, 'ovito.modifiers', types.SimpleNamespace(DislocationAnalysisModifier=_DXA))
+    monkeypatch.setattr('voltsdk.integrations.ovito.frame_to_data', lambda frame: _Data())
+
+    vectors, families = extract_burgers_vectors(frame=None, structure='BCC')
+    assert applied[-1].input_crystal_structure == _Lattice.BCC
+    assert vectors.shape == (0, 3) and families.shape == (0,)
+    extract_burgers_vectors(frame=None)
+    assert applied[-1].input_crystal_structure == _Lattice.FCC
 
 
 @pytest.mark.skipif(OVITO_AVAILABLE, reason='OVITO installed; degradation path not exercised')
