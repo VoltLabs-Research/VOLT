@@ -1,5 +1,8 @@
-export const GITHUB_RELEASES_LATEST = 'https://github.com/VoltLabs-Research/VOLT/releases/latest';
-export const GITHUB_RELEASES_API = 'https://api.github.com/repos/VoltLabs-Research/VOLT/releases/latest';
+import type { GithubReleaseSummary } from '@volt/contracts/modules/system/releases';
+
+// The release list rather than /releases/latest: the repository also publishes other products'
+// releases, and GitHub's "latest" can be one of those, which has no installers.
+export const GITHUB_RELEASES_PAGE = 'https://github.com/VoltLabs-Research/VOLT/releases';
 
 export type DesktopOs = 'windows' | 'macos' | 'linux' | 'unknown';
 export type CpuArch = 'arm' | 'x64' | 'unknown';
@@ -10,17 +13,8 @@ export interface GitHubReleaseAsset {
     size: number;
 };
 
-export interface GitHubRelease {
-    tag_name: string;
-    html_url: string;
+export interface GitHubRelease extends GithubReleaseSummary {
     assets: GitHubReleaseAsset[];
-};
-
-export interface ResolvedDesktopDownload {
-    os: DesktopOs;
-    href: string;
-    assetName: string | null;
-    version: string | null;
 };
 
 // One row of the hero's download menu: an installer from the release, or the release page when it has none for that OS.

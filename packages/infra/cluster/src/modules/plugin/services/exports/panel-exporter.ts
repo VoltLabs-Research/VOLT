@@ -1,16 +1,22 @@
 import { logger } from '@shared/logger';
 import { getNestedValue, stageExportBufferUpload } from '@modules/plugin/services/exports/export-node-processor-shared';
 
-import type {
-    ExportExecutionInput,
-    PanelBlockDeclaration,
-    PanelChartBlockDeclaration,
-    PanelExportOptions,
-    PanelNumber,
-    PanelScalar,
-    PanelStatBlockDeclaration,
-    PanelTableBlockDeclaration
-} from '@modules/plugin/services/exports/export-node-processor-types';
+import type { ExportExecutionInput } from '@modules/plugin/services/exports/export-node-processor-types';
+import {
+    PANEL_DOCUMENT_VERSION,
+    type IPanelExportOptions,
+    type OmittedPanelBlock,
+    type PanelBlock,
+    type PanelChartBlock,
+    type PanelDocument,
+    type PanelNumber,
+    type PanelScalar,
+    type PanelStatBlock,
+    type PanelTableBlock,
+    type PanelTruncation,
+    type ResolvedPanelBlock,
+    type ResolvedPanelChartBlock
+} from '@volt/contracts/modules/plugin/panel';
 import type { JsonObject, JsonValue } from '@shared/contracts/types/json';
 import { TEAM_CLUSTER_OBJECT_STORE_BUCKET } from '@voltstack/daemon-cluster-client';
 import { Exporter } from '@volt/contracts/modules/plugin/enums';
@@ -19,56 +25,9 @@ const PANEL_MAX_TABLE_ROWS = 512;
 const PANEL_MAX_CHART_POINTS = 2048;
 const PANEL_MAX_DOCUMENT_BYTES = 1024 * 1024;
 
-const PANEL_DOCUMENT_VERSION = 1;
+type BlockOutcome = ResolvedPanelBlock | null;
 
-interface PanelTruncation {
-    shown: number;
-    total: number;
-}
-
-interface ResolvedTableBlock {
-    kind: 'table';
-    title: string;
-    label: string;
-    columns: PanelTableBlockDeclaration['columns'];
-    colorBy?: string;
-    colors?: PanelTableBlockDeclaration['colors'];
-    rows: Record<string, PanelScalar>[];
-    truncated?: PanelTruncation;
-}
-
-interface ResolvedChartBlock {
-    kind: 'chart';
-    title: string;
-    chartType: 'bar' | 'line';
-    values: number[];
-    categories?: string[];
-    interval?: { start: number; end: number };
-    xAxisLabel?: string;
-    yAxisLabel?: string;
-    valueFormat?: PanelChartBlockDeclaration['valueFormat'];
-    markers?: { value: number; label?: string; style: 'line' | 'zone' }[];
-}
-
-interface ResolvedStatBlock {
-    kind: 'stat';
-    title: string;
-    value: PanelScalar;
-    format?: PanelStatBlockDeclaration['format'];
-    unit?: string;
-}
-
-interface OmittedBlock {
-    kind: 'omitted';
-    title: string;
-    reason: string;
-}
-
-type ResolvedBlock = ResolvedTableBlock | ResolvedChartBlock | ResolvedStatBlock | OmittedBlock;
-
-type BlockOutcome = ResolvedBlock | null;
-
-const omit = (title: string, reason: string): OmittedBlock => ({
+const omit = (title: string, reason: string): OmittedPanelBlock => ({
     kind: 'omitted',
     title,
     reason
@@ -100,7 +59,7 @@ const resolvePanelNumber = (payload: JsonObject, value: PanelNumber): number | n
     return toFiniteNumber(getNestedValue(payload, value.source));
 };
 
-const resolveTableBlock = (payload: JsonObject, block: PanelTableBlockDeclaration): BlockOutcome => {
+const resolveTableBlock = (payload: JsonObject, block: PanelTableBlock): BlockOutcome => {
     const source = getNestedValue(payload, block.source);
     if (!isPresent(source)) return null;
 
@@ -144,7 +103,7 @@ const resolveTableBlock = (payload: JsonObject, block: PanelTableBlockDeclaratio
     };
 };
 
-const resolveChartBlock = (payload: JsonObject, block: PanelChartBlockDeclaration): BlockOutcome => {
+const resolveChartBlock = (payload: JsonObject, block: PanelChartBlock): BlockOutcome => {
     const rawValues = getNestedValue(payload, block.values);
     if (!isPresent(rawValues)) return null;
 
@@ -169,7 +128,7 @@ const resolveChartBlock = (payload: JsonObject, block: PanelChartBlockDeclaratio
         return omit(block.title, `Values "${block.values}" is empty`);
     }
 
-    const resolved: ResolvedChartBlock = {
+    const resolved: ResolvedPanelChartBlock = {
         kind: 'chart',
         title: block.title,
         chartType: block.chartType,
@@ -226,7 +185,7 @@ const resolveChartBlock = (payload: JsonObject, block: PanelChartBlockDeclaratio
     return resolved;
 };
 
-const resolveStatBlock = (payload: JsonObject, block: PanelStatBlockDeclaration): BlockOutcome => {
+const resolveStatBlock = (payload: JsonObject, block: PanelStatBlock): BlockOutcome => {
     const source = getNestedValue(payload, block.source);
     if (!isPresent(source)) return null;
 
@@ -244,7 +203,7 @@ const resolveStatBlock = (payload: JsonObject, block: PanelStatBlockDeclaration)
     };
 };
 
-const resolveBlock = (payload: JsonObject, block: PanelBlockDeclaration): BlockOutcome => {
+const resolveBlock = (payload: JsonObject, block: PanelBlock): BlockOutcome => {
     switch (block.kind) {
         case 'table': return resolveTableBlock(payload, block);
         case 'chart': return resolveChartBlock(payload, block);
@@ -261,11 +220,11 @@ const resolveBlock = (payload: JsonObject, block: PanelBlockDeclaration): BlockO
 
 export const resolvePanelBlocks = (
     payload: JsonObject,
-    options: PanelExportOptions
-): ResolvedBlock[] => {
+    options: IPanelExportOptions
+): ResolvedPanelBlock[] => {
     return options.blocks
         .map((block) => resolveBlock(payload, block))
-        .filter((block): block is ResolvedBlock => block !== null);
+        .filter((block): block is ResolvedPanelBlock => block !== null);
 };
 
 export const exportPanelArtifact = async (
@@ -273,7 +232,7 @@ export const exportPanelArtifact = async (
     exportData: JsonObject,
     objectPath: string,
     ownerClusterId: string,
-    options: PanelExportOptions
+    options: IPanelExportOptions
 ): Promise<boolean> => {
     const blocks = resolvePanelBlocks(exportData, options);
 
@@ -306,7 +265,7 @@ export const exportPanelArtifact = async (
         }
     }
 
-    const document = {
+    const document: PanelDocument = {
         version: PANEL_DOCUMENT_VERSION,
         exposureId: input.exposure.nodeId,
         exposureName: input.exposure.name,

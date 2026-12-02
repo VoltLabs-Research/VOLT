@@ -1,4 +1,4 @@
-import CanvasOptionSelect from '../CanvasOptionSelect';
+import OptionSelect from '@/shared/ui/components/OptionSelect';
 import FrameCombobox from '../FrameCombobox';
 
 import { Button, Popover } from '@heroui/react';
@@ -36,7 +36,7 @@ const PlaybackPopover = ({
             <Popover.Dialog aria-label='Playback' className='grid w-64 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2 p-3'>
                 <span className='col-span-2 text-2xs font-medium text-muted'>Playback</span>
                 <span className='text-xs text-muted'>Speed</span>
-                <CanvasOptionSelect
+                <OptionSelect
                     ariaLabel='Playback speed'
                     options={SPEED_OPTIONS}
                     value={String(playSpeed)}

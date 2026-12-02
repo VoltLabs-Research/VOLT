@@ -1,11 +1,13 @@
 import { RUN_IN_BROWSER_URL } from '@/contracts/links';
-import { useDesktopDownload } from '@/hooks/use-desktop-download';
+import { useLatestRelease } from '@/hooks/use-latest-release';
+import { detectCpuArch, detectDesktopOs } from '@/utils/detect-desktop-os';
+import { resolveDesktopDownload } from '@/utils/resolve-desktop-download';
 import { ChevronRight, Globe, Monitor, Server } from 'lucide-react';
 
 const DEPLOY = 'curl -fsSL https://raw.githubusercontent.com/voltlabs-research/volt/main/packages/apps/desktop/scripts/deploy.sh | bash';
 
 const LandingRuntimes = () => {
-    const download = useDesktopDownload();
+    const download = resolveDesktopDownload(useLatestRelease(), detectDesktopOs(), detectCpuArch());
 
     return (
         <section id='anywhere' aria-label='Get started' className='landing-wrap landing-runtimes-section'>

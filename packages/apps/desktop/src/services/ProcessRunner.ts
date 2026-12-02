@@ -3,7 +3,6 @@ import type { ChildProcess } from 'node:child_process';
 import { Readable } from 'node:stream';
 
 interface RunOptions{
-    cwd?: string;
     env?: Record<string, string>;
     onStdout?: (line: string) => void;
     onStderr?: (line: string) => void;
@@ -11,13 +10,6 @@ interface RunOptions{
     timeoutMs?: number;
 
     idleTimeoutMs?: number;
-}
-
-class ProcessTimeoutError extends Error{
-    constructor(public readonly kind: 'timeout' | 'idle', message: string){
-        super(message);
-        this.name = 'ProcessTimeoutError';
-    }
 }
 
 const KILL_GRACE = 3_000;
@@ -62,7 +54,6 @@ const readLines = (stream: Readable, onLine?: (line: string) => void, onActivity
 export const run = (bin: string, args: string[], options: RunOptions = {}) =>
     new Promise<void>((resolve, reject) => {
         const child = spawn(bin, args, {
-            cwd: options.cwd,
             env: options.env ? {
                 ...process.env,
                 ...options.env
@@ -100,10 +91,7 @@ export const run = (bin: string, args: string[], options: RunOptions = {}) =>
             idleTimer = setTimeout(() => {
                 settle(() => {
                     terminate();
-                    reject(new ProcessTimeoutError(
-                        'idle',
-                        `${bin} produced no output for ${Math.round(options.idleTimeoutMs! / 1000)}s`
-                    ));
+                    reject(new Error(`${bin} produced no output for ${Math.round(options.idleTimeoutMs! / 1000)}s`));
                 });
             }, options.idleTimeoutMs);
             idleTimer.unref();
@@ -116,10 +104,7 @@ export const run = (bin: string, args: string[], options: RunOptions = {}) =>
             hardTimer = setTimeout(() => {
                 settle(() => {
                     terminate();
-                    reject(new ProcessTimeoutError(
-                        'timeout',
-                        `${bin} timed out after ${Math.round(options.timeoutMs! / 1000)}s`
-                    ));
+                    reject(new Error(`${bin} timed out after ${Math.round(options.timeoutMs! / 1000)}s`));
                 });
             }, options.timeoutMs);
             hardTimer.unref();

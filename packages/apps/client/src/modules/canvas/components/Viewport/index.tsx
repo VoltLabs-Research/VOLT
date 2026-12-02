@@ -23,7 +23,7 @@ import type { SceneObjectType } from '@/modules/fractal/contracts/scene';
 import type { Trajectory } from '@volt/contracts/modules/trajectory/domain';
 import type { ReactNode, RefObject } from 'react';
 
-interface ViewportProps {
+export interface ViewportProps {
     trajectory: Trajectory | null | undefined;
     currentTimestep: number | undefined;
     sceneConfig: FractalSceneConfig;

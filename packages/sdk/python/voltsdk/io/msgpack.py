@@ -58,15 +58,15 @@ def msgpack_as_df(
 ) -> pd.DataFrame:
     if not os.path.exists(file_path):
         raise FileNotFoundError(f'File not found: {file_path}')
+    return frame_from_data(read_chunked_msgpack(file_path, iterable_key))
 
+def read_chunked_msgpack(file_path: str | os.PathLike[str], key: str | None = None) -> Any:
+    """Every message of a msgpack stream (or the value at ``key`` in each) merged into one value."""
     data: Any = None
     with open(file_path, 'rb') as fh:
-        unpacker = msgpack.Unpacker(fh, raw=False)
-        for message in unpacker:
-            chunk = get_nested_value(message, iterable_key)
-            data = merged_chunked_value(data, chunk)
-
-    return frame_from_data(data)
+        for message in msgpack.Unpacker(fh, raw=False):
+            data = merged_chunked_value(data, get_nested_value(message, key))
+    return data
 
 def frame_from_data(data: Any) -> pd.DataFrame:
     if data is None:

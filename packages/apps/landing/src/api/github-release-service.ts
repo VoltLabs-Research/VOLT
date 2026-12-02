@@ -1,8 +1,8 @@
+import { pickLatestVoltRelease, VOLT_RELEASES_API } from '@volt/contracts/modules/system/releases';
 import type { GitHubRelease } from '@/contracts/release';
-import { GITHUB_RELEASES_API } from '@/contracts/release';
 
 const fetchLatestRelease = async (): Promise<GitHubRelease> => {
-    const response = await fetch(GITHUB_RELEASES_API, {
+    const response = await fetch(VOLT_RELEASES_API, {
         headers: {
             Accept: 'application/vnd.github+json'
         }
@@ -12,7 +12,13 @@ const fetchLatestRelease = async (): Promise<GitHubRelease> => {
         throw new Error('Failed to load the latest VOLT release');
     }
 
-    return response.json() as Promise<GitHubRelease>;
+    // Picked by the same rule the desktop app and the server use, so the landing offers the release they update to.
+    const latest = pickLatestVoltRelease(await response.json() as GitHubRelease[]);
+    if (!latest) {
+        throw new Error('No published VOLT release');
+    }
+
+    return latest;
 };
 
 let latestRelease: Promise<GitHubRelease> | null = null;

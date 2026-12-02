@@ -40,6 +40,52 @@ const isStringColumn = (values: unknown[]): boolean => values.some((value) => (
     typeof value === 'string' && !Number.isFinite(Number(value))
 ));
 
+// A property goes out as text only when one of its values is not a number.
+const encodePropertyColumn = (name: string, values: unknown[]): AtomColumn => (
+    isStringColumn(values)
+        ? {
+            name,
+            dtype: 'str',
+            buffer: encodeStringColumn(values)
+        }
+        : {
+            name,
+            dtype: 'f32',
+            buffer: encodeFloatColumn(values)
+        }
+);
+
+const indexAnalysisAtomsById = (atomsPage: NativeAtomsPage | NativeColumnarAtomsPage): Map<number, Record<string, unknown>> => {
+    const analysisByAtomId = new Map<number, Record<string, unknown>>();
+    for (const item of atomsPage.analysisAtoms ?? []) {
+        if (item.id === undefined) continue;
+        analysisByAtomId.set(Number(item.id), item);
+    }
+    return analysisByAtomId;
+};
+
+// The fixed columns, then the numeric properties, then the text ones, each group in property order.
+const toPageOutput = (
+    atomsPage: NativeAtomsPage | NativeColumnarAtomsPage,
+    count: number,
+    page: number,
+    limit: number,
+    fixedColumns: AtomColumn[],
+    propertyColumns: AtomColumn[]
+): GetAtomsColumnarOutput => ({
+    count,
+    total: atomsPage.totalAtoms,
+    page,
+    limit,
+    totalPages: Math.ceil(atomsPage.totalAtoms / limit),
+    columns: [
+        ...fixedColumns,
+        ...propertyColumns.filter((column) => column.dtype !== 'str'),
+        ...propertyColumns.filter((column) => column.dtype === 'str')
+    ],
+    propertyNames: [...atomsPage.nativeProperties, ...(atomsPage.analysisPropertyNames ?? [])]
+});
+
 export const concatAtomsColumnarOutputs = (
     pages: GetAtomsColumnarOutput[],
     page: number,
@@ -151,14 +197,18 @@ const toOutputColumn = (
 ): AtomColumn => {
     if (column.dtype === dtype) {
         return {
- name: column.name, dtype, buffer: readColumnBytes(column, atomCount) 
-};
+            name: column.name,
+            dtype,
+            buffer: readColumnBytes(column, atomCount)
+        };
     }
     const source = viewColumn(column, atomCount);
     const converted = dtype === 'u32' ? Uint32Array.from(source) : Float32Array.from(source);
     return {
- name: column.name, dtype, buffer: new Uint8Array(converted.buffer) 
-};
+        name: column.name,
+        dtype,
+        buffer: new Uint8Array(converted.buffer)
+    };
 };
 
 const columnsToAtomsColumnarOutput = (
@@ -193,39 +243,14 @@ const columnsToAtomsColumnarOutput = (
         ? alignAnalysisValues(atomsPage, viewColumn(idColumn, atomCount), analysisNames)
         : new Map<string, unknown[]>();
 
-    const stringColumns: AtomColumn[] = [];
-    for (const property of extraNames) {
+    const propertyColumns = [...extraNames].map((property) => {
         const native = nativeColumns.get(property);
-        if (native) {
-            columns.push(toOutputColumn(native, atomCount, 'f32'));
-            continue;
-        }
-        const values = analysisValues.get(property) ?? new Array<unknown>(atomCount).fill(undefined);
-        if (isStringColumn(values)) {
-            stringColumns.push({
-                name: property,
-                dtype: 'str',
-                buffer: encodeStringColumn(values)
-            });
-            continue;
-        }
-        columns.push({
-            name: property,
-            dtype: 'f32',
-            buffer: encodeFloatColumn(values)
-        });
-    }
-    columns.push(...stringColumns);
+        return native
+            ? toOutputColumn(native, atomCount, 'f32')
+            : encodePropertyColumn(property, analysisValues.get(property) ?? new Array<unknown>(atomCount).fill(undefined));
+    });
 
-    return {
-        count: atomCount,
-        total: atomsPage.totalAtoms,
-        page,
-        limit,
-        totalPages: Math.ceil(atomsPage.totalAtoms / limit),
-        columns,
-        propertyNames
-    };
+    return toPageOutput(atomsPage, atomCount, page, limit, columns, propertyColumns);
 };
 
 const alignAnalysisValues = (
@@ -233,12 +258,7 @@ const alignAnalysisValues = (
     ids: NativeTypedArray,
     names: string[]
 ): Map<string, unknown[]> => {
-    const analysisByAtomId = new Map<number, Record<string, unknown>>();
-    for (const item of atomsPage.analysisAtoms ?? []) {
-        if (item.id === undefined) continue;
-        analysisByAtomId.set(Number(item.id), item);
-    }
-
+    const analysisByAtomId = indexAnalysisAtomsById(atomsPage);
     const aligned = new Map(names.map((name) => [name, new Array<unknown>(atomsPage.atomCount).fill(undefined)]));
     for (let row = 0; row < atomsPage.atomCount; row += 1) {
         const analysis = analysisByAtomId.get(ids[row]);
@@ -256,12 +276,7 @@ const rowsToAtomsColumnarOutput = (
     limit: number
 ): GetAtomsColumnarOutput => {
     const propertyNames = [...atomsPage.nativeProperties, ...(atomsPage.analysisPropertyNames ?? [])];
-
-    const analysisByAtomId = new Map<number, Record<string, unknown>>();
-    for (const item of atomsPage.analysisAtoms ?? []) {
-        if (item.id === undefined) continue;
-        analysisByAtomId.set(Number(item.id), item);
-    }
+    const analysisByAtomId = indexAnalysisAtomsById(atomsPage);
 
     const rowCount = atomsPage.atoms.length;
     const idBuffer = new ArrayBuffer(rowCount * Uint32Array.BYTES_PER_ELEMENT);
@@ -297,45 +312,34 @@ const rowsToAtomsColumnarOutput = (
         }
     }
 
-    const columns: AtomColumn[] = [
+    const fixedColumns: AtomColumn[] = [
         {
- name: ID_PROPERTY_NAME, dtype: 'u32', buffer: new Uint8Array(idBuffer) 
-},
+            name: ID_PROPERTY_NAME,
+            dtype: 'u32',
+            buffer: new Uint8Array(idBuffer)
+        },
         {
- name: TYPE_PROPERTY_NAME, dtype: 'u32', buffer: new Uint8Array(typeBuffer) 
-},
+            name: TYPE_PROPERTY_NAME,
+            dtype: 'u32',
+            buffer: new Uint8Array(typeBuffer)
+        },
         {
- name: 'x', dtype: 'f32', buffer: new Uint8Array(xBuffer) 
-},
+            name: 'x',
+            dtype: 'f32',
+            buffer: new Uint8Array(xBuffer)
+        },
         {
- name: 'y', dtype: 'f32', buffer: new Uint8Array(yBuffer) 
-},
+            name: 'y',
+            dtype: 'f32',
+            buffer: new Uint8Array(yBuffer)
+        },
         {
- name: 'z', dtype: 'f32', buffer: new Uint8Array(zBuffer) 
-}
-    ];
-
-    const stringColumns: AtomColumn[] = [];
-    for (const [property, values] of extraColumns) {
-        if (isStringColumn(values)) {
-            stringColumns.push({
- name: property, dtype: 'str', buffer: encodeStringColumn(values) 
-});
-            continue;
+            name: 'z',
+            dtype: 'f32',
+            buffer: new Uint8Array(zBuffer)
         }
-        columns.push({
- name: property, dtype: 'f32', buffer: encodeFloatColumn(values) 
-});
-    }
-    columns.push(...stringColumns);
+    ];
+    const propertyColumns = [...extraColumns].map(([property, values]) => encodePropertyColumn(property, values));
 
-    return {
-        count: rowCount,
-        total: atomsPage.totalAtoms,
-        page,
-        limit,
-        totalPages: Math.ceil(atomsPage.totalAtoms / limit),
-        columns,
-        propertyNames
-    };
+    return toPageOutput(atomsPage, rowCount, page, limit, fixedColumns, propertyColumns);
 };

@@ -1,24 +1,20 @@
 import { TEAM_AI_INTEGRATION_MODAL_ID } from '@/modules/team/contracts/modal-ids';
 import Loader from '@/shared/ui/components/Loader';
-import { Button, Label, ListBox, Select, Switch } from '@heroui/react';
+import { Button, Switch } from '@heroui/react';
 import { Modal } from '@/shared/ui/modal/Modal';
 import { closeModal } from '@/shared/ui/modal/use-modal-store';
 import FormField from '@/shared/ui/components/FormField';
+import OptionSelect from '@/shared/ui/components/OptionSelect';
 import IntegrationModelList from './IntegrationModelList';
 import { OLLAMA_DEFAULT_BASE_URL } from '@/modules/team/hooks/ai-integration/use-team-ai-integrations-settings';
 import type { IntegrationDraft } from '@/modules/team/hooks/ai-integration/use-team-ai-integrations-settings';
 import { useId } from 'react';
 import type { Dispatch, FormEvent, SetStateAction } from 'react';
-import type { Key } from '@heroui/react';
+import type { SelectOption } from '@/shared/contracts/form-field';
 import type { AIProvider } from '@volt/contracts/modules/ai/domain';
 import type { TeamAIIntegration, TeamAIModelMetadata, TeamAIProviderCatalogItem } from '@volt/contracts/modules/team/domain';
 
 const TEAM_AI_INTEGRATION_FORM_ID = 'team-ai-integration-form';
-
-interface IntegrationSelectOption {
-    value: string;
-    title: string;
-}
 
 interface IntegrationFormModalProps {
     draft: IntegrationDraft;
@@ -45,12 +41,12 @@ const IntegrationFormModal = ({
 
     const { editingProvider, provider } = draft;
 
-    const providerSelectOptions: IntegrationSelectOption[] = availableProviders.map((catalogItem) => ({
+    const providerSelectOptions: SelectOption[] = availableProviders.map((catalogItem) => ({
         value: catalogItem.id,
         title: catalogItem.name
     }));
 
-    const modelOptions: IntegrationSelectOption[] = draft.enabledModels.map((model) => ({
+    const modelOptions: SelectOption[] = draft.enabledModels.map((model) => ({
         value: model.id,
         title: model.name
     }));
@@ -76,20 +72,6 @@ const IntegrationFormModal = ({
         }));
     };
 
-    const handleProviderSelectionChange = (key: Key | null) => {
-        if (key === null) return;
-
-        onProviderChange(String(key));
-    };
-
-    const handleDefaultModelSelectionChange = (key: Key | null) => {
-        if (key === null) return;
-
-        setDraft((current) => ({
-            ...current,
-            defaultModel: String(key)
-        }));
-    };
 
     return (
         <Modal
@@ -124,33 +106,14 @@ const IntegrationFormModal = ({
                     {!editingProvider ? (
                         <div className='flex flex-col gap-1.5'>
                             <label className='text-base font-medium text-foreground' id={providerLabelId}>Provider</label>
-                            <Select
-                                selectedKey={provider}
-                                onSelectionChange={handleProviderSelectionChange}
+                            <OptionSelect
+                                ariaLabelledBy={providerLabelId}
+                                options={providerSelectOptions}
+                                value={provider}
+                                onChange={onProviderChange}
                                 placeholder='Select provider'
                                 isDisabled={providerSelectOptions.length === 0}
-                                fullWidth
-                                aria-labelledby={providerLabelId}
-                            >
-                                <Select.Trigger>
-                                    <Select.Value>
-                                        {({ isPlaceholder, selectedText, defaultChildren }) => (
-                                            isPlaceholder ? defaultChildren : selectedText
-                                        )}
-                                    </Select.Value>
-                                    <Select.Indicator />
-                                </Select.Trigger>
-                                <Select.Popover>
-                                    <ListBox>
-                                        {providerSelectOptions.map((option) => (
-                                            <ListBox.Item key={option.value} id={option.value} textValue={option.title}>
-                                                <ListBox.ItemIndicator />
-                                                <Label>{option.title}</Label>
-                                            </ListBox.Item>
-                                        ))}
-                                    </ListBox>
-                                </Select.Popover>
-                            </Select>
+                            />
                         </div>
                     ) : (
                         <div className='flex flex-col gap-1.5'>
@@ -197,33 +160,17 @@ const IntegrationFormModal = ({
                     />
                     <div className='flex flex-col gap-1.5'>
                         <label className='text-base font-medium text-foreground' id={defaultModelLabelId}>Default model</label>
-                        <Select
-                            selectedKey={draft.defaultModel}
-                            onSelectionChange={handleDefaultModelSelectionChange}
+                        <OptionSelect
+                            ariaLabelledBy={defaultModelLabelId}
+                            options={modelOptions}
+                            value={draft.defaultModel}
+                            onChange={(defaultModel) => setDraft((current) => ({
+                                ...current,
+                                defaultModel
+                            }))}
                             placeholder={modelOptions.length > 0 ? 'Select model' : 'No models available'}
                             isDisabled={modelOptions.length === 0}
-                            fullWidth
-                            aria-labelledby={defaultModelLabelId}
-                        >
-                            <Select.Trigger>
-                                <Select.Value>
-                                    {({ isPlaceholder, selectedText, defaultChildren }) => (
-                                        isPlaceholder ? defaultChildren : selectedText
-                                    )}
-                                </Select.Value>
-                                <Select.Indicator />
-                            </Select.Trigger>
-                            <Select.Popover>
-                                <ListBox>
-                                    {modelOptions.map((option) => (
-                                        <ListBox.Item key={option.value} id={option.value} textValue={option.title}>
-                                            <ListBox.ItemIndicator />
-                                            <Label>{option.title}</Label>
-                                        </ListBox.Item>
-                                    ))}
-                                </ListBox>
-                            </Select.Popover>
-                        </Select>
+                        />
                     </div>
                     <div className='flex flex-row items-center justify-between gap-2 pt-1'>
                         <p className='text-base font-medium text-foreground' id={enabledLabelId}>Enabled</p>

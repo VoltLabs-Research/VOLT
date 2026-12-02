@@ -6,8 +6,8 @@ interface AppConfigProps{
     configFile: string;
 }
 
-
-export interface DevModeState{
+// Set by hand in app-config.json: the stack then builds from a local checkout instead of a release.
+interface DevModeState{
     enabled: boolean;
     voltPath: string;
 }
@@ -30,7 +30,7 @@ export default class AppConfig implements BootstrapStore{
         await chmod(this.props.configFile, 0o600).catch(() => {});
     }
 
-    async get(): Promise<Record<string, unknown>>{
+    async #read(): Promise<Record<string, unknown>>{
         if(!existsSync(this.props.configFile)) return {};
         const text = (await readFile(this.props.configFile)).toString().trim();
         if(!text) return {};
@@ -38,11 +38,11 @@ export default class AppConfig implements BootstrapStore{
     }
 
     async #field<T>(key: string): Promise<T | undefined>{
-        return (await this.get())[key] as T | undefined;
+        return (await this.#read())[key] as T | undefined;
     }
 
     async #update(payload: object){
-        const current = await this.get();
+        const current = await this.#read();
         const merged = {
             ...current,
             ...payload
@@ -87,23 +87,15 @@ export default class AppConfig implements BootstrapStore{
     }
 
     async clearBootstrap(){
-        const current = await this.get();
+        const current = await this.#read();
         delete current.bootstrap;
         await this.#write(current);
     }
 
     async getActiveDevMode(): Promise<DevModeState | null>{
-        const dev = await this.getPersistedDevMode();
+        const dev = await this.#field<Partial<DevModeState>>('devMode');
         if(!dev?.enabled || !dev.voltPath) return null;
         return dev as DevModeState;
-    }
-
-    async getPersistedDevMode(): Promise<Partial<DevModeState> | undefined>{
-        return this.#field<Partial<DevModeState>>('devMode');
-    }
-
-    async setDevMode(state: DevModeState){
-        await this.#update({ devMode: state });
     }
 
     async getWindowBounds(): Promise<WindowBounds | null>{

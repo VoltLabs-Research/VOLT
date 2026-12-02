@@ -7,7 +7,7 @@ import { useQuery } from '@pollium/readable-react/query/useQuery';
 import { Modal } from '@/shared/ui/modal/Modal';
 import { closeModal } from '@/shared/ui/modal/use-modal-store';
 import ClusterModalActionFooter from '@/modules/cluster/components/shared/ClusterModalActionFooter';
-import ClusterOptionSelect from '@/modules/cluster/components/shared/ClusterOptionSelect';
+import OptionSelect from '@/shared/ui/components/OptionSelect';
 import ClusterStatusBadge from '@/modules/cluster/components/shared/ClusterStatusBadge';
 import { formatClusterTimestamp } from '@/modules/cluster/utils/format-cluster-timestamp';
 import {
@@ -129,7 +129,7 @@ const ClusterTransferModal = ({
                     </p>
                 </div>
                 {destinationOptions.length > 0 ? (
-                    <ClusterOptionSelect
+                    <OptionSelect
                         ariaLabel='Destination cluster'
                         options={destinationOptions}
                         value={destinationClusterId}

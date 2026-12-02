@@ -2,10 +2,10 @@ import { eventBus } from '@pollium/readable/events/EventBus';
 import type { Analysis, AnalysisProps } from '@shared/contracts/types/AnalysisProps';
 import AnalysisEntity from '@modules/analysis/models/Analysis';
 import {
-    buildAnalysisRelationOptions,
-    escapeLikePattern,
+    findAnalyses,
     findByTeamAndSearch,
-    toAnalysisLike
+    toAnalysisLike,
+    toAnalysisLikePage
 } from '@modules/analysis/services/AnalysisQueries';
 import { AnalysisRelation } from '@modules/analysis/contracts/analysis';
 import type { AnalysisRelationName } from '@modules/analysis/contracts/analysis';
@@ -13,7 +13,6 @@ import analysisExecutionLogService from '@modules/analysis/services/AnalysisExec
 import teamJobMaintenanceService from '@modules/jobs/services/TeamJobMaintenanceService';
 import teamJobsService from '@modules/team/services/team-jobs/TeamJobsService';
 import Trajectory from '@modules/trajectory/models/Trajectory';
-import { ILike } from 'typeorm';
 import type { FindOptionsOrder, FindOptionsWhere } from 'typeorm';
 import { paginate, type Page } from '@shared/persistence/paginate';
 import type { Paginated } from '@pollium/readable/http/responses';
@@ -25,6 +24,7 @@ import type {
 import { AnalysisErrors } from '@volt/contracts/modules/analysis/errors';
 import { TeamErrors } from '@volt/contracts/modules/team/errors';
 import { cascadeDeleteEach } from '@shared/events/cascadeDeleteEach';
+import { containsText } from '@shared/persistence/contains-text';
 
 export const ANALYSIS_PAGE = {
     defaultLimit: 100,
@@ -88,37 +88,17 @@ interface DeleteAnalysisByIdInput{
     userId?: string;
 }
 
-interface FindAllAnalysesOptions{
-    where: FindOptionsWhere<AnalysisEntity>;
-    relations?: readonly AnalysisRelationName[];
-    order?: FindOptionsOrder<AnalysisEntity>;
-}
-
 class AnalysisService{
     async #searchTrajectoryIdsByTeamAndName(teamId: string, search: string): Promise<string[]>{
         const trajectories = await Trajectory.find({
             where: {
                 team: teamId,
-                name: ILike(`%${escapeLikePattern(search)}%`)
+                name: containsText(search)
             },
             select: { id: true }
         });
 
         return trajectories.map((trajectory) => trajectory.id);
-    }
-
-    async #findAllAnalyses(options: FindAllAnalysesOptions, page: Page): Promise<Paginated<Analysis>>{
-        const { where, relations, order } = options;
-
-        const [analyses, total] = await AnalysisEntity.findAndCount({
-            where,
-            ...buildAnalysisRelationOptions(relations),
-            ...(order === undefined ? {} : { order }),
-            skip: page.offset,
-            take: page.limit
-        });
-
-        return paginate([analyses.map((analysis) => toAnalysisLike(analysis)), total], page);
     }
 
     async getAnalysesByTeamId(input: GetAnalysesByTeamIdInput, page: Page): Promise<Paginated<GetAnalysesByTeamIdItemView>>{
@@ -132,11 +112,12 @@ class AnalysisService{
                 trajectoryIds: await this.#searchTrajectoryIdsByTeamAndName(teamId, normalizedSearch),
                 relations: LIST_RELATIONS
             }, page)
-            : await this.#findAllAnalyses({
+            : toAnalysisLikePage(await findAnalyses({
                 where: { team: teamId },
                 relations: LIST_RELATIONS,
-                order: NEWEST_FIRST
-            }, page);
+                order: NEWEST_FIRST,
+                page
+            }), page);
 
         const items = results.items.map((analysis: Analysis) => {
             const trajectory = analysis.props.trajectory as { name?: string } | string;
@@ -158,16 +139,20 @@ class AnalysisService{
             where.team = input.teamId;
         }
 
-        const analyses = await this.#findAllAnalyses({
+        const analyses = await findAnalyses({
             where,
             relations: TRAJECTORY_LIST_RELATIONS,
-            order: NEWEST_FIRST
-        }, page);
+            order: NEWEST_FIRST,
+            page
+        });
 
-        const items = analyses.items.map((analysis) => ({
-            ...analysis.props,
-            _id: analysis._id
-        }));
+        const items = analyses.items.map((entity) => {
+            const analysis = toAnalysisLike(entity);
+            return {
+                ...analysis.props,
+                _id: analysis._id
+            };
+        });
 
         return paginate([items, analyses.total], page);
     }

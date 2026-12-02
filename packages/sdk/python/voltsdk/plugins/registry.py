@@ -167,16 +167,11 @@ class PluginRegistry:
         return target
 
     def uninstall(self, key: str, version: str | None = None) -> None:
-        scope, name = _resolve_key(key)
-        if version is None:
-            shutil.rmtree(self.cache_dir / 'plugins' / scope / name, ignore_errors=True)
-            return
-        target = self.cache_dir / 'plugins' / scope / name / version
-        shutil.rmtree(target, ignore_errors=True)
+        plugin_dir = self._plugin_dir(*_resolve_key(key))
+        shutil.rmtree(plugin_dir if version is None else plugin_dir / version, ignore_errors=True)
 
     def installed(self, key: str, version: str | None = None) -> Path | None:
-        scope, name = _resolve_key(key)
-        plugin_dir = self.cache_dir / 'plugins' / scope / name
+        plugin_dir = self._plugin_dir(*_resolve_key(key))
         if version:
             candidate = plugin_dir / version / self.platform_tag
             return candidate if _installed_bundle(candidate) else None
@@ -205,19 +200,15 @@ class PluginRegistry:
         dist_tags: Any,
         requested: str | None,
     ) -> str:
-        if requested is None or requested == '' or requested == 'latest':
-            tag = _string_or_none(dist_tags, 'latest') if isinstance(dist_tags, dict) else None
-            if tag and tag in versions:
-                return tag
-            ordered = sorted(versions.keys(), key=_semver_sort_key, reverse=True)
-            if not ordered:
-                raise PluginNotFoundError('Registry returned no versions.')
-            return ordered[0]
-
+        requested = requested or 'latest'
         if isinstance(dist_tags, dict):
             tag_value = dist_tags.get(requested)
             if isinstance(tag_value, str) and tag_value in versions:
                 return tag_value
+
+        if requested == 'latest':
+            # `resolve` already refused a plugin without versions.
+            return max(versions, key=_semver_sort_key)
 
         if requested in versions:
             return requested
@@ -227,8 +218,11 @@ class PluginRegistry:
             return picked
         raise PluginNotFoundError(f'No version satisfies {requested!r}.')
 
+    def _plugin_dir(self, scope: str, name: str) -> Path:
+        return self.cache_dir / 'plugins' / scope / name
+
     def _install_dir(self, ref: BundleRef) -> Path:
-        return self.cache_dir / 'plugins' / ref.publisher / ref.key / ref.version / ref.platform
+        return self._plugin_dir(ref.publisher, ref.key) / ref.version / ref.platform
 
     def _abs(self, path: str) -> str:
         return path if _is_absolute(path) else f'{self.url}/{path.lstrip("/")}'
@@ -316,12 +310,6 @@ def _packument_full_name(item: Any) -> str | None:
 
 def _is_absolute(url: str) -> bool:
     return urllib.parse.urlparse(url).scheme in {'http', 'https', 'file'}
-
-def _string_or_none(value: Any, key: str) -> str | None:
-    if not isinstance(value, dict):
-        return None
-    inner = value.get(key)
-    return inner if isinstance(inner, str) and inner else None
 
 def _semver_sort_key(version: str) -> tuple[Any, ...]:
     try:
@@ -452,7 +440,6 @@ def _verify_sha256(archive: Path, expected: str) -> None:
         )
 
 def _safe_tar_extractall(tar: tarfile.TarFile, target: Path) -> None:
-
     if hasattr(tarfile, 'data_filter'):
         tar.extractall(target, filter='data')
     else:

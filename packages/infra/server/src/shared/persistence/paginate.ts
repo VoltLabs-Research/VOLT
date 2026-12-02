@@ -18,7 +18,7 @@ export const paginate = <T, Extra extends object = Record<never, never>>(
  */
 export const findPage = async <Entity extends ObjectLiteral>(
     repository: Repository<Entity>,
-    options: FindManyOptions<Entity> & { where: FindOptionsWhere<Entity> },
+    options: FindManyOptions<Entity> & { where: FindOptionsWhere<Entity> | FindOptionsWhere<Entity>[] },
     page: Page
 ): Promise<[Entity[], number]> => Promise.all([
     repository.find({

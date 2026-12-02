@@ -1,6 +1,5 @@
 import ApiError from '../errors/ApiError';
-import extractServerCode, { extractFieldErrors } from '../errors/extract-server-code';
-import { getHttpFallbackCode, toParams } from './http-utils';
+import { refusalError, toParams } from './http-utils';
 import type { CredentialProvider } from '../auth/CredentialProvider';
 import type { HttpClient, HttpQuery, HttpRequest } from './HttpClient';
 
@@ -49,7 +48,7 @@ export default class FetchHttpClient implements HttpClient {
     private async toApiError(error: unknown, signal?: AbortSignal): Promise<never> {
         if (error instanceof ApiError) throw error;
 
-        if (error instanceof DOMException && error.name === 'AbortError') throw error;
+        // DOMException is an Error, so this also covers the AbortError a fetch throws.
         if (error instanceof Error && error.name === 'AbortError') throw error;
 
         if (error instanceof DOMException && error.name === 'TimeoutError') {
@@ -102,9 +101,7 @@ export default class FetchHttpClient implements HttpClient {
                 errorData = undefined;
             }
 
-            const serverCode = extractServerCode(errorData);
-            const fallbackCode = getHttpFallbackCode(response.status);
-            throw new ApiError(serverCode ?? fallbackCode, response.status, errorData, { fields: extractFieldErrors(errorData) });
+            throw refusalError(response.status, errorData, errorData);
         }
 
         if (req.responseType === 'blob') {

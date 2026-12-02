@@ -9,7 +9,7 @@ import type {
 } from '@volt/contracts/modules/plugin/workflow';
 import type { IExposurePanel, IExposureProperty } from '@volt/contracts/modules/plugin/exposure';
 
-interface ComputedExposure {
+export interface PluginExposureProps {
     _id: string;
     id?: string;
     name: string;
@@ -35,7 +35,7 @@ interface ListingExposuresData {
 
 export interface PluginProjection {
     modifier: IModifierData | null;
-    exposures: ComputedExposure[];
+    exposures: PluginExposureProps[];
     arguments: IArgumentDefinition[];
     listingExposures: ListingExposuresData | null;
     producesExposures: string[];
@@ -51,7 +51,7 @@ export default class WorkflowProjectionService {
 
         const exposureNodes = nodes.filter((n) => n.type === NodeType.EXPOSURE);
 
-        const exposures: ComputedExposure[] = exposureNodes.map((exposureNode) => {
+        const exposures: PluginExposureProps[] = exposureNodes.map((exposureNode) => {
             const exportNode = workflow.findDescendantByType(exposureNode.id, NodeType.EXPORT);
             const exposure = exposureNode.data.exposure;
 

@@ -1,21 +1,15 @@
-import AppConfig, { DevModeState } from '@/services/AppConfig';
+import AppConfig from '@/services/AppConfig';
 import SourceResolver from '@/services/SourceResolver';
-import { composeDown, composePull, composeUp, containerEnvValue, runningServiceId, type ComposeOptions } from '@/services/Stack';
+import { composeDown, composePull, composeUp, containerEnvValue, removeVolumes, runningServiceId, type ComposeOptions } from '@/services/Stack';
 import Bootstrap, { ProvisionAccount } from '@volt/local-stack/bootstrap';
-import { run } from '@/services/ProcessRunner';
-import { ensureDockerReady, PreflightError } from '@/services/DockerPreflight';
-import { augmentedPath, dockerPath } from '@/services/DockerBinary';
-import { assertDevPaths } from '@/services/devPaths';
+import type { BootstrapState } from '@volt/local-stack/state';
+import { ensureDockerReady, PreflightError, type PreflightStep } from '@/services/DockerPreflight';
 import bus, { deployLog } from '@/services/EventBus';
-import { AppEvents, PhaseSpec } from '@/types/events';
+import { PhaseSpec } from '@/types/events';
 import { isUp, PROBE_PATH, webProbeUrl } from '@/shared/health';
 import { existsSync } from 'node:fs';
-import { dirname, join } from 'node:path';
 import path from 'node:path';
 import pWaitFor from 'p-wait-for';
-
-const imagesOverlayFile = (composeFile: string): string =>
-    join(dirname(composeFile), 'compose.images.yml');
 
 const PREBUILT_SERVICES = ['volt-server', 'volt-client', 'cluster-daemon'];
 
@@ -30,15 +24,33 @@ interface DeployProps{
     withCluster?: boolean;
 }
 
-type DeployState = AppEvents['deploy:state']['state'];
-
 const errMessage = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 
-const waitForUrl = (url: string, timeout = 120_000) =>
+const waitForUrl = (url: string) =>
     pWaitFor(() => isUp(url), {
         interval: 500,
-        timeout
+        timeout: 120_000
     });
+
+const DOCKER_PHASES: PhaseSpec[] = [
+    {
+        id: 'docker',
+        label: 'Check Docker'
+    },
+    {
+        id: 'docker-install',
+        label: 'Install Docker (this can take several minutes)'
+    },
+    {
+        id: 'docker-start',
+        label: 'Start Docker'
+    }
+];
+
+const DOCKER_STEP_PHASE: Record<PreflightStep, string> = {
+    install: 'docker-install',
+    start: 'docker-start'
+};
 
 const START_PHASES: PhaseSpec[] = [
     {
@@ -74,25 +86,28 @@ const STOP_PHASES: PhaseSpec[] = [
     }
 ];
 
-export default class Deploy{
-    #tail: Promise<unknown> = Promise.resolve();
+const withDaemonEnv = (base: Record<string, string>, state: BootstrapState): Record<string, string> => ({
+    ...base,
+    TEAM_CLUSTER_ID: state.teamClusterId,
+    DAEMON_PASS: state.daemonPassword
+});
 
+const markDone = (ids: string[]): void => {
+    for(const id of ids) bus.emit('deploy:phase', {
+        id,
+        status: 'done'
+    });
+};
+
+export default class Deploy{
     constructor(private readonly props: DeployProps){}
 
-    #serialize<T>(fn: () => Promise<T>): Promise<T>{
-        const result = this.#tail.then(fn, fn);
-        this.#tail = result.catch(() => {});
-        return result;
+    get #withCluster(): boolean{
+        return this.props.withCluster !== false;
     }
 
-    start(){
-        return this.#serialize(() => this.#stage('starting', 'up', () => this.#startCore()));
-    }
-
-    async #startCore(){
-        const status = await ensureDockerReady((progress) => bus.emit('deploy:preflight', progress));
-        bus.emit('deploy:preflight', status);
-        if(!status.ok) throw new PreflightError(status);
+    async start(){
+        await this.#ensureDocker();
 
         const env = await this.props.appConfig.getStackEnv();
         const serverOrigin = `http://localhost:${env.SERVER_PORT ?? '8100'}`;
@@ -108,24 +123,15 @@ export default class Deploy{
         const overlay = await this.#resolveImageOverlay(baseEnv);
         const mustBuild = overlay.length === 0 && changed;
 
-        await this.#phase('build', async () =>
-            composeUp(await this.#compose(baseEnv, overlay), [], mustBuild));
+        await this.#phase('build', () => composeUp(this.#compose(baseEnv, overlay), [], mustBuild));
 
-        await this.#phase('server', () =>
-            waitForUrl(`${serverOrigin}${PROBE_PATH}`));
+        await this.#phase('server', () => waitForUrl(apiProbe));
 
-        const state = await this.#phase('bootstrap', () =>
-            new Bootstrap({
-                store: this.props.appConfig,
-                log: deployLog,
-                serverOrigin,
-                account: this.props.account
-            }).ensure());
+        const state = await this.#phase('bootstrap', () => this.#bootstrap(serverOrigin));
 
-        if(this.props.withCluster !== false){
-            const daemonEnv = this.#withDaemonEnv(baseEnv, state);
-            await this.#phase('daemon', async () =>
-                composeUp(await this.#compose(daemonEnv, overlay), ['enrolled'], mustBuild));
+        if(this.#withCluster){
+            await this.#phase('daemon', () =>
+                composeUp(this.#compose(withDaemonEnv(baseEnv, state), overlay), ['enrolled'], mustBuild));
         }
 
         await this.#phase('web', () => waitForUrl(webProbe));
@@ -139,71 +145,53 @@ export default class Deploy{
 
         let running: ComposeOptions;
         try{
-            running = await this.#compose(await this.#composeEnv(await this.props.sources.resolveExisting()));
+            running = this.#compose(await this.#composeEnv(await this.props.sources.resolveExisting()));
         }catch{
             return false;
         }
 
-        const wantsCluster = this.props.withCluster !== false;
-        const daemonId = wantsCluster
+        const daemonId = this.#withCluster
             ? await runningServiceId(running, 'cluster-daemon', ['enrolled'])
             : null;
-        if(wantsCluster && !daemonId) return false;
+        if(this.#withCluster && !daemonId) return false;
 
-        for(const id of ['sources', 'build', 'server']) bus.emit('deploy:phase', {
-            id,
-            status: 'done'
-        });
+        markDone(['sources', 'build', 'server']);
 
-        const state = await this.#phase('bootstrap', () =>
-            new Bootstrap({
-                store: this.props.appConfig,
-                log: deployLog,
-                serverOrigin,
-                account: this.props.account
-            }).ensure());
+        const state = await this.#phase('bootstrap', () => this.#bootstrap(serverOrigin));
 
-        if(wantsCluster && await containerEnvValue(running, daemonId!, 'TEAM_CLUSTER_ID') !== state.teamClusterId){
-            bus.emit('deploy:log', {
-                stream: 'stdout',
-                line: '[stack] running daemon is attached to another cluster; reconciling'
-            });
+        if(daemonId && await containerEnvValue(daemonId, 'TEAM_CLUSTER_ID') !== state.teamClusterId){
+            deployLog('stdout', '[stack] running daemon is attached to another cluster; reconciling');
             return false;
         }
 
-        for(const id of ['daemon', 'web']) bus.emit('deploy:phase', {
-            id,
-            status: 'done'
-        });
+        markDone(['daemon', 'web']);
 
         return true;
     }
 
-    stop(){
-        return this.#serialize(() => this.#stage('stopping', 'down', () => this.#teardown(false)));
+    async resetAndRedeploy(){
+        await this.#teardown(true);
+        await this.props.appConfig.clearBootstrap();
+        await this.start();
     }
 
-    resetAndRedeploy(){
-        return this.#serialize(async () => {
-            await this.#stage('stopping', 'down', () => this.#teardown(true));
-
-            try{
-                await this.props.appConfig.clearBootstrap();
-            }catch(err){
-                this.#fail(err);
-                throw err;
-            }
-
-            await this.#stage('starting', 'up', () => this.#startCore());
-        });
+    async update(){
+        await this.#teardown(false);
+        // The new release installs its own dependencies rather than reusing the previous one's.
+        await removeVolumes([
+            'volt_volt-server-node-modules',
+            'volt_cluster-daemon-node-modules'
+        ]).catch(() => {});
+        await this.start();
     }
 
-    update(){
-        return this.#serialize(async () => {
-            await this.#stage('stopping', 'down', () => this.#teardown(false));
-            await this.resetDepsVolumes();
-            await this.#stage('starting', 'up', () => this.#startCore());
-        });
+    #bootstrap(serverOrigin: string): Promise<BootstrapState>{
+        return new Bootstrap({
+            store: this.props.appConfig,
+            log: deployLog,
+            serverOrigin,
+            account: this.props.account
+        }).ensure();
     }
 
     async #teardown(volumes: boolean){
@@ -214,109 +202,65 @@ export default class Deploy{
 
             const env = await this.#composeEnv(sources);
             const bootstrap = await this.props.appConfig.getBootstrap();
-            const downEnv = bootstrap ? this.#withDaemonEnv(env, bootstrap) : env;
-            await composeDown(await this.#compose(downEnv), ['enrolled'], volumes);
+            const downEnv = bootstrap ? withDaemonEnv(env, bootstrap) : env;
+            await composeDown(this.#compose(downEnv), ['enrolled'], volumes);
         });
     }
 
-    async resetDepsVolumes(){
-        await run(await dockerPath() ?? 'docker', [
-            'volume', 'rm', '-f',
-            'volt_volt-server-node-modules',
-            'volt_cluster-daemon-node-modules'
-        ], { env: { PATH: augmentedPath() } }).catch(() => {});
-    }
-
-    async #compose(env: Record<string, string>, overlayFiles: string[] = []): Promise<ComposeOptions>{
+    #compose(env: Record<string, string>, overlayFiles: string[] = []): ComposeOptions{
         return {
             composeFile: this.props.composeFile,
             overlayFiles,
-            env,
-            dockerPath: await dockerPath() ?? undefined,
-            augmentedPath: augmentedPath()
+            env
         };
     }
 
     async #resolveImageOverlay(env: Record<string, string>): Promise<string[]>{
         if(await this.props.appConfig.getActiveDevMode()){
-            bus.emit('deploy:log', {
-                stream: 'stdout',
-                line: '[stack] dev mode: building from your working tree'
-            });
+            deployLog('stdout', '[stack] dev mode: building from your working tree');
             return [];
         }
 
-        const overlay = [imagesOverlayFile(this.props.composeFile)];
+        const overlay = [path.join(path.dirname(this.props.composeFile), 'compose.images.yml')];
         if(!existsSync(overlay[0])) return [];
 
-        bus.emit('deploy:log', {
-            stream: 'stdout',
-            line: '[stack] pulling prebuilt images'
-        });
+        deployLog('stdout', '[stack] pulling prebuilt images');
 
-        const pulled = await composePull(
-            await this.#compose(env, overlay),
-            PREBUILT_SERVICES,
-            ['enrolled']
-        );
+        const pulled = await composePull(this.#compose(env, overlay), PREBUILT_SERVICES, ['enrolled']);
         if(pulled) return overlay;
 
-        bus.emit('deploy:log', {
-            stream: 'stderr',
-            line: '[stack] prebuilt images unavailable; building from source instead'
-        });
+        deployLog('stderr', '[stack] prebuilt images unavailable; building from source instead');
         return [];
     }
 
-    async applyDevMode(payload: DevModeState){
-        let changed: boolean;
+    // Installing or starting Docker can take minutes, so each step it takes shows as its own phase
+    // instead of a silent wait. The failure's phase carries no detail: the PreflightError says it in full.
+    async #ensureDocker(): Promise<void>{
+        bus.emit('deploy:phases', { phases: DOCKER_PHASES });
+        let current = 'docker';
+        bus.emit('deploy:phase', {
+            id: current,
+            status: 'running'
+        });
+
         try{
-            if(payload.enabled) assertDevPaths(payload.voltPath);
-            changed = this.#sourcesChanged(await this.props.appConfig.getPersistedDevMode(), payload);
+            const status = await ensureDockerReady((step) => {
+                markDone([current]);
+                current = DOCKER_STEP_PHASE[step];
+                bus.emit('deploy:phase', {
+                    id: current,
+                    status: 'running'
+                });
+            });
+            if(!status.ok) throw new PreflightError(status);
         }catch(err){
-            this.#fail(err);
+            bus.emit('deploy:phase', {
+                id: current,
+                status: 'error'
+            });
             throw err;
         }
-
-        return this.#serialize(async () => {
-            if(changed){
-                await this.#stage('stopping', 'down', () => this.#teardown(false));
-                await this.resetDepsVolumes();
-            }
-
-            try{
-                await this.props.appConfig.setDevMode(payload);
-            }catch(err){
-                this.#fail(err);
-                throw err;
-            }
-
-            await this.#stage('starting', 'up', () => this.#startCore());
-        });
-    }
-
-    #sourcesChanged(prev: Partial<DevModeState> | undefined, next: DevModeState){
-        return prev?.enabled !== next.enabled
-            || prev?.voltPath !== next.voltPath;
-    }
-
-    #fail(err: unknown){
-        if(err instanceof PreflightError) return;
-        bus.emit('deploy:state', {
-            state: 'error',
-            message: errMessage(err)
-        });
-    }
-
-    async #stage(startState: DeployState, endState: DeployState, fn: () => Promise<void>){
-        bus.emit('deploy:state', { state: startState });
-        try{
-            await fn();
-            bus.emit('deploy:state', { state: endState });
-        }catch(err){
-            this.#fail(err);
-            throw err;
-        }
+        markDone([current]);
     }
 
     async #phase<T>(id: string, fn: () => Promise<T>): Promise<T>{
@@ -339,14 +283,6 @@ export default class Deploy{
             });
             throw err;
         }
-    }
-
-    #withDaemonEnv(base: Record<string, string>, src: { teamClusterId: string; daemonPassword: string }): Record<string, string>{
-        return {
-            ...base,
-            TEAM_CLUSTER_ID: src.teamClusterId,
-            DAEMON_PASS: src.daemonPassword
-        };
     }
 
     async #composeEnv(sources: Record<string, string>): Promise<Record<string, string>>{

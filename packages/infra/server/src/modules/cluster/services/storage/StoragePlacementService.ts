@@ -1,5 +1,7 @@
-import { getAnalysisStorageCleanupTargets } from '@shared/utilities/storage-cleanup-prefixes';
-import { getTrajectoryStorageCleanupTargets } from '@shared/utilities/trajectory-storage-cleanup-prefixes';
+import {
+    getAnalysisStorageCleanupTargets,
+    getTrajectoryStorageCleanupTargets
+} from '@shared/utilities/storage-cleanup-prefixes';
 import StoragePlacementEntity from '@modules/cluster/models/StoragePlacement';
 import {
     createStoragePlacementProps,

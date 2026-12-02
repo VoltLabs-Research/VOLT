@@ -1,35 +1,34 @@
-import { ListBox, Select, cn } from '@heroui/react';
-import { memo } from 'react';
+import { ListBox, Select } from '@heroui/react';
 import OptionListBoxItem from '@/shared/ui/components/OptionListBoxItem';
-import { COMPACT_FIELD_TRIGGER, COMPACT_FIELD_VALUE } from '@/shared/ui/utils/field-density';
 
 import type { SelectOption } from '@/shared/contracts/form-field';
 
-interface CanvasOptionSelectProps {
-    ariaLabel: string;
+interface OptionSelectProps {
     options: SelectOption[];
     value: string | null;
     onChange: (value: string) => void;
+    // One of the two names the control: a visible label's id, or a label of its own.
+    ariaLabel?: string;
+    ariaLabelledBy?: string;
     placeholder?: string;
     isDisabled?: boolean;
-
-    size?: 'compact' | 'default';
-
     triggerClassName?: string;
 }
 
-const CanvasOptionSelect = ({
-    ariaLabel,
+// A required choice outside a form: clearing the selection is ignored, so onChange always gets a value.
+const OptionSelect = ({
     options,
     value,
     onChange,
+    ariaLabel,
+    ariaLabelledBy,
     placeholder,
     isDisabled = false,
-    size = 'default',
     triggerClassName
-}: CanvasOptionSelectProps) => (
+}: OptionSelectProps) => (
     <Select
         aria-label={ariaLabel}
+        aria-labelledby={ariaLabelledBy}
         selectedKey={value}
         onSelectionChange={(key) => {
             if (key === null) {
@@ -43,8 +42,8 @@ const CanvasOptionSelect = ({
         fullWidth
         className='min-w-0'
     >
-        <Select.Trigger className={cn(size === 'compact' ? COMPACT_FIELD_TRIGGER : '', triggerClassName)}>
-            <Select.Value className={size === 'compact' ? COMPACT_FIELD_VALUE : 'min-w-0 truncate'}>
+        <Select.Trigger className={triggerClassName}>
+            <Select.Value className='min-w-0 truncate'>
                 {({ isPlaceholder, selectedText, defaultChildren }) => (
                     isPlaceholder ? defaultChildren : selectedText
                 )}
@@ -54,15 +53,11 @@ const CanvasOptionSelect = ({
         <Select.Popover>
             <ListBox>
                 {options.map((option) => (
-                    <OptionListBoxItem
-                        key={option.value}
-                        option={option}
-                        showIndicator
-                    />
+                    <OptionListBoxItem key={option.value} option={option} />
                 ))}
             </ListBox>
         </Select.Popover>
     </Select>
 );
 
-export default memo(CanvasOptionSelect);
+export default OptionSelect;

@@ -65,9 +65,8 @@ export default class ServerApi{
         if(options.token) headers.Authorization = `Bearer ${options.token}`;
 
         const attempts = options.attempts ?? (method === 'GET' ? 1 : 5);
-        let lastErr: unknown;
 
-        for(let attempt = 0; attempt < attempts; attempt++){
+        for(let attempt = 1; ; attempt++){
             let response: Response;
             let text: string;
             try{
@@ -79,12 +78,9 @@ export default class ServerApi{
                 });
                 text = await response.text();
             }catch(err){
-                lastErr = err;
-                if(attempt < attempts - 1){
-                    await sleep(1000);
-                    continue;
-                }
-                throw err;
+                if(attempt >= attempts) throw err;
+                await sleep(1000);
+                continue;
             }
 
             let payload: unknown = null;
@@ -103,7 +99,5 @@ export default class ServerApi{
 
             return readAnswer(payload) as T;
         }
-
-        throw lastErr instanceof Error ? lastErr : new Error(String(lastErr));
     }
 };

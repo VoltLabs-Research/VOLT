@@ -1,4 +1,6 @@
 import { create } from 'zustand';
+import type { DebugTraceNode } from '@volt/contracts/modules/plugin/debug';
+import type { ExecutionLogSegment } from '@volt/contracts/modules/cluster/daemon-events';
 
 export enum DebugNodeStatus {
     Pending = 'pending',
@@ -10,16 +12,6 @@ export enum DebugNodeStatus {
 
 type DebugContextSnapshot = Record<string, Record<string, unknown>>;
 
-export interface DebugExecutionLogSegment {
-    stream: 'stdout' | 'stderr' | 'system';
-    text: string;
-    occurredAt: string;
-    nodeId?: string;
-    nodeType?: string;
-    nodeLabel?: string;
-    pluginId?: string;
-    executionPath?: string[];
-}
 
 export interface DebugNodeState {
     status: DebugNodeStatus;
@@ -29,22 +21,7 @@ export interface DebugNodeState {
     durationMs?: number;
     reason?: string;
     nestedTrace?: DebugTraceNode[];
-    logSegments?: DebugExecutionLogSegment[];
-}
-
-export interface DebugTraceNode {
-    traceId: string;
-    nodeId: string;
-    nodeType: string;
-    status: 'completed' | 'skipped' | 'error';
-    durationMs: number;
-    output?: Record<string, unknown>;
-    reason?: string;
-    error?: string;
-    stack?: string;
-    pluginId?: string;
-    label?: string;
-    children?: DebugTraceNode[];
+    logSegments?: ExecutionLogSegment[];
 }
 
 interface ExecutionOrderItem {
@@ -82,7 +59,7 @@ interface PluginDebugActions {
     setStarting: () => void;
     onSessionCreated: (sessionId: string, executionOrder: ExecutionOrderItem[], forEachNodeId: string | null, totalIterations: number) => void;
     onNodeStarted: (nodeId: string, index: number, total: number) => void;
-    onNodeLogChunk: (nodeId: string, segments: DebugExecutionLogSegment[]) => void;
+    onNodeLogChunk: (nodeId: string, segments: ExecutionLogSegment[]) => void;
     onNodeCompleted: (nodeId: string, output: Record<string, unknown>, durationMs: number, contextSnapshot: DebugContextSnapshot, nestedTrace?: DebugTraceNode[]) => void;
     onNodeSkipped: (nodeId: string, reason: string, nestedTrace?: DebugTraceNode[]) => void;
     onNodeError: (nodeId: string, error: string, stack?: string, nestedTrace?: DebugTraceNode[]) => void;

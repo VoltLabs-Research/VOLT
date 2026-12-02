@@ -1,4 +1,3 @@
-import teamClusterSelectionService from '@modules/cluster/services/team-cluster/TeamClusterSelectionService';
 import {
     recordSceneArtifact,
     resolveSceneArtifactExecutionContext
@@ -19,6 +18,7 @@ import Trajectory from '@modules/trajectory/models/Trajectory';
 import atomPropertiesService from '@modules/trajectory/services/trajectory/AtomPropertiesService';
 import { buildTrajectoryDumpObjectName } from '@modules/trajectory/services/trajectory/TrajectoryStoragePaths';
 import trajectoryNativeDaemonService, {
+    resolveTrajectoryDumpRequest,
     resolveTrajectoryNativeClusterContext
 } from '@modules/trajectory/services/native/TrajectoryNativeDaemonService';
 
@@ -74,8 +74,6 @@ class ParticleFilterService {
         const maxValues = input.maxValues ?? 100;
         const timestep = requireTimestep(input.timestep);
         const resolvedAnalysisId = normalizeAnalysisId(analysisId);
-        const clusterContext = await resolveTrajectoryNativeClusterContext(trajectoryId);
-
         if (exposureId && resolvedAnalysisId) {
             return {
  values: await atomPropertiesService.getModifierUniqueValues(
@@ -89,21 +87,13 @@ class ParticleFilterService {
 };
         }
 
-        if (!clusterContext) {
-            throw TrajectoryErrors.StorageClusterRequired();
-        }
-
         return {
- values: await trajectoryNativeDaemonService.getUniqueValues({
-            teamClusterId: clusterContext.computeClusterId,
-            trajectoryId,
-            timestep: Number(timestep),
-            objectKey: buildTrajectoryDumpObjectName(trajectoryId, timestep),
-            ownerClusterId: clusterContext.storageClusterId,
-            property,
-            maxValues
-        }) 
-};
+            values: await trajectoryNativeDaemonService.getUniqueValues({
+                ...await resolveTrajectoryDumpRequest(trajectoryId, timestep),
+                property,
+                maxValues
+            })
+        };
     }
 
     async preview(input: PreviewParticleFilterInput): Promise<{ matchCount: number; totalAtoms: number }> {
@@ -111,18 +101,7 @@ class ParticleFilterService {
         const timestep = requireTimestep(input.timestep);
         const request = buildParticleFilterRequest(input);
         const resolvedAnalysisId = normalizeAnalysisId(analysisId);
-        const trajectory = await Trajectory.findOneBy({ id: trajectoryId });
-
-        if (!trajectory) {
-            throw TrajectoryErrors.StorageClusterRequired();
-        }
-
-        const storageClusterId = trajectory.storageClusterId;
-        const computeClusterId = await teamClusterSelectionService.resolveComputeClusterId(
-            trajectory.team,
-            undefined,
-            storageClusterId
-        );
+        const { computeClusterId, storageClusterId } = await resolveTrajectoryNativeClusterContext(trajectoryId);
 
         const result = await this.getCombinedFilterResult(
             computeClusterId,

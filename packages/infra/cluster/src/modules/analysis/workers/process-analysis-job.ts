@@ -15,7 +15,7 @@ import type { DaemonJobReporter } from '@modules/jobs/services/DaemonJobReporter
 import type { BaseAnalysisEventData } from '@modules/analysis/events/analysis-events';
 import type { AnalysisProvenanceCollector } from '@modules/analysis/services/AnalysisProvenanceCollector';
 
-interface ProcessAnalysisJobDependencies {
+export interface ProcessAnalysisJobDependencies {
     analysisDataStore: AnalysisDataStore;
     analysisEnvironment: AnalysisEnvironment;
     artifactUploadQueue: ArtifactUploadQueue;

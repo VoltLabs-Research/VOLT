@@ -6,6 +6,7 @@ import tarfile
 import tempfile
 import threading
 import unittest
+from unittest import mock
 import warnings
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
@@ -294,6 +295,19 @@ class RegistryHttpTests(unittest.TestCase):
         plugin = hub.get('demo-plugin')
         self.assertEqual(plugin.key, '@voltlabs/demo-plugin')
         self.assertTrue(plugin.root.is_dir())
+
+    def test_hub_labels_a_range_with_the_version_it_resolved(self) -> None:
+        plugin = PluginHub(self._registry()).get('@voltlabs/demo-plugin', '^1')
+        self.assertEqual(plugin.version, '1.2.0')
+        self.assertEqual(plugin.root.parent.name, '1.2.0')
+
+    def test_hub_reuses_what_a_range_resolves_to(self) -> None:
+        registry = self._registry()
+        hub = PluginHub(registry)
+        first = hub.get('@voltlabs/demo-plugin', '^1')
+        with mock.patch.object(registry, 'install', side_effect=AssertionError('installed again')):
+            again = hub.get('@voltlabs/demo-plugin', '^1')
+        self.assertEqual(again.root, first.root)
 
 
 if __name__ == '__main__':

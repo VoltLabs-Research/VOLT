@@ -39,6 +39,16 @@ describe('createService', () => {
         assert.equal(result.method, 'POST');
     });
 
+    it('sends the query a POST names alongside its body', async () => {
+        const { factory } = echoFactory();
+        const svc = createService('/users', {
+            create: post<{ name: string; dryRun: boolean }, any>('/', { omit: ['dryRun'], query: (p) => ({ dryRun: p.dryRun }) })
+        }, factory);
+        const result = await svc.create({ name: 'ada', dryRun: true });
+        assert.deepEqual(result.body, { name: 'ada' });
+        assert.deepEqual(result.query, { dryRun: true });
+    });
+
     it('applies a map transform to the unwrapped result', async () => {
         const { factory } = echoFactory();
         const svc = createService(

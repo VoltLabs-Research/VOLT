@@ -3,6 +3,11 @@ import { dirname, join } from 'node:path';
 import os from 'node:os';
 import { probe } from '@/services/ProbeRunner';
 
+// Where Windows installs Docker Desktop.
+export const programFilesRoots = (): string[] =>
+    [process.env['ProgramW6432'], process.env['ProgramFiles'], 'C:\\Program Files']
+        .filter((root): root is string => Boolean(root));
+
 const candidates = (): string[] => {
     const home = os.homedir();
 
@@ -16,10 +21,7 @@ const candidates = (): string[] => {
     }
 
     if(process.platform === 'win32'){
-        const roots = [process.env['ProgramW6432'], process.env['ProgramFiles'], 'C:\\Program Files'];
-        return roots
-            .filter((root): root is string => Boolean(root))
-            .map((root) => join(root, 'Docker', 'Docker', 'resources', 'bin', 'docker.exe'));
+        return programFilesRoots().map((root) => join(root, 'Docker', 'Docker', 'resources', 'bin', 'docker.exe'));
     }
 
     return [
@@ -33,6 +35,17 @@ export const augmentedPath = (): string => {
     const dirs = candidates().map((candidate) => dirname(candidate));
     const separator = process.platform === 'win32' ? ';' : ':';
     return [...dirs, process.env['PATH'] ?? ''].join(separator);
+};
+
+// The command's path as `which` (`where.exe` on Windows) finds it on the augmented PATH.
+export const findOnPath = async (name: string): Promise<string | null> => {
+    const [bin, arg] = process.platform === 'win32' ? ['where.exe', `${name}.exe`] : ['which', name];
+    const result = await probe(bin, [arg], {
+        env: { PATH: augmentedPath() },
+        timeoutMs: 4_000
+    });
+    const hit = result.stdout.split(/\r?\n/).map((line) => line.trim()).find(Boolean);
+    return result.code === 0 && hit ? hit : null;
 };
 
 let resolved: string | null | undefined;
@@ -53,13 +66,6 @@ export const dockerPath = async (): Promise<string | null> => {
         }
     }
 
-    const [bin, name] = process.platform === 'win32' ? ['where.exe', 'docker.exe'] : ['which', 'docker'];
-    const result = await probe(bin, [name], {
-        env: { PATH: augmentedPath() },
-        timeoutMs: 4_000
-    });
-    const hit = result.stdout.split(/\r?\n/).map((line) => line.trim()).find(Boolean);
-
-    resolved = result.code === 0 && hit ? hit : null;
+    resolved = await findOnPath('docker');
     return resolved;
 };

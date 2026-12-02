@@ -1,5 +1,5 @@
 
-import type { IncomingHttpHeaders } from 'node:http';
+import type { ClientRequest, IncomingHttpHeaders, IncomingMessage } from 'node:http';
 import type { Readable as NodeReadable } from 'node:stream';
 import type {
     TeamClusterObjectGatewayHeadResponse,
@@ -17,7 +17,7 @@ export interface RawHttpResponse {
     stream: NodeReadable;
 }
 
-export const headersFromIncoming = (headers: IncomingHttpHeaders): Headers => {
+const headersFromIncoming = (headers: IncomingHttpHeaders): Headers => {
     const normalized = new Headers();
 
     for (const [headerName, headerValue] of Object.entries(headers)) {
@@ -34,6 +34,25 @@ export const headersFromIncoming = (headers: IncomingHttpHeaders): Headers => {
     }
 
     return normalized;
+};
+
+export const toRawHttpResponse = (response: IncomingMessage): RawHttpResponse => ({
+    statusCode: response.statusCode || 0,
+    headers: headersFromIncoming(response.headers),
+    stream: response
+});
+
+// A body stream that fails takes the request down with it, so the caller sees the error.
+export const sendRequestBody = (request: ClientRequest, body: Buffer | NodeReadable | undefined): void => {
+    if (!body || Buffer.isBuffer(body)) {
+        request.end(body);
+        return;
+    }
+
+    body.once('error', (error: Error) => {
+        request.destroy(error);
+    });
+    body.pipe(request);
 };
 
 export const headersToObject = (headers: Headers): Record<string, string> => {

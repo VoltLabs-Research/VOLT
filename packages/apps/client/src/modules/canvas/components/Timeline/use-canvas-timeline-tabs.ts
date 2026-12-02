@@ -1,4 +1,4 @@
-import { useEnsurePluginCatalogLoaded } from '@/modules/plugin/hooks/plugin/use-plugin-catalog';
+import { usePluginCatalogQuery } from '@/modules/plugin/hooks/plugin/catalog-query';
 import usePluginSelectors from '@/modules/plugin/hooks/plugin/use-plugin-selectors';
 import useCanvasTrajectoryAnalyses from '@/modules/canvas/hooks/use-canvas-trajectory-analyses';
 import { useCanvasAccessMode } from '@/modules/canvas/api/access/use-canvas-access-store';
@@ -89,7 +89,7 @@ const useCanvasTimelineTabs = ({ trajectory, analysisId }: UseCanvasTimelineTabs
         return (sceneArtifactsQueryResult.data?.items ?? []) as RenderableSceneExposure[];
     }, [sceneArtifactsQueryResult.data]);
 
-    useEnsurePluginCatalogLoaded(Boolean(pluginId || sceneExposureFallback.length));
+    usePluginCatalogQuery(Boolean(pluginId || sceneExposureFallback.length));
 
     useEffect(() => {
         if (!pluginQuery.error) return;

@@ -2,12 +2,13 @@
 import teamClusterDaemonClient from '@modules/cluster/services/team-cluster/TeamClusterDaemonClient';
 import { TEAM_CLUSTER_OBJECT_GATEWAY_EXPOSURE_ID } from '@voltstack/daemon-cluster-client';
 import {
-    headersFromIncoming,
-    headersToObject
+    headersToObject,
+    sendRequestBody,
+    toRawHttpResponse,
+    type RawHttpResponse
 } from '@modules/cluster/services/object-gateway/object-gateway-responses';
 import { readPositiveIntegerEnv } from '@shared/utilities/env';
 import http from 'node:http';
-import type { RawHttpResponse } from '@modules/cluster/services/object-gateway/object-gateway-responses';
 import type { Duplex, Readable as NodeReadable } from 'node:stream';
 import { TEAM_CLUSTER_SERVICE_EXPOSURE } from '@voltstack/daemon-cluster-client';
 
@@ -108,33 +109,14 @@ class ObjectGatewayHttpSessionPool {
                 method: options.method,
                 headers: headersToObject(headers),
                 agent: session.agent
-            }, (response) => {
-                resolve({
-                    statusCode: response.statusCode || 0,
-                    headers: headersFromIncoming(response.headers),
-                    stream: response
-                });
-            });
+            }, (response) => resolve(toRawHttpResponse(response)));
 
             request.setTimeout(requestTimeoutMs, () => {
                 request.destroy(new Error(`Object gateway tunnel request timed out after ${requestTimeoutMs}ms`));
             });
             request.once('error', reject);
 
-            if (!options.body) {
-                request.end();
-                return;
-            }
-
-            if (Buffer.isBuffer(options.body)) {
-                request.end(options.body);
-                return;
-            }
-
-            options.body.once('error', (error) => {
-                request.destroy(error);
-            });
-            options.body.pipe(request);
+            sendRequestBody(request, options.body);
         });
     }
 

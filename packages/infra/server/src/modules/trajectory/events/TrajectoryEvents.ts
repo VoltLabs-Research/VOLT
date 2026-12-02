@@ -5,10 +5,7 @@ import { StoragePlacementScopeType } from '@modules/cluster/contracts/storage-pl
 import objectGatewayClient from '@modules/cluster/services/object-gateway/TeamClusterObjectGatewayClient';
 import teamJobMaintenanceService from '@modules/jobs/services/TeamJobMaintenanceService';
 import SceneArtifact from '@modules/trajectory/models/SceneArtifact';
-import {
-    getTrajectoryStorageCleanupTargets,
-    type TrajectoryStorageCleanupTarget
-} from '@shared/utilities/trajectory-storage-cleanup-prefixes';
+import { getTrajectoryStorageCleanupTargets } from '@shared/utilities/storage-cleanup-prefixes';
 import logger from '@shared/logger';
 
 @DefineEventGroup('trajectory')
@@ -48,7 +45,7 @@ export default class TrajectoryEvents {
 
         await Promise.all([
             storageClusterId
-                ? this.#cleanupRemoteStorage(storageClusterId, targets)
+                ? objectGatewayClient.deleteEachPrefix(storageClusterId, targets)
                 : Promise.resolve(),
             StoragePlacement.delete({
                 scopeType: StoragePlacementScopeType.Trajectory,
@@ -59,27 +56,5 @@ export default class TrajectoryEvents {
                 scopeId: trajectoryId
             })
         ]);
-    }
-
-    async #cleanupRemoteStorage(teamClusterId: string, targets: TrajectoryStorageCleanupTarget[]): Promise<void> {
-        const results = await Promise.allSettled(
-            targets.map((target) => objectGatewayClient.deleteByPrefix(
-                teamClusterId,
-                target.bucket,
-                target.prefix
-            ))
-        );
-
-        results.forEach((result, index) => {
-            if (result.status === 'fulfilled') {
-                return;
-            }
-
-            const target = targets[index];
-            logger.warn(
-                result.reason,
-                `[TrajectoryEvents] Failed to delete team cluster ${teamClusterId} storage prefix ${target.bucket}/${target.prefix}`
-            );
-        });
     }
 }

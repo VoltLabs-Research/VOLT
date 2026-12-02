@@ -1,4 +1,4 @@
-import useSocket from '@/modules/socket/hooks/use-socket';
+import socketService from '@/modules/socket/services/socket-service';
 import { invalidate } from '@pollium/readable-react/query/useMutation';
 import { useEffect, useRef } from 'react';
 import type { Endpoint } from '@pollium/readable-contracts/routing';
@@ -23,7 +23,6 @@ const useSocketRefresh = (
     resources: readonly Resource[],
     { enabled = true, matches }: SocketRefreshOptions = {}
 ): void => {
-    const socketService = useSocket();
     const resourcesRef = useRef(resources);
     const matchesRef = useRef(matches);
     resourcesRef.current = resources;
@@ -50,7 +49,7 @@ const useSocketRefresh = (
             if (timer) clearTimeout(timer);
             unsubscribers.forEach((unsubscribe) => unsubscribe());
         };
-    }, [enabled, eventsKey, socketService]);
+    }, [enabled, eventsKey]);
 };
 
 export default useSocketRefresh;

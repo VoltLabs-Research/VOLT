@@ -1,8 +1,11 @@
 from __future__ import annotations
 
 import json
+import os
+import socket
 import tempfile
 import threading
+import time
 import unittest
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
@@ -14,8 +17,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from voltsdk.exceptions import (
     VoltAPIError,
     VoltAuthenticationError,
+    VoltConnectionError,
     VoltNotFoundError,
     VoltPermissionError,
+    VoltTimeoutError,
     VoltValidationError,
 )
 from voltsdk.http import HttpTransport
@@ -79,6 +84,19 @@ class _Server:
                         'Content-Type': 'application/octet-stream',
                         'Content-Disposition': 'attachment; filename="../../etc/passwd"',
                     })
+                if url.path == '/api/slow':
+                    time.sleep(0.5)
+                    return self._answer(200, raw=b'late')
+                if url.path == '/api/cut':
+                    # Promises more bytes than it sends, then hangs up mid-download.
+                    self.send_response(200)
+                    self.send_header('Content-Type', 'application/octet-stream')
+                    self.send_header('Content-Length', '1000')
+                    self.end_headers()
+                    self.wfile.write(b'partial')
+                    self.wfile.flush()
+                    self.connection.shutdown(socket.SHUT_RDWR)
+                    return
                 return self._answer(404, {'error': 'Request::NotFound'})
 
             def do_POST(self):
@@ -179,6 +197,24 @@ class HttpTransportTests(unittest.TestCase):
             path = self.http.download_stream('/escape', fallback_name='download.bin', dest=dest)
             self.assertEqual(Path(path).parent, Path(dest))
             self.assertEqual(Path(path).name, 'passwd')
+
+    def test_a_download_raises_its_own_error_for_an_unreachable_server(self) -> None:
+        unreachable = HttpTransport('http://127.0.0.1:9/api', secret_key='vsk_test')
+        with tempfile.TemporaryDirectory() as dest:
+            with self.assertRaises(VoltConnectionError):
+                unreachable.download_stream('/file', fallback_name='download.zip', dest=dest)
+
+    def test_a_download_raises_its_own_error_when_the_server_is_too_slow(self) -> None:
+        impatient = HttpTransport(self.server.url, secret_key='vsk_test', timeout=0.1)
+        with tempfile.TemporaryDirectory() as dest:
+            with self.assertRaises(VoltTimeoutError):
+                impatient.download_stream('/slow', fallback_name='download.bin', dest=dest)
+
+    def test_a_download_cut_short_raises_and_leaves_no_partial_file(self) -> None:
+        with tempfile.TemporaryDirectory() as dest:
+            with self.assertRaises(VoltConnectionError):
+                self.http.download_stream('/cut', fallback_name='download.bin', dest=dest)
+            self.assertEqual(os.listdir(dest), [])
 
 
 if __name__ == '__main__':

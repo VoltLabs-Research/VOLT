@@ -1,4 +1,4 @@
-import useSocket from './use-socket';
+import socketService from '@/modules/socket/services/socket-service';
 import { socketErrorReporter } from '../services/socket-error-reporter';
 import { useEffect, useRef } from 'react';
 
@@ -23,7 +23,6 @@ const useSocketRoom = <TJoinPayload, TLeavePayload = TJoinPayload>(
         enabled = true
     } = options;
 
-    const socketService = useSocket();
     const buildJoinPayloadRef = useRef(buildJoinPayload);
     const buildLeavePayloadRef = useRef(buildLeavePayload);
 
@@ -88,7 +87,7 @@ const useSocketRoom = <TJoinPayload, TLeavePayload = TJoinPayload>(
             } catch {
             }
         };
-    }, [socketService, joinEvent, leaveEvent, roomKey, enabled]);
+    }, [joinEvent, leaveEvent, roomKey, enabled]);
 };
 
 export default useSocketRoom;

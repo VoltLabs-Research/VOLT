@@ -4,19 +4,13 @@ import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest';
 import { once } from 'node:events';
 import type { AddressInfo } from 'node:net';
 import { useVoltApp } from '@tests/app';
-import { createTeam, createUser } from '@tests/fixtures';
+import { createTeam, createTeamCluster, createUser } from '@tests/fixtures';
+import { createDaemonPassword } from '@modules/cluster/services/team-cluster/TeamClusterFactory';
 import TeamClusterEntity from '@modules/cluster/models/TeamCluster';
 import clusterDaemonLifecycleService from '@modules/cluster/services/daemon/ClusterDaemonLifecycleService';
 import teamClusterReverseChannelService from '@modules/cluster/services/reverse-channel/TeamClusterReverseChannelService';
 import teamClusterDaemonClient from '@modules/cluster/services/team-cluster/TeamClusterDaemonClient';
 import teamClusterLifecycleService from '@modules/cluster/services/team-cluster/TeamClusterLifecycleService';
-import {
-    buildTeamClusterProps,
-    createDaemonPassword,
-    createServiceCredentials,
-    encryptTeamClusterServices,
-    insertTeamCluster
-} from '@modules/cluster/services/team-cluster/TeamClusterFactory';
 import {
     DaemonLink,
     REVERSE_CHANNEL,
@@ -61,15 +55,7 @@ describe('the cluster daemon link', () => {
         const owner = await createUser();
         const team = await createTeam(owner.id);
         const password = createDaemonPassword();
-        const entity = await insertTeamCluster(buildTeamClusterProps({
-            name: 'Lab cluster',
-            teamId: team.id,
-            createdBy: owner.id,
-            enrollmentTokenHash: 'unused',
-            services: await encryptTeamClusterServices({
- postgres: createServiceCredentials('postgres'), daemon: { password } 
-})
-        }));
+        const entity = await createTeamCluster(team.id, owner.id, password);
         return {
  id: entity.id, password 
 };

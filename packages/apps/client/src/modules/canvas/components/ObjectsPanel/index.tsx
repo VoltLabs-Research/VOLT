@@ -18,7 +18,7 @@ import { computeRunActivityStatus } from '../../utils/analysis-status-selectors'
 import { isCanvasAnalysisInProgress, normalizeCanvasAnalysisStatus } from '../../utils/analysis-status';
 import { pipelineRunIdOf, pipelineStoreKey, useCanvasPipelineStore, useStageEdits, useStages } from '../../store/canvas-pipeline';
 import usePluginSelectors from '@/modules/plugin/hooks/plugin/use-plugin-selectors';
-import { useEnsurePluginCatalogLoaded } from '@/modules/plugin/hooks/plugin/use-plugin-catalog';
+import { usePluginCatalogQuery } from '@/modules/plugin/hooks/plugin/catalog-query';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
@@ -65,7 +65,7 @@ const ObjectsPanel = ({
 }: ObjectsPanelProps) => {
     const isAnalysisCompact = mode === 'analysis-compact';
     const resolvedTrajectoryId = trajectoryId ?? trajectory?._id;
-    useEnsurePluginCatalogLoaded();
+    usePluginCatalogQuery();
     const { modifiers, pluginsById } = usePluginSelectors();
     const pluginNameById = useMemo(() => new Map(modifiers.map((m) => [m.pluginId, m.name])), [modifiers]);
 

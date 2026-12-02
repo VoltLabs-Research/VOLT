@@ -1,6 +1,7 @@
 import {
-    headersFromIncoming,
     headersToObject,
+    sendRequestBody,
+    toRawHttpResponse,
     type RawHttpResponse
 } from '@modules/cluster/services/object-gateway/object-gateway-responses';
 import { readPositiveIntegerEnv } from '@shared/utilities/env';
@@ -57,13 +58,7 @@ class ObjectGatewayDirectTransport {
                 method: options.method,
                 headers: headersToObject(headers),
                 agent: this.#resolveAgent(target, isSecure)
-            }, (response) => {
-                resolve({
-                    statusCode: response.statusCode || 0,
-                    headers: headersFromIncoming(response.headers),
-                    stream: response
-                });
-            });
+            }, (response) => resolve(toRawHttpResponse(response)));
 
             request.once('error', (error: Error) => {
                 reject(new ObjectGatewayDialError(error));
@@ -73,20 +68,7 @@ class ObjectGatewayDirectTransport {
                 request.destroy(new Error(`Object gateway direct request timed out after ${requestTimeoutMs}ms`));
             });
 
-            if (!options.body) {
-                request.end();
-                return;
-            }
-
-            if (Buffer.isBuffer(options.body)) {
-                request.end(options.body);
-                return;
-            }
-
-            options.body.once('error', (error: Error) => {
-                request.destroy(error);
-            });
-            options.body.pipe(request);
+            sendRequestBody(request, options.body);
         });
     }
 

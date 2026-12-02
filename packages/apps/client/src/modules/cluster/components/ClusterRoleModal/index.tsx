@@ -2,7 +2,7 @@ import { CLUSTER_ROLE_MODAL_ID } from '@/modules/cluster/contracts/modal-ids';
 import { ErrorSurface } from '@/shared/contracts/errors';
 import { reportError } from '@/shared/errors/core/report-error';
 import ClusterModalActionFooter from '@/modules/cluster/components/shared/ClusterModalActionFooter';
-import ClusterOptionSelect from '@/modules/cluster/components/shared/ClusterOptionSelect';
+import OptionSelect from '@/shared/ui/components/OptionSelect';
 import { Chip } from '@heroui/react';
 import { Modal } from '@/shared/ui/modal/Modal';
 import { closeModal } from '@/shared/ui/modal/use-modal-store';
@@ -106,7 +106,7 @@ const ClusterRoleModal = ({ teamCluster, onSave }: ClusterRoleModalProps) => {
                         )}
                     </div>
                 )}
-                <ClusterOptionSelect
+                <OptionSelect
                     ariaLabel='Cluster scheduling role'
                     options={TEAM_CLUSTER_ROLE_OPTIONS}
                     value={selectedRole}

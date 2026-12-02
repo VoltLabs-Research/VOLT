@@ -41,11 +41,12 @@ import { paginate, type Page } from '@shared/persistence/paginate';
 import type { Paginated } from '@pollium/readable/http/responses';
 import { TeamClusterStatus } from '@volt/contracts/modules/cluster/domain';
 import logger from '@shared/logger';
-import { ILike, In } from 'typeorm';
+import { In } from 'typeorm';
 import type { FindOptionsWhere } from 'typeorm';
 import { DaemonCommand } from '@volt/contracts/modules/cluster/daemon-commands';
 import { RuntimeError } from '@pollium/readable/app/errors';
 import { ClusterTransferErrors, TeamClusterErrors } from '@volt/contracts/modules/cluster/errors';
+import { containsText } from '@shared/persistence/contains-text';
 
 const OPEN_TRANSFER_JOB_STATES: ClusterTransferJobStateColumn[] = [
     ClusterTransferJobStateColumn.Queued,
@@ -63,7 +64,6 @@ const TOKEN_REGENERATION_STATUSES = new Set<TeamClusterStatus>([
     TeamClusterStatus.Disconnected
 ]);
 
-const escapeLikePattern = (value: string): string => value.replace(/[\\%_]/g, '\\$&');
 
 export const TEAM_CLUSTER_PAGE = {
     defaultLimit: 100,
@@ -114,7 +114,7 @@ class ClusterService {
 
     async listByTeamId(teamId: string, page: Page, searchText?: string): Promise<Paginated<TeamClusterView>> {
         const search = searchText?.trim();
-        const containsSearch = search ? ILike(`%${escapeLikePattern(search)}%`) : undefined;
+        const containsSearch = search ? containsText(search) : undefined;
         const where: FindOptionsWhere<TeamClusterEntity> | FindOptionsWhere<TeamClusterEntity>[] = containsSearch
             ? [
                 {

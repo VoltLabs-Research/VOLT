@@ -120,193 +120,159 @@ class Lattice(Enum):
     FCC = 'fcc'
     BCC = 'bcc'
 
-class CapabilityWiringTests(unittest.TestCase):
+def _argv(run: PluginRun) -> str:
+    return run['argv.txt'].path.read_text(encoding='utf-8')
+
+class _WorkspaceTestCase(unittest.TestCase):
+    """A temporary directory with an input dump in it, for tests that run plugins."""
+
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.dump = self.root / 'in.dump'
+        self.dump.write_text('atoms', encoding='utf-8')
+
+class CapabilityWiringTests(_WorkspaceTestCase):
     def test_upstream_run_wires_every_port_of_the_capability(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            dump = root / 'in.dump'
-            dump.write_text('atoms', encoding='utf-8')
+        producer = _producer(self.root / 'ptm')
+        consumer = _consumer(self.root / 'dxa')
 
-            producer = _producer(root / 'ptm')
-            consumer = _consumer(root / 'dxa')
+        upstream = producer(self.dump, output_dir=self.root / 'out', crystal_structure=Lattice.FCC)
+        self.assertIn(STRUCTURE_ID, upstream.provides)
 
-            upstream = producer(dump, output_dir=root / 'out', crystal_structure=Lattice.FCC)
-            self.assertIn(STRUCTURE_ID, upstream.provides)
+        run = consumer(upstream, output_dir=self.root / 'out', reference_topology=Lattice.FCC)
 
-            run = consumer(upstream, output_dir=root / 'out', reference_topology=Lattice.FCC)
-
-            argv = run['argv.txt'].path.read_text(encoding='utf-8')
-            self.assertEqual(run.command[1], str(upstream.provides[STRUCTURE_ID]['annotated_dump']))
-            for flag, port in (
-                ('--clusters_table', 'clusters_table'),
-                ('--clusters_transitions', 'cluster_transitions'),
-                ('--neighbor_lattice', 'neighbor_lattice'),
-            ):
-                self.assertIn(f'{flag} {upstream.provides[STRUCTURE_ID][port]}', argv)
-            self.assertIn('--reference_topology fcc', argv)
+        argv = _argv(run)
+        self.assertEqual(run.command[1], str(upstream.provides[STRUCTURE_ID]['annotated_dump']))
+        for flag, port in (
+            ('--clusters_table', 'clusters_table'),
+            ('--clusters_transitions', 'cluster_transitions'),
+            ('--neighbor_lattice', 'neighbor_lattice'),
+        ):
+            self.assertIn(f'{flag} {upstream.provides[STRUCTURE_ID][port]}', argv)
+        self.assertIn('--reference_topology fcc', argv)
 
     def test_bundle_default_is_resolved_against_the_installed_plugin(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            dump = root / 'in.dump'
-            dump.write_text('atoms', encoding='utf-8')
-            producer = _producer(root / 'ptm')
-            consumer = _consumer(root / 'dxa')
+        producer = _producer(self.root / 'ptm')
+        consumer = _consumer(self.root / 'dxa')
 
-            upstream = producer(dump, output_dir=root / 'out')
-            run = consumer(upstream, output_dir=root / 'out')
+        upstream = producer(self.dump, output_dir=self.root / 'out')
+        run = consumer(upstream, output_dir=self.root / 'out')
 
-            argv = run['argv.txt'].path.read_text(encoding='utf-8')
-            self.assertIn(f'--lattice_dir {consumer.root / "share" / "volt" / "lattices"}', argv)
+        argv = _argv(run)
+        self.assertIn(f'--lattice_dir {consumer.root / "share" / "volt" / "lattices"}', argv)
 
     def test_missing_bundle_data_is_reported_not_skipped(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            dump = root / 'in.dump'
-            dump.write_text('atoms', encoding='utf-8')
-            producer = _producer(root / 'ptm')
-            consumer = _consumer(root / 'dxa')
-            for path in sorted((consumer.root / 'share').rglob('*'), reverse=True):
-                path.rmdir() if path.is_dir() else path.unlink()
+        producer = _producer(self.root / 'ptm')
+        consumer = _consumer(self.root / 'dxa')
+        for path in sorted((consumer.root / 'share').rglob('*'), reverse=True):
+            path.rmdir() if path.is_dir() else path.unlink()
 
-            upstream = producer(dump, output_dir=root / 'out')
-            with self.assertRaises(PluginError) as caught:
-                consumer(upstream, output_dir=root / 'out')
-            self.assertIn('share/volt/lattices', str(caught.exception))
+        upstream = producer(self.dump, output_dir=self.root / 'out')
+        with self.assertRaises(PluginError) as caught:
+            consumer(upstream, output_dir=self.root / 'out')
+        self.assertIn('share/volt/lattices', str(caught.exception))
 
     def test_partial_capability_is_not_provided_at_all(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            dump = root / 'in.dump'
-            dump.write_text('atoms', encoding='utf-8')
-            producer = _producer(root / 'ptm', artifacts=(
-                'annotated.dump', 'clusters.table', 'cluster_transitions.table', 'atoms.parquet',
-            ))
-            consumer = _consumer(root / 'dxa')
+        producer = _producer(self.root / 'ptm', artifacts=(
+            'annotated.dump', 'clusters.table', 'cluster_transitions.table', 'atoms.parquet',
+        ))
+        consumer = _consumer(self.root / 'dxa')
 
-            upstream = producer(dump, output_dir=root / 'out')
-            self.assertNotIn(STRUCTURE_ID, upstream.provides)
-            self.assertIn(STRUCTURE_ID, upstream.unmet)
+        upstream = producer(self.dump, output_dir=self.root / 'out')
+        self.assertNotIn(STRUCTURE_ID, upstream.provides)
+        self.assertIn(STRUCTURE_ID, upstream.unmet)
 
-            with self.assertRaises(PluginError) as caught:
-                consumer(upstream, output_dir=root / 'out')
-            message = str(caught.exception)
-            self.assertIn('neighbor_lattice', message)
-            self.assertIn('did not produce', message)
+        with self.assertRaises(PluginError) as caught:
+            consumer(upstream, output_dir=self.root / 'out')
+        message = str(caught.exception)
+        self.assertIn('neighbor_lattice', message)
+        self.assertIn('did not produce', message)
 
     def test_path_instead_of_run_is_refused_with_a_usable_message(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            dump = root / 'in.dump'
-            dump.write_text('atoms', encoding='utf-8')
-            producer = _producer(root / 'ptm')
-            consumer = _consumer(root / 'dxa')
+        producer = _producer(self.root / 'ptm')
+        consumer = _consumer(self.root / 'dxa')
 
-            upstream = producer(dump, output_dir=root / 'out')
-            with self.assertRaises(PluginError) as caught:
-                consumer(upstream['annotated.dump'], output_dir=root / 'out')
-            self.assertIn(STRUCTURE_ID, str(caught.exception))
+        upstream = producer(self.dump, output_dir=self.root / 'out')
+        with self.assertRaises(PluginError) as caught:
+            consumer(upstream['annotated.dump'], output_dir=self.root / 'out')
+        self.assertIn(STRUCTURE_ID, str(caught.exception))
 
     def test_fan_in_requirement_accepts_several_runs(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            dump = root / 'in.dump'
-            dump.write_text('atoms', encoding='utf-8')
-            producer = _producer(root / 'ptm')
+        producer = _producer(self.root / 'ptm')
 
-            consumer = _consumer(root / 'som', **{
-                'requires': [{
-                    'id': 'features',
-                    'capability': PER_ATOM,
-                    'multiple': True,
-                    'bind': {'atoms': '--features'},
-                }],
-                'input': None,
-                'params': _params([
-                    {'flag': '--features', 'type': 'path-list'},
-                    {'flag': '--seed', 'type': 'int', 'default': '1982'},
-                ]),
-            })
+        consumer = _consumer(self.root / 'som', **{
+            'requires': [{
+                'id': 'features',
+                'capability': PER_ATOM,
+                'multiple': True,
+                'bind': {'atoms': '--features'},
+            }],
+            'input': None,
+            'params': _params([
+                {'flag': '--features', 'type': 'path-list'},
+                {'flag': '--seed', 'type': 'int', 'default': '1982'},
+            ]),
+        })
 
-            first = producer(dump, output_dir=root / 'a')
-            second = producer(dump, output_dir=root / 'b')
-            run = consumer(dump, output_dir=root / 'out', features=[first, second])
+        first = producer(self.dump, output_dir=self.root / 'a')
+        second = producer(self.dump, output_dir=self.root / 'b')
+        run = consumer(self.dump, output_dir=self.root / 'out', features=[first, second])
 
-            argv = run['argv.txt'].path.read_text(encoding='utf-8')
-            expected = ','.join([
-                str(first.provides[PER_ATOM]['atoms']),
-                str(second.provides[PER_ATOM]['atoms']),
-            ])
-            self.assertIn(f'--features {expected}', argv)
+        argv = _argv(run)
+        expected = ','.join([
+            str(first.provides[PER_ATOM]['atoms']),
+            str(second.provides[PER_ATOM]['atoms']),
+        ])
+        self.assertIn(f'--features {expected}', argv)
 
-class ParameterTests(unittest.TestCase):
+class ParameterTests(_WorkspaceTestCase):
     def test_unknown_keyword_is_rejected_with_the_accepted_set(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            dump = root / 'in.dump'
-            dump.write_text('atoms', encoding='utf-8')
-            producer = _producer(root / 'ptm')
+        producer = _producer(self.root / 'ptm')
 
-            with self.assertRaises(PluginError) as caught:
-                producer(dump, output_dir=root / 'out', rsmd=0.1)
-            message = str(caught.exception)
-            self.assertIn('rsmd', message)
-            self.assertIn('rmsd', message)
+        with self.assertRaises(PluginError) as caught:
+            producer(self.dump, output_dir=self.root / 'out', rsmd=0.1)
+        message = str(caught.exception)
+        self.assertIn('rsmd', message)
+        self.assertIn('rmsd', message)
 
     def test_enum_accepts_member_and_case_insensitive_string(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            dump = root / 'in.dump'
-            dump.write_text('atoms', encoding='utf-8')
-            producer = _producer(root / 'ptm')
+        producer = _producer(self.root / 'ptm')
 
-            by_member = producer(dump, output_dir=root / 'a', crystal_structure=Lattice.FCC)
-            by_string = producer(dump, output_dir=root / 'b', crystal_structure='fcc')
-            for run in (by_member, by_string):
-                self.assertIn('--crystal_structure FCC', run['argv.txt'].path.read_text(encoding='utf-8'))
+        by_member = producer(self.dump, output_dir=self.root / 'a', crystal_structure=Lattice.FCC)
+        by_string = producer(self.dump, output_dir=self.root / 'b', crystal_structure='fcc')
+        for run in (by_member, by_string):
+            self.assertIn('--crystal_structure FCC', _argv(run))
 
     def test_enum_outside_the_domain_is_rejected(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            dump = root / 'in.dump'
-            dump.write_text('atoms', encoding='utf-8')
-            producer = _producer(root / 'ptm')
+        producer = _producer(self.root / 'ptm')
 
-            with self.assertRaises(PluginError) as caught:
-                producer(dump, output_dir=root / 'out', crystal_structure='FCCC')
-            self.assertIn('FCC', str(caught.exception))
+        with self.assertRaises(PluginError) as caught:
+            producer(self.dump, output_dir=self.root / 'out', crystal_structure='FCCC')
+        self.assertIn('FCC', str(caught.exception))
 
     def test_defaults_are_left_to_the_binary(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            dump = root / 'in.dump'
-            dump.write_text('atoms', encoding='utf-8')
-            producer = _producer(root / 'ptm')
+        producer = _producer(self.root / 'ptm')
 
-            run = producer(dump, output_dir=root / 'out')
-            argv = run['argv.txt'].path.read_text(encoding='utf-8')
-            self.assertNotIn('--rmsd', argv)
-            self.assertNotIn('--crystal_structure', argv)
+        run = producer(self.dump, output_dir=self.root / 'out')
+        argv = _argv(run)
+        self.assertNotIn('--rmsd', argv)
+        self.assertNotIn('--crystal_structure', argv)
 
     def test_bool_is_emitted_as_the_cli_spelling(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            dump = root / 'in.dump'
-            dump.write_text('atoms', encoding='utf-8')
-            producer = _producer(root / 'ptm')
+        producer = _producer(self.root / 'ptm')
 
-            run = producer(dump, output_dir=root / 'out', dissolve_small_clusters=True)
-            self.assertIn('--dissolve_small_clusters true', run['argv.txt'].path.read_text(encoding='utf-8'))
+        run = producer(self.dump, output_dir=self.root / 'out', dissolve_small_clusters=True)
+        self.assertIn('--dissolve_small_clusters true', _argv(run))
 
     def test_signature_and_doc_come_from_the_interface(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            consumer = _consumer(root / 'dxa')
-            names = list(consumer.__signature__.parameters)
-            self.assertIn('reference_topology', names)
-            self.assertIn('line_smoothing_level', names)
-            self.assertNotIn('structure', names)
-            self.assertIn(STRUCTURE_ID, consumer.__doc__)
+        consumer = _consumer(self.root / 'dxa')
+        names = list(consumer.__signature__.parameters)
+        self.assertIn('reference_topology', names)
+        self.assertIn('line_smoothing_level', names)
+        self.assertNotIn('structure', names)
+        self.assertIn(STRUCTURE_ID, consumer.__doc__)
 
 class ManifestValidationTests(unittest.TestCase):
     def test_edited_parameter_table_fails_the_checksum(self) -> None:

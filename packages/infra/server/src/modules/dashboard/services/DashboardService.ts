@@ -1,5 +1,5 @@
-import { ILike, In } from 'typeorm';
-import type { FindOptionsWhere } from 'typeorm';
+import { In } from 'typeorm';
+import type { FindOperator, FindOptionsWhere } from 'typeorm';
 import { mapPluginToRecord } from '@shared/utilities/mapPluginToRecord';
 import type { GetAnalysesByTeamIdItemView } from '@shared/contracts/operations/GetAnalysesByTeamId';
 import type { PluginRecord } from '@shared/contracts/operations/PluginRecord';
@@ -12,6 +12,7 @@ import Workflow from '@modules/plugin/models/plugin/workflow/Workflow';
 import WorkflowProjectionService from '@modules/plugin/services/plugin/WorkflowProjection';
 import teamService from '@modules/team/services/TeamService';
 import { isEntityId } from '@shared/persistence/entity-id';
+import { containsText } from '@shared/persistence/contains-text';
 
 interface PluginSearchProps{
     modifier?: { name: string } | null;
@@ -39,7 +40,7 @@ interface GetGlobalSearchResult{
 interface FindAnalysesOptions{
     teamId: string;
     search: string;
-    searchPattern: string;
+    searchPattern: FindOperator<string>;
     trajectoryIds: string[];
     limit: number;
 }
@@ -54,7 +55,6 @@ const EMPTY_GLOBAL_SEARCH_RESULTS: GetGlobalSearchResult = {
 const DEFAULT_LIMIT = 5;
 const MAX_LIMIT = 10;
 const MIN_SEARCH_QUERY_LENGTH = 2;
-const LIKE_ESCAPE_CHARACTER = '\\';
 
 const normalizeLimit = (value: number | undefined): number => {
     if(value === undefined || !Number.isFinite(value)){
@@ -62,11 +62,6 @@ const normalizeLimit = (value: number | undefined): number => {
     }
     return Math.min(MAX_LIMIT, Math.max(1, Math.trunc(value)));
 };
-
-const escapeLikePattern = (value: string): string =>
-    value.replace(/[\\%_]/g, (character) => `${LIKE_ESCAPE_CHARACTER}${character}`);
-
-const containsPattern = (value: string): string => `%${escapeLikePattern(value)}%`;
 
 const matchesNormalizedQuery = (normalizedQuery: string, ...values: Array<string | null | undefined>): boolean =>
     values.some((value) => value?.toLowerCase().includes(normalizedQuery) ?? false);
@@ -127,7 +122,7 @@ class DashboardService{
 
         const limit = normalizeLimit(input.limit);
         const normalizedLowerCaseQuery = normalizedQuery.toLowerCase();
-        const searchPattern = containsPattern(normalizedQuery);
+        const searchPattern = containsText(normalizedQuery);
 
         const [
             trajectoryIds,
@@ -171,7 +166,7 @@ class DashboardService{
         const { teamId, search, searchPattern, trajectoryIds, limit } = options;
         const where: FindOptionsWhere<Analysis>[] = [{
             team: teamId,
-            pluginDisplayName: ILike(searchPattern)
+            pluginDisplayName: searchPattern
         }];
 
         if(trajectoryIds.length > 0){
@@ -224,11 +219,11 @@ class DashboardService{
         });
     }
 
-    async #searchTrajectoryIdsByTeamAndName(teamId: string, searchPattern: string): Promise<string[]>{
+    async #searchTrajectoryIdsByTeamAndName(teamId: string, searchPattern: FindOperator<string>): Promise<string[]>{
         const trajectories = await Trajectory.find({
             where: {
                 team: teamId,
-                name: ILike(searchPattern)
+                name: searchPattern
             },
             select: { id: true }
         });
@@ -236,11 +231,11 @@ class DashboardService{
         return trajectories.map((trajectory) => trajectory.id);
     }
 
-    async #searchTrajectories(teamId: string, searchPattern: string, limit: number): Promise<TrajectoryRecord[]>{
+    async #searchTrajectories(teamId: string, searchPattern: FindOperator<string>, limit: number): Promise<TrajectoryRecord[]>{
         const trajectories = await Trajectory.find({
             where: {
                 team: teamId,
-                name: ILike(searchPattern)
+                name: searchPattern
             },
             order: { updatedAt: 'DESC' },
             take: limit

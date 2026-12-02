@@ -20,6 +20,7 @@ import { sanitizeVisibleArgumentConfig } from '@volt/contracts/modules/plugin/ar
 import { DaemonCommand } from '@volt/contracts/modules/cluster/daemon-commands';
 import type { NestedPluginDefinition } from '@volt/contracts/modules/analysis/daemon';
 import type {
+    DebugNodePosition,
     DebugNodeResult,
     DebugStartResult,
     DebugStepResult,
@@ -192,13 +193,7 @@ export default class PluginDebugGateway extends BrowserGateway{
             });
 
             if (response.firstNode) {
-                conn.send('debug:node:started', {
-                    sessionId: response.sessionId,
-                    nodeId: response.firstNode.nodeId,
-                    nodeType: response.firstNode.nodeType,
-                    index: response.firstNode.index,
-                    total: response.firstNode.total
-                });
+                this.emitNodeStarted(conn, response.sessionId, response.firstNode);
             }
 
             logger.info(`@plugin-debug-socket: session ${response.sessionId} created for plugin ${payload.pluginId}`);
@@ -228,24 +223,12 @@ export default class PluginDebugGateway extends BrowserGateway{
             }
 
             if (response.hasMore && response.nextNode) {
-                conn.send('debug:node:started', {
-                    sessionId: payload.sessionId,
-                    nodeId: response.nextNode.nodeId,
-                    nodeType: response.nextNode.nodeType,
-                    index: response.nextNode.index,
-                    total: response.nextNode.total
-                });
+                this.emitNodeStarted(conn, payload.sessionId, response.nextNode);
             } else if (!response.hasMore) {
                 this.emitSessionCompleted(conn, payload.sessionId);
             }
         } catch (error: unknown) {
-            const message = error instanceof Error ? error.message : 'Step execution failed';
-            logger.error(`@plugin-debug-socket: debug:step failed`);
-            pluginDebugSessionRegistry.unregisterSession(payload.sessionId);
-            conn.send('debug:session:error', {
-                sessionId: payload.sessionId,
-                error: message
-            });
+            this.failSession(conn, payload.sessionId, 'debug:step', error instanceof Error ? error.message : 'Step execution failed');
         }
     }
 
@@ -272,13 +255,7 @@ export default class PluginDebugGateway extends BrowserGateway{
                 this.emitSessionCompleted(conn, payload.sessionId);
             }
         } catch (error: unknown) {
-            const message = error instanceof Error ? error.message : 'Continue execution failed';
-            logger.error(`@plugin-debug-socket: debug:continue failed`);
-            pluginDebugSessionRegistry.unregisterSession(payload.sessionId);
-            conn.send('debug:session:error', {
-                sessionId: payload.sessionId,
-                error: message
-            });
+            this.failSession(conn, payload.sessionId, 'debug:continue', error instanceof Error ? error.message : 'Continue execution failed');
         }
     }
 
@@ -351,6 +328,25 @@ export default class PluginDebugGateway extends BrowserGateway{
                 nestedTrace: result.nestedTrace ?? []
             });
         }
+    }
+
+    private emitNodeStarted(conn: BrowserConnection, sessionId: string, node: DebugNodePosition): void {
+        conn.send('debug:node:started', {
+            sessionId,
+            nodeId: node.nodeId,
+            nodeType: node.nodeType,
+            index: node.index,
+            total: node.total
+        });
+    }
+
+    private failSession(conn: BrowserConnection, sessionId: string, operation: string, error: string): void {
+        logger.error(`@plugin-debug-socket: ${operation} failed`);
+        pluginDebugSessionRegistry.unregisterSession(sessionId);
+        conn.send('debug:session:error', {
+            sessionId,
+            error
+        });
     }
 
     private emitSessionCompleted(conn: BrowserConnection, sessionId: string): void {

@@ -8,10 +8,10 @@ import { formatValueForPath } from '@shared/utilities/format-value';
 
 import Trajectory from '@modules/trajectory/models/Trajectory';
 import atomPropertiesService from '@modules/trajectory/services/trajectory/AtomPropertiesService';
-import { buildTrajectoryDumpObjectName } from '@modules/trajectory/services/trajectory/TrajectoryStoragePaths';
 import trajectoryNativeDaemonService, {
-    resolveTrajectoryNativeClusterContext
+    resolveTrajectoryDumpRequest
 } from '@modules/trajectory/services/native/TrajectoryNativeDaemonService';
+import { buildSceneModelPrefix } from '@modules/trajectory/services/trajectory/TrajectoryStoragePaths';
 import { requireTimestep } from '@modules/trajectory/services/trajectory/require-timestep';
 import { loadAtomPropertyCatalog } from '@modules/trajectory/services/trajectory/atom-property-catalog';
 import type {
@@ -22,8 +22,6 @@ import type {
 import { ColorCodingErrors, TrajectoryErrors } from '@volt/contracts/modules/trajectory/errors';
 import { MODEL_OBJECT_SUFFIX } from '@shared/utilities/model-stream';
 import type { RawResponse } from '@pollium/readable/http/responses';
-
-const DEFAULT_ANALYSIS_ID = 'default';
 
 interface ColorCodingObjectNameParams{
     trajectoryId: string;
@@ -46,10 +44,9 @@ const buildColorCodingObjectName = ({
     endValue,
     gradient
 }: ColorCodingObjectNameParams): string => {
-    const segment = analysisSegment || DEFAULT_ANALYSIS_ID;
     const formattedStart = formatValueForPath(startValue);
     const formattedEnd = formatValueForPath(endValue);
-    return `trajectory-${trajectoryId}/analysis-${segment}/glb/${timestep}/color-coding/${exposureId || 'base'}/${property}/${formattedStart}-${formattedEnd}/${gradient}${MODEL_OBJECT_SUFFIX}`;
+    return `${buildSceneModelPrefix(trajectoryId, analysisSegment, timestep)}/color-coding/${exposureId || 'base'}/${property}/${formattedStart}-${formattedEnd}/${gradient}${MODEL_OBJECT_SUFFIX}`;
 };
 
 class ColorCodingService {
@@ -103,28 +100,12 @@ class ColorCodingService {
                 max = stats.max;
             }
         } else {
-            const clusterContext = await resolveTrajectoryNativeClusterContext(trajectoryId);
+            const dumpRequest = await resolveTrajectoryDumpRequest(trajectoryId, timestep);
+            const metadata = await trajectoryNativeDaemonService.getTrajectoryMetadata(dumpRequest);
 
-            if (!clusterContext) {
-                throw TrajectoryErrors.StorageClusterRequired();
-            }
-
-            const metadata = await trajectoryNativeDaemonService.getTrajectoryMetadata({
-                teamClusterId: clusterContext.computeClusterId,
-                trajectoryId,
-                timestep: Number(timestep),
-                objectKey: buildTrajectoryDumpObjectName(trajectoryId, timestep),
-                ownerClusterId: clusterContext.storageClusterId
-            });
-            const propIdx = metadata.headers.indexOf(property.toLowerCase());
-
-            if (propIdx !== -1) {
+            if (metadata.headers.includes(property.toLowerCase())) {
                 const stats = await trajectoryNativeDaemonService.getPropertyStats({
-                    teamClusterId: clusterContext.computeClusterId,
-                    trajectoryId,
-                    timestep: Number(timestep),
-                    objectKey: buildTrajectoryDumpObjectName(trajectoryId, timestep),
-                    ownerClusterId: clusterContext.storageClusterId,
+                    ...dumpRequest,
                     property
                 });
                 if (stats) {

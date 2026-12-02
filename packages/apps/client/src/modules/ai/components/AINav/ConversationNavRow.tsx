@@ -4,7 +4,7 @@ import { Pencil, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 
 import type { AIConversation } from '@volt/contracts/modules/ai/domain';
-import type { KeyboardEvent, MouseEvent } from 'react';
+import type { KeyboardEvent, MouseEvent, ReactNode } from 'react';
 
 interface ConversationNavRowProps {
     conversation: AIConversation;
@@ -17,6 +17,34 @@ interface ConversationNavRowProps {
 }
 
 const ROW_ACTION_CLASS = 'inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md border-0 bg-transparent text-muted transition-colors duration-150 hover:bg-foreground/6 hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50';
+
+interface RowActionProps {
+    label: string;
+    isAllowed: boolean;
+    deniedReason: string;
+    onPress: () => void;
+    children: ReactNode;
+}
+
+// The tooltip only explains a missing permission; an allowed action is labelled by its icon.
+const RowAction = ({ label, isAllowed, deniedReason, onPress, children }: RowActionProps) => (
+    <Tooltip isDisabled={isAllowed}>
+        <Tooltip.Trigger<'button'>
+            render={(triggerProps) => <button type='button' {...triggerProps} />}
+            role={undefined}
+            className={ROW_ACTION_CLASS}
+            aria-label={label}
+            disabled={!isAllowed}
+            onClick={(event: MouseEvent<HTMLButtonElement>) => {
+                event.stopPropagation();
+                onPress();
+            }}
+        >
+            {children}
+        </Tooltip.Trigger>
+        <Tooltip.Content>{deniedReason}</Tooltip.Content>
+    </Tooltip>
+);
 
 const ConversationNavRow = ({
     conversation,
@@ -101,40 +129,28 @@ const ConversationNavRow = ({
                 'flex shrink-0 flex-row items-center gap-0.5 opacity-0 transition-opacity duration-150',
                 'group-hover/conv:opacity-100 group-focus-within/conv:opacity-100 [@media(hover:none)]:opacity-100'
             )}>
-                <Tooltip isDisabled={canUpdate}>
-                    <Tooltip.Trigger<'button'>
-                        render={(triggerProps) => <button type='button' {...triggerProps} />}
-                        role={undefined}
-                        className={ROW_ACTION_CLASS}
-                        aria-label={`Rename ${title}`}
-                        disabled={!canUpdate}
-                        onClick={(event: MouseEvent<HTMLButtonElement>) => {
-                            event.stopPropagation();
-                            setDraftTitle(conversation.title);
-                            setIsEditing(true);
-                        }}
-                    >
-                        <Pencil size={12} />
-                    </Tooltip.Trigger>
-                    <Tooltip.Content>You do not have permission to rename conversations.</Tooltip.Content>
-                </Tooltip>
+                <RowAction
+                    label={`Rename ${title}`}
+                    isAllowed={canUpdate}
+                    deniedReason='You do not have permission to rename conversations.'
+                    onPress={() => {
+                        setDraftTitle(conversation.title);
+                        setIsEditing(true);
+                    }}
+                >
+                    <Pencil size={12} />
+                </RowAction>
 
-                <Tooltip isDisabled={canDelete}>
-                    <Tooltip.Trigger<'button'>
-                        render={(triggerProps) => <button type='button' {...triggerProps} />}
-                        role={undefined}
-                        className={ROW_ACTION_CLASS}
-                        aria-label={`Delete ${title}`}
-                        disabled={!canDelete}
-                        onClick={(event: MouseEvent<HTMLButtonElement>) => {
-                            event.stopPropagation();
-                            handleDelete().catch(console.warn);
-                        }}
-                    >
-                        <Trash2 size={12} />
-                    </Tooltip.Trigger>
-                    <Tooltip.Content>You do not have permission to delete conversations.</Tooltip.Content>
-                </Tooltip>
+                <RowAction
+                    label={`Delete ${title}`}
+                    isAllowed={canDelete}
+                    deniedReason='You do not have permission to delete conversations.'
+                    onPress={() => {
+                        handleDelete().catch(console.warn);
+                    }}
+                >
+                    <Trash2 size={12} />
+                </RowAction>
             </span>
         </div>
     );

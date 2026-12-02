@@ -7,10 +7,8 @@ import { usePluginBuilderStore } from '@/modules/plugin/store/plugin/use-plugin-
 import { SOCKET_PLUGIN_DEBUG_EVENTS } from '@/modules/socket/events/plugin';
 import { sileo } from 'sileo';
 import { useSearchParams } from 'react-router-dom';
-import type {
-    DebugExecutionLogSegment,
-    DebugTraceNode
-} from '@/modules/plugin/store/plugin/use-plugin-debug-store';
+import type { DebugTraceNode } from '@volt/contracts/modules/plugin/debug';
+import type { ExecutionLogSegment } from '@volt/contracts/modules/cluster/daemon-events';
 import { sanitizeVisibleArgumentConfig } from '@volt/contracts/modules/plugin/arguments';
 
 interface DebugSessionEvent {
@@ -56,7 +54,7 @@ interface DebugSessionCompletedEvent extends DebugSessionEvent {
 
 interface DebugNodeLogChunkEvent extends DebugSessionEvent {
     nodeId: string;
-    segments: DebugExecutionLogSegment[];
+    segments: ExecutionLogSegment[];
 }
 
 interface DebugSessionErrorEvent {

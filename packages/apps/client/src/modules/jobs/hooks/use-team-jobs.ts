@@ -1,7 +1,7 @@
 import { useSelectedTeamId } from '@/modules/team/hooks/team/use-selected-team';
 import { SOCKET_TEAM_EVENTS } from '@/modules/socket/events/team';
 import { refreshTrajectories, refreshTrajectoryPreview } from '@/modules/trajectory/hooks/trajectory/refresh';
-import useSocket from '@/modules/socket/hooks/use-socket';
+import socketService from '@/modules/socket/services/socket-service';
 import useSocketEvent from '@/modules/socket/hooks/use-socket-event';
 import { useCallback, useEffect, useRef } from 'react';
 import { JobStatus } from '@volt/contracts/modules/jobs/domain';
@@ -32,7 +32,6 @@ const isPendingRevision = (job: Job, appliedRevision: number): boolean => {
 
 const useTeamJobs = ({ subscribe = true }: UseTeamJobsOptions = {}) => {
     const currentTeamId = useSelectedTeamId();
-    const socketService = useSocket();
     const trajectoryInvalidationTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
     const jobsLoadingTimeoutRef = useRef<ReturnType<typeof setTimeout>>(undefined);
     const pendingJobUpdatesRef = useRef<Job[]>([]);
@@ -217,7 +216,7 @@ const useTeamJobs = ({ subscribe = true }: UseTeamJobsOptions = {}) => {
             clearJobsLoadingTimeout();
             clearTeamJobs();
         };
-    }, [clearJobsLoadingTimeout, clearTeamJobs, handleConnect, setLoading, socketService, subscribe]);
+    }, [clearJobsLoadingTimeout, clearTeamJobs, handleConnect, setLoading, subscribe]);
 
     useEffect(() => {
         if (!subscribe) {

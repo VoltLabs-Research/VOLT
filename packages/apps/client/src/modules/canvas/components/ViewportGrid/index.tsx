@@ -2,27 +2,16 @@ import { Button, cn } from '@heroui/react';
 import { X } from 'lucide-react';
 import { useEditorStore } from '@/modules/canvas/store/editor';
 import Viewport from '../Viewport';
+import type { ViewportProps } from '../Viewport';
 import { useShallow } from 'zustand/react/shallow';
 import { useMemo } from 'react';
 import { DEFAULT_SCENE } from '@/modules/fractal/utils/scene-utils';
 
-import type { FractalSceneRef } from '@/modules/fractal/contracts/scene-ref';
-import type { FractalSceneConfig } from '@/modules/fractal/contracts/scene-config';
-import type { Trajectory } from '@volt/contracts/modules/trajectory/domain';
-import type { ReactNode, RefObject } from 'react';
-
-interface ViewportGridProps {
-    trajectory: Trajectory | null | undefined;
-    currentTimestep: number | undefined;
-    sceneConfig: FractalSceneConfig;
-    analysisId: string | undefined;
-    forcedGlbUrl?: string | null;
-    showGrid: boolean;
-    showGizmo: boolean;
-    sceneRef: RefObject<FractalSceneRef | null>;
-    bodyContent?: ReactNode;
-    renderScene: boolean;
-}
+// The grid passes these through to every pane; the pane-only props it fills in itself.
+type ViewportGridProps = Omit<
+    ViewportProps,
+    'paneScenes' | 'paneMergeGroups' | 'paneAnalysisId' | 'screenshotEnabled' | 'playbackEnabled'
+>;
 
 const gridClassName = (count: number): string => {
     if (count <= 1) {

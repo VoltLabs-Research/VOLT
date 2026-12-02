@@ -1,66 +1,52 @@
-import type { CpuArch, DesktopOs, GitHubRelease, GitHubReleaseAsset, ResolvedDesktopDownload } from '@/contracts/release';
-import { GITHUB_RELEASES_LATEST } from '@/contracts/release';
+import type { CpuArch, DesktopOs, GitHubRelease, GitHubReleaseAsset } from '@/contracts/release';
+import { GITHUB_RELEASES_PAGE } from '@/contracts/release';
 
-export const INSTALLER_EXTENSIONS: Record<Exclude<DesktopOs, 'unknown'>, string[]> = {
+const INSTALLER_EXTENSIONS: Record<Exclude<DesktopOs, 'unknown'>, string[]> = {
     windows: ['.exe'],
     macos: ['.dmg'],
     linux: ['.appimage', '.deb']
 };
 
-const rankMacAsset = (name: string, arch: CpuArch): number => {
-    const isArm = name.includes('arm64') || name.includes('aarch64');
+// The release's installers for an OS, in the order of its extensions.
+export const installerAssets = (assets: GitHubReleaseAsset[], os: Exclude<DesktopOs, 'unknown'>): GitHubReleaseAsset[] => (
+    INSTALLER_EXTENSIONS[os].flatMap((extension) => (
+        assets.filter((asset) => asset.name.toLowerCase().endsWith(extension))
+    ))
+);
 
-    if (arch === 'arm') {
-        return isArm ? 0 : 1;
-    }
-
-    if (arch === 'x64') {
-        return isArm ? 1 : 0;
-    }
-
-    return isArm ? 0 : 1;
+const isArmAsset = (asset: GitHubReleaseAsset): boolean => {
+    const name = asset.name.toLowerCase();
+    return name.includes('arm64') || name.includes('aarch64');
 };
 
+// A Mac whose CPU the browser does not tell is more likely Apple Silicon.
 const pickAsset = (assets: GitHubReleaseAsset[], os: Exclude<DesktopOs, 'unknown'>, arch: CpuArch): GitHubReleaseAsset | null => {
-    const matches = INSTALLER_EXTENSIONS[os].flatMap((extension) => (
-        assets.filter((asset) => asset.name.toLowerCase().endsWith(extension))
-    ));
+    const matches = installerAssets(assets, os);
+    if (os !== 'macos') return matches[0] ?? null;
 
-    if (matches.length === 0) {
-        return null;
-    }
-
-    if (os !== 'macos') {
-        return matches[0] ?? null;
-    }
-
+    const wantsArm = arch !== 'x64';
     return [...matches].sort((left, right) => (
-        rankMacAsset(left.name.toLowerCase(), arch) - rankMacAsset(right.name.toLowerCase(), arch)
+        Number(isArmAsset(left) !== wantsArm) - Number(isArmAsset(right) !== wantsArm)
     ))[0] ?? null;
 };
 
+// Without the release, the link still opens the latest release page on GitHub.
 export const resolveDesktopDownload = (
     release: GitHubRelease | null,
     os: DesktopOs,
     arch: CpuArch
-): ResolvedDesktopDownload => {
+): { href: string; version: string | null } => {
     const version = release?.tag_name.replace(/^v/i, '') ?? null;
 
     if (!release || os === 'unknown') {
         return {
-            os,
-            href: release?.html_url ?? GITHUB_RELEASES_LATEST,
-            assetName: null,
+            href: release?.html_url ?? GITHUB_RELEASES_PAGE,
             version
         };
     }
 
-    const asset = pickAsset(release.assets, os, arch);
-
     return {
-        os,
-        href: asset?.browser_download_url ?? release.html_url,
-        assetName: asset?.name ?? null,
+        href: pickAsset(release.assets, os, arch)?.browser_download_url ?? release.html_url,
         version
     };
 };

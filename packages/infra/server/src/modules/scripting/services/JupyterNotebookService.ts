@@ -1,5 +1,6 @@
 import defaultNotebookTemplate from './templates/default-scripting-notebook.ipynb?raw';
 import ovitoNotebookTemplate from './templates/ovito-usage-example.ipynb?raw';
+import { isRecord } from '@shared/utilities/type-guards';
 
 interface ScriptingNotebookTemplateDocument extends Record<string, unknown> {
     cells: Record<string, unknown>[];
@@ -12,10 +13,6 @@ const NOTEBOOK_TEMPLATES = [
     defaultNotebookTemplate,
     ...(process.env.NOTEBOOK_KERNELS === 'browser' ? [] : [ovitoNotebookTemplate])
 ];
-
-const isRecord = (value: unknown): value is Record<string, unknown> => {
-    return !!value && !Array.isArray(value) && typeof value === 'object';
-};
 
 const parseNotebookTemplate = (templateRaw: string): ScriptingNotebookTemplateDocument => {
     const parsedTemplate: unknown = JSON.parse(templateRaw);

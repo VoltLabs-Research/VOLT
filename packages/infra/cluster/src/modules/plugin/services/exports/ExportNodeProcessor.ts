@@ -20,9 +20,9 @@ import type {
     LineExportOptions,
     MeshExportOptions,
     MeshInput,
-    OctreeExportOptions,
-    PanelExportOptions
+    OctreeExportOptions
 } from '@modules/plugin/services/exports/export-node-processor-types';
+import type { IPanelExportOptions } from '@volt/contracts/modules/plugin/panel';
 import type { JsonObject } from '@shared/contracts/types/json';
 import { isRecord } from '@shared/utilities/is-record';
 import { Exporter, WorkflowExportType } from '@volt/contracts/modules/plugin/enums';
@@ -54,7 +54,7 @@ const isChartExportOptions = (
 
 const isPanelExportOptions = (
     options: Record<string, unknown>
-): options is NarrowedOptions<PanelExportOptions> => (
+): options is NarrowedOptions<IPanelExportOptions> => (
     Array.isArray(options.blocks)
     && options.blocks.length > 0
     && options.blocks.every((block) => isRecord(block) && typeof block.kind === 'string')

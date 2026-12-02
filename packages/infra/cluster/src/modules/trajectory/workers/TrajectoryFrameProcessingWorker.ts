@@ -209,7 +209,7 @@ export class TrajectoryFrameProcessingWorker extends BaseWorker<FrameProcessingQ
 
             logger.info(`@trajectory-frame-processing: parquet ingest complete trajectoryId=${trajectoryId} frameCount=${dumps.length}`);
         } catch (error) {
-            await this.stateStore.deleteKey(toParquetDrainClaimKey(trajectoryId)).catch(() => {});
+            await this.stateStore.deleteKeys([toParquetDrainClaimKey(trajectoryId)]).catch(() => {});
             if (signal?.aborted) {
                 throw error;
             }

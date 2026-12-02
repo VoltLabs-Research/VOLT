@@ -67,18 +67,6 @@ _COARSE: dict[str, int] = {
     'SC': 5,
 }
 
-_OVITO_TO_COARSE: dict[int, int] = {
-    OVITO_STRUCTURE['OTHER']: _COARSE['OTHER'],
-    OVITO_STRUCTURE['FCC']: _COARSE['FCC'],
-    OVITO_STRUCTURE['HCP']: _COARSE['HCP'],
-    OVITO_STRUCTURE['BCC']: _COARSE['BCC'],
-    OVITO_STRUCTURE['ICO']: _COARSE['OTHER'],
-    OVITO_STRUCTURE['SC']: _COARSE['SC'],
-    OVITO_STRUCTURE['CUBIC_DIAMOND']: _COARSE['DIAMOND'],
-    OVITO_STRUCTURE['HEX_DIAMOND']: _COARSE['DIAMOND'],
-    OVITO_STRUCTURE['GRAPHENE']: _COARSE['OTHER'],
-}
-
 
 def coarse_structure_code(name: str) -> int:
     """Map a structure name (any case, OVITO or VOLT spelling) to a coarse code."""
@@ -148,16 +136,44 @@ def extract_strain_invariants(frame: Frame, cutoff: float = 3.5) -> dict[str, np
     return {'strain_vol': vol, 'strain_dev_inv': shear}
 
 
+# OVITO's DXA lattice for each structure VOLT's DXA takes as `reference_topology`. OVITO has no
+# simple-cubic DXA, so an SC frame has no OVITO reference to compare against.
+_DXA_LATTICE: dict[str, str] = {
+    'FCC': 'FCC',
+    'BCC': 'BCC',
+    'HCP': 'HCP',
+    'CUBIC_DIAMOND': 'CubicDiamond',
+    'DIAMOND': 'CubicDiamond',
+    'DIA': 'CubicDiamond',
+    'HEX_DIAMOND': 'HexagonalDiamond',
+}
+
+
+def dxa_lattice_name(structure: str) -> str:
+    """The ``DislocationAnalysisModifier.Lattice`` member for a crystal ``structure``."""
+    key = str(structure).strip().upper()
+    if key not in _DXA_LATTICE:
+        raise ValueError(
+            f'OVITO DXA has no {structure!r} lattice; it analyses '
+            'FCC, BCC, HCP, CUBIC_DIAMOND and HEX_DIAMOND.'
+        )
+    return _DXA_LATTICE[key]
+
+
 def extract_burgers_vectors(
-    frame: Frame, classifier_name: str = 'PTM'
+    frame: Frame, classifier_name: str = 'PTM', *, structure: str = 'FCC'
 ) -> tuple[np.ndarray, np.ndarray]:
     """Per-segment Burgers vectors + family codes via OVITO's DXA.
 
-    Returns ``(vectors: (M,3) float64, families: (M,) int)``. Raises
+    ``structure`` is the frame's crystal (the ``reference_topology`` VOLT's DXA
+    ran with): OVITO's DXA only finds dislocations in the lattice it is told to
+    expect. Returns ``(vectors: (M,3) float64, families: (M,) int)``. Raises
+    :class:`ValueError` for a structure OVITO's DXA has no lattice for,
     :class:`NotImplementedError` if the OVITO DXA modifier is not present in the
     installed OVITO build (the user must install the ``ovito`` DXA plugin), and
     :class:`OvitoUnavailableError` if OVITO itself is missing.
     """
+    lattice_name = dxa_lattice_name(structure)
     _require_ovito()
     from voltsdk.integrations.ovito import frame_to_data
 
@@ -169,10 +185,9 @@ def extract_burgers_vectors(
             'available in this build; Burgers parity cannot be computed via OVITO.'
         ) from exc
 
-    structure = (DislocationAnalysisModifier.Lattice.FCC if classifier_name.upper() == 'PTM'
-                 else DislocationAnalysisModifier.Lattice.FCC)
     data = frame_to_data(frame)
-    data.apply(DislocationAnalysisModifier(input_crystal_structure=structure))
+    lattice = getattr(DislocationAnalysisModifier.Lattice, lattice_name)
+    data.apply(DislocationAnalysisModifier(input_crystal_structure=lattice))
     network = data.dislocations
     vectors = np.array([seg.true_burgers_vector for seg in network.segments], dtype=np.float64) \
         if len(network.segments) else np.empty((0, 3), dtype=np.float64)
@@ -190,9 +205,7 @@ def reference_structure_fractions(structure: str) -> dict[int, float]:
     boundaries and a commensurate cell it is exactly 100%. They serve as the
     parity reference when OVITO is unavailable.
     """
-    s = str(structure).strip().upper()
-    code = coarse_structure_code(s)
-    return {code: 1.0}
+    return {coarse_structure_code(structure): 1.0}
 
 
 def reference_burgers_families(structure: str) -> dict[str, float]:

@@ -20,6 +20,7 @@ import type { FindOptionsWhere } from 'typeorm';
 import { randomUUID } from 'node:crypto';
 import { RequestError, ValidationError } from '@pollium/readable/app/errors';
 import { ScriptingErrors } from '@volt/contracts/modules/scripting/errors';
+import { isRecord } from '@shared/utilities/type-guards';
 
 export const SCRIPTING_NOTEBOOK_PAGE = {
     defaultLimit: 500,
@@ -77,10 +78,6 @@ interface UpdateNotebookPatch{
     teamCluster?: string;
     containerResources?: ScriptingNotebookContainerResources;
 }
-
-const isRecord = (value: unknown): value is Record<string, unknown> => (
-    typeof value === 'object' && value !== null && !Array.isArray(value)
-);
 
 // A document of nbformat's: cells, each with its type and source. What else they hold is kept as
 // the client wrote it.

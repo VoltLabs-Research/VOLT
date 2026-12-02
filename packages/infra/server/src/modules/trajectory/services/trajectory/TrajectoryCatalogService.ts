@@ -5,10 +5,7 @@ import Team from '@modules/team/models/Team';
 import { CatalogFolderKind } from '@shared/catalog/CatalogFolder';
 import CatalogFolderService, { CATALOG_FOLDER_PAGE } from '@shared/catalog/CatalogFolderService';
 
-import {
-    escapeLikePattern,
-    findRuntimeTargetsByTrajectoryId
-} from '@modules/analysis/services/AnalysisQueries';
+import { findRuntimeTargetsByTrajectoryId } from '@modules/analysis/services/AnalysisQueries';
 import { getTrajectoryFrames } from '@modules/trajectory/services/trajectory/TrajectoryReader';
 import {
     LISTING_RELATIONS,
@@ -20,7 +17,7 @@ import {
 import { eventBus } from '@pollium/readable/events/EventBus';
 import { findPage, paginate, type Page } from '@shared/persistence/paginate';
 
-import { ILike, In, IsNull } from 'typeorm';
+import { In, IsNull } from 'typeorm';
 import type { FindOptionsWhere } from 'typeorm';
 import type { Paginated } from '@pollium/readable/http/responses';
 import type { TrajectoryStats } from '@volt/contracts/modules/trajectory/domain';
@@ -35,6 +32,7 @@ import type {
 } from '@modules/trajectory/services/TrajectoryServiceTypes';
 import { TrajectoryErrors } from '@volt/contracts/modules/trajectory/errors';
 import { TeamErrors } from '@volt/contracts/modules/team/errors';
+import { containsText } from '@shared/persistence/contains-text';
 
 type TrajectoryFolderView = Awaited<ReturnType<CatalogFolderService['get']>>;
 type TrajectoryFolderListingView = TrajectoryFolderView & { stats: TrajectoryStats; previewTrajectoryIds: string[] };
@@ -99,7 +97,7 @@ class TrajectoryCatalogService {
             where.folder = input.folderId;
         }
         if (input.search) {
-            where.name = ILike(`%${escapeLikePattern(input.search)}%`);
+            where.name = containsText(input.search);
         }
 
         const [trajectories, total] = await findPage(Trajectory.getRepository(), {
@@ -126,7 +124,7 @@ class TrajectoryCatalogService {
         };
         const search = input.search?.trim();
         if (search) {
-            where.name = ILike(`%${escapeLikePattern(search)}%`);
+            where.name = containsText(search);
         }
 
         const [trajectories, total] = await findPage(Trajectory.getRepository(), {

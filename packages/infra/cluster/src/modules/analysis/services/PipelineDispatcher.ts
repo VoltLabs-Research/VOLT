@@ -3,7 +3,6 @@ import { getAnalysisDataStore } from '@modules/analysis/services/AnalysisDataSto
 import { randomUUID } from 'node:crypto';
 import { PIPELINE_QUEUE_NAME } from '@core/constants/queue-names';
 import { serializeDaemonTraceContext } from '@shared/observability/daemon-instrumentation';
-import { compressSerializedAnalysisExecutionData, serializeAnalysisExecutionData } from '@shared/utilities/analysis-execution-data';
 import { WorkflowEngine, getWorkflowEngine } from '@modules/analysis/services/workflow/WorkflowEngine';
 import { QueueService, getQueueService } from '@shared/queues/QueueService';
 import { planAnalysisWorkflow } from '@modules/analysis/services/plan-analysis-workflow';
@@ -130,12 +129,7 @@ export class PipelineDispatcher {
             serializedTraceContext
         });
 
-        const serializedExecutionData = serializeAnalysisExecutionData(executionData);
-        const executionDataCompressed = await compressSerializedAnalysisExecutionData(serializedExecutionData);
-        const executionDataReference = await this.analysisDataStore.store(executionData, {
-            serializedPayload: serializedExecutionData,
-            compressedPayload: executionDataCompressed
-        });
+        const executionDataReference = await this.analysisDataStore.store(executionData);
 
         return {
             kind: 'plugin',

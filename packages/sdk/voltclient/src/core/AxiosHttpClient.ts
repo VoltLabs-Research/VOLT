@@ -1,7 +1,6 @@
 import axios from 'axios';
 import ApiError from '../errors/ApiError';
-import extractServerCode, { extractFieldErrors } from '../errors/extract-server-code';
-import { getHttpFallbackCode, toParams } from './http-utils';
+import { refusalError, toParams } from './http-utils';
 import type { CredentialProvider } from '../auth/CredentialProvider';
 import type { HttpClient, HttpRequest } from './HttpClient';
 import type { AxiosInstance } from 'axios';
@@ -58,10 +57,7 @@ export default class AxiosHttpClient implements HttpClient {
             return new ApiError('Network::Unreachable', undefined, error);
         }
 
-        const codeFromServer = extractServerCode(error.response.data);
-        const fallbackCode = getHttpFallbackCode(error.response.status);
-
-        return new ApiError(codeFromServer ?? fallbackCode, error.response.status, error, { fields: extractFieldErrors(error.response.data) });
+        return refusalError(error.response.status, error.response.data, error);
     }
 
     async request<T>(req: HttpRequest): Promise<T> {

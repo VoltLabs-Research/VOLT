@@ -32,11 +32,7 @@ class VoltClient:
         plugin_cache_dir: str | None = None,
     ) -> None:
         self._secret_key = secret_key or os.environ.get('VOLT_SECRET_KEY')
-        self._base_url = _normalize_base_url(
-            base_url
-            or os.environ.get('VOLT_BASE_URL')
-            or self._detect_base_url()
-        )
+        self._base_url = _normalize_base_url(base_url or os.environ.get('VOLT_BASE_URL'))
 
         self._plugin_registry_url = plugin_registry_url
         self._plugin_registry_token = plugin_registry_token
@@ -58,26 +54,15 @@ class VoltClient:
             secret_key=self._secret_key,
         )
 
-        self._team: dict | None = None
         self._plugins: PluginHub | None = None
 
     @classmethod
     def from_env(cls) -> VoltClient:
         return cls()
 
-    @staticmethod
-    def _detect_base_url() -> str | None:
-        for var in ('VOLT_SERVER_URL', 'JUPYTERHUB_API_URL'):
-            url = os.environ.get(var)
-            if url:
-                return url.rstrip('/') + '/api'
-        return None
-
     @property
     def team(self) -> dict:
-        if self._team is None:
-            self._team = self._http.get('/teams/secret-keys/me')
-        return self._team
+        return self._http.team
 
     @property
     def trajectories(self) -> TrajectoryCollection:

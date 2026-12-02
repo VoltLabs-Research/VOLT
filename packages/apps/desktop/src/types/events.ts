@@ -3,35 +3,10 @@ export interface PhaseSpec{
     label: string;
 }
 
-export type PreflightReason =
-    | 'ok'
-    | 'cli-missing'
-    | 'compose-missing'
-    | 'daemon-down'
-    | 'daemon-starting'
-    | 'permission-denied'
-    | 'unknown'
-    | 'auto-starting'
-    | 'auto-installing'
-    | 'install-failed'
-    | 'reboot-required'
-    | 'relogin-required';
-
 export interface AppEvents{
     'deploy:log': {
         stream: 'stdout' | 'stderr';
         line: string;
-    },
-    'deploy:state': {
-        state: 'idle' | 'starting' | 'up' | 'stopping' | 'down' | 'error';
-        message?: string;
-    },
-    'source:progress': {
-        repoId: string;
-        phase: 'download' | 'extract' | 'done';
-        bytes?: number;
-        total?: number;
-        pct?: number;
     },
     'deploy:phases': {
         phases: PhaseSpec[];
@@ -39,20 +14,6 @@ export interface AppEvents{
     'deploy:phase': {
         id: string;
         status: 'running' | 'done' | 'error';
-        detail?: string;
-    },
-    'deploy:preflight': {
-        ok: boolean;
-        reason: PreflightReason;
-        platform: NodeJS.Platform;
-        message: string;
-        remediation: string;
-        cta: string;
-        docsUrl?: string;
-        command?: string;
-        cliPath?: string;
-        serverVersion?: string;
-        composeVersion?: string;
         detail?: string;
     }
 };

@@ -1,6 +1,6 @@
 import type { DesktopInstaller, DesktopOs, GitHubRelease } from '@/contracts/release';
-import { GITHUB_RELEASES_LATEST } from '@/contracts/release';
-import { INSTALLER_EXTENSIONS } from '@/utils/resolve-desktop-download';
+import { GITHUB_RELEASES_PAGE } from '@/contracts/release';
+import { installerAssets } from '@/utils/resolve-desktop-download';
 
 type InstallerOs = Exclude<DesktopOs, 'unknown'>;
 
@@ -38,15 +38,13 @@ export const listDesktopInstallers = (release: GitHubRelease | null): DesktopIns
             os,
             name: OS_NAMES[os],
             detail: null,
-            href: release?.html_url ?? GITHUB_RELEASES_LATEST,
+            href: release?.html_url ?? GITHUB_RELEASES_PAGE,
             size: null
         };
 
         if (!release) return [fallback];
 
-        const assets = INSTALLER_EXTENSIONS[os].flatMap((extension) => (
-            release.assets.filter((asset) => asset.name.toLowerCase().endsWith(extension))
-        ));
+        const assets = installerAssets(release.assets, os);
         if (assets.length === 0) return [fallback];
 
         return assets

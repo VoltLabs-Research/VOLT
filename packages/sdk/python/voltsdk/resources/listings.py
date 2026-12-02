@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -66,10 +67,19 @@ class ListingCollection:
         return df
 
     def to_csv(self, path: str | None = None) -> str:
+        """Writes the listing as CSV to ``path``, or under the server's name into ``path`` when it is a
+        folder (the working folder when it is omitted). Answers where the file was written."""
+        dest, filename = '.', None
+        if path and os.path.isdir(path):
+            dest = path
+        elif path:
+            dest, filename = os.path.split(path)
         return self._client.download_stream(
             self._path + '/export',
             fallback_name='listings.csv',
+            dest=dest or '.',
             params={**self._params, 'format': 'csv'},
+            filename=filename,
         )
 
     def __repr__(self) -> str:

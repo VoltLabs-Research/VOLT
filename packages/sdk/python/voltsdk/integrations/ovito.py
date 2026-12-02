@@ -56,9 +56,7 @@ def create_pipeline(
     if len(dump_files) == 1:
         pipeline = import_file(dump_files[0])
     else:
-
         pipeline = import_file(dump_files[0], sort_particles=True)
-
         if pipeline.source.num_frames < len(dump_files):
             pipeline = import_file(dump_files)
 

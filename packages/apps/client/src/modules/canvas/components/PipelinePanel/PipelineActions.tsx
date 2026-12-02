@@ -8,7 +8,7 @@ import {
     DEFAULT_EXPRESSION_SELECT_STAGE_CONFIG
 } from '../../store/canvas-pipeline';
 import usePluginSelectors from '@/modules/plugin/hooks/plugin/use-plugin-selectors';
-import { useEnsurePluginCatalogLoaded } from '@/modules/plugin/hooks/plugin/use-plugin-catalog';
+import { usePluginCatalogQuery } from '@/modules/plugin/hooks/plugin/catalog-query';
 import PipelineRunControl from '../CanvasPipeline/PipelineRunControl';
 import AddPluginMenu from './AddPluginMenu';
 import { buildPluginPickerSections } from '../../utils/plugin-picker-sections';
@@ -65,7 +65,7 @@ const PipelineActions = ({
     canMutateCanvas,
     onStageAdded
 }: PipelineActionsProps) => {
-    useEnsurePluginCatalogLoaded();
+    usePluginCatalogQuery();
     const { modifiers } = usePluginSelectors();
     const addStage = useCanvasPipelineStore((s) => s.addStage);
     const orderedStageCount = useStages(pipelineKey).filter(isOrderedPipelineStage).length;

@@ -69,24 +69,22 @@ const mergeArtifactStatus = (current: ArtifactStatus, incoming: ArtifactStatus |
     return incomingRank >= currentRank ? incoming : current;
 };
 
+const applyExecutionPatch = (analysis: Analysis, patch: PatchAnalysisExecutionInput): Analysis => ({
+    ...analysis,
+    artifactStatus: mergeArtifactStatus(analysis.artifactStatus, patch.artifactStatus),
+    expectedArtifacts: patch.expectedArtifacts ?? analysis.expectedArtifacts,
+    stages: patch.stages ?? analysis.stages,
+    childAnalyses: patch.childAnalyses ?? analysis.childAnalyses
+});
+
 export const updateAnalysisStatusCaches = (patch: PatchAnalysisStatusInput): void => {
     patchAnalysisCaches(patch.analysisId, (analysis) => ({
-        ...analysis,
+        ...applyExecutionPatch(analysis, patch),
         status: patch.status,
-        totalFrames: patch.totalFrames ?? analysis.totalFrames,
-        artifactStatus: mergeArtifactStatus(analysis.artifactStatus, patch.artifactStatus),
-        expectedArtifacts: patch.expectedArtifacts ?? analysis.expectedArtifacts,
-        stages: patch.stages ?? analysis.stages,
-        childAnalyses: patch.childAnalyses ?? analysis.childAnalyses
+        totalFrames: patch.totalFrames ?? analysis.totalFrames
     }));
 };
 
 export const updateAnalysisExecutionCaches = (patch: PatchAnalysisExecutionInput): void => {
-    patchAnalysisCaches(patch.analysisId, (analysis) => ({
-        ...analysis,
-        artifactStatus: mergeArtifactStatus(analysis.artifactStatus, patch.artifactStatus),
-        expectedArtifacts: patch.expectedArtifacts ?? analysis.expectedArtifacts,
-        stages: patch.stages ?? analysis.stages,
-        childAnalyses: patch.childAnalyses ?? analysis.childAnalyses
-    }));
+    patchAnalysisCaches(patch.analysisId, (analysis) => applyExecutionPatch(analysis, patch));
 };

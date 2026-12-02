@@ -1,5 +1,6 @@
 import NavItem from '@/shared/ui/components/NavItem';
-import { Tooltip, cn } from '@heroui/react';
+import { cn } from '@heroui/react';
+import NavItemTooltip from '@/shared/ui/components/NavItem/NavItemTooltip';
 import { useEffect, useId, useState } from 'react';
 import type { LucideIcon } from 'lucide-react';
 
@@ -109,21 +110,18 @@ const NavTreeSection = ({
 
     return (
         <div className='flex flex-col gap-0.5'>
-            <Tooltip isDisabled={isTooltipDisabled}>
-                <Tooltip.Trigger className='w-full' role='presentation' tabIndex={-1}>
-                    <NavItem
-                        label={label}
-                        icon={icon}
-                        collapsed={collapsed}
-                        isActive={isActive}
-                        isDisabled={isDisabled}
-                        isExpanded={expanded}
-                        controls={listId}
-                        onClick={handleToggle}
-                    />
-                </Tooltip.Trigger>
-                <Tooltip.Content placement='right'>{tooltip}</Tooltip.Content>
-            </Tooltip>
+            <NavItemTooltip tooltip={tooltip} isDisabled={isTooltipDisabled}>
+                <NavItem
+                    label={label}
+                    icon={icon}
+                    collapsed={collapsed}
+                    isActive={isActive}
+                    isDisabled={isDisabled}
+                    isExpanded={expanded}
+                    controls={listId}
+                    onClick={handleToggle}
+                />
+            </NavItemTooltip>
 
             {expanded && !isDisabled && !collapsed ? (
                 <ul id={listId} className={cn(GROUP_LIST_CLASS, 'pl-9 before:left-5')}>

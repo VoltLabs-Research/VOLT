@@ -1,10 +1,10 @@
 import { cn } from '@heroui/react';
 import Scrollable from '@/shared/ui/components/Scrollable';
-import type { DebugExecutionLogSegment } from '@/modules/plugin/store/plugin/use-plugin-debug-store';
+import type { ExecutionLogSegment } from '@volt/contracts/modules/cluster/daemon-events';
 import type { ReactNode } from 'react';
 
 interface NodeExecutionLogProps {
-    logSegments: DebugExecutionLogSegment[];
+    logSegments: ExecutionLogSegment[];
 
     output?: Record<string, unknown>;
 }
@@ -22,7 +22,7 @@ const renderOutputStream = (value: unknown): ReactNode => {
 };
 
 const NodeExecutionLog = ({ logSegments, output }: NodeExecutionLogProps) => {
-    const streamClass: Record<DebugExecutionLogSegment['stream'], string | null> = {
+    const streamClass: Record<ExecutionLogSegment['stream'], string | null> = {
         stdout: null,
         stderr: 'text-danger',
         system: 'text-accent'

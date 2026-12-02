@@ -23,23 +23,16 @@ interface RepoUpdateStatus{
     changed: boolean;
 }
 
-const REPOS = [
-    {
-        owner: 'voltlabs-research',
-        repo: 'volt',
-        envKey: 'VOLT_SOURCE_DIR'
-    }
-] as const;
+const OWNER = 'voltlabs-research';
+const REPO = 'volt';
+const REPO_ID = `${OWNER}/${REPO}`;
 
 export default class SourceResolver{
     constructor(private readonly props: SourceResolverProps){}
 
     async #devSources(): Promise<Record<string, string> | null>{
         const dev = await this.props.appConfig.getActiveDevMode();
-        if(!dev) return null;
-        return {
-            VOLT_SOURCE_DIR: dev.voltPath
-        };
+        return dev ? { VOLT_SOURCE_DIR: dev.voltPath } : null;
     }
 
     async resolve(): Promise<ResolvedSources>{
@@ -53,60 +46,39 @@ export default class SourceResolver{
             };
         }
 
-        const env: Record<string, string> = {};
-        const pending: Array<[string, string]> = [];
-        let changed = false;
-        for(const { owner, repo, envKey } of REPOS){
-            const repoId = `${owner}/${repo}`;
-            const latest = await fetchLatestRelease(owner, repo);
-            const installed = await this.props.appConfig.getInstalledReleaseTag(repoId);
-
-            if(latest.tag !== installed){
-                env[envKey] = await installRelease(this.props.downloadDir, repoId, latest);
-                pending.push([repoId, latest.tag]);
-                changed = true;
-            }else{
-                env[envKey] = await resolveExtractedPath(this.props.downloadDir, repoId);
-            }
-            // The release the stack runs, which the server reports and compares against newer ones.
-            env.VOLT_VERSION = normalizeVersion(latest.tag);
-        }
-
-        const commit = async () => {
-            for(const [repoId, tag] of pending){
-                await this.props.appConfig.updateRelease(repoId, tag);
-            }
-        };
-
+        const latest = await fetchLatestRelease(OWNER, REPO);
+        const changed = latest.tag !== await this.props.appConfig.getInstalledReleaseTag(REPO_ID);
         return {
-            env,
+            env: {
+                VOLT_SOURCE_DIR: changed
+                    ? await installRelease(this.props.downloadDir, REPO_ID, latest)
+                    : await resolveExtractedPath(this.props.downloadDir, REPO_ID),
+                // The release the stack runs, which the server reports and compares against newer ones.
+                VOLT_VERSION: normalizeVersion(latest.tag)
+            },
             changed,
-            commit
+            commit: async () => {
+                if(changed) await this.props.appConfig.updateRelease(REPO_ID, latest.tag);
+            }
         };
     }
 
     async checkForUpdates(): Promise<{ devMode: boolean; repos: RepoUpdateStatus[] }>{
-        const dev = await this.#devSources();
-        if(dev) return {
+        if(await this.#devSources()) return {
             devMode: true,
             repos: []
         };
 
-        const repos: RepoUpdateStatus[] = [];
-        for(const { owner, repo } of REPOS){
-            const repoId = `${owner}/${repo}`;
-            const latest = await fetchLatestRelease(owner, repo);
-            const installed = await this.props.appConfig.getInstalledReleaseTag(repoId);
-            repos.push({
-                repoId,
+        const latest = await fetchLatestRelease(OWNER, REPO);
+        const installed = await this.props.appConfig.getInstalledReleaseTag(REPO_ID);
+        return {
+            devMode: false,
+            repos: [{
+                repoId: REPO_ID,
                 installed,
                 latest: latest.tag,
                 changed: latest.tag !== installed
-            });
-        }
-        return {
-            devMode: false,
-            repos
+            }]
         };
     }
 
@@ -114,13 +86,11 @@ export default class SourceResolver{
         const dev = await this.#devSources();
         if(dev) return dev;
 
-        const sources: Record<string, string> = {};
-        for(const { owner, repo, envKey } of REPOS){
-            const repoId = `${owner}/${repo}`;
-            sources[envKey] = await resolveExtractedPath(this.props.downloadDir, repoId);
-            const installed = await this.props.appConfig.getInstalledReleaseTag(repoId);
-            if(installed) sources.VOLT_VERSION = normalizeVersion(installed);
-        }
+        const sources: Record<string, string> = {
+            VOLT_SOURCE_DIR: await resolveExtractedPath(this.props.downloadDir, REPO_ID)
+        };
+        const installed = await this.props.appConfig.getInstalledReleaseTag(REPO_ID);
+        if(installed) sources.VOLT_VERSION = normalizeVersion(installed);
         return sources;
     }
 };

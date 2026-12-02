@@ -359,7 +359,7 @@ def build_signature(interface: PluginInterface) -> inspect.Signature:
         parameters.append(inspect.Parameter(
             param.name,
             inspect.Parameter.KEYWORD_ONLY,
-            default=param.default if param.default is not None else None,
+            default=param.default,
         ))
     return inspect.Signature(parameters)
 

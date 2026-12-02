@@ -12,9 +12,9 @@ _DTYPE_U16 = 2
 _DTYPE_STR = 3
 
 _NUMERIC_DTYPES = {
-    _DTYPE_F32: ('<f4', 4),
-    _DTYPE_U32: ('<u4', 4),
-    _DTYPE_U16: ('<u2', 2),
+    _DTYPE_F32: '<f4',
+    _DTYPE_U32: '<u4',
+    _DTYPE_U16: '<u2',
 }
 
 
@@ -66,8 +66,7 @@ def atoms_columnar_as_df(payload: bytes) -> 'pd.DataFrame':
         block = payload[offset:offset + byte_len]
         offset += byte_len
         if dtype_id in _NUMERIC_DTYPES:
-            np_dtype, _size = _NUMERIC_DTYPES[dtype_id]
-            frame[name] = np.frombuffer(block, dtype=np_dtype, count=count)
+            frame[name] = np.frombuffer(block, dtype=_NUMERIC_DTYPES[dtype_id], count=count)
         elif dtype_id == _DTYPE_STR:
             frame[name] = _decode_string_block(block, count)
         else:

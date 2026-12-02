@@ -6,29 +6,20 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-import msgpack
-
-from ..io.msgpack import merged_chunked_value
+from ..io.msgpack import read_chunked_msgpack
 from .helpers import _is_vector
 
 _EXPORTERS = ('AtomisticExporter', 'MeshExporter', 'LineExporter')
 
 def _resolve_export_payload(source: Any, exporter_name: str) -> Any:
-    payload = _load_payload(source)
-    resolved = _resolve_export_payload_from_payload(payload, exporter_name)
-    if resolved is not None:
-        return resolved
-    raise ValueError(f'Could not resolve {exporter_name} payload from source.')
+    return _require_export(_load_payload(source), exporter_name)
 
 def _resolve_any_export_payload(source: Any, exporter: str | None) -> tuple[str, Any]:
     payload = _load_payload(source)
     if exporter is not None:
         if exporter not in _EXPORTERS:
             raise ValueError(f'Unsupported exporter {exporter!r}; expected one of {_EXPORTERS}.')
-        resolved = _resolve_export_payload_from_payload(payload, exporter)
-        if resolved is not None:
-            return exporter, resolved
-        raise ValueError(f'Could not resolve {exporter} payload from source.')
+        return exporter, _require_export(payload, exporter)
 
     for exporter_name in _EXPORTERS:
         resolved = _resolve_export_payload_from_payload(payload, exporter_name)
@@ -36,23 +27,22 @@ def _resolve_any_export_payload(source: Any, exporter: str | None) -> tuple[str,
             return exporter_name, resolved
     raise ValueError('Could not infer a supported export payload from source.')
 
-def _resolve_export_payload_from_payload(payload: Any, exporter_name: str) -> Any | None:
-    if exporter_name == 'AtomisticExporter' and _is_atomistic_export(payload):
-        return payload
-    if exporter_name == 'MeshExporter' and _is_mesh_export(payload):
-        return payload
-    if exporter_name == 'LineExporter' and _is_line_export(payload):
-        return payload
+def _require_export(payload: Any, exporter_name: str) -> Any:
+    resolved = _resolve_export_payload_from_payload(payload, exporter_name)
+    if resolved is None:
+        raise ValueError(f'Could not resolve {exporter_name} payload from source.')
+    return resolved
 
+def _resolve_export_payload_from_payload(payload: Any, exporter_name: str) -> Any | None:
+    """The payload itself when it is that exporter's shape, else its ``export[exporter_name]``."""
+    is_export = _EXPORT_SHAPES[exporter_name]
+    if is_export(payload):
+        return payload
     if isinstance(payload, Mapping):
         export_section = payload.get('export')
         if isinstance(export_section, Mapping):
             export_payload = export_section.get(exporter_name)
-            if exporter_name == 'AtomisticExporter' and _is_atomistic_export(export_payload):
-                return export_payload
-            if exporter_name == 'MeshExporter' and _is_mesh_export(export_payload):
-                return export_payload
-            if exporter_name == 'LineExporter' and _is_line_export(export_payload):
+            if is_export(export_payload):
                 return export_payload
     return None
 
@@ -74,12 +64,7 @@ def _load_payload_file(path: Path) -> Any:
         with path.open('r', encoding='utf-8') as handle:
             return json.load(handle)
     if suffix == '.msgpack':
-        merged: Any = None
-        with path.open('rb') as handle:
-            unpacker = msgpack.Unpacker(handle, raw=False)
-            for message in unpacker:
-                merged = merged_chunked_value(merged, message)
-        return merged
+        return read_chunked_msgpack(path)
     if suffix == '.parquet':
         return _load_parquet_payload(path)
     raise ValueError(f'Unsupported payload format: {path.suffix or "<none>"}')
@@ -114,3 +99,9 @@ def _is_mesh_export(value: Any) -> bool:
 
 def _is_line_export(value: Any) -> bool:
     return isinstance(value, Mapping) and isinstance(value.get('lines'), list)
+
+_EXPORT_SHAPES = {
+    'AtomisticExporter': _is_atomistic_export,
+    'MeshExporter': _is_mesh_export,
+    'LineExporter': _is_line_export,
+}
