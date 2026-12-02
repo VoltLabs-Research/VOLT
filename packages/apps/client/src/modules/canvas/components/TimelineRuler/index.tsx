@@ -6,7 +6,7 @@ import { memo, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { TimelineTickTone } from '@/modules/canvas/utils/analysis-status-selectors';
 import type { CSSProperties, PointerEvent } from 'react';
 
-export interface TimelineRulerTick {
+interface TimelineRulerTick {
     frame: number;
     tone?: TimelineTickTone;
     dimmed?: boolean;

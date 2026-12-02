@@ -1,7 +1,7 @@
 import { logger } from '@shared/logger';
 import type { MeshDomain } from '@shared/contracts/types/workflow-exposure';
 
-export interface ClippedMesh {
+interface ClippedMesh {
     positions: Float32Array;
     indices: Uint32Array;
     surfaceTriangleCount: number;
@@ -553,7 +553,7 @@ const appendCaps = (
     };
 };
 
-export interface PeriodicClipOptions {
+interface PeriodicClipOptions {
     generateCaps?: boolean;
 }
 

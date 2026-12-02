@@ -1,6 +1,6 @@
 import { logger } from '@shared/logger';
 
-export interface ComponentFilterResult {
+interface ComponentFilterResult {
     positions: Float32Array;
     indices: Uint32Array;
     droppedTriangles: number;

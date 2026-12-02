@@ -9,11 +9,6 @@ import type { AnalysisRelationName } from '@modules/analysis/contracts/analysis'
 import type { Analysis, AnalysisProps } from '@shared/contracts/types/AnalysisProps';
 import type { Paginated } from '@pollium/readable/http/responses';
 
-export const ANALYSIS_SEARCH_PAGE = {
-    defaultLimit: 20,
-    maxLimit: 500
-};
-
 const NAME_SELECTION = {
     id: true,
     name: true

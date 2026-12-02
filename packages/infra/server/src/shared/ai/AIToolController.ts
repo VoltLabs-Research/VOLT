@@ -2,7 +2,7 @@ import { getAITools } from '@shared/ai/tool';
 import type { AIToolDefinition } from '@shared/ai/tool';
 import type { AIToolScope } from '@shared/contracts/types/AiToolScope';
 
-export type AIToolHandler = (input: Record<string, unknown>, scope: AIToolScope) => Promise<unknown>;
+type AIToolHandler = (input: Record<string, unknown>, scope: AIToolScope) => Promise<unknown>;
 
 export interface AIToolBinding {
     definition: AIToolDefinition;

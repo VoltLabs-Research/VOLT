@@ -1,12 +1,12 @@
 import { BlendFunction } from 'postprocessing';
 
-export interface ChromaticAberrationSettings {
+interface ChromaticAberrationSettings {
     enabled: boolean;
     offset: [number, number];
     blendFunction: number;
 };
 
-export interface DepthOfFieldSettings {
+interface DepthOfFieldSettings {
     enabled: boolean;
     focusDistance: number;
     focalLength: number;
@@ -15,7 +15,7 @@ export interface DepthOfFieldSettings {
     height: number;
 };
 
-export interface BloomSettings {
+interface BloomSettings {
     enabled: boolean;
     intensity: number;
     luminanceThreshold: number;
@@ -24,14 +24,14 @@ export interface BloomSettings {
     blendFunction: number;
 };
 
-export interface NoiseSettings {
+interface NoiseSettings {
     enabled: boolean;
     opacity: number;
     blendFunction: number;
     premultiply: boolean;
 };
 
-export interface VignetteSettings {
+interface VignetteSettings {
     enabled: boolean;
     darkness: number;
     offset: number;
@@ -39,13 +39,13 @@ export interface VignetteSettings {
     eskil: boolean;
 };
 
-export interface SepiaSettings {
+interface SepiaSettings {
     enabled: boolean;
     intensity: number;
     blendFunction: number;
 };
 
-export interface SSAOEffectSettings {
+interface SSAOEffectSettings {
     enabled: boolean;
     samples: number;
     radius: number;
@@ -66,36 +66,6 @@ export interface EffectsSettings {
     depthOfField: DepthOfFieldSettings;
     noise: NoiseSettings;
     sepia: SepiaSettings;
-};
-
-export enum EffectSectionId {
-    SSAO = 'ssao',
-    Bloom = 'bloom',
-    ChromaticAberration = 'chromaticAberration',
-    Vignette = 'vignette',
-    DepthOfField = 'depthOfField',
-    Sepia = 'sepia',
-    Noise = 'noise'
-};
-
-export const EFFECT_SECTION_ORDER: EffectSectionId[] = [
-    EffectSectionId.SSAO,
-    EffectSectionId.Bloom,
-    EffectSectionId.ChromaticAberration,
-    EffectSectionId.Vignette,
-    EffectSectionId.DepthOfField,
-    EffectSectionId.Sepia,
-    EffectSectionId.Noise
-];
-
-export const EFFECT_SECTION_TITLES: Record<EffectSectionId, string> = {
-    [EffectSectionId.SSAO]: 'SSAO',
-    [EffectSectionId.Bloom]: 'Bloom',
-    [EffectSectionId.ChromaticAberration]: 'Chromatic Aberration',
-    [EffectSectionId.Vignette]: 'Vignette',
-    [EffectSectionId.DepthOfField]: 'Depth of Field',
-    [EffectSectionId.Sepia]: 'Sepia',
-    [EffectSectionId.Noise]: 'Noise'
 };
 
 const CHROMATIC_ABERRATION_DEFAULTS: ChromaticAberrationSettings = {

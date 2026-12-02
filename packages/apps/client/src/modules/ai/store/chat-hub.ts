@@ -9,7 +9,7 @@ import type { ChatChunkFrame, ChatJoined, ChatSavedFrame, ChatTurnPayload, ToolA
 import type { AIModelChoice } from '@volt/contracts/modules/ai/domain';
 import type { AIConversationMessage, ChatUIMessage, ChatUIMessageChunk } from '@volt/contracts/modules/ai/chat';
 
-export interface TurnBody {
+interface TurnBody {
     approvals?: ToolApprovalDecision[];
     model?: AIModelChoice;
     // Reads the live turn already in the inbox instead of asking for one.

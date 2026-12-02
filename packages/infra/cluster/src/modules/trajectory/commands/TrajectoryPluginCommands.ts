@@ -3,7 +3,7 @@ import { Command, commandGroupFactory } from '@shared/commands/command';
 import type { PluginPropertyStore } from '@modules/plugin/services/properties/PluginPropertyStore';
 import { DaemonCommand } from '@volt/contracts/modules/cluster/daemon-commands';
 
-export class TrajectoryPluginCommands {
+class TrajectoryPluginCommands {
     constructor(
         private readonly pluginPropertyStore: PluginPropertyStore
     ) {}

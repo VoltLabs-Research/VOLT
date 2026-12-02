@@ -7,17 +7,17 @@ import type { Endpoint } from '@pollium/readable-contracts/routing';
 import type { TeamArea } from '@volt/contracts/modules/team/access';
 import { writeAccess } from '@/modules/team/utils/team/team-access';
 
-export interface FolderCreateInput {
+interface FolderCreateInput {
     title: string;
     parentId?: string | null;
 }
 
-export interface FolderUpdateInput {
+interface FolderUpdateInput {
     title: string;
 }
 
 /** A resource's folder routes, as its contract writes them; each is team-scoped. */
-export interface FolderRoutes<TFolder> {
+interface FolderRoutes<TFolder> {
     list: Endpoint<never, PageOf<TFolder>>;
     get: Endpoint<never, TFolder>;
     create: Endpoint<FolderCreateInput, TFolder>;

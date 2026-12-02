@@ -3,7 +3,7 @@ import logger from '@shared/logger';
 
 const CLONE_RUNNER_INTERVAL_MS = 15_000;
 
-export class TrajectoryCloneRunner {
+class TrajectoryCloneRunner {
     private interval: ReturnType<typeof setInterval> | null = null;
     private running = false;
 

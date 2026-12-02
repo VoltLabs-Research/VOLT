@@ -7,13 +7,13 @@ import { ValidationError } from '@pollium/readable/app/errors';
 
 const NAME_MAX_LENGTH = 120;
 
-export interface UpdatePipelineRunInput{
+interface UpdatePipelineRunInput{
     teamId: string;
     pipelineRunId: string;
     name: string;
 }
 
-export interface DeletePipelineRunInput{
+interface DeletePipelineRunInput{
     teamId: string;
     pipelineRunId: string;
     userId?: string;

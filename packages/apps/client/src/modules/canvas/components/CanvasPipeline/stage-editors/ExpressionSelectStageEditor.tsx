@@ -3,13 +3,9 @@ import useExpressionSelect from './use-expression-select';
 import useExpressionFrameAtoms from '@/modules/canvas/hooks/use-expression-frame-atoms';
 import useExpressionFrameVariables from '@/modules/canvas/hooks/use-expression-frame-variables';
 import StageEditorLayout from '../StageEditorLayout';
+import HexColorPicker from '../../HexColorPicker';
 import {
     Button,
-    ColorArea,
-    ColorField,
-    ColorPicker,
-    ColorSlider,
-    ColorSwatch,
     ToggleButton,
     ToggleButtonGroup,
     cn
@@ -180,29 +176,11 @@ const ExpressionSelectStageEditor = ({
             {action === 'color' && (
                 <div className='flex flex-row items-center justify-between gap-2 text-xs'>
                     <span className='text-muted'>Highlight</span>
-                    <ColorPicker
+                    <HexColorPicker
                         value={color}
-                        onChange={(next) => patch({ color: next.toString('hex') })}
-                    >
-                        <ColorPicker.Trigger aria-label='Selection highlight color'>
-                            <ColorSwatch size='sm' />
-                        </ColorPicker.Trigger>
-                        <ColorPicker.Popover>
-                            <ColorArea colorSpace='hsb' xChannel='saturation' yChannel='brightness'>
-                                <ColorArea.Thumb />
-                            </ColorArea>
-                            <ColorSlider colorSpace='hsb' channel='hue' aria-label='Hue'>
-                                <ColorSlider.Track>
-                                    <ColorSlider.Thumb />
-                                </ColorSlider.Track>
-                            </ColorSlider>
-                            <ColorField aria-label='Hex color'>
-                                <ColorField.Group>
-                                    <ColorField.Input />
-                                </ColorField.Group>
-                            </ColorField>
-                        </ColorPicker.Popover>
-                    </ColorPicker>
+                        onChange={(hex) => patch({ color: hex })}
+                        triggerLabel='Selection highlight color'
+                    />
                 </div>
             )}
         </StageEditorLayout>

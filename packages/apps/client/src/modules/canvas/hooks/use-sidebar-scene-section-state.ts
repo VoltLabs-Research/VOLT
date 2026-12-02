@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 
-export interface SidebarSceneSectionSnapshot {
+interface SidebarSceneSectionSnapshot {
     expandedSections: Set<string>;
     headerPopoverStates: Map<string, boolean>;
 }

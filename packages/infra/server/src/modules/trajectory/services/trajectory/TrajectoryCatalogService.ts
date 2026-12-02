@@ -36,14 +36,14 @@ import type {
 import { TrajectoryErrors } from '@volt/contracts/modules/trajectory/errors';
 import { TeamErrors } from '@volt/contracts/modules/team/errors';
 
-export type TrajectoryFolderView = Awaited<ReturnType<CatalogFolderService['get']>>;
-export type TrajectoryFolderListingView = TrajectoryFolderView & { stats: TrajectoryStats; previewTrajectoryIds: string[] };
+type TrajectoryFolderView = Awaited<ReturnType<CatalogFolderService['get']>>;
+type TrajectoryFolderListingView = TrajectoryFolderView & { stats: TrajectoryStats; previewTrajectoryIds: string[] };
 
 interface FolderSummary {
     stats: TrajectoryStats;
     previewTrajectoryIds: string[];
 }
-export type TrajectoryFolderQuery = Parameters<CatalogFolderService['list']>[1];
+type TrajectoryFolderQuery = Parameters<CatalogFolderService['list']>[1];
 
 export { CATALOG_FOLDER_PAGE as TRAJECTORY_FOLDER_PAGE };
 

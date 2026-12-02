@@ -10,7 +10,7 @@ import {
 } from '@voltstack/daemon-cluster-client';
 import { TeamClusterErrors } from '@volt/contracts/modules/cluster/errors';
 
-export interface ObjectGatewayAccessToken {
+interface ObjectGatewayAccessToken {
     token: string;
     expiresAt: string;
 }

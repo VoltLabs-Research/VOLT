@@ -1,7 +1,7 @@
 import { OAuthProvider } from '@modules/auth/contracts/user';
 
 // What VOLT keeps of a provider's account: who they are there, and what a new user starts with.
-export interface OAuthProfile {
+interface OAuthProfile {
     id: string;
     email?: string;
     firstName?: string;

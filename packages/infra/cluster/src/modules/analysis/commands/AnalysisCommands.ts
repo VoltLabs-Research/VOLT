@@ -12,7 +12,7 @@ import { RuntimeStateCleanupControl, getRuntimeStateCleanupControl } from '@modu
 import { DaemonCommand } from '@volt/contracts/modules/cluster/daemon-commands';
 import type { AnalysisStartRequest } from '@volt/contracts/modules/analysis/daemon';
 
-export class AnalysisCommands {
+class AnalysisCommands {
     constructor(
         private readonly analysisDispatcher: AnalysisDispatcher,
         private readonly runtimeStateCleanupControl: RuntimeStateCleanupControl

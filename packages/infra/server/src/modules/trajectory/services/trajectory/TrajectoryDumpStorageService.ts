@@ -12,7 +12,7 @@ interface TrajectoryDumpStreamResponse {
     contentEncoding?: string;
 }
 
-export class TrajectoryDumpStorageService {
+class TrajectoryDumpStorageService {
     private async requireStorageClusterId(trajectoryId: string): Promise<string> {
         const trajectory = await Trajectory.findOneBy({ id: trajectoryId });
 

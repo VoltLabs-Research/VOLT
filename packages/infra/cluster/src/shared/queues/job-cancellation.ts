@@ -15,13 +15,13 @@ export class JobCancelledError extends Error {
     }
 }
 
-export interface CancellableJobScope {
+interface CancellableJobScope {
     queue: string;
     jobKey: string;
     trajectoryId?: string;
 }
 
-export interface ActiveJob extends CancellableJobScope {
+interface ActiveJob extends CancellableJobScope {
     readonly signal: AbortSignal;
     readonly settled: Promise<void>;
 }

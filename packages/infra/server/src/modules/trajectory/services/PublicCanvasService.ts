@@ -33,7 +33,6 @@ import { paginate, type Page } from '@shared/persistence/paginate';
 
 import type Trajectory from '@modules/trajectory/models/Trajectory';
 import type { TrajectoryFrame } from '@shared/contracts/types/Trajectory';
-import type { StreamableOutput } from '@shared/contracts/types/StreamableOutput';
 import type { Paginated, RawResponse } from '@pollium/readable/http/responses';
 import type {
     CreateColoredModelInput,

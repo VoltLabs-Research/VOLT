@@ -6,6 +6,7 @@ import tarfile
 import tempfile
 import threading
 import unittest
+import warnings
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 import sys
@@ -14,6 +15,7 @@ from urllib.parse import urlparse, parse_qs
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from voltsdk.plugins.hub import PluginHub
+from voltsdk.plugins.errors import PluginDeprecationWarning
 from voltsdk.plugins.interface import params_checksum
 from voltsdk.plugins.registry import (
     BundleRef,
@@ -30,6 +32,9 @@ def _write_bundle(path: Path) -> bytes:
         bin_dir.mkdir(parents=True, exist_ok=True)
         executable = bin_dir / 'demo-plugin'
         executable.write_text('#!/bin/sh\nexit 0\n', encoding='utf-8')
+        scripts_dir = root / 'scripts'
+        scripts_dir.mkdir()
+        (scripts_dir / 'run.sh').write_text('#!/bin/sh\nexit 0\n', encoding='utf-8')
         options = [{'flag': '--cutoff', 'type': 'float', 'default': '3.2'}]
         manifest = root / 'plugin.json'
         manifest.write_text(json.dumps({'interface': {
@@ -44,6 +49,7 @@ def _write_bundle(path: Path) -> bytes:
         }}), encoding='utf-8')
         with tarfile.open(path, 'w:gz') as archive:
             archive.add(bin_dir, arcname='bin')
+            archive.add(scripts_dir, arcname='scripts')
             archive.add(manifest, arcname='plugin.json')
     return path.read_bytes()
 
@@ -146,15 +152,49 @@ class KeyResolutionTests(unittest.TestCase):
 
 
 class SemverResolutionTests(unittest.TestCase):
-    def test_caret(self) -> None:
-        picked = _pick_semver_range(['1.0.0', '1.2.3', '2.0.0'], '^1.0.0')
-        self.assertEqual(picked, '1.2.3')
+    # Each range with the version npm's semver.maxSatisfying picks from VERSIONS, so that
+    # voltsdk installs what `vpm install` would.
+    VERSIONS = ['0.0.3', '0.0.4', '0.2.1', '0.2.5', '0.3.0', '1.0.0', '1.2.0', '1.2.3', '1.2.9', '1.3.0', '1.5.0', '2.0.0', '2.0.0-rc.1', '2.1.0', '3.0.0']
+    CASES = [
+        ('1', '1.5.0'),
+        ('^1.0.0', '1.5.0'),
+        ('^1.2', '1.5.0'),
+        ('^1', '1.5.0'),
+        ('^0.2.1', '0.2.5'),
+        ('^0.0.3', '0.0.3'),
+        ('~1.2.3', '1.2.9'),
+        ('~1.2', '1.2.9'),
+        ('~1', '1.5.0'),
+        ('1.x', '1.5.0'),
+        ('1.2.x', '1.2.9'),
+        ('*', '3.0.0'),
+        ('', '3.0.0'),
+        ('x', '3.0.0'),
+        ('1.2', '1.2.9'),
+        ('>=1.2.0 <2.0.0', '1.5.0'),
+        ('>1.2.0', '3.0.0'),
+        ('> 1.2', '3.0.0'),
+        ('>=2', '3.0.0'),
+        ('<1.2.3', '1.2.0'),
+        ('<=1.2', '1.2.9'),
+        ('<=1.2.3', '1.2.3'),
+        ('=1.2.3', '1.2.3'),
+        ('1.2.3', '1.2.3'),
+        ('1.0.0 - 1.2.3', '1.2.3'),
+        ('1.0.0 - 1.2', '1.2.9'),
+        ('^3.0.0 || ~1.2.0', '3.0.0'),
+        ('^4.0.0', None),
+        ('<0.0.1', None),
+        ('>=1.2.0 <1.2.5 || 2.x', '2.1.0'),
+    ]
 
-    def test_no_match_returns_none(self) -> None:
-        self.assertIsNone(_pick_semver_range(['1.0.0'], '^2.0.0'))
+    def test_matches_npm(self) -> None:
+        for spec, expected in self.CASES:
+            with self.subTest(spec=spec):
+                self.assertEqual(_pick_semver_range(self.VERSIONS, spec), expected)
 
-    def test_non_caret_returns_none(self) -> None:
-        self.assertIsNone(_pick_semver_range(['1.0.0', '1.5.0'], '>=1.2.0 <2.0.0'))
+    def test_invalid_range_returns_none(self) -> None:
+        self.assertIsNone(_pick_semver_range(['1.0.0'], 'not-a-range'))
 
 
 class RegistryHttpTests(unittest.TestCase):
@@ -174,6 +214,7 @@ class RegistryHttpTests(unittest.TestCase):
             'versions': {
                 '1.0.0': {
                     'version': '1.0.0',
+                    'deprecated': {'reason': 'use 1.2', 'at': '2026-01-01T00:00:00.000Z'},
                     'platforms': [
                         {'tag': 'linux-x86_64', 'sha256': sha, 'sizeBytes': len(bundle_bytes), 'key': 'a'},
                     ],
@@ -218,6 +259,27 @@ class RegistryHttpTests(unittest.TestCase):
         path = registry.install('@voltlabs/demo-plugin')
         self.assertTrue(path.is_dir())
         self.assertTrue((path / 'bin' / 'demo-plugin').is_file())
+
+    def test_install_makes_bin_and_scripts_executable(self) -> None:
+        path = self._registry().install('@voltlabs/demo-plugin')
+        for program in (path / 'bin' / 'demo-plugin', path / 'scripts' / 'run.sh'):
+            self.assertTrue(program.stat().st_mode & 0o111, program)
+
+    def test_deprecated_version_warns_and_installs(self) -> None:
+        with self.assertWarnsRegex(PluginDeprecationWarning, 'use 1.2'):
+            ref = self._registry().resolve('@voltlabs/demo-plugin', '1.0.0')
+        self.assertEqual(ref.version, '1.0.0')
+
+    def test_current_version_does_not_warn(self) -> None:
+        with warnings.catch_warnings():
+            warnings.simplefilter('error', PluginDeprecationWarning)
+            self._registry().resolve('@voltlabs/demo-plugin')
+
+    def test_resolve_writes_nothing_to_the_cache(self) -> None:
+        # The packument stays in memory: the shared cache's manifests/ belongs to `vpm install`.
+        registry = self._registry()
+        registry.resolve('@voltlabs/demo-plugin')
+        self.assertFalse((Path(self.tmp.name) / 'cache').exists())
 
     def test_versions_sorted(self) -> None:
         versions = self._registry().versions('@voltlabs/demo-plugin')

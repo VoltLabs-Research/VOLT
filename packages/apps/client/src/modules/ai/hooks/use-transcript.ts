@@ -11,7 +11,7 @@ import type { PageOf } from '@pollium/readable-contracts/http';
 
 const WINDOW_SIZE = 40;
 
-export interface Transcript {
+interface Transcript {
     loading: boolean;
     error: Error | null;
     hasEarlier: boolean;

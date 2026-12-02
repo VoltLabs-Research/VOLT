@@ -28,7 +28,7 @@ export const trajectoryCopy = copyFor(TrajectoryErrors, {
     StorageClusterRequired: 'Connect a storage cluster to the team to keep trajectories'
 });
 
-export const trajectoryUploadCopy = copyFor(TrajectoryUploadSessionErrors, {
+const trajectoryUploadCopy = copyFor(TrajectoryUploadSessionErrors, {
     AlreadyCommitted: 'This upload was already received',
     Expired: 'The upload took too long and expired. Upload the files again.',
     Forbidden: 'This upload was started by another account',
@@ -37,7 +37,7 @@ export const trajectoryUploadCopy = copyFor(TrajectoryUploadSessionErrors, {
     UnsupportedResource: 'This upload cannot be committed here'
 });
 
-export const trajectoryCloneCopy = copyFor(TrajectoryCloneErrors, {
+const trajectoryCloneCopy = copyFor(TrajectoryCloneErrors, {
     Failed: 'The trajectory could not be copied',
     JobNotFound: 'That copy is no longer running',
     StorageClusterRequired: 'Connect a storage cluster to the team to copy trajectories'

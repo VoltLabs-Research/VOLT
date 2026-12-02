@@ -35,7 +35,7 @@ export const previewResponse = (
     return value.base64;
 };
 
-export interface AtomsRequest {
+interface AtomsRequest {
     timestep: number;
     page?: number;
     limit?: number;

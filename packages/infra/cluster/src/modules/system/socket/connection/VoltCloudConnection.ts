@@ -1,8 +1,6 @@
 import { errorMessage } from '@shared/utilities/error-message';
 import { singleton } from '@shared/utilities/singleton';
-import { getConfig } from '@core/config/daemon';
 import { logger } from '@shared/logger';
-import type { DaemonConfig } from '@core/config/daemon';
 import type { ReverseChannelOutboundMessage } from '@shared/contracts/channel/binary-messages';
 import { ControlPlaneProcessClient } from '@modules/system/socket/connection/ControlPlaneProcessClient';
 import type {
@@ -19,10 +17,8 @@ export class VoltCloudConnection {
 
     public readonly client: ControlPlaneProcessClient;
 
-    constructor(
-        config: DaemonConfig
-    ) {
-        this.client = new ControlPlaneProcessClient(config);
+    constructor() {
+        this.client = new ControlPlaneProcessClient();
 
         this.client
             .onConnected(() => {
@@ -97,4 +93,4 @@ export class VoltCloudConnection {
     }
 };
 
-export const getVoltCloudConnection = singleton((): VoltCloudConnection => new VoltCloudConnection(getConfig()));
+export const getVoltCloudConnection = singleton((): VoltCloudConnection => new VoltCloudConnection());

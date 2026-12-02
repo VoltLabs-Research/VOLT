@@ -49,7 +49,7 @@ export const formatSize = (bytes: number, formatValue?: (value: number) => strin
 // what is exported and the cell's title (formatExactValue) keep every digit.
 const DISPLAY_SIGNIFICANT_DIGITS = 6;
 
-export const formatDisplayNumber = (value: number): string => (
+const formatDisplayNumber = (value: number): string => (
     Number.isInteger(value) || !Number.isFinite(value)
         ? String(value)
         : String(Number(value.toPrecision(DISPLAY_SIGNIFICANT_DIGITS)))

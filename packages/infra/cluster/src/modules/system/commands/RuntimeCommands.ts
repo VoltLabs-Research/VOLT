@@ -24,7 +24,7 @@ import { resolveInstallDir, startDaemonSelfUpdate } from '@modules/system/servic
 
 const DEFERRED_RUNTIME_COMMAND_DELAY_MS = 250;
 
-export class RuntimeCommands {
+class RuntimeCommands {
     constructor(
         private readonly runtimeRoleCoordinator: RuntimeRoleCoordinator,
         private readonly config: DaemonConfig,

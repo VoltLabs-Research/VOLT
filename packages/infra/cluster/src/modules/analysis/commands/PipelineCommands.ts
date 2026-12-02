@@ -15,7 +15,7 @@ import type {
     PipelineStartResolvedStage
 } from '@volt/contracts/modules/analysis/daemon';
 
-export class PipelineCommands {
+class PipelineCommands {
     constructor(private readonly pipelineDispatcher: PipelineDispatcher) {}
 
     @Command(DaemonCommand.PipelineStart)

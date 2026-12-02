@@ -21,11 +21,6 @@ export enum EnvironmentColorField {
     Fog = 'fogColor'
 };
 
-export const ENVIRONMENT_SUBSECTION_TITLES = {
-    background: 'Background',
-    fog: 'Fog Settings'
-};
-
 const DARK_ENVIRONMENT_DEFAULTS: EnvironmentThemeDefaults = {
     backgroundColor: '#070708',
     fogColor: '#171719'

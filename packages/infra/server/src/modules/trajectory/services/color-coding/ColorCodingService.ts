@@ -13,6 +13,7 @@ import trajectoryNativeDaemonService, {
     resolveTrajectoryNativeClusterContext
 } from '@modules/trajectory/services/native/TrajectoryNativeDaemonService';
 import { requireTimestep } from '@modules/trajectory/services/trajectory/require-timestep';
+import { loadAtomPropertyCatalog } from '@modules/trajectory/services/trajectory/atom-property-catalog';
 import type {
     CreateColoredModelInput,
     GetColorCodingStatsInput,
@@ -57,39 +58,16 @@ class ColorCodingService {
         modifiers: Record<string, string[]>;
         modifierTypes: Record<string, Record<string, 'number' | 'string'>>;
     }> {
-        const { trajectoryId, analysisId } = input;
-        const timestep = requireTimestep(input.timestep);
-        const resolvedAnalysisId = normalizeAnalysisId(analysisId);
-        const clusterContext = await resolveTrajectoryNativeClusterContext(trajectoryId);
-
-        if (!clusterContext) {
-            throw TrajectoryErrors.StorageClusterRequired();
-        }
-
-        const metadata = await trajectoryNativeDaemonService.getTrajectoryMetadata({
-            teamClusterId: clusterContext.computeClusterId,
-            trajectoryId,
-            timestep: Number(timestep),
-            objectKey: buildTrajectoryDumpObjectName(trajectoryId, timestep),
-            ownerClusterId: clusterContext.storageClusterId
-        });
-
+        const { dumpHeaders, exposures } = await loadAtomPropertyCatalog(input);
         const modifierProps: Record<string, string[]> = {};
         const modifierTypes: Record<string, Record<string, 'number' | 'string'>> = {};
-        if (resolvedAnalysisId) {
-            const configs = await atomPropertiesService.getAnalysisExposureAtomConfigs(
-                resolvedAnalysisId,
-                String(timestep)
-            );
-            for (const config of configs) {
-                if (config.perAtomProperties.length === 0) continue;
-                modifierProps[config.exposureId] = config.perAtomProperties;
-                modifierTypes[config.exposureId] = config.perAtomPropertyTypes;
-            }
+        for (const config of exposures) {
+            modifierProps[config.exposureId] = config.perAtomProperties;
+            modifierTypes[config.exposureId] = config.perAtomPropertyTypes;
         }
 
         return {
-            base: metadata.headers,
+            base: dumpHeaders,
             modifiers: modifierProps,
             modifierTypes
         };

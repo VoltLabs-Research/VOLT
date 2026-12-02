@@ -4,7 +4,7 @@ import type { ChatMessagePart, ChatUIMessage } from '@volt/contracts/modules/ai/
 
 type ToolPart = ToolUIPart | DynamicToolUIPart;
 
-export type ToolOutcome =
+type ToolOutcome =
     | { kind: 'running' }
     | { kind: 'awaiting'; approvalId: string }
     | { kind: 'done'; output: unknown }
@@ -22,7 +22,7 @@ export type WorkStep =
     | { kind: 'reasoning'; text: string; isStreaming: boolean; durationMs: number | null }
     | { kind: 'tool'; activity: ToolActivity };
 
-export type MessageBlock =
+type MessageBlock =
     | { kind: 'text'; text: string; isStreaming: boolean }
     | { kind: 'work'; steps: WorkStep[] }
     | { kind: 'approvals'; activities: ToolActivity[] };

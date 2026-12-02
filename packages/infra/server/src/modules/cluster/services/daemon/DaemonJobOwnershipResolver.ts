@@ -13,13 +13,13 @@ export interface JobTrajectoryContext {
     timestep?: number;
 }
 
-export interface ResolvedTrajectoryOwnership {
+interface ResolvedTrajectoryOwnership {
     teamId: string;
     trajectory: TrajectoryLike;
     trajectoryContext: JobTrajectoryContext;
 }
 
-export interface ResolvedAnalysisOwnership extends ResolvedTrajectoryOwnership {
+interface ResolvedAnalysisOwnership extends ResolvedTrajectoryOwnership {
     analysis: Analysis;
 }
 

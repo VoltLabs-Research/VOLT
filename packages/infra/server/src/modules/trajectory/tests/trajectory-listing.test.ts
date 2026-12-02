@@ -46,8 +46,6 @@ describe('trajectory listing', () => {
             }).save();
         }
 
-        const { LISTING_RELATIONS } = await import('@modules/trajectory/services/trajectory/trajectory-record');
-        const where = { team: team.id };
         for (const [limit, offset] of [[2, 0], [1, 1], [10, 0]]) {
             const res = await request(ctx.app, trajectoryRoutes.list, {
                 as: owner.id,

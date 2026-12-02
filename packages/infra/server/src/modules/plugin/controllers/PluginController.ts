@@ -1,5 +1,5 @@
 import { Route, Status } from '@pollium/readable/http/Controller';
-import { Body, Header, Pagination, IdParam, Param, Query, UploadedFile, type Page } from '@pollium/readable/http/params';
+import { Body, Pagination, IdParam, Param, Query, UploadedFile, type Page } from '@pollium/readable/http/params';
 import { Middleware } from '@pollium/readable/http/middleware';
 import { AuthenticatedController } from '@pollium/readable/auth/guards';
 import { CurrentUser } from '@pollium/readable/auth/params';

@@ -9,8 +9,8 @@ class PluginNotFoundError(PluginError):
 class PluginVerificationError(PluginError):
     pass
 
-class PluginYankedError(PluginError):
-    pass
+class PluginDeprecationWarning(UserWarning):
+    """The registry marks the version being installed as deprecated."""
 
 class NetworkError(PluginError):
     pass

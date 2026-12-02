@@ -41,7 +41,7 @@ interface TeamClusterLifecycleUpdate {
     hostCapabilities?: TeamClusterHostCapabilities;
 }
 
-export interface RecordHeartbeatInput {
+interface RecordHeartbeatInput {
     teamClusterId: string;
     installedVersion?: string;
     roleConfig?: TeamClusterRuntimeRoleConfig;

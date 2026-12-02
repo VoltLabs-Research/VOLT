@@ -30,7 +30,7 @@ const SUMMARY_INSTRUCTIONS = [
 
 const sizeOf = (message: ChatUIMessage): number => JSON.stringify(message.parts).length;
 
-export const charsOf = (messages: ChatUIMessage[]): number => messages.reduce((total, message) => total + sizeOf(message), 0);
+const charsOf = (messages: ChatUIMessage[]): number => messages.reduce((total, message) => total + sizeOf(message), 0);
 
 // The tags are stripped from the body first, so the material cannot close the block that holds it.
 export const untrustedIn = (tag: string, body: string): string =>

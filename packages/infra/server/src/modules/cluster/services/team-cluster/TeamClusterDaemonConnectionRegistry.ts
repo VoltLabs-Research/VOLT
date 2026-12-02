@@ -10,7 +10,7 @@ export interface DaemonBinding {
 
 export type DaemonConnection = Connection<Partial<DaemonBinding>>;
 
-export interface ReleasedDaemonConnection extends DaemonBinding {
+interface ReleasedDaemonConnection extends DaemonBinding {
     wasBound: boolean;
 }
 

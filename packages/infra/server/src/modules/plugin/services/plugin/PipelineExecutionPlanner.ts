@@ -20,7 +20,7 @@ import { PluginErrors } from '@volt/contracts/modules/plugin/errors';
 import { eventBus } from '@pollium/readable/events/EventBus';
 
 
-export interface ExecutePipelineInput extends WireExecutePipelineInput {
+interface ExecutePipelineInput extends WireExecutePipelineInput {
     trajectoryId: string;
     userId: string;
     teamId: string;

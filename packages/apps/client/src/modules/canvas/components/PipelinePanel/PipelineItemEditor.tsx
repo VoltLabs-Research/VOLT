@@ -1,17 +1,13 @@
 import {
     Button,
     Checkbox,
-    ColorArea,
-    ColorField,
-    ColorPicker,
-    ColorSlider,
-    ColorSwatch,
     Label,
     NumberField
 } from '@heroui/react';
 import { useEditorStore } from '@/modules/canvas/store/editor';
 import { MIN_SCENE_LINE_WIDTH } from '@/modules/canvas/store/editor/model-slice';
 import SlicePlane from '../SlicePlane';
+import HexColorPicker from '../HexColorPicker';
 import ExpressionSelectStageEditor from '../CanvasPipeline/stage-editors/ExpressionSelectStageEditor';
 import AnalysisPluginStageEditor from '../CanvasPipeline/stage-editors/AnalysisPluginStageEditor';
 import ColorCodingStageEditor from '../CanvasPipeline/stage-editors/ColorCodingStageEditor';
@@ -185,29 +181,11 @@ const SceneLookControls = ({
                     <>
                         <FieldLabel>Color</FieldLabel>
                         <span className='flex min-w-0 items-center gap-2'>
-                            <ColorPicker
+                            <HexColorPicker
                                 value={override?.color ?? DEFAULT_SCENE_COLOR}
-                                onChange={(color) => setSceneColor(sceneKey, color.toString('hex'))}
-                            >
-                                <ColorPicker.Trigger aria-label={`${label} color`}>
-                                    <ColorSwatch size='sm' />
-                                </ColorPicker.Trigger>
-                                <ColorPicker.Popover>
-                                    <ColorArea colorSpace='hsb' xChannel='saturation' yChannel='brightness'>
-                                        <ColorArea.Thumb />
-                                    </ColorArea>
-                                    <ColorSlider colorSpace='hsb' channel='hue' aria-label='Hue'>
-                                        <ColorSlider.Track>
-                                            <ColorSlider.Thumb />
-                                        </ColorSlider.Track>
-                                    </ColorSlider>
-                                    <ColorField aria-label='Hex color'>
-                                        <ColorField.Group>
-                                            <ColorField.Input />
-                                        </ColorField.Group>
-                                    </ColorField>
-                                </ColorPicker.Popover>
-                            </ColorPicker>
+                                onChange={(hex) => setSceneColor(sceneKey, hex)}
+                                triggerLabel={`${label} color`}
+                            />
                             {override?.color ? (
                                 <Button variant='ghost' size='sm' className='text-xs' onPress={() => setSceneColor(sceneKey, undefined)}>
                                     Reset

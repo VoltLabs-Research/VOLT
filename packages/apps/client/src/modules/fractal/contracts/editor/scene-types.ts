@@ -138,7 +138,7 @@ interface TimestepActions {
     loadModels: (params: LoadTimelineModelsParams) => Promise<TimelineGLBMap>;
 }
 
-export interface TimelineModelsProgress {
+interface TimelineModelsProgress {
     loaded: number;
     total: number;
     timestep: number;

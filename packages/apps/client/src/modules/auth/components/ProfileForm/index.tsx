@@ -12,7 +12,7 @@ enum ProfileSaveState {
     Error = 'error'
 }
 
-export interface ProfileValues {
+interface ProfileValues {
     fullName: string;
     email: string;
 }

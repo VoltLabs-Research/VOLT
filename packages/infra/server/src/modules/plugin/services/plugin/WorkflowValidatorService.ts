@@ -25,12 +25,12 @@ export enum WorkflowValidationMode {
     Strict = 'strict'
 }
 
-export interface ValidateWorkflowInput {
+interface ValidateWorkflowInput {
     workflow: IWorkflow;
     pluginId?: string;
 }
 
-export interface ValidateWorkflowOutput {
+interface ValidateWorkflowOutput {
     validated: boolean;
     errors?: string[];
     modifier?: IWorkflowNode;

@@ -3,7 +3,7 @@
 // run by its #! line, a virtual environment, packages installed with pip into it (one of Pyodide's
 // builds, a requirements file and the machine's wheel of the SDK) and imported by a later process, and
 // files both sides see.
-import { BackendHost } from '../src/host/BackendHost';
+import { startParent, writeFile } from './node-parent';
 
 const report = (step: string, value: unknown): void => console.log(`SMOKE ${step} ${JSON.stringify(value)}`);
 
@@ -56,17 +56,6 @@ const run = (command, args, input) => new Promise((resolve) => {
 );
 `;
 
-const writeFile = async (root: FileSystemDirectoryHandle, filePath: string, text: string): Promise<void> => {
-    const parts = filePath.split('/').filter(Boolean);
-    let directory = root;
-    for(const part of parts.slice(0, -1)){
-        directory = await directory.getDirectoryHandle(part, { create: true });
-    }
-    const writable = await (await directory.getFileHandle(parts.at(-1)!, { create: true })).createWritable();
-    await writable.write(text);
-    await writable.close();
-};
-
 const run = async (): Promise<void> => {
     const storage = await navigator.storage.getDirectory();
     await storage.removeEntry(DIRECTORY, { recursive: true }).catch(() => {});
@@ -75,14 +64,7 @@ const run = async (): Promise<void> => {
     await writeFile(root, '/tmp/requirements.txt', '# a comment\nmsgpack>=1.0  # inline\n');
     await writeFile(root, '/tmp/parent.js', PARENT);
 
-    const host = new BackendHost();
-    host.onExit = (name, code) => report('exit', { name, code });
-    void host.start({
-        name: 'parent',
-        scriptUrl: new URL('../node-runner.worker.js', import.meta.url),
-        port: -1,
-        boot: { env: {}, script: '/tmp/parent.js', argv: [], cwd: '/tmp', fs: { directory: DIRECTORY } }
-    }).catch((error: Error) => report('error', error.message));
+    startParent(DIRECTORY, report);
 };
 
 run().catch((error: Error) => report('error', error.stack ?? error.message));

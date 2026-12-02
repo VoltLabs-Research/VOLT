@@ -22,7 +22,7 @@ from .plugins import (
     PluginNotFoundError,
     PluginRun,
     PluginVerificationError,
-    PluginYankedError,
+    PluginDeprecationWarning,
 )
 from .native import root as native_root
 from .progress import report_progress, report_status
@@ -63,7 +63,7 @@ __all__ = [
     "PluginNotFoundError",
     "PluginRun",
     "PluginVerificationError",
-    "PluginYankedError",
+    "PluginDeprecationWarning",
     "NetworkError",
     "native_root",
     "report_progress",

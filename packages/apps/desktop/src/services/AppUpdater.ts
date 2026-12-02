@@ -8,7 +8,7 @@ import { sendToClient } from '@/services/WindowSecurity';
 
 const CHECK_DELAY_MS = 3_000;
 const RECHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
-export const UPDATE_STATE_CHANNEL = 'app:update:state';
+const UPDATE_STATE_CHANNEL = 'app:update:state';
 
 const getAutoUpdater = (): AppUpdater => {
     const { autoUpdater } = electronUpdater;

@@ -15,7 +15,7 @@ interface AnalysisJobProgressTrackerOptions {
     minIntervalMs?: number;
 }
 
-export interface AnalysisJobProgressTracker {
+interface AnalysisJobProgressTracker {
     // The next plugin process of the job starts; its directives go to the handler this returns.
     beginStep(): (directive: PluginProgressDirective) => void;
     // The job is over: nothing it still has pending is sent.

@@ -25,12 +25,12 @@ interface OAuthTokenAnswer {
     error?: string;
 }
 
-export interface OAuthStart {
+interface OAuthStart {
     url: string;
     setCookie: string;
 }
 
-export type OAuthOutcome = { token: string } | { errorCode: string };
+type OAuthOutcome = { token: string } | { errorCode: string };
 
 const isSecure = (req: FastifyRequest): boolean => {
     if (req.protocol === 'https') return true;

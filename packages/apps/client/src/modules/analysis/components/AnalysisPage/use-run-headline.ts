@@ -8,7 +8,7 @@ import type { CompositionPart } from '@/modules/analysis/components/charts/Compo
 import type { Analysis } from '@volt/contracts/modules/analysis/domain';
 import type { Plugin } from '@volt/contracts/modules/plugin/plugin';
 
-export type RunHeadline =
+type RunHeadline =
     | { kind: 'composition'; parts: CompositionPart[]; lead: CompositionPart }
     | { kind: 'metric'; values: (number | null)[]; value: number | null; label: string }
     | { kind: 'none' };

@@ -11,7 +11,7 @@ import logger from '@shared/logger';
 import type { SceneArtifactUpsertItem } from '@volt/contracts/modules/cluster/daemon-events';
 import { ClusterDaemonErrors } from '@volt/contracts/modules/cluster/errors';
 
-export type ProcessDaemonSceneArtifactUpsertInput = SceneArtifactUpsertItem & {
+type ProcessDaemonSceneArtifactUpsertInput = SceneArtifactUpsertItem & {
     teamClusterId: string;
 };
 

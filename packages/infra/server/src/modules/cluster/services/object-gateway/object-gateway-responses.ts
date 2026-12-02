@@ -44,7 +44,7 @@ export const headersToObject = (headers: Headers): Record<string, string> => {
     return normalized;
 };
 
-export const normalizeMetadataHeaders = (headers: Headers): Record<string, string> => {
+const normalizeMetadataHeaders = (headers: Headers): Record<string, string> => {
     const metadata: Record<string, string> = {};
 
     headers.forEach((headerValue, headerName) => {

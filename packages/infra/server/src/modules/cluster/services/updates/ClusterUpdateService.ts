@@ -11,7 +11,7 @@ type ClusterVersionFields = Pick<TeamClusterEntity, 'installRoot' | 'installedVe
 // Clusters installed on other machines with install.sh run a copy of the daemon that only changes
 // when they reinstall. The daemon of a deploy.sh stack lives in the server's own compose project
 // and is updated with it, so only clusters with an install root are ever behind.
-export const isClusterBehind = (cluster: ClusterVersionFields, serverVersion: string): boolean =>
+const isClusterBehind = (cluster: ClusterVersionFields, serverVersion: string): boolean =>
     Boolean(cluster.installRoot)
     && (!cluster.installedVersion || normalizeVersion(cluster.installedVersion) !== serverVersion);
 

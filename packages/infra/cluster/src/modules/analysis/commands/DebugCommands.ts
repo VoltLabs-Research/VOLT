@@ -11,7 +11,7 @@ import type {
     DebugStopResult
 } from '@volt/contracts/modules/plugin/debug';
 
-export class DebugCommands {
+class DebugCommands {
     constructor(private readonly debugSessionManager: DebugSessionManager) {}
 
     @Command(DaemonCommand.DebugStart)

@@ -4,7 +4,7 @@ import { probe } from '@/services/ProbeRunner';
 import { installRuntime, startRuntime } from '@/services/RuntimeInstaller';
 import type { AppEvents, PreflightReason } from '@/types/events';
 
-export type PreflightResult = AppEvents['deploy:preflight'];
+type PreflightResult = AppEvents['deploy:preflight'];
 
 export class PreflightError extends Error{
     constructor(public readonly result: PreflightResult){

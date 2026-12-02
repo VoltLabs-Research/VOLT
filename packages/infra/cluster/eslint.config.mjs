@@ -1,9 +1,6 @@
 import { backendEslintConfig } from '@volt/tooling/eslint-backend';
 
 export default backendEslintConfig({
-    files: [
-        'src/**/*.ts',
-        'scripts/**/*.ts'
-    ],
+    files: ['src/**/*.ts'],
     ignores: ['.runtime/**']
 });

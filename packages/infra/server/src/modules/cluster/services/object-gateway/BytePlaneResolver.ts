@@ -3,7 +3,7 @@ import teamClusterExposureRegistryService from '@modules/cluster/services/team-c
 import logger from '@shared/logger';
 import { readPositiveIntegerEnv } from '@shared/utilities/env';
 
-export const OBJECT_GATEWAY_BASE_URL_LABEL = 'volt.exposure.base-url';
+const OBJECT_GATEWAY_BASE_URL_LABEL = 'volt.exposure.base-url';
 
 const UNREACHABLE_TTL_MS = readPositiveIntegerEnv('TEAM_CLUSTER_BYTE_PLANE_UNREACHABLE_TTL_MS', 60_000);
 

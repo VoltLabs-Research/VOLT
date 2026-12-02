@@ -47,7 +47,7 @@ export interface ProjectedJobStatusInput {
     error?: string;
 }
 
-export type AnalysisStatusPublication = Omit<AnalysisStatusChangedEventPayload, 'trajectoryId'>
+type AnalysisStatusPublication = Omit<AnalysisStatusChangedEventPayload, 'trajectoryId'>
     & { trajectoryId?: string };
 
 class DaemonJobStatusPublisher {

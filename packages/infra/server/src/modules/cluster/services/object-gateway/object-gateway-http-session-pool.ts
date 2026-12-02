@@ -27,7 +27,7 @@ export interface ObjectGatewayRequestOptions {
     body?: Buffer | NodeReadable;
 }
 
-export interface ObjectGatewayHttpSessionEntry {
+interface ObjectGatewayHttpSessionEntry {
     teamClusterId: string;
     tunnel: Duplex;
     agent: http.Agent;

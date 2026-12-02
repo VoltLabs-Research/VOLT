@@ -28,7 +28,7 @@ export enum PagePending {
     Form = 'form'
 };
 
-export interface PageNavigation {
+interface PageNavigation {
     section: DashboardNavigationSection;
     label: string;
     // Its place in the section.

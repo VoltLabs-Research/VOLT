@@ -3,7 +3,7 @@ import type { Failed } from '@shared/contracts/types/job-identity';
 import type { ArtifactUploadJobStatusReport, SceneArtifactUpsertBatch } from '@volt/contracts/modules/cluster/daemon-events';
 
 export type BaseArtifactUploadEventData = Omit<ArtifactUploadJobStatusReport, 'status' | 'error'>;
-export type ArtifactUploadFailedEventData = Failed<BaseArtifactUploadEventData>;
+type ArtifactUploadFailedEventData = Failed<BaseArtifactUploadEventData>;
 
 export const ArtifactUploadStartedEvent = createDomainEvent<BaseArtifactUploadEventData>('plugin.artifact-upload.started');
 export const ArtifactUploadCompletedEvent = createDomainEvent<BaseArtifactUploadEventData>('plugin.artifact-upload.completed');

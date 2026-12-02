@@ -9,7 +9,7 @@ interface LightsThemeDefaults {
     rectAreaColor: string;
 };
 
-export interface DirLight {
+interface DirLight {
     enabled: boolean;
     color: string;
     intensity: number;
@@ -24,7 +24,7 @@ export interface DirLight {
     helper: boolean;
 };
 
-export interface PointLight {
+interface PointLight {
     enabled: boolean;
     color: string;
     intensity: number;
@@ -35,7 +35,7 @@ export interface PointLight {
     helper: boolean;
 };
 
-export interface SpotLight {
+interface SpotLight {
     enabled: boolean;
     color: string;
     intensity: number;
@@ -49,7 +49,7 @@ export interface SpotLight {
     helper: boolean;
 };
 
-export interface HemiLight {
+interface HemiLight {
     enabled: boolean;
     skyColor: string;
     groundColor: string;
@@ -58,7 +58,7 @@ export interface HemiLight {
     helper: boolean;
 };
 
-export interface RectAreaLightCfg {
+interface RectAreaLightCfg {
     enabled: boolean;
     color: string;
     intensity: number;

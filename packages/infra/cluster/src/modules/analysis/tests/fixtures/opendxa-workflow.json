@@ -1,0 +1,228 @@
+{
+    "nodes": [
+        {
+            "id": "plugin-arguments",
+            "type": "arguments",
+            "data": {
+                "arguments": {
+                    "arguments": [
+                        {
+                            "argument": "export_dislocations",
+                            "type": "boolean",
+                            "label": "Dislocations",
+                            "group": "Outputs",
+                            "default": true,
+                            "cliValueStyle": "explicit"
+                        },
+                        {
+                            "argument": "export_defect_mesh",
+                            "type": "boolean",
+                            "label": "Defect Mesh",
+                            "group": "Outputs",
+                            "default": true,
+                            "cliValueStyle": "explicit"
+                        },
+                        {
+                            "argument": "export_defect_mesh_interior",
+                            "type": "boolean",
+                            "label": "Defect Mesh (Interior Only)",
+                            "group": "Outputs",
+                            "default": false,
+                            "cliValueStyle": "explicit"
+                        },
+                        {
+                            "argument": "export_dislocation_network_stats",
+                            "type": "boolean",
+                            "label": "Network Statistics",
+                            "group": "Outputs",
+                            "default": true,
+                            "cliValueStyle": "explicit"
+                        },
+                        {
+                            "argument": "export_interface_mesh",
+                            "type": "boolean",
+                            "label": "Interface Mesh",
+                            "group": "Outputs",
+                            "default": false,
+                            "cliValueStyle": "explicit"
+                        },
+                        {
+                            "argument": "export_structure_identification",
+                            "type": "boolean",
+                            "label": "Structure Identification",
+                            "group": "Outputs",
+                            "default": false,
+                            "cliValueStyle": "explicit"
+                        },
+                        {
+                            "argument": "mark_core_atoms",
+                            "type": "boolean",
+                            "label": "Mark Core Atoms",
+                            "default": false,
+                            "cliValueStyle": "explicit"
+                        },
+                        {
+                            "argument": "export_coherent_crystalline_regions",
+                            "type": "boolean",
+                            "label": "Crystalline Coherent Regions",
+                            "group": "Outputs",
+                            "default": false,
+                            "cliValueStyle": "explicit"
+                        }
+                    ]
+                }
+            }
+        },
+        {
+            "id": "primary-exposure",
+            "type": "exposure",
+            "data": {
+                "exposure": {
+                    "name": "Dislocations",
+                    "results": "dislocations.parquet",
+                    "exportWhen": {
+                        "argument": "export_dislocations",
+                        "operator": "equals",
+                        "value": true
+                    }
+                }
+            }
+        },
+        {
+            "id": "defect-mesh-exposure",
+            "type": "exposure",
+            "data": {
+                "exposure": {
+                    "name": "Defect Mesh",
+                    "results": "defect_mesh.parquet",
+                    "exportWhen": {
+                        "argument": "export_defect_mesh",
+                        "operator": "equals",
+                        "value": true
+                    }
+                }
+            }
+        },
+        {
+            "id": "defect-mesh-interior-exposure",
+            "type": "exposure",
+            "data": {
+                "exposure": {
+                    "name": "Defect Mesh (Interior)",
+                    "results": "defect_mesh.parquet",
+                    "exportWhen": {
+                        "argument": "export_defect_mesh_interior",
+                        "operator": "equals",
+                        "value": true
+                    }
+                }
+            }
+        },
+        {
+            "id": "interface-mesh-exposure",
+            "type": "exposure",
+            "data": {
+                "exposure": {
+                    "name": "Interface Mesh",
+                    "results": "interface_mesh.parquet",
+                    "exportWhen": {
+                        "argument": "export_interface_mesh",
+                        "operator": "equals",
+                        "value": true
+                    }
+                }
+            }
+        },
+        {
+            "id": "structure-identification-exposure",
+            "type": "exposure",
+            "data": {
+                "exposure": {
+                    "name": "Structure Identification",
+                    "results": "atoms.parquet",
+                    "exportWhen": {
+                        "argument": "export_structure_identification",
+                        "operator": "equals",
+                        "value": true
+                    }
+                }
+            }
+        },
+        {
+            "id": "crystalline-coherent-regions-exposure",
+            "type": "exposure",
+            "data": {
+                "exposure": {
+                    "name": "Crystalline Coherent Regions",
+                    "results": "coherent_crystalline_regions.parquet",
+                    "exportWhen": {
+                        "argument": "export_coherent_crystalline_regions",
+                        "operator": "equals",
+                        "value": true
+                    }
+                }
+            }
+        },
+        {
+            "id": "core-atoms-exposure",
+            "type": "exposure",
+            "data": {
+                "exposure": {
+                    "name": "Core Atoms",
+                    "results": "core_atoms.parquet",
+                    "exportWhen": {
+                        "argument": "mark_core_atoms",
+                        "operator": "equals",
+                        "value": true
+                    }
+                }
+            }
+        },
+        {
+            "id": "burgers-counts-chart-exposure",
+            "type": "exposure",
+            "data": {
+                "exposure": {
+                    "name": "Burgers Segment Counts",
+                    "results": "dislocation_summary.parquet",
+                    "exportWhen": {
+                        "argument": "export_dislocation_network_stats",
+                        "operator": "equals",
+                        "value": true
+                    }
+                }
+            }
+        },
+        {
+            "id": "burgers-lengths-chart-exposure",
+            "type": "exposure",
+            "data": {
+                "exposure": {
+                    "name": "Burgers Length Distribution",
+                    "results": "dislocation_summary.parquet",
+                    "exportWhen": {
+                        "argument": "export_dislocation_network_stats",
+                        "operator": "equals",
+                        "value": true
+                    }
+                }
+            }
+        },
+        {
+            "id": "network-statistics-exposure",
+            "type": "exposure",
+            "data": {
+                "exposure": {
+                    "name": "Network Statistics",
+                    "results": "dislocation_summary.parquet",
+                    "exportWhen": {
+                        "argument": "export_dislocation_network_stats",
+                        "operator": "equals",
+                        "value": true
+                    }
+                }
+            }
+        }
+    ],
+    "edges": []
+}

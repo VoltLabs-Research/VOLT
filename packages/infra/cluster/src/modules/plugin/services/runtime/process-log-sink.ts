@@ -24,7 +24,7 @@ export const forwardLogChunk = (
     });
 };
 
-export const forwardProgress = (
+const forwardProgress = (
     logSink: ProcessExecutionLogSink | undefined,
     directive: PluginProgressDirective,
     context?: Record<string, unknown>

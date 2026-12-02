@@ -2,7 +2,7 @@ import { appendOutput, createCell } from '@/modules/scripting/utils/notebook-doc
 import type { EditableCell, EditableNotebook, NotebookCellType } from '@/modules/scripting/utils/notebook-document';
 import type { NotebookOutput } from '@volt/contracts/modules/scripting/domain';
 
-export interface NotebookEditorState {
+interface NotebookEditorState {
     notebook: EditableNotebook;
     // Bumped by every change the document keeps (sources, cells, outputs): what autosave saves.
     version: number;
@@ -12,7 +12,7 @@ export interface NotebookEditorState {
     clearing: Record<string, true>;
 }
 
-export type NotebookEditorAction =
+type NotebookEditorAction =
     | { type: 'load'; notebook: EditableNotebook }
     | { type: 'edit'; cellId: string; source: string }
     | { type: 'insert'; index: number; cell: EditableCell }

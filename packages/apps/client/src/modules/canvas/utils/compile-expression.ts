@@ -34,12 +34,12 @@ interface StringNode {
 
 type CompiledNode = NumericNode | StringNode;
 
-export interface ExpressionSelection {
+interface ExpressionSelection {
     mask: Uint8Array;
     count: number;
 }
 
-export interface CompiledExpression {
+interface CompiledExpression {
     // 1 for every atom whose value is non-zero, as an expression selection reads it.
     select(): ExpressionSelection;
 }
@@ -131,8 +131,9 @@ const notNode = (operand: NumericNode): NumericNode => {
 };
 
 // && and || evaluate their right operand only on the lanes the left one leaves undecided:
-// non-zero for &&, zero for ||. The loops are split by operator to stay branch-free.
-const andNode = (left: NumericNode, right: NumericNode): NumericNode => {
+// non-zero for &&, zero for ||. `decisive` is the left value that settles the lane (0 for &&,
+// 1 for ||) and is also the lane's result; XOR and bitwise ops on it keep the loops branch-free.
+const shortCircuitNode = (left: NumericNode, right: NumericNode, decisive: 0 | 1): NumericNode => {
     const out = new Float64Array(BLOCK_SIZE);
     const rightActive = new Uint8Array(BLOCK_SIZE);
     return {
@@ -142,58 +143,28 @@ const andNode = (left: NumericNode, right: NumericNode): NumericNode => {
             let undecided = 0;
             if (active === null) {
                 for (let lane = 0; lane < length; lane += 1) {
-                    const open = lhs[lane] !== 0 ? 1 : 0;
+                    const open = (lhs[lane] !== 0 ? 1 : 0) ^ decisive;
                     rightActive[lane] = open;
                     undecided += open;
                 }
             } else {
                 for (let lane = 0; lane < length; lane += 1) {
-                    const open = active[lane] & (lhs[lane] !== 0 ? 1 : 0);
+                    const open = active[lane] & ((lhs[lane] !== 0 ? 1 : 0) ^ decisive);
                     rightActive[lane] = open;
                     undecided += open;
                 }
             }
             if (undecided === 0) {
-                out.fill(0, 0, length);
+                out.fill(decisive, 0, length);
                 return out;
             }
             const rhs = right.run(start, length, rightActive);
+            // l & r for &&, l | r for ||. Lanes the left side settled never read rhs, which was not
+            // evaluated there: l & r is 0 when l is 0, and l | r is 1 when l is 1.
             for (let lane = 0; lane < length; lane += 1) {
-                out[lane] = lhs[lane] !== 0 && rhs[lane] !== 0 ? 1 : 0;
-            }
-            return out;
-        }
-    };
-};
-
-const orNode = (left: NumericNode, right: NumericNode): NumericNode => {
-    const out = new Float64Array(BLOCK_SIZE);
-    const rightActive = new Uint8Array(BLOCK_SIZE);
-    return {
-        kind: 'num',
-        run(start, length, active) {
-            const lhs = left.run(start, length, active);
-            let undecided = 0;
-            if (active === null) {
-                for (let lane = 0; lane < length; lane += 1) {
-                    const open = lhs[lane] === 0 ? 1 : 0;
-                    rightActive[lane] = open;
-                    undecided += open;
-                }
-            } else {
-                for (let lane = 0; lane < length; lane += 1) {
-                    const open = active[lane] & (lhs[lane] === 0 ? 1 : 0);
-                    rightActive[lane] = open;
-                    undecided += open;
-                }
-            }
-            if (undecided === 0) {
-                out.fill(1, 0, length);
-                return out;
-            }
-            const rhs = right.run(start, length, rightActive);
-            for (let lane = 0; lane < length; lane += 1) {
-                out[lane] = lhs[lane] !== 0 || rhs[lane] !== 0 ? 1 : 0;
+                const l = lhs[lane] !== 0 ? 1 : 0;
+                const r = rhs[lane] !== 0 ? 1 : 0;
+                out[lane] = (l & r) | (decisive & (l | r));
             }
             return out;
         }
@@ -377,7 +348,7 @@ const compileNode = (expr: Expr, context: AtomContext): CompiledNode => {
             if (op === '&&' || op === '||') {
                 const left = requireNumeric(compileNode(expr.left, context), op);
                 const right = requireNumeric(compileNode(expr.right, context), op);
-                return op === '&&' ? andNode(left, right) : orNode(left, right);
+                return shortCircuitNode(left, right, op === '&&' ? 0 : 1);
             }
             const left = compileNode(expr.left, context);
             const right = compileNode(expr.right, context);

@@ -55,7 +55,7 @@ const createZipArchive = (options: archiver.ArchiverOptions): archiver.Archiver 
     return new ZipArchive(options);
 };
 
-export class ObjectStoreArchiveCommands {
+class ObjectStoreArchiveCommands {
     constructor(
         private readonly config: DaemonConfig,
         private readonly objectStore: ClusterObjectStore,

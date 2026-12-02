@@ -21,7 +21,7 @@ import type { TrajectoryFrame } from '@volt/contracts/modules/analysis/daemon';
 import type { RoutePluginExecutionInput } from '@modules/plugin/services/plugin/plugin-dispatch-payload';
 import { PluginErrors } from '@volt/contracts/modules/plugin/errors';
 
-export interface PlannedStage {
+interface PlannedStage {
     stageHash: string;
     execution: PipelineStageExecutionInput;
     createdAnalysis?: Analysis;
@@ -31,7 +31,7 @@ export interface PlannedStage {
     config: Record<string, unknown>;
 }
 
-export interface PlanPluginStageParams {
+interface PlanPluginStageParams {
     stage: ExecutePipelineStageInput;
     userId: string;
     teamId: string;
@@ -80,8 +80,8 @@ class PluginStagePlanner {
             WorkflowValidationMode.Strict
         );
         if (!isValid) {
-            const detail = errors?.length ? `: ${errors.join('; ')}` : '';
-            throw PluginErrors.NotValidCannotExecute();
+            // What the validator found is the only way to tell why the plugin cannot run.
+            throw PluginErrors.NotValidCannotExecute(errors?.length ? errors.join('; ') : undefined);
         }
 
         const pluginDisplayName = resolvePluginDisplayName(plugin.props.workflow);

@@ -24,13 +24,13 @@ const isTeamClusterStatus = (status: string): status is TeamClusterStatus => TEA
 const isFraction = (value: unknown): value is number =>
     typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 1;
 
-export interface ProcessHealthcheckInput {
+interface ProcessHealthcheckInput {
     teamClusterId: string;
     enrollmentToken: string;
     installedVersion?: string;
 }
 
-export interface GenerateInstallManifestInput {
+interface GenerateInstallManifestInput {
     teamClusterId: string;
     daemonPassword: string;
     installRoot: string;

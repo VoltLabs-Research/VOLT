@@ -1,7 +1,7 @@
 import useFieldAutocomplete from './use-field-autocomplete';
 import { buildFieldAccessibilityState } from './field-accessibility';
 import { useIsInFormSectionGroup } from '@/shared/ui/components/FormSection';
-import { ListBox, Select, Switch, cn } from '@heroui/react';
+import { cn } from '@heroui/react';
 import { useFloatingLayerRoot } from '@/shared/ui/utils/floating-layer';
 import { FloatingPortal } from '@floating-ui/react';
 import { AlertCircle } from 'lucide-react';
@@ -9,7 +9,7 @@ import { useId } from 'react';
 import type { ChangeEvent, FocusEvent } from 'react';
 import type { FieldRendererProps } from '@/shared/contracts/form-field';
 import type { FieldTextElement } from './use-field-autocomplete';
-import OptionListBoxItem from '@/shared/ui/components/OptionListBoxItem';
+import { FieldSelect, FieldSwitch } from './FieldChoiceControls';
 import Scrollable from '@/shared/ui/components/Scrollable';
 import {
     COMPACT_FIELD_CONTROL_COLUMN,
@@ -70,8 +70,7 @@ const InlineCanvasFieldRenderer = ({
     const datalistId = (suggestions?.length && !tokenAutocomplete.isEnabled) ? `${field.name}-suggestions` : undefined;
 
     const isInvalid = Boolean(error);
-    const describedBy = fieldStatusAriaProps['aria-describedby'];
-    const errorMessageId = fieldStatusAriaProps['aria-errormessage'];
+    const choiceControlProps = { field, fieldId, disabled, isInvalid, ariaLabelledBy, fieldStatusAriaProps };
 
     const handleValueChange = (event: ChangeEvent<FieldTextElement>) => {
         field.onChange(event.target.value);
@@ -86,67 +85,27 @@ const InlineCanvasFieldRenderer = ({
     const renderInlineField = () => {
         if(fieldType === 'select'){
             return (
-                <Select
-                    id={fieldId}
+                <FieldSelect
+                    {...choiceControlProps}
                     className={cn(isCanvasVariant ? 'form-field-canvas-select' : 'form-field-inline-select', 'labeled-input flex-1 min-w-0')}
-                    selectedKey={String(effectiveValue ?? '') || null}
-                    onSelectionChange={(key) => field.onChange(key === null ? '' : String(key))}
+                    options={options}
                     placeholder={placeholder}
-                    isDisabled={disabled}
-                    isInvalid={isInvalid}
-                    validationBehavior='aria'
-                    fullWidth
-                    aria-labelledby={ariaLabelledBy}
-                    aria-describedby={describedBy}
-                    aria-errormessage={errorMessageId}
-                >
-                    <Select.Trigger className={{
+                    triggerClassName={{
                         inline: 'w-full min-h-0 px-3 py-1.5 pe-7 border border-border rounded-lg bg-transparent text-foreground',
                         section: 'w-full h-auto min-h-0 p-0 pe-6 border-0 bg-transparent shadow-none text-muted hover:text-foreground',
                         canvas: cn('w-full', COMPACT_FIELD_TRIGGER)
-                    }[surface]}>
-                        <Select.Value className={{
-                            inline: 'text-sm',
-                            section: 'text-sm text-end tabular-nums',
-                            canvas: COMPACT_FIELD_VALUE
-                        }[surface]}>
-                            {({ isPlaceholder, selectedText, defaultChildren }) => (
-                                isPlaceholder ? defaultChildren : selectedText
-                            )}
-                        </Select.Value>
-                        <Select.Indicator />
-                    </Select.Trigger>
-                    <Select.Popover>
-                        <ListBox>
-                            {options.map((option) => (
-                                <OptionListBoxItem key={option.value} option={option} />
-                            ))}
-                        </ListBox>
-                    </Select.Popover>
-                </Select>
+                    }[surface]}
+                    valueClassName={{
+                        inline: 'text-sm',
+                        section: 'text-sm text-end tabular-nums',
+                        canvas: COMPACT_FIELD_VALUE
+                    }[surface]}
+                />
             );
         }
 
         if(fieldType === 'checkbox'){
-            return (
-                <Switch
-                    id={fieldId}
-                    size={isCanvasVariant ? 'sm' : 'md'}
-                    isSelected={Boolean(effectiveValue)}
-                    onChange={(next) => field.onChange(next)}
-                    isInvalid={isInvalid}
-                    validationBehavior='aria'
-                    aria-labelledby={ariaLabelledBy}
-                    aria-describedby={describedBy}
-                    aria-errormessage={errorMessageId}
-                >
-                    <Switch.Content>
-                        <Switch.Control>
-                            <Switch.Thumb />
-                        </Switch.Control>
-                    </Switch.Content>
-                </Switch>
-            );
+            return <FieldSwitch {...choiceControlProps} size={isCanvasVariant ? 'sm' : 'md'} />;
         }
 
         if(fieldType === 'color'){

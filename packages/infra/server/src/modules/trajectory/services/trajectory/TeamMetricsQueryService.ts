@@ -2,22 +2,22 @@ import { In } from 'typeorm';
 import Analysis from '@modules/analysis/models/Analysis';
 import Trajectory from '@modules/trajectory/models/Trajectory';
 
-export type TeamMetricsBucket = 'day' | 'week';
+type TeamMetricsBucket = 'day' | 'week';
 
-export interface TeamMetricsRange {
+interface TeamMetricsRange {
     from: string;
     to: string;
     bucket: TeamMetricsBucket;
     days: number;
 }
 
-export interface TeamMetricsChange {
+interface TeamMetricsChange {
     current: number;
     previous: number;
     changePercent: number;
 }
 
-export interface TeamMetricsSnapshot {
+interface TeamMetricsSnapshot {
     totals: Record<string, number>;
     lastMonth: Record<string, TeamMetricsChange>;
     series: {
@@ -27,7 +27,7 @@ export interface TeamMetricsSnapshot {
     range: TeamMetricsRange;
 }
 
-export interface GetTeamMetricsInput {
+interface GetTeamMetricsInput {
     teamId: string;
     days?: number;
     bucket?: string;

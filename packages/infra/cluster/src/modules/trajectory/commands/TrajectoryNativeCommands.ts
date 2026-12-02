@@ -1,9 +1,7 @@
-import { getGlbExporter } from '@modules/trajectory/services/glb/GlbExporter';
 import { getTrajectoryParser, readColumnarAtomIds } from '@modules/trajectory/services/parsing/TrajectoryParser';
 import { getPluginPropertyStore } from '@modules/plugin/services/ParquetPluginPropertyStore';
 import { getFilterEvaluator } from '@modules/trajectory/services/FilterEvaluator';
 import { Command, commandGroupFactory } from '@shared/commands/command';
-import type { GlbExporter } from '@modules/trajectory/services/glb/GlbExporter';
 import type {
     AtomsPageInput,
     PropertyStatsInput,
@@ -26,9 +24,8 @@ interface AtomsCommandInput extends AtomsPageInput {
     analysisId?: string;
 }
 
-export class TrajectoryNativeCommands {
+class TrajectoryNativeCommands {
     constructor(
-        private readonly glbExporter: GlbExporter,
         private readonly trajectoryParser: TrajectoryParser,
         private readonly pluginPropertyStore: PluginPropertyStore,
         private readonly filterEvaluator: FilterEvaluator
@@ -94,4 +91,4 @@ export class TrajectoryNativeCommands {
     }
 }
 
-export const getTrajectoryNativeCommands = commandGroupFactory(TrajectoryNativeCommands, () => new TrajectoryNativeCommands(getGlbExporter(), getTrajectoryParser(), getPluginPropertyStore(), getFilterEvaluator()));
+export const getTrajectoryNativeCommands = commandGroupFactory(TrajectoryNativeCommands, () => new TrajectoryNativeCommands(getTrajectoryParser(), getPluginPropertyStore(), getFilterEvaluator()));

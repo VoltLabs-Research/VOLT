@@ -24,7 +24,7 @@ export interface BrowserUser{
 }
 
 // What the gateways of the channel keep on a connection. Each module owns its own keys.
-export interface BrowserConnectionData{
+interface BrowserConnectionData{
     user?: BrowserUser;
     currentTeamId?: string;
     teamClusterIds?: string[];
@@ -56,7 +56,7 @@ export const BrowserChannel = (): ClassDecorator => Channel(BROWSER_CHANNEL, {
     refusal: 'close'
 });
 
-export const presenceOf = (connection: BrowserConnection): PresenceUser => {
+const presenceOf = (connection: BrowserConnection): PresenceUser => {
     const user = connection.data.user;
     return {
         id: user?._id ?? connection.id,

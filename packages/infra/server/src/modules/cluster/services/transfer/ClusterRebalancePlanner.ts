@@ -19,7 +19,7 @@ import type {
     StoragePlacementScopeType
 } from '@shared/contracts/types/team-cluster';
 
-export interface ClusterRebalancePlan {
+interface ClusterRebalancePlan {
     teamId: string;
     scopeType: StoragePlacementScopeType;
     scopeId: string;

@@ -54,7 +54,7 @@ const createInitialState = (): PlaybackState => ({
 
 // The frames playback, stepping and seeking go through: the analysis on screen's own frames when
 // it covers only some, within the range. Leaving them is a deliberate pick of another frame.
-export const selectPlaybackTimesteps = (state: Pick<
+const selectPlaybackTimesteps = (state: Pick<
     PlaybackState,
     'trajectoryTimesteps' | 'analysisTimesteps' | 'rangeStart' | 'rangeEnd'
 >): number[] => resolveRangedTimesteps(

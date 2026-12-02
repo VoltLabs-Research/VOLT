@@ -119,40 +119,8 @@ export class TempStorageLifecycleService {
                 continue;
             }
 
-            await this.deleteManagedPath(entryPath, false);
+            await this.deleteManagedPath(entryPath);
         }
-    }
-
-    private async cleanupStaleTree(targetPath: string, maxAgeMs: number): Promise<void> {
-        const newestMtimeMs = await this.getNewestManagedMtimeMs(targetPath);
-        if (newestMtimeMs === null || !this.isExpired(newestMtimeMs, maxAgeMs)) {
-            return;
-        }
-
-        await this.deleteManagedPath(targetPath, true);
-    }
-
-    private async getNewestManagedMtimeMs(targetPath: string): Promise<number | null> {
-        const stats = await this.safeLstat(targetPath);
-        if (!stats) {
-            return null;
-        }
-
-        let newestMtimeMs = stats.mtimeMs;
-        if (!stats.isDirectory()) {
-            return newestMtimeMs;
-        }
-
-        const childEntries = await fs.readdir(targetPath, { withFileTypes: true }).catch(() => []);
-        for (const childEntry of childEntries) {
-            const childPath = path.join(targetPath, childEntry.name);
-            const childNewestMtimeMs = await this.getNewestManagedMtimeMs(childPath);
-            if (childNewestMtimeMs !== null && childNewestMtimeMs > newestMtimeMs) {
-                newestMtimeMs = childNewestMtimeMs;
-            }
-        }
-
-        return newestMtimeMs;
     }
 
     private async safeLstat(targetPath: string): Promise<Stats | null> {
@@ -184,17 +152,14 @@ export class TempStorageLifecycleService {
         return new Date();
     }
 
-    private async deleteManagedPath(targetPath: string, recursive: boolean): Promise<boolean> {
+    private async deleteManagedPath(targetPath: string): Promise<boolean> {
         if (!this.isWithinTempRoot(targetPath)) {
             logger.warn(`@temp-storage-lifecycle-service: refusing to delete path outside temp root targetPath=${targetPath}`);
             return false;
         }
 
         try {
-            return await tempFileService.delete(targetPath, {
-                recursive,
-                force: true
-            });
+            return await tempFileService.delete(targetPath, { force: true });
         } catch {
             logger.warn(`@temp-storage-lifecycle-service: failed to delete temp path targetPath=${targetPath}`);
             return false;

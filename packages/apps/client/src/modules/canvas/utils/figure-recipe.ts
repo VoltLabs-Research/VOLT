@@ -18,7 +18,7 @@ import type { Plugin } from '@volt/contracts/modules/plugin/plugin';
 import type { RenderableExposure } from '@/modules/plugin/hooks/plugin/use-plugin-selectors';
 import type { PluginScene, SceneObjectType, SceneVisualOverride, SceneVisualOverrides } from '@/modules/fractal/contracts/scene';
 
-export interface FigureLayerRecipe {
+interface FigureLayerRecipe {
     exposureId: string;
     exporter?: string;
     label: string;
@@ -37,7 +37,7 @@ export interface FigureCandidate {
     missingLayers: string[];
 }
 
-export interface FigurePipelineCandidate {
+interface FigurePipelineCandidate {
     pipelineId: string;
     label: string;
     analysisIds: string[];
@@ -95,7 +95,7 @@ const flattenConfigTokens = (source: Record<string, unknown>): string[] => {
     });
 };
 
-export const buildAnalysisFigureLabel = (analysis: Analysis): string => {
+const buildAnalysisFigureLabel = (analysis: Analysis): string => {
     const tokens = flattenConfigTokens(analysis.config);
     if (tokens.length === 0) {
         return analysis.pluginDisplayName;
@@ -104,7 +104,7 @@ export const buildAnalysisFigureLabel = (analysis: Analysis): string => {
     return `${analysis.pluginDisplayName} · ${tokens.slice(0, 3).join(' · ')}`;
 };
 
-export const toFilenameStem = (value: string): string => {
+const toFilenameStem = (value: string): string => {
     const stem = value
         .toLowerCase()
         .replace(/[^a-z0-9]+/g, '-')
@@ -206,7 +206,7 @@ const coversTimestep = (timesteps: number[] | undefined, timestep: number | unde
     return timesteps.includes(timestep);
 };
 
-export const analysisCoversTimestep = (
+const analysisCoversTimestep = (
     analysis: Analysis,
     pipelineRuns: PipelineRun[],
     timestep: number | undefined

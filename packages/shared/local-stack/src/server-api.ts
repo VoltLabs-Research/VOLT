@@ -21,7 +21,7 @@ const SESSION_REFUSED = new Set<string>(['Auth::Unauthorized', 'Auth::InvalidTok
 
 export const isSessionRefused = (error: unknown): boolean => error instanceof HttpError && error.status === 401 && SESSION_REFUSED.has(error.code);
 
-export interface RequestOptions{
+interface RequestOptions{
     params?: Record<string, string>;
     query?: Record<string, string>;
     body?: object;

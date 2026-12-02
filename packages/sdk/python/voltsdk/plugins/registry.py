@@ -1,12 +1,13 @@
 from __future__ import annotations
 
 import hashlib
-import json
 import os
 import platform
 import shutil
+import re
 import tarfile
 import urllib.parse
+import warnings
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -16,9 +17,9 @@ import semver
 
 from .errors import (
     NetworkError,
+    PluginDeprecationWarning,
     PluginNotFoundError,
     PluginVerificationError,
-    PluginYankedError,
 )
 
 DEFAULT_REGISTRY_URL = 'https://registry.voltcloud.dev'
@@ -108,10 +109,15 @@ class PluginRegistry:
         if not isinstance(version_meta, dict):
             raise PluginNotFoundError(f'Plugin {key!r} has no version {resolved_version!r}.')
 
-        yanked = version_meta.get('yanked')
-        if isinstance(yanked, dict):
-            reason = str(yanked.get('reason') or 'yanked')
-            raise PluginYankedError(f'Plugin {key}@{resolved_version} is yanked: {reason}')
+        # A deprecated version still installs, as with `vpm install`; it only warns.
+        deprecated = version_meta.get('deprecated')
+        if isinstance(deprecated, dict):
+            reason = str(deprecated.get('reason') or 'no reason given')
+            warnings.warn(
+                f'Plugin {key}@{resolved_version} is deprecated: {reason}',
+                PluginDeprecationWarning,
+                stacklevel=2,
+            )
 
         platforms = version_meta.get('platforms')
         if not isinstance(platforms, list) or not platforms:
@@ -157,6 +163,7 @@ class PluginRegistry:
         target.mkdir(parents=True, exist_ok=True)
         _extract(archive, target)
         _ensure_executable(target / 'bin')
+        _ensure_executable(target / 'scripts')
         return target
 
     def uninstall(self, key: str, version: str | None = None) -> None:
@@ -190,17 +197,7 @@ class PluginRegistry:
         if not isinstance(payload, dict):
             raise PluginNotFoundError(f'Plugin @{scope}/{name} is not in the registry.')
         self._packument_cache[cache_key] = payload
-        self._persist_manifest_cache(scope, name, payload)
         return payload
-
-    def _persist_manifest_cache(self, scope: str, name: str, payload: dict[str, Any]) -> None:
-        manifests_dir = self.cache_dir / 'manifests' / scope
-        try:
-            manifests_dir.mkdir(parents=True, exist_ok=True)
-            (manifests_dir / f'{name}.json').write_text(json.dumps(payload), encoding='utf-8')
-        except OSError:
-
-            pass
 
     def _select_version(
         self,
@@ -335,37 +332,113 @@ def _semver_sort_key(version: str) -> tuple[Any, ...]:
     return (1, parsed.major, parsed.minor, parsed.patch, prerelease == '', prerelease)
 
 def _pick_semver_range(versions: list[str], spec: str) -> str | None:
-    spec = spec.strip()
-    if not spec.startswith('^'):
-        return None
+    """The highest version satisfying an npm range, as `vpm install` picks it."""
     try:
-        base = semver.Version.parse(_coerce(spec[1:]))
+        alternatives = _parse_range(spec)
     except ValueError:
         return None
-    if base.major > 0:
-        upper = base.bump_major()
-    elif base.minor > 0:
-        upper = base.bump_minor()
-    else:
-        upper = base.bump_patch()
-
     matching: list[str] = []
     for raw in versions:
         try:
             version = semver.Version.parse(raw)
         except ValueError:
             continue
-        if base <= version < upper:
+        # npm leaves prereleases out of a range unless the range names one.
+        if version.prerelease:
+            continue
+        if any(all(_compare(version, op, bound) for op, bound in comparators) for comparators in alternatives):
             matching.append(raw)
     if not matching:
         return None
     return max(matching, key=_semver_sort_key)
 
-def _coerce(raw: str) -> str:
-    parts = raw.split('.')
-    while len(parts) < 3:
-        parts.append('0')
-    return '.'.join(parts)
+_Comparator = tuple[str, semver.Version]
+
+_PARTIAL = re.compile(r'^v?(\d+|[xX*])(?:\.(\d+|[xX*]))?(?:\.(\d+|[xX*]))?$')
+_COMPARATOR = re.compile(r'^(\^|~|>=|<=|>|<|=)?\s*(\S+)$')
+
+def _parse_range(spec: str) -> list[list[_Comparator]]:
+    """An npm range (`^1.2`, `~1.2.3`, `>=1.0.0 <2.0.0`, `1.x`, `1.0.0 - 1.4.0`, `a || b`) as
+    alternatives of comparators that must all hold."""
+    alternatives: list[list[_Comparator]] = []
+    for part in spec.split('||'):
+        part = part.strip()
+        hyphen = re.match(r'^(\S+)\s+-\s+(\S+)$', part)
+        if hyphen:
+            low, high = _partial(hyphen.group(1)), _partial(hyphen.group(2))
+            alternatives.append([('>=', _floor(low)), *_upper_inclusive(high)])
+            continue
+        comparators: list[_Comparator] = []
+        for token in re.sub(r'(\^|~|>=|<=|>|<|=)\s+', r'\1', part).split() or ['*']:
+            match = _COMPARATOR.match(token)
+            if not match:
+                raise ValueError(f'Invalid range {spec!r}')
+            comparators.extend(_expand(match.group(1) or '', _partial(match.group(2))))
+        alternatives.append(comparators)
+    return alternatives
+
+def _partial(raw: str) -> tuple[int | None, int | None, int | None]:
+    match = _PARTIAL.match(raw)
+    if not match:
+        raise ValueError(f'Invalid version {raw!r}')
+    parts: list[int | None] = []
+    for piece in match.groups():
+        parts.append(None if piece is None or piece in 'xX*' else int(piece))
+    # Once a part is a wildcard, the ones after it are too.
+    for index in range(1, 3):
+        if parts[index - 1] is None:
+            parts[index] = None
+    return parts[0], parts[1], parts[2]
+
+def _floor(parts: tuple[int | None, int | None, int | None]) -> semver.Version:
+    return semver.Version(parts[0] or 0, parts[1] or 0, parts[2] or 0)
+
+def _upper_inclusive(parts: tuple[int | None, int | None, int | None]) -> list[_Comparator]:
+    major, minor, patch = parts
+    if major is None:
+        return []
+    if minor is None:
+        return [('<', semver.Version(major + 1, 0, 0))]
+    if patch is None:
+        return [('<', semver.Version(major, minor + 1, 0))]
+    return [('<=', semver.Version(major, minor, patch))]
+
+def _expand(op: str, parts: tuple[int | None, int | None, int | None]) -> list[_Comparator]:
+    major, minor, patch = parts
+    floor = _floor(parts)
+    if op == '^':
+        if major is None:
+            return []
+        if major > 0 or minor is None:
+            upper = semver.Version(major + 1, 0, 0)
+        elif minor > 0 or patch is None:
+            upper = semver.Version(0, minor + 1, 0)
+        else:
+            upper = semver.Version(0, 0, patch + 1)
+        return [('>=', floor), ('<', upper)]
+    if op == '~':
+        if major is None:
+            return []
+        upper = semver.Version(major + 1, 0, 0) if minor is None else semver.Version(major, minor + 1, 0)
+        return [('>=', floor), ('<', upper)]
+    if op in ('', '='):
+        if patch is None:
+            return [('>=', floor), *_upper_inclusive(parts)] if major is not None else []
+        return [('=', floor)]
+    if op == '>':
+        if patch is None:
+            bound = _upper_inclusive(parts)
+            return [('>=', bound[0][1])] if bound else [('<', semver.Version(0, 0, 0))]
+        return [('>', floor)]
+    if op == '<=':
+        return _upper_inclusive(parts) if patch is None else [('<=', floor)]
+    return [(op, floor)]
+
+def _compare(version: semver.Version, op: str, bound: semver.Version) -> bool:
+    order = version.compare(bound)
+    return {
+        '=': order == 0, '>': order > 0, '>=': order >= 0, '<': order < 0, '<=': order <= 0,
+    }[op]
 
 def _verify_sha256(archive: Path, expected: str) -> None:
     digest = hashlib.sha256()

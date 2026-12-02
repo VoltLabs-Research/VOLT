@@ -13,7 +13,7 @@ import type {
     CreateNotebookSessionResponse
 } from '@volt/contracts/modules/scripting/daemon';
 
-export interface ScriptingSessionNotebookInput {
+interface ScriptingSessionNotebookInput {
     notebookPath: string;
     content?: Record<string, unknown>;
 }
