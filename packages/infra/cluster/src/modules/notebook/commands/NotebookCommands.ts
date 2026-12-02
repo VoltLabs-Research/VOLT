@@ -9,7 +9,7 @@ import type { DaemonExposureRegistry } from '@modules/system/services/access/Dae
 import { DaemonCommand } from '@volt/contracts/modules/cluster/daemon-commands';
 import type { CreateNotebookSessionRequest } from '@volt/contracts/modules/scripting/daemon';
 
-export class NotebookCommands {
+class NotebookCommands {
     constructor(
         private readonly jupyterRuntime: JupyterRuntime,
         private readonly daemonExposureRegistry: DaemonExposureRegistry

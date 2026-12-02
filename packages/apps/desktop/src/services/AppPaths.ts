@@ -2,7 +2,7 @@ import { app } from 'electron';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export interface AppPaths{
+interface AppPaths{
     configFile: string;
     // The web client's build (packages/apps/client/dist), which the window loads.
     clientDir: string;

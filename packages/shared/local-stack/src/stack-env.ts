@@ -1,7 +1,7 @@
 import { serverOriginFor } from './defaults';
 import type { BootstrapState } from './state';
 
-export interface StackPorts{
+interface StackPorts{
     server: number;
     daemon: number;
 }

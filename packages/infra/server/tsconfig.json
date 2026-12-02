@@ -5,6 +5,7 @@
     // make each decorated class reference the models its properties name the moment it is defined,
     // which an import cycle between two models turns into a read before initialization.
     "emitDecoratorMetadata": false,
+    "noUnusedLocals": true,
     "types": ["node", "vite/client"],
     "paths": {
       "@/*": ["./src/*"],

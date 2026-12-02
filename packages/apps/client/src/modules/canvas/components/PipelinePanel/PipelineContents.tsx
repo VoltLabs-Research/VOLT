@@ -44,7 +44,7 @@ const ANALYSIS_TONE: Record<AnalysisActivityTone, PanelRowTone> = {
     failed: 'failed'
 };
 
-export interface PipelineContentsProps {
+interface PipelineContentsProps {
     // The saved run on screen; absent for the draft.
     section?: PipelineRunSection;
     // The stages this pipeline can still edit: the draft's, or those added to the saved run.

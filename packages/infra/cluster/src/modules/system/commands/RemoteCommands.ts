@@ -10,7 +10,7 @@ import {
     TeamClusterRemoteAccessTarget
 } from '@volt/contracts/modules/cluster/domain';
 
-export class RemoteCommands {
+class RemoteCommands {
     private readonly remoteAccessByTarget: Map<TeamClusterRemoteAccessTarget, BaseRemoteAccess>;
 
     constructor(private readonly objectStore: FilesystemObjectStore) {

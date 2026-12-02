@@ -4,9 +4,9 @@ import ContextMenuPopover from '@/shared/ui/components/ContextMenuPopover';
 import type { ReactNode } from 'react';
 import type { MenuOption } from '@/shared/contracts/menu';
 
-export type CanvasTreeIndent = 'base' | 'lg' | 'xl';
+type CanvasTreeIndent = 'base' | 'lg' | 'xl';
 
-export const TREE_ROW_CLASS = 'relative w-full rounded-xl border-none bg-transparent px-2.5 py-2 text-left outline-none transition-colors duration-[140ms] [.canvas-objects-panel--analysis-compact_&]:min-h-7 [.canvas-objects-panel--analysis-compact_&]:gap-1 [.canvas-objects-panel--analysis-compact_&]:px-1.5 [.canvas-objects-panel--analysis-compact_&]:py-1';
+const TREE_ROW_CLASS = 'relative w-full rounded-xl border-none bg-transparent px-2.5 py-2 text-left outline-none transition-colors duration-[140ms] [.canvas-objects-panel--analysis-compact_&]:min-h-7 [.canvas-objects-panel--analysis-compact_&]:gap-1 [.canvas-objects-panel--analysis-compact_&]:px-1.5 [.canvas-objects-panel--analysis-compact_&]:py-1';
 
 const INDENT_CLASS: Record<CanvasTreeIndent, string> = {
     base: 'pl-4 [.canvas-objects-panel--analysis-compact_&]:pl-2.5',
@@ -14,7 +14,7 @@ const INDENT_CLASS: Record<CanvasTreeIndent, string> = {
     xl: 'pl-12 [.canvas-objects-panel--analysis-compact_&]:pl-6'
 };
 
-export const treeIndentClass = (indent: CanvasTreeIndent): string => INDENT_CLASS[indent];
+const treeIndentClass = (indent: CanvasTreeIndent): string => INDENT_CLASS[indent];
 
 interface CanvasTreeRowProps {
     label: ReactNode;

@@ -1,6 +1,6 @@
 import type { AnalysisExpectedArtifact } from '@shared/contracts/types/AnalysisProps';
 
-export const isArtifactSettled = (artifact: AnalysisExpectedArtifact): boolean => {
+const isArtifactSettled = (artifact: AnalysisExpectedArtifact): boolean => {
     return artifact.status === 'ready' || artifact.produced === false;
 };
 

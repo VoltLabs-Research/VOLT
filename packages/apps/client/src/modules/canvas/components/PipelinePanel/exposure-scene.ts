@@ -11,7 +11,7 @@ import type { Plugin } from '@volt/contracts/modules/plugin/plugin';
 import type { RenderableExposure } from '@/modules/plugin/hooks/plugin/use-plugin-selectors';
 import type { SceneObjectType } from '@/modules/fractal/contracts/scene';
 
-export interface ExposureScene {
+interface ExposureScene {
     scene: SceneObjectType;
     sceneKey: string;
     isLine: boolean;

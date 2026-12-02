@@ -15,10 +15,7 @@ import {
 
 import type { ShadowMapType, ToneMapping } from 'three';
 
-export interface RenderingOption<TValue> {
-    value: TValue;
-    title: string;
-};
+;
 
 interface RendererCreateSettings {
     antialias: boolean;
@@ -53,7 +50,7 @@ export interface RendererSettings {
     runtime: RendererRuntimeSettings;
 };
 
-export enum ToneMappingMode {
+enum ToneMappingMode {
     None = 'None',
     Linear = 'Linear',
     Reinhard = 'Reinhard',
@@ -70,7 +67,7 @@ enum OutputCS {
     LinearDisplayP3 = 'LinearDisplayP3'
 };
 
-export enum ShadowType {
+enum ShadowType {
     Basic = 'Basic',
     PCF = 'PCF',
     PCFSoft = 'PCFSoft',
@@ -81,61 +78,6 @@ enum PrecisionType {
     High = 'highp',
     Medium = 'mediump',
     Low = 'lowp'
-};
-
-export const RENDERER_TONE_MAPPING_OPTIONS: RenderingOption<ToneMappingMode>[] = [
-    {
-        title: 'None',
-        value: ToneMappingMode.None
-    },
-    {
-        title: 'Linear',
-        value: ToneMappingMode.Linear
-    },
-    {
-        title: 'Reinhard',
-        value: ToneMappingMode.Reinhard
-    },
-    {
-        title: 'Cineon',
-        value: ToneMappingMode.Cineon
-    },
-    {
-        title: 'ACES Filmic',
-        value: ToneMappingMode.ACESFilmic
-    },
-    {
-        title: 'AgX',
-        value: ToneMappingMode.AgX
-    },
-    {
-        title: 'Neutral',
-        value: ToneMappingMode.Neutral
-    }
-];
-
-export const RENDERER_SHADOW_TYPE_OPTIONS: RenderingOption<ShadowType>[] = [
-    {
-        title: 'Basic',
-        value: ShadowType.Basic
-    },
-    {
-        title: 'PCF',
-        value: ShadowType.PCF
-    },
-    {
-        title: 'PCF Soft',
-        value: ShadowType.PCFSoft
-    },
-    {
-        title: 'VSM',
-        value: ShadowType.VSM
-    }
-];
-
-export const RENDERER_SUBSECTION_TITLES = {
-    toneMapping: 'Tone Mapping',
-    shadows: 'Shadows'
 };
 
 const RENDERER_CREATE_DEFAULTS: RendererCreateSettings = {

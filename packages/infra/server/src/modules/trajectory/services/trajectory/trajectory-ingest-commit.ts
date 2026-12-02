@@ -20,7 +20,7 @@ import type { ErrorCode } from '@pollium/readable-contracts/errors';
 const GLB_QUEUE_TYPE = 'trajectory_glb_conversion';
 const GLB_JOB_NAME = 'Preprocess trajectory frame';
 
-export interface TrajectoryIngestResult {
+interface TrajectoryIngestResult {
     frames: Array<{
         timestep: number;
         natoms: number;

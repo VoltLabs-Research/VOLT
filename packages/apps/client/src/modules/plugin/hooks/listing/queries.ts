@@ -3,7 +3,7 @@ import { usePages } from '@pollium/readable-react/query/usePages';
 import { pluginRoutes } from '@volt/contracts/modules/plugin/routes';
 import { trajectoryRoutes } from '@volt/contracts/modules/trajectory/routes';
 
-export interface PluginListingParams {
+interface PluginListingParams {
     pluginId: string;
     exposureName?: string;
     exposureId?: string;
@@ -11,7 +11,7 @@ export interface PluginListingParams {
     analysisId?: string;
 }
 
-export interface SubListingParams {
+interface SubListingParams {
     analysisId: string;
     exposureId: string;
     timestep: number;

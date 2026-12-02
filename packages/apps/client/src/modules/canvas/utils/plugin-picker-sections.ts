@@ -2,12 +2,12 @@
 // category their manifest gives (modifier.category), the usual ones in a fixed order, any other
 // alphabetically, and the plugins with none last. Names sort alphabetically within a section.
 
-export interface PluginPickerEntry {
+interface PluginPickerEntry {
     id: string;
     label: string;
 }
 
-export interface PluginPickerPlugin extends PluginPickerEntry {
+interface PluginPickerPlugin extends PluginPickerEntry {
     category?: string;
 }
 
@@ -17,7 +17,7 @@ export interface PluginPickerSection {
     entries: PluginPickerEntry[];
 }
 
-export const PLUGIN_CATEGORY_ORDER = [
+const PLUGIN_CATEGORY_ORDER = [
     'Structure identification',
     'Local order',
     'Defects',

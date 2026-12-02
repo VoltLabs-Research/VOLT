@@ -6,7 +6,7 @@ import type { AnalysisRelationName } from '@modules/analysis/contracts/analysis'
 import type { Paginated } from '@pollium/readable/http/responses';
 import type { FindOptionsOrder, FindOptionsWhere } from 'typeorm';
 
-export const ANALYSIS_LIST_MAX_LIMIT = 1000;
+const ANALYSIS_LIST_MAX_LIMIT = 1000;
 
 export const ANALYSIS_LIST_PAGE = {
     defaultLimit: 100,

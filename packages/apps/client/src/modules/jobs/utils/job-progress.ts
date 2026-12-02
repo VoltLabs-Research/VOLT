@@ -24,7 +24,7 @@ export const readJobProgress = (job: Job): ReportedJobProgress | null => {
 };
 
 // The share of their work the running jobs have reported done: a job that reported nothing adds nothing.
-export const sumReportedProgress = (jobs: Iterable<Job>): number => {
+const sumReportedProgress = (jobs: Iterable<Job>): number => {
     let total = 0;
     for (const job of jobs) {
         total += readJobProgress(job)?.value ?? 0;

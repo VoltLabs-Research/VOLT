@@ -30,7 +30,7 @@ interface BasePendingEntry {
 }
 
 // A stream answer, held from the moment its command is sent: its chunks may arrive before the answer.
-export interface PendingStreamEntry extends BasePendingEntry {
+interface PendingStreamEntry extends BasePendingEntry {
     type: 'stream';
     stream: PassThrough;
     drained?: Promise<void>;
@@ -57,7 +57,7 @@ export interface PendingTunnelEntry extends BasePendingEntry {
     blockedWriteCallback?: (error?: Error | null) => void;
 }
 
-export type PendingEntry =
+type PendingEntry =
     | PendingStreamEntry
     | PendingWebSocketEntry
     | PendingTunnelEntry;

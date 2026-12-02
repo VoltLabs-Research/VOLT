@@ -9,7 +9,7 @@ export interface TeamClusterInstallManifestFileView {
     mode: string;
 }
 
-export interface TeamClusterInstallManifestImagesView {
+interface TeamClusterInstallManifestImagesView {
     postgres: string;
     daemon: string;
 }

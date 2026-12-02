@@ -21,12 +21,12 @@ export const MESSAGE_PAGE = {
     maxLimit: 100
 };
 
-export interface AIConversationScope {
+interface AIConversationScope {
     teamId: string;
     userId: string;
 }
 
-export interface AIConversationRef extends AIConversationScope {
+interface AIConversationRef extends AIConversationScope {
     conversationId: string;
 }
 

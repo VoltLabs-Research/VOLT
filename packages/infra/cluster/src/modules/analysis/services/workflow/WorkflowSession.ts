@@ -19,7 +19,7 @@ import type {
     TrajectoryFrame
 } from '@volt/contracts/modules/analysis/daemon';
 
-export interface WorkflowOutputsSnapshot {
+interface WorkflowOutputsSnapshot {
     [nodeId: string]: WorkflowNodeOutput;
 }
 

@@ -7,7 +7,7 @@ import type { ChatMessagePart } from '@volt/contracts/modules/ai/chat';
 import type { Page } from '@shared/persistence/paginate';
 import { AIErrors } from '@volt/contracts/modules/ai/errors';
 
-export interface ChatMessageDraft {
+interface ChatMessageDraft {
     id?: string;
     role: AIMessageRole;
     parts: ChatMessagePart[];

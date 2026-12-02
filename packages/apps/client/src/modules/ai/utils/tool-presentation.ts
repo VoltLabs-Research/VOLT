@@ -107,7 +107,7 @@ const TOOL_PRESENTATION: Record<string, ToolPresentationConfig> = {
     }
 };
 
-export const humanizeToolName = (toolName: string): string => {
+const humanizeToolName = (toolName: string): string => {
     const cleaned = toolName.replace(/_/gu, ' ').trim();
     return cleaned.length > 0 ? cleaned.charAt(0).toUpperCase() + cleaned.slice(1) : 'Tool';
 };
@@ -146,7 +146,7 @@ export const presentActivity = ({ toolName, outcome }: ToolActivity): string => 
     }
 };
 
-export interface InputField {
+interface InputField {
     label: string;
     value: string;
 }

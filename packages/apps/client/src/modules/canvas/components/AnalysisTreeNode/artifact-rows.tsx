@@ -3,7 +3,7 @@ import { isRenderableSceneExporter } from '../../utils/plugin-exposure-export';
 import type { AnalysisExpectedArtifact } from '@volt/contracts/modules/analysis/domain';
 import type { RenderableExposure } from '@/modules/plugin/hooks/plugin/use-plugin-selectors';
 
-export interface ArtifactRow {
+interface ArtifactRow {
     key: string;
     artifact?: AnalysisExpectedArtifact;
     exposure?: RenderableExposure;

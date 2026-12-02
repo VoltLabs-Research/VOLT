@@ -38,7 +38,7 @@ export { LISTING_PAGE } from '@modules/plugin/services/listing-row/ListingRowTyp
 
 export type SubListingInput = Omit<GetSubListingInput, 'page' | 'limit'>;
 
-export interface SubListingMeta {
+interface SubListingMeta {
     subListingName: string;
     columns: SubListingColumn[];
 }

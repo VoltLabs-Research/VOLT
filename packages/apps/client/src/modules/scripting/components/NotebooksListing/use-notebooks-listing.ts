@@ -64,7 +64,7 @@ const SAVE_NOTEBOOK_DEPLOYMENT_TOAST = { ...createCrudToastOptions({
 // window; on a server, in Jupyter on one of the team's clusters.
 const opensInBrowser = localStackMode.isEnabled();
 
-export const notebookEditorPath = (notebookId: string): string => `/dashboard/notebooks/${encodeURIComponent(notebookId)}`;
+const notebookEditorPath = (notebookId: string): string => `/dashboard/notebooks/${encodeURIComponent(notebookId)}`;
 
 const useNotebooksListing = () => {
     const navigate = useNavigate();

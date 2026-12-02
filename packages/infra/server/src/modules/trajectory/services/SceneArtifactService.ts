@@ -98,7 +98,7 @@ export const recordSceneArtifact = async (input: RecordSceneArtifactInput): Prom
         .execute();
 };
 
-export const resolveSceneArtifactStorageCluster = async (
+const resolveSceneArtifactStorageCluster = async (
     input: ResolveSceneArtifactStorageClusterInput
 ): Promise<string | undefined> => {
     if (input.analysisId) {

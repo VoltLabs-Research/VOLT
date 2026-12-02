@@ -24,7 +24,7 @@ export const TURN_FAILED = 'Volt AI hit a problem and stopped. Try again.';
 
 const CUT_SHORT = 'The previous model call stopped because it ran out of output room, not because the work was finished. Continue from exactly where you left off: do not repeat what you already said and do not wait for the user.';
 
-export interface TurnOptions {
+interface TurnOptions {
     context: ChatToolContext;
     conversation: AIConversation;
     resolved: ResolvedModel;

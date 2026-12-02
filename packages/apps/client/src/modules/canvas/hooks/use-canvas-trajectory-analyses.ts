@@ -6,7 +6,7 @@ import { trajectoryRoutes } from '@volt/contracts/modules/trajectory/routes';
 import type { Analysis } from '@volt/contracts/modules/analysis/domain';
 
 // The page of a trajectory's analyses the canvas works from.
-export const CANVAS_ANALYSES_LIMIT = 100;
+const CANVAS_ANALYSES_LIMIT = 100;
 
 const NO_ANALYSES: Analysis[] = [];
 

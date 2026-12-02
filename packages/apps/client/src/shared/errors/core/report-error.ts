@@ -49,7 +49,7 @@ export const isAccessDeniedError = (error: unknown): error is ApiError => {
 };
 
 /** What the api named after the code, `t-1` in `Trajectory::NotFound:t-1`. */
-export const errorDetail = (error: ApiError): string | undefined => {
+const errorDetail = (error: ApiError): string | undefined => {
     return error.message.startsWith(`${error.code}:`) ? error.message.slice(error.code.length + 1) : undefined;
 };
 

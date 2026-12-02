@@ -59,7 +59,7 @@ const resolveExcalidrawImageMimeType = (mimeType: string): PreparedWhiteboardIma
     return 'image/png';
 };
 
-export const dataURLToFile = (dataURL: string, fileName: string, mimeType: string): File => {
+const dataURLToFile = (dataURL: string, fileName: string, mimeType: string): File => {
     const [header, payload = ''] = dataURL.split(',');
     const resolvedMime = header.match(/data:([^;,]+)/)?.[1] || mimeType || 'image/png';
     const binary = header.includes(';base64') ? atob(payload) : decodeURIComponent(payload);

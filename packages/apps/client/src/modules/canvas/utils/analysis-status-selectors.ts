@@ -28,7 +28,7 @@ export interface JobStatusCounts {
     runningProgress: number;
 }
 
-export interface LiveLogTarget {
+interface LiveLogTarget {
     analysisId: string;
     timestep: number;
 }

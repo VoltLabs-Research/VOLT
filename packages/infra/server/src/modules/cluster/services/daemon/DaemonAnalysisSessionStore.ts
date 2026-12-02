@@ -3,19 +3,19 @@ import type { JobStatus } from '@volt/contracts/modules/jobs/domain';
 
 const SESSION_TTL_MS = 86_400_000;
 
-export interface DaemonSessionKeys {
+interface DaemonSessionKeys {
     remaining: string;
     failed: string;
     terminalSet: string;
     terminal: (jobId: string) => string;
 }
 
-export interface DaemonSessionInitialization {
+interface DaemonSessionInitialization {
     remainingJobs: number;
     failedJobs: number;
 }
 
-export interface DaemonSessionDrainResult {
+interface DaemonSessionDrainResult {
     drained: boolean;
     failedJobs: number;
 }

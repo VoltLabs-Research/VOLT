@@ -38,7 +38,7 @@ interface EnqueueOptions {
 }
 
 // Tells whoever owns a job that it failed for good, with the reason the queue recorded.
-export type QueueFailureHandler<T extends QueuePayload> = (payload: T, reason: string) => Promise<void>;
+type QueueFailureHandler<T extends QueuePayload> = (payload: T, reason: string) => Promise<void>;
 
 const KNOWN_QUEUE_NAMES = [
     ANALYSIS_QUEUE_NAME,

@@ -16,7 +16,7 @@ import { DaemonCommand } from '@volt/contracts/modules/cluster/daemon-commands';
 const DEFAULT_TRAJECTORY_GLB_JOB_ATTEMPTS = readPositiveIntegerEnv('TRAJECTORY_GLB_JOB_ATTEMPTS') ?? 3;
 const DEFAULT_TRAJECTORY_GLB_JOB_BACKOFF_MS = readPositiveIntegerEnv('TRAJECTORY_GLB_JOB_BACKOFF_MS') ?? 2000;
 
-export class TrajectoryQueueCommands {
+class TrajectoryQueueCommands {
     constructor(
         private readonly queueService: QueueService,
         private readonly runtimeStateCleanupControl: RuntimeStateCleanupControl

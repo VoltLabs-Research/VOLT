@@ -49,7 +49,7 @@ import type {
     PluginListingTransferPurgeResult
 } from '@volt/contracts/modules/plugin/daemon';
 
-export class PluginCommands {
+class PluginCommands {
     constructor(
         private readonly objectStore: ClusterObjectStore,
         private readonly pluginListingRepository: PluginListingRepository,

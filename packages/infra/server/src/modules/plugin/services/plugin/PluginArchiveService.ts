@@ -40,7 +40,7 @@ import type {
 } from '@volt/contracts/modules/plugin/daemon';
 import { RegistryErrors } from '@volt/contracts/modules/plugin/errors';
 
-export interface RegistryInstallPluginInput {
+interface RegistryInstallPluginInput {
     teamId: string;
     name: string;
     version?: string;

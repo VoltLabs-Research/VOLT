@@ -1,5 +1,5 @@
 import { reconcileElements } from '@excalidraw/excalidraw';
-import type { WhiteboardAppState, WhiteboardElement, WhiteboardFiles } from '@/modules/whiteboards/contracts/excalidraw';
+import type { WhiteboardAppState, WhiteboardElement } from '@/modules/whiteboards/contracts/excalidraw';
 
 const PERSISTABLE_APP_STATE_KEYS = new Set([
     'viewBackgroundColor',
@@ -67,7 +67,7 @@ export const copyWhiteboardElements = (elements: WhiteboardElement[]): Whiteboar
     elements.map((element) => ({ ...element }))
 );
 
-export const isSameElementRevision = (
+const isSameElementRevision = (
     current: WhiteboardElement,
     incoming: WhiteboardElement
 ): boolean => {
@@ -175,22 +175,9 @@ export const filterPersistableAppState = (appState: WhiteboardAppState): Whitebo
     return result;
 };
 
-export const cloneWhiteboardElements = (
-    elements: WhiteboardElement[]
-): WhiteboardElement[] => elements.slice();
-
-export const cloneWhiteboardAppState = (
-    appState: WhiteboardAppState
-): WhiteboardAppState => normalizeWhiteboardCollaborators(
-    appState,
-    { ...appState }
-);
-
 export const normalizeWhiteboardRuntimeAppState = (
     appState: WhiteboardAppState
 ): WhiteboardAppState => normalizeWhiteboardCollaborators(appState, { ...appState });
-
-export const cloneWhiteboardFiles = (files: WhiteboardFiles): WhiteboardFiles => ({ ...files });
 
 export const mergeWhiteboardElements = (
     currentElements: WhiteboardElement[],

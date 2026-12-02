@@ -12,9 +12,9 @@ export enum AIToolRunner {
     Browser = 'browser'
 }
 
-export type AIToolApproval<TInput> = boolean | ((input: TInput) => boolean);
+type AIToolApproval<TInput> = boolean | ((input: TInput) => boolean);
 
-export interface AIToolParameters {
+interface AIToolParameters {
     type: 'object';
     properties: Record<string, unknown>;
     required?: readonly string[];
@@ -22,7 +22,7 @@ export interface AIToolParameters {
     $defs?: Record<string, unknown>;
 }
 
-export type AIToolValidator<TInput> = (input: unknown) => IValidation<TInput>;
+type AIToolValidator<TInput> = (input: unknown) => IValidation<TInput>;
 
 interface AIToolMetadata<TInput> {
     name: string;

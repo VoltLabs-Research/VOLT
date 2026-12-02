@@ -2,7 +2,6 @@ import type { TrajectoryProps } from '@shared/contracts/types/Trajectory';
 import type { SceneArtifactProps } from '@shared/contracts/types/SceneArtifact';
 import type { RawResponse } from '@pollium/readable/http/responses';
 import type { ParticleFilterCombinator } from '@volt/contracts/modules/trajectory/http';
-import type { Readable } from 'node:stream';
 import type { ReadStream } from 'node:fs';
 import type {
     CloneTrajectoryInput as WireCloneTrajectoryInput,

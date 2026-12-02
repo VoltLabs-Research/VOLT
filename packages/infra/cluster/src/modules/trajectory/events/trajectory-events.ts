@@ -2,10 +2,10 @@ import { createDomainEvent } from '@shared/events/create-domain-event';
 import type { Failed } from '@shared/contracts/types/job-identity';
 import type { TrajectoryJobStatusReport } from '@volt/contracts/modules/cluster/daemon-events';
 
-export type TimedTrajectoryJobEventData = Omit<TrajectoryJobStatusReport, 'status' | 'error'>;
+type TimedTrajectoryJobEventData = Omit<TrajectoryJobStatusReport, 'status' | 'error'>;
 
-export type RasterFailedEventData = Failed<TimedTrajectoryJobEventData>;
-export type GlbFailedEventData = Failed<TimedTrajectoryJobEventData>;
+type RasterFailedEventData = Failed<TimedTrajectoryJobEventData>;
+type GlbFailedEventData = Failed<TimedTrajectoryJobEventData>;
 
 export const RasterStartedEvent = createDomainEvent<TimedTrajectoryJobEventData>('trajectory.raster.started');
 export const RasterCompletedEvent = createDomainEvent<TimedTrajectoryJobEventData>('trajectory.raster.completed');

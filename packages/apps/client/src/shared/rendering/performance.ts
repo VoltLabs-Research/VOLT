@@ -1,5 +1,3 @@
-import type { RenderingOption } from '@/shared/rendering/renderer';
-
 export interface DprSettings {
     mode: DprMode;
     fixed: number;
@@ -39,7 +37,7 @@ interface PerformancePresetDefinition {
     settings: PerformanceSettingsState;
 };
 
-export interface CanvasRuntimeResolutionOptions {
+interface CanvasRuntimeResolutionOptions {
     interacting?: boolean;
 };
 
@@ -52,14 +50,10 @@ interface CanvasRuntimeSource extends CanvasRuntimeInteractionSource {
     performance: CanvasPerformanceProp;
 };
 
-export interface ResolvedCanvasRuntimeProps {
+interface ResolvedCanvasRuntimeProps {
     dpr: number | [number, number];
     performance: CanvasPerformanceProp;
 };
-
-type PerformancePresetOption = RenderingOption<PerformancePreset>;
-
-type PowerPreferenceOption = RenderingOption<PowerPreference>;
 
 export enum DprMode {
     Fixed = 'fixed',
@@ -79,29 +73,6 @@ export enum PowerPreference {
     HighPerformance = 'high-performance',
     LowPower = 'low-power'
 };
-
-const PERFORMANCE_PRESET_ORDER: PerformancePreset[] = [
-    PerformancePreset.Ultra,
-    PerformancePreset.High,
-    PerformancePreset.Balanced,
-    PerformancePreset.Performance,
-    PerformancePreset.Battery
-];
-
-export const POWER_PREFERENCE_OPTIONS: PowerPreferenceOption[] = [
-    {
-        title: 'Default',
-        value: PowerPreference.Default
-    },
-    {
-        title: 'High Performance',
-        value: PowerPreference.HighPerformance
-    },
-    {
-        title: 'Low Power',
-        value: PowerPreference.LowPower
-    }
-];
 
 const PERFORMANCE_PRESET_REGISTRY: Record<PerformancePreset, PerformancePresetDefinition> = {
     [PerformancePreset.Ultra]: {
@@ -246,11 +217,6 @@ const PERFORMANCE_PRESET_REGISTRY: Record<PerformancePreset, PerformancePresetDe
     }
 };
 
-export const PERFORMANCE_PRESET_OPTIONS: PerformancePresetOption[] = PERFORMANCE_PRESET_ORDER.map((preset) => ({
-    title: PERFORMANCE_PRESET_REGISTRY[preset].label,
-    value: preset
-}));
-
 export const DEFAULT_PERFORMANCE_PRESET = PerformancePreset.Battery;
 
 const clonePerformanceSettings = (state: PerformanceSettingsState): PerformanceSettingsState => ({
@@ -267,14 +233,6 @@ export const getPerformancePresetState = (preset: PerformancePreset): Performanc
 
 export const getPerformancePresetPowerPreference = (preset: PerformancePreset): PowerPreference => {
     return PERFORMANCE_PRESET_REGISTRY[preset].powerPreference;
-};
-
-export const isPerformancePreset = (value: string): value is PerformancePreset => {
-    return PERFORMANCE_PRESET_ORDER.some((preset) => preset === value);
-};
-
-export const isPowerPreference = (value: string): value is PowerPreference => {
-    return POWER_PREFERENCE_OPTIONS.some((option) => option.value === value);
 };
 
 export const getValidatedPerformanceSettingsState = (state: PerformanceSettingsState): PerformanceSettingsState => {

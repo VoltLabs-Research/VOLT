@@ -6,7 +6,7 @@ import type { ChatMessagePart } from '@volt/contracts/modules/ai/chat';
 import type { ToolApprovalDecision } from '@volt/contracts/modules/ai/socket';
 import type { TeamRole } from '@volt/contracts/modules/team/access';
 
-export const DECLINED_BY_USER = 'The user declined this, so it never ran.';
+const DECLINED_BY_USER = 'The user declined this, so it never ran.';
 
 const errorTextOf = (error: unknown): string => error instanceof Error ? error.message : 'The tool failed.';
 

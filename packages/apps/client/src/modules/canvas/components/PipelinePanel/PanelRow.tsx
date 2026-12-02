@@ -20,7 +20,7 @@ interface PanelRowCheckbox {
     ariaLabel: string;
 }
 
-export interface PanelRowDrag {
+interface PanelRowDrag {
     isDragging: boolean;
     isDropTarget: boolean;
     onDragStart: (event: DragEvent<HTMLDivElement>) => void;

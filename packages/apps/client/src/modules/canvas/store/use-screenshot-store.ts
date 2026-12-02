@@ -3,7 +3,7 @@ import { DEFAULT_SCREENSHOT_SETTINGS } from '../utils/screenshot';
 
 import type { ScreenshotRequest, ScreenshotSettings } from '../utils/screenshot';
 
-export interface FigureBatchProgress {
+interface FigureBatchProgress {
     current: number;
     total: number;
     label: string;

@@ -2,7 +2,6 @@ import { errorMessage } from '@shared/utilities/error-message';
 import { randomUUID } from 'node:crypto';
 import { PlaneProcessSupervisor } from '@shared/planes/PlaneProcessSupervisor';
 import type { ChildProcess } from 'node:child_process';
-import type { DaemonConfig } from '@core/config/daemon';
 import { DaemonCommandErrors } from '@volt/contracts/modules/cluster/daemon-errors';
 import {
     REVERSE_CHANNEL,
@@ -41,7 +40,7 @@ export class ControlPlaneProcessClient extends PlaneProcessSupervisor {
     private readonly pendingSendCommands = new Map<string, PendingSendCommand>();
     private readonly streamReaders = new Map<string, ReadableStreamDefaultReader<Uint8Array>>();
 
-    constructor(private readonly config: DaemonConfig) {
+    constructor() {
         super({
             label: 'control-plane',
             script: 'control-plane',

@@ -28,14 +28,14 @@ export interface ExposureAtomConfig {
     perAtomPropertyTypes: Record<string, PerAtomPropertyType>;
 }
 
-export interface AnalysisClusterContext {
+interface AnalysisClusterContext {
     plugin: PluginLike;
     trajectoryId: string;
     ownerClusterId: string;
     teamClusterId?: string;
 }
 
-export interface AnalysisExposureContext extends AnalysisClusterContext {
+interface AnalysisExposureContext extends AnalysisClusterContext {
     teamClusterId: string;
 }
 

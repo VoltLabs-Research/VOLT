@@ -73,7 +73,7 @@ const isUnsupportedContentError = (error: unknown): boolean => (
     /unsupported trajectory format/i.test(error instanceof Error ? error.message : '')
 );
 
-export class TrajectoryIngestCommand {
+class TrajectoryIngestCommand {
     constructor(
         private readonly config: DaemonConfig,
         private readonly objectStore: FilesystemObjectStore,

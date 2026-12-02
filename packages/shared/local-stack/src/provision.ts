@@ -5,7 +5,7 @@ import { waitForCluster } from './wait-for-cluster';
 import type { BootstrapState, BootstrapStore, PluginSeedStore, ProvisioningLog } from './state';
 
 // How the host starts the two backends; @volt/web-runtime starts them as workers of its page.
-export interface LocalStackBackends{
+interface LocalStackBackends{
     // Resolves once the server accepts requests.
     startServer(): Promise<void>;
     // Starts the daemon enrolled as the provisioned cluster; waiting for it to connect is shared.
@@ -39,7 +39,7 @@ export type PhaseRunner = <T>(id: LocalStackPhaseId, run: () => Promise<T>) => P
 
 // A stack that serves requests. Its default plugins are still installing: `plugins` settles once they
 // are in, or once a failure is logged (the seeder retries what failed on the next start).
-export interface ProvisionedLocalStack{
+interface ProvisionedLocalStack{
     state: BootstrapState;
     plugins: Promise<void>;
 }

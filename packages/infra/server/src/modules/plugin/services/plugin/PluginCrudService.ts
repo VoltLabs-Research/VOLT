@@ -10,7 +10,6 @@ import {
 } from '@modules/plugin/services/plugin/PluginQueries';
 import workflowValidatorService, { WorkflowValidationMode } from '@modules/plugin/services/plugin/WorkflowValidatorService';
 import { eventBus } from '@pollium/readable/events/EventBus';
-import logger from '@shared/logger';
 import { paginate, type Page } from '@shared/persistence/paginate';
 import type { Paginated } from '@pollium/readable/http/responses';
 import { PluginStatus, NodeType } from '@volt/contracts/modules/plugin/enums';
@@ -18,12 +17,12 @@ import type { FindOptionsWhere } from 'typeorm';
 import type { IEntrypointData, IWorkflow } from '@volt/contracts/modules/plugin/workflow';
 import { PluginErrors } from '@volt/contracts/modules/plugin/errors';
 
-export interface ListPluginsInput {
+interface ListPluginsInput {
     teamId: string;
     status?: PluginStatus;
 }
 
-export interface UpdatePluginByIdInput {
+interface UpdatePluginByIdInput {
     pluginId: string;
     teamId: string;
     workflow?: IWorkflow;

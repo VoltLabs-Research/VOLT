@@ -21,7 +21,7 @@ import type { TrajectoryFrame } from '@volt/contracts/modules/analysis/daemon';
 import type { RoutePluginExecutionInput } from '@modules/plugin/services/plugin/plugin-dispatch-payload';
 import { PluginErrors } from '@volt/contracts/modules/plugin/errors';
 
-export interface PlannedStage {
+interface PlannedStage {
     stageHash: string;
     execution: PipelineStageExecutionInput;
     createdAnalysis?: Analysis;
@@ -31,7 +31,7 @@ export interface PlannedStage {
     config: Record<string, unknown>;
 }
 
-export interface PlanPluginStageParams {
+interface PlanPluginStageParams {
     stage: ExecutePipelineStageInput;
     userId: string;
     teamId: string;

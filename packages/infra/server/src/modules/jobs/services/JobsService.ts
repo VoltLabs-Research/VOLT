@@ -1,7 +1,7 @@
 import type { RemoveTeamJobsResult, RetryTeamJobsResult } from '@volt/contracts/modules/jobs/domain';
 import teamJobMaintenanceService from '@modules/jobs/services/TeamJobMaintenanceService';
 import teamJobsRealtimeSyncService from '@modules/team/services/team-jobs/TeamJobsRealtimeSyncService';
-import teamJobsService, { type TeamJobsInitialPayload } from '@modules/team/services/team-jobs/TeamJobsService';
+import { type TeamJobsInitialPayload } from '@modules/team/services/team-jobs/TeamJobsService';
 
 interface TeamTrajectoryRef {
     teamId: string;

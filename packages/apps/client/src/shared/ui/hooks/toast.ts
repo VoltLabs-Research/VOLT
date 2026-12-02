@@ -1,6 +1,6 @@
 import { markApiErrorHandled, resolveErrorTitle } from '@/shared/errors/core/report-error';
 import { sileo } from 'sileo';
-import { createCrudToastOptions, type PromiseToastOptions } from '@/shared/ui/utils/toast-options';
+import { type PromiseToastOptions } from '@/shared/ui/utils/toast-options';
 import type { SileoOptions } from 'sileo';
 import type { ErrorCopy } from '@pollium/readable-react/errors/copy';
 
@@ -37,7 +37,3 @@ export const showPromise = <T,>(
     return sileo.promise(promise, sileoOpts);
 };
 
-export const runCrudMutation = <T,>(
-    promise: Promise<T> | (() => Promise<T>),
-    crud: Parameters<typeof createCrudToastOptions>[0]
-): Promise<T> => showPromise(promise, createCrudToastOptions(crud));

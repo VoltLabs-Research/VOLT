@@ -13,11 +13,11 @@ export interface ClusterArchiveReference {
     objectKey: string;
 }
 
-export type ClusterArchiveDownload = RawResponse & {
+type ClusterArchiveDownload = RawResponse & {
     clusterObject: ClusterArchiveReference;
 };
 
-export interface CreateArchiveDownloadInput {
+interface CreateArchiveDownloadInput {
     teamClusterId: string;
     entries: ArchiveEntry[];
     outputObjectKey: string;

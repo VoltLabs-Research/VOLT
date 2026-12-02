@@ -129,7 +129,7 @@ export const resolveFailedTimesteps = (analysis: AnalysisRecord | undefined): Se
     return failed;
 };
 
-export interface RunSetting {
+interface RunSetting {
     label: string;
     value: string;
 }

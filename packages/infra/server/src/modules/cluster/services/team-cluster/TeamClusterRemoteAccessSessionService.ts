@@ -89,10 +89,6 @@ class TeamClusterRemoteAccessSessionService {
         return session;
     }
 
-    private cleanupExpiredSessions(): void {
-        this.sessions.sweepExpired();
-    }
-
     private toView(session: StoredRemoteAccessSession): TeamClusterRemoteAccessSessionView {
         return {
             sessionId: session.sessionId,

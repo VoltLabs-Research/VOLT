@@ -24,12 +24,12 @@ export interface TeamClusterCommandOptions {
     timeoutMs?: number;
 }
 
-export interface TeamClusterExposureTunnelOpenRequest {
+interface TeamClusterExposureTunnelOpenRequest {
     exposureId: string;
     accessMode: TeamClusterServiceExposureAccessMode;
 }
 
-export interface TeamClusterDirectTunnelOpenRequest {
+interface TeamClusterDirectTunnelOpenRequest {
     targetHost: string;
     targetPort: number;
     accessMode: TeamClusterServiceExposureAccessMode;

@@ -28,7 +28,7 @@ import {
 
 type ComposeBody = Partial<Omit<LocalClusterObjectComposeInput, 'bucket'>>;
 
-export interface ObjectGatewayDependencies {
+interface ObjectGatewayDependencies {
     objectStore: FilesystemObjectStore;
     teamClusterId: string;
     security: ObjectGatewaySecurity;
@@ -37,7 +37,7 @@ export interface ObjectGatewayDependencies {
     missingObjects?: MissingObjectResolver | null;
 }
 
-export interface ObjectGatewayHttp {
+interface ObjectGatewayHttp {
     Controller: new () => BaseController;
     // Every request is signed in first, an unknown route too, so a stranger learns nothing of the API.
     authorize: MiddlewareFn;

@@ -19,7 +19,7 @@ export type KernelStatus = 'unavailable' | 'connecting' | 'starting' | 'preparin
 export type SaveStatus = 'saved' | 'unsaved' | 'saving' | 'failed';
 
 // What input() or getpass() in a running cell waits for.
-export interface InputRequest {
+interface InputRequest {
     cellId: string | null;
     prompt: string;
     password: boolean;

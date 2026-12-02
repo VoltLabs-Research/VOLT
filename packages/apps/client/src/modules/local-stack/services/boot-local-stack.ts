@@ -5,7 +5,7 @@ import type { LocalStackPhaseId } from '@volt/local-stack/provision';
 
 export type LocalStackPhaseStatus = 'running' | 'done' | 'error';
 
-export interface LocalStackBootObserver {
+interface LocalStackBootObserver {
     onPhase: (id: LocalStackPhaseId, status: LocalStackPhaseStatus) => void;
     onLog: (stream: 'stdout' | 'stderr', line: string) => void;
 }

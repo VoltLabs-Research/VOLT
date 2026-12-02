@@ -5,9 +5,9 @@ import { call } from '@pollium/readable-react/http/call';
 import { pluginRoutes } from '@volt/contracts/modules/plugin/routes';
 import type { ListingExportFormat, PluginListingExportQuery } from '@volt/contracts/modules/plugin/http';
 
-export const DEFAULT_LISTING_EXPORT_FORMAT: ListingExportFormat = 'json';
+const DEFAULT_LISTING_EXPORT_FORMAT: ListingExportFormat = 'json';
 
-export interface DownloadExposureListingParams extends PluginListingExportQuery {
+interface DownloadExposureListingParams extends PluginListingExportQuery {
     pluginId: string;
 }
 

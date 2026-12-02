@@ -15,7 +15,7 @@ export interface ParsedFrameMetadata extends NativeFrameMetadata {
     simulationCell: ParsedSimulationCell;
 }
 
-export interface ScannedFrame {
+interface ScannedFrame {
     index: number;
     byteOffset: number;
     byteLength: number;

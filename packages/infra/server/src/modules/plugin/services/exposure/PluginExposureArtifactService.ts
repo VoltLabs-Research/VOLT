@@ -26,13 +26,13 @@ import { PluginErrors } from '@volt/contracts/modules/plugin/errors';
 import { AnalysisErrors } from '@volt/contracts/modules/analysis/errors';
 import { isNotFound } from '@shared/errors/upstream-error';
 
-export interface GetPluginExposurePanelsInput {
+interface GetPluginExposurePanelsInput {
     teamId: string;
     analysisId: string;
     timestep: number;
 }
 
-export interface GetPluginExposureChartInput {
+interface GetPluginExposureChartInput {
     teamId: string;
     artifactId: string;
 }

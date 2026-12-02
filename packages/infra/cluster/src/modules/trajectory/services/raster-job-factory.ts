@@ -5,7 +5,7 @@ import type {
     RasterizeTrajectoryRequest
 } from '@shared/contracts/types/queue-trajectory';
 
-export interface ParsedRasterModel {
+interface ParsedRasterModel {
     modelObjectKey: string;
     outputObjectKey: string;
     timestep: number;

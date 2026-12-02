@@ -25,7 +25,7 @@ interface TeamClusterServiceView {
     port: number | null;
 }
 
-export interface TeamClusterServicesView {
+interface TeamClusterServicesView {
     postgres: TeamClusterServiceView;
     daemon: TeamClusterServiceView;
 }

@@ -17,7 +17,7 @@ const digestOf = (ownerClusterId: string, binaryObjectPath: string, expectedHash
     return digest;
 };
 
-export const windowsExecutableName = (fileName: string): string => {
+const windowsExecutableName = (fileName: string): string => {
     if (process.platform !== 'win32') return fileName;
     return path.extname(fileName) ? fileName : `${fileName}.exe`;
 };

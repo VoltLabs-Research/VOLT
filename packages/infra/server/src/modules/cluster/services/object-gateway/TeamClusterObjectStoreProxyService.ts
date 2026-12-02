@@ -38,7 +38,7 @@ interface TeamClusterObjectStoreReadOptions {
     rangeHeader?: string;
 }
 
-export type TeamClusterObjectStoreHeadResponse = TeamClusterObjectGatewayHeadResponse;
+type TeamClusterObjectStoreHeadResponse = TeamClusterObjectGatewayHeadResponse;
 
 const requesterCredentialsBrand = Symbol('TeamClusterObjectStoreRequesterCredentials');
 const authorizedAccessBrand = Symbol('TeamClusterObjectStoreAuthorizedAccess');

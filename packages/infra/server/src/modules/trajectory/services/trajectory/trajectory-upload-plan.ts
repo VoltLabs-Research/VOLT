@@ -35,7 +35,7 @@ interface SignUploadFilesInput {
     files: TrajectoryUploadSessionFileProps[];
 }
 
-export interface PlannedUploadFile {
+interface PlannedUploadFile {
     file: TrajectoryUploadFileInput;
     index: number;
 };

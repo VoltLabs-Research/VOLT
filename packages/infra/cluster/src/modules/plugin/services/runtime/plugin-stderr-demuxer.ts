@@ -8,7 +8,7 @@ import {
 // A line this long is a log line, whatever it starts with.
 const MAX_HELD_LINE_LENGTH = 4096;
 
-export interface PluginStderrDemuxerHandlers {
+interface PluginStderrDemuxerHandlers {
     onText: (text: string) => void;
     onDirective: (directive: PluginProgressDirective) => void;
 }

@@ -1,9 +1,4 @@
-interface CameraOption<TValue> {
-    value: TValue;
-    title: string;
-};
-
-export interface PerspectiveCameraSettings {
+interface PerspectiveCameraSettings {
     fov: number;
     near: number;
     far: number;
@@ -14,7 +9,7 @@ export interface PerspectiveCameraSettings {
     aspect: number;
 };
 
-export interface OrthographicCameraSettings {
+interface OrthographicCameraSettings {
     near: number;
     far: number;
     zoom: number;
@@ -53,25 +48,6 @@ export interface OrbitControlsSettings {
 export enum CameraType {
     Perspective = 'perspective',
     Orthographic = 'orthographic'
-};
-
-export const CAMERA_TYPE_OPTIONS: CameraOption<CameraType>[] = [
-    {
-        title: 'Perspective',
-        value: CameraType.Perspective
-    },
-    {
-        title: 'Orthographic',
-        value: CameraType.Orthographic
-    }
-];
-
-export const CAMERA_SUBSECTION_TITLES = {
-    projection: 'Projection',
-    perspective: 'Perspective',
-    orthographic: 'Orthographic',
-    position: 'Position',
-    transform: 'Transform'
 };
 
 const PERSPECTIVE_DEFAULTS: PerspectiveCameraSettings = {
@@ -154,6 +130,3 @@ export const getDefaultOrbitControlsSettings = (): OrbitControlsSettings => ({
     ]
 });
 
-export const isCameraType = (value: string): value is CameraType => {
-    return CAMERA_TYPE_OPTIONS.some((option) => option.value === value);
-};

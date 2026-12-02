@@ -4,13 +4,13 @@ import type { AIConversationMessage, ChatMessagePart, ChatUIMessage } from '@vol
 import type AIMessage from '@modules/ai/models/AIMessage';
 import type { OpenCard } from '@modules/ai/contracts/chat';
 
-export type ChatToolPart = ToolUIPart | DynamicToolUIPart;
+type ChatToolPart = ToolUIPart | DynamicToolUIPart;
 
 export const isToolPart = (part: ChatMessagePart): part is ChatToolPart => isToolUIPart(part);
 
 export const toolNameOf = (part: ChatToolPart): string => getToolName(part);
 
-export const isSettledTool = (part: ChatMessagePart): part is ChatToolPart =>
+const isSettledTool = (part: ChatMessagePart): part is ChatToolPart =>
     isToolPart(part)
         && (part.state === 'output-available' || part.state === 'output-error' || part.state === 'output-denied');
 
@@ -71,9 +71,6 @@ export const openCards = (messages: ChatUIMessage[]): OpenCard[] =>
             approvalId: part.approval.id
         }]
         : [])));
-
-export const textOf = (parts: ChatMessagePart[]): string =>
-    parts.flatMap((part) => (part.type === 'text' ? [part.text] : [])).join('\n\n').trim();
 
 export const readable = (output: unknown): string =>
     typeof output === 'string' ? output : JSON.stringify(output ?? null);

@@ -8,7 +8,7 @@ export const PIPELINE_RUN_PAGE = {
     maxLimit: 500
 };
 
-export interface GetPipelineRunsByTrajectoryIdInput{
+interface GetPipelineRunsByTrajectoryIdInput{
     teamId: string;
     trajectoryId: string;
 }

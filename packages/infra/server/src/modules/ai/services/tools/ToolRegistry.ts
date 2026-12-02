@@ -18,7 +18,7 @@ type SdkJsonSchema = Parameters<typeof jsonSchema>[0];
 
 type ApprovalRule = 'user-approval' | ((input: unknown) => 'user-approval' | undefined);
 
-export interface OfferedTools {
+interface OfferedTools {
     tools: ToolSet;
     approvals: Record<string, ApprovalRule>;
 }

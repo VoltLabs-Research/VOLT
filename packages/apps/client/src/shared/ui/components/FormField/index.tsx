@@ -2,14 +2,14 @@ import DefaultFieldRenderer from './DefaultFieldRenderer';
 import InlineCanvasFieldRenderer from './InlineCanvasFieldRenderer';
 import type { ControllerField, SharedFieldProps } from '@/shared/contracts/form-field';
 
-export type FieldValue = string | number | boolean;
+type FieldValue = string | number | boolean;
 
 /**
  * A field of a form. `{...form.field('email')}` from readable-react's useForm gives it its name,
  * value, onChange (the value, not an event), onBlur and error; a field that belongs to no form
  * passes them itself.
  */
-export interface FormFieldProps<V extends FieldValue = string> extends Omit<SharedFieldProps, 'error'> {
+interface FormFieldProps<V extends FieldValue = string> extends Omit<SharedFieldProps, 'error'> {
     name?: string;
     // Unset draws an empty field: a form's optional field starts that way.
     value?: V;
