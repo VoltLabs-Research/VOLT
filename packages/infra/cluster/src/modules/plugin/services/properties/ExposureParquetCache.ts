@@ -1,10 +1,8 @@
-import { createWriteStream } from 'node:fs';
 import fs from 'node:fs/promises';
-import path from 'node:path';
-import { createHash } from 'node:crypto';
-import { pipeline } from 'node:stream/promises';
 import { DAEMON_PATHS } from '@core/config/paths';
 import { logger } from '@shared/logger';
+import { shareInFlight } from '@shared/utilities/share-in-flight';
+import { downloadSignedObject } from '@shared/storage/download-signed-object';
 import type { ClusterObjectStore } from '@shared/contracts/types/cluster-object-store';
 import { toPluginExposureParquetObjectKey } from '@shared/storage/storage-codec';
 import type {
@@ -29,9 +27,6 @@ export const extractExposureId = (
     const slashIndex = relativePath.indexOf('/');
     return slashIndex > 0 ? relativePath.slice(0, slashIndex) : null;
 };
-
-const cacheIdFor = (ownerClusterId: string, objectKey: string): string =>
-    createHash('sha256').update(`${ownerClusterId}::${objectKey}`).digest('hex');
 
 export class ExposureParquetCache {
     private readonly downloadsInFlight = new Map<string, Promise<string>>();
@@ -98,58 +93,25 @@ export class ExposureParquetCache {
         return keys;
     }
 
-    private async resolveObject(ownerClusterId: string, objectKey: string): Promise<string> {
-        const cacheKey = `${ownerClusterId}::${objectKey}`;
-        const existing = this.downloadsInFlight.get(cacheKey);
-        if (existing) return existing;
-
-        const promise = this.downloadIfNeeded(ownerClusterId, objectKey);
-        this.downloadsInFlight.set(cacheKey, promise);
-        try {
-            return await promise;
-        } finally {
-            this.downloadsInFlight.delete(cacheKey);
-        }
-    }
-
-    private async downloadIfNeeded(ownerClusterId: string, objectKey: string): Promise<string> {
-        await fs.mkdir(DAEMON_PATHS.pluginParquetCache, { recursive: true });
-        const filePath = path.join(
-            DAEMON_PATHS.pluginParquetCache,
-            `${cacheIdFor(ownerClusterId, objectKey)}.parquet`
-        );
-        const signaturePath = `${filePath}.signature`;
-
-        const head = await this.objectStore.head(ownerClusterId, TEAM_CLUSTER_OBJECT_STORE_BUCKET.Plugins, objectKey);
-        const signature = head.etag
-            ?? `${head.contentLength ?? 0}:${head.lastModified?.getTime() ?? 0}`;
-
-        try {
-            const [existingSignature] = await Promise.all([
-                fs.readFile(signaturePath, 'utf8'),
-                fs.access(filePath)
-            ]);
-            if (existingSignature === signature) {
+    private resolveObject(ownerClusterId: string, objectKey: string): Promise<string> {
+        return shareInFlight(this.downloadsInFlight, `${ownerClusterId}::${objectKey}`, async () => {
+            const { filePath, reused } = await downloadSignedObject({
+                objectStore: this.objectStore,
+                ownerClusterId,
+                bucket: TEAM_CLUSTER_OBJECT_STORE_BUCKET.Plugins,
+                objectKey,
+                directory: DAEMON_PATHS.pluginParquetCache,
+                extension: '.parquet'
+            });
+            if (reused) {
+                // The eviction sweep drops the least recently touched files first.
                 const touchedAt = new Date();
                 await fs.utimes(filePath, touchedAt, touchedAt).catch(() => {});
-                void sweepPluginParquetCache();
-                return filePath;
+            } else {
+                logger.debug(`@plugin-property-store: cached ${objectKey} at ${filePath}`);
             }
-        } catch {
-        }
-
-        const response = await this.objectStore.getStream(
-            ownerClusterId,
-            TEAM_CLUSTER_OBJECT_STORE_BUCKET.Plugins,
-            objectKey,
-            { skipMetadata: true }
-        );
-        const tempPath = `${filePath}.${process.pid}.${Date.now()}.tmp`;
-        await pipeline(response.stream, createWriteStream(tempPath));
-        await fs.rename(tempPath, filePath);
-        await fs.writeFile(signaturePath, signature);
-        logger.debug(`@plugin-property-store: cached ${objectKey} at ${filePath}`);
-        void sweepPluginParquetCache();
-        return filePath;
+            void sweepPluginParquetCache();
+            return filePath;
+        });
     }
 }

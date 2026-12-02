@@ -13,15 +13,10 @@ import { QueueService, getQueueService } from '@shared/queues/QueueService';
 import type { QueueScopeKey, QueueScopeLimitsRegistry } from '@shared/queues/QueueScopeLimitsRegistry';
 import { ANALYSIS_QUEUE_NAME } from '@core/constants/queue-names';
 import type { AnalysisQueueAdmissionController } from '@modules/analysis/services/AnalysisQueueAdmissionController';
-import { AnalysisEnvironment, getAnalysisEnvironment } from '@modules/analysis/services/workflow/AnalysisEnvironment';
-import type { WorkflowRuntime } from '@modules/analysis/services/workflow/WorkflowRuntime';
+import { getAnalysisEnvironment } from '@modules/analysis/services/workflow/AnalysisEnvironment';
 import type { AnalysisQueueJobPayload } from '@shared/contracts/types/http-analysis';
-import type { AnalysisDataStore } from '@modules/analysis/services/AnalysisDataStore';
-import type { ArtifactUploadQueue } from '@modules/plugin/services/artifacts/ArtifactUploadQueue';
-import type { DaemonJobReporter } from '@modules/jobs/services/DaemonJobReporter';
-import { analysisJobReportOf, processAnalysisJob } from '@modules/analysis/workers/process-analysis-job';
+import { analysisJobReportOf, processAnalysisJob, type ProcessAnalysisJobDependencies } from '@modules/analysis/workers/process-analysis-job';
 import { logAndSwallow } from '@shared/utilities/error-message';
-import type { AnalysisProvenanceCollector } from '@modules/analysis/services/AnalysisProvenanceCollector';
 
 export class AnalysisWorker extends BaseWorker<AnalysisQueueJobPayload> {
     protected readonly queueName = ANALYSIS_QUEUE_NAME;
@@ -30,13 +25,8 @@ export class AnalysisWorker extends BaseWorker<AnalysisQueueJobPayload> {
     constructor(
         queueService: QueueService,
         queueScopeLimitsRegistry: QueueScopeLimitsRegistry,
-        private readonly analysisDataStore: AnalysisDataStore,
-        private readonly analysisEnvironment: AnalysisEnvironment,
-        private readonly artifactUploadQueue: ArtifactUploadQueue,
-        private readonly daemonJobReporter: DaemonJobReporter,
-        private readonly workflowRuntime: WorkflowRuntime,
-        private readonly analysisQueueAdmissionController: AnalysisQueueAdmissionController,
-        private readonly analysisProvenanceCollector: AnalysisProvenanceCollector
+        private readonly jobDependencies: ProcessAnalysisJobDependencies,
+        private readonly analysisQueueAdmissionController: AnalysisQueueAdmissionController
     ) {
         super({
             queueService,
@@ -45,19 +35,12 @@ export class AnalysisWorker extends BaseWorker<AnalysisQueueJobPayload> {
     }
 
     protected async process(payload: AnalysisQueueJobPayload): Promise<void> {
-        await processAnalysisJob(payload, {
-            analysisDataStore: this.analysisDataStore,
-            analysisEnvironment: this.analysisEnvironment,
-            artifactUploadQueue: this.artifactUploadQueue,
-            daemonJobReporter: this.daemonJobReporter,
-            workflowRuntime: this.workflowRuntime,
-            analysisProvenanceCollector: this.analysisProvenanceCollector
-        });
+        await processAnalysisJob(payload, this.jobDependencies);
         await this.admitNextFrame(payload);
     }
 
     protected async failed(payload: AnalysisQueueJobPayload, reason: string): Promise<void> {
-        await this.daemonJobReporter.reportAnalysisFailed({
+        await this.jobDependencies.daemonJobReporter.reportAnalysisFailed({
             ...analysisJobReportOf(payload),
             error: reason
         });
@@ -80,5 +63,12 @@ export const analysisWorker: WorkerBinding = {
     scope: 'compute',
     concurrencyKey: 'analysis',
     tracksConcurrencyWhileRunning: true,
-    resolve: singleton((): AnalysisWorker => new AnalysisWorker(getQueueService(), getQueueScopeLimitsRegistry(), getAnalysisDataStore(), getAnalysisEnvironment(), getArtifactUploadQueue(), getDaemonJobReporter(), getWorkflowRuntime(), getAnalysisQueueAdmissionController(), getAnalysisProvenanceCollector()))
+    resolve: singleton((): AnalysisWorker => new AnalysisWorker(getQueueService(), getQueueScopeLimitsRegistry(), {
+        analysisDataStore: getAnalysisDataStore(),
+        analysisEnvironment: getAnalysisEnvironment(),
+        artifactUploadQueue: getArtifactUploadQueue(),
+        daemonJobReporter: getDaemonJobReporter(),
+        workflowRuntime: getWorkflowRuntime(),
+        analysisProvenanceCollector: getAnalysisProvenanceCollector()
+    }, getAnalysisQueueAdmissionController()))
 };

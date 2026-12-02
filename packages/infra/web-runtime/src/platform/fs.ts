@@ -539,6 +539,39 @@ const closeOwned = (fd: number | null): void => {
     }
 };
 
+interface DescriptorStream {
+    path: string | null;
+    fd: number | null;
+    pending: boolean;
+    ownsDescriptor: boolean;
+    emit(event: string, ...args: unknown[]): boolean;
+    destroy(error?: Error): unknown;
+}
+
+// Opens after the constructor returns, as Node's fs streams do, so listeners attached right after see 'open'.
+const openStreamDescriptor = (stream: DescriptorStream, options: ReadStreamOptions | WriteStreamOptions, flags: string | number): void => {
+    stream.ownsDescriptor = options.fd === undefined && options.autoClose !== false;
+    const given = options.fd instanceof FileHandle ? options.fd.fd : options.fd;
+    queueMicrotask(() => {
+        try{
+            stream.fd = given ?? openSync(stream.path, flags);
+            stream.pending = false;
+            stream.emit('open', stream.fd);
+            stream.emit('ready');
+        }catch(error){
+            stream.destroy(error as Error);
+        }
+    });
+};
+
+const destroyStreamDescriptor = function(this: DescriptorStream, error: Error | null, callback: (error?: Error | null) => void): void {
+    if(this.ownsDescriptor){
+        closeOwned(this.fd);
+        this.fd = null;
+    }
+    callback(error);
+};
+
 // Node's fs streams destroy themselves once done, which closes their descriptor and emits 'close'.
 // The stream module here is readable-stream 3, whose default is to do neither, so whatever waits for
 // 'close' (archiver's output, for one) would wait forever.
@@ -582,18 +615,7 @@ export const ReadStream = function(this: ReadStreamState | undefined, target: un
     stream.position = options.start ?? 0;
     stream.end = options.end === undefined ? Infinity : options.end + 1;
     stream.chunkSize = options.highWaterMark ?? 1024 * 1024;
-    stream.ownsDescriptor = options.fd === undefined && options.autoClose !== false;
-    const given = options.fd instanceof FileHandle ? options.fd.fd : options.fd;
-    queueMicrotask(() => {
-        try{
-            stream.fd = given ?? openSync(stream.path, 'r');
-            stream.pending = false;
-            stream.emit('open', stream.fd);
-            stream.emit('ready');
-        }catch(error){
-            stream.destroy(error as Error);
-        }
-    });
+    openStreamDescriptor(stream, options, 'r');
 } as unknown as ReadStreamConstructor;
 
 Object.setPrototypeOf(ReadStream.prototype, Readable.prototype);
@@ -624,13 +646,7 @@ ReadStream.prototype._read = function(this: ReadStreamState): void {
     }
 };
 
-ReadStream.prototype._destroy = function(this: ReadStreamState, error: Error | null, callback: (error?: Error | null) => void): void {
-    if(this.ownsDescriptor){
-        closeOwned(this.fd);
-        this.fd = null;
-    }
-    callback(error);
-};
+ReadStream.prototype._destroy = destroyStreamDescriptor;
 
 ReadStream.prototype.close = function(this: ReadStreamState, callback?: (error?: Error | null) => void): void {
     this.destroy();
@@ -670,18 +686,7 @@ export const WriteStream = function(this: WriteStreamState | undefined, target: 
     stream.pending = true;
     stream.fd = null;
     stream.position = options.start ?? null;
-    stream.ownsDescriptor = options.fd === undefined && options.autoClose !== false;
-    const given = options.fd instanceof FileHandle ? options.fd.fd : options.fd;
-    queueMicrotask(() => {
-        try{
-            stream.fd = given ?? openSync(stream.path, options.flags ?? 'w');
-            stream.pending = false;
-            stream.emit('open', stream.fd);
-            stream.emit('ready');
-        }catch(error){
-            stream.destroy(error as Error);
-        }
-    });
+    openStreamDescriptor(stream, options, options.flags ?? 'w');
 } as unknown as WriteStreamConstructor;
 
 Object.setPrototypeOf(WriteStream.prototype, Writable.prototype);
@@ -712,13 +717,7 @@ WriteStream.prototype._final = function(this: WriteStreamState, callback: (error
     callback();
 };
 
-WriteStream.prototype._destroy = function(this: WriteStreamState, error: Error | null, callback: (error?: Error | null) => void): void {
-    if(this.ownsDescriptor){
-        closeOwned(this.fd);
-        this.fd = null;
-    }
-    callback(error);
-};
+WriteStream.prototype._destroy = destroyStreamDescriptor;
 
 WriteStream.prototype.close = function(this: WriteStreamState, callback?: (error?: Error | null) => void): void {
     this.end(callback);

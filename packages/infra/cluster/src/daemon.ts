@@ -1,6 +1,9 @@
 import { getDaemonLifecycle } from '@core/bootstrap/DaemonLifecycle';
 import { logger } from '@shared/logger';
 
+const describeError = (error: unknown): string =>
+    error instanceof Error ? error.stack || error.message : String(error);
+
 let shutdownPromise: Promise<void> | null = null;
 
 const shutdown = (): void => {
@@ -9,17 +12,17 @@ const shutdown = (): void => {
     shutdownPromise
         .then(() => process.exit(0))
         .catch((error: unknown) => {
-            logger.error(`@daemon: shutdown error: ${error instanceof Error ? error.stack || error.message : String(error)}`);
+            logger.error(`@daemon: shutdown error: ${describeError(error)}`);
             process.exit(1);
         });
 };
 
 process.on('unhandledRejection', (reason: unknown) => {
-    logger.error(`@daemon: unhandled rejection: ${reason instanceof Error ? reason.stack || reason.message : String(reason)}`);
+    logger.error(`@daemon: unhandled rejection: ${describeError(reason)}`);
 });
 
 process.on('uncaughtException', (error: Error) => {
-    logger.error(`@daemon: uncaught exception: ${error.stack || error.message}`);
+    logger.error(`@daemon: uncaught exception: ${describeError(error)}`);
     process.exit(1);
 });
 
@@ -31,6 +34,6 @@ const startDaemon = async (): Promise<void> => {
 };
 
 startDaemon().catch((error: unknown) => {
-    logger.error(`@daemon: startup error: ${error instanceof Error ? error.stack || error.message : String(error)}`);
+    logger.error(`@daemon: startup error: ${describeError(error)}`);
     process.exit(1);
 });

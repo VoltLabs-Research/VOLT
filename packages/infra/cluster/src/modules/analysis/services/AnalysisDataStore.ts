@@ -11,17 +11,10 @@ const ANALYSIS_EXECUTION_DATA_TTL_SECONDS = 604_800;
 export class AnalysisDataStore {
     constructor(private readonly stateStore: DaemonStateStore) {}
 
-    async store(
-        executionData: AnalysisJobExecutionData,
-        payload?: {
-            serializedPayload?: string;
-            compressedPayload?: string;
-        }
-    ): Promise<AnalysisExecutionDataReference> {
+    async store(executionData: AnalysisJobExecutionData): Promise<AnalysisExecutionDataReference> {
         const storedAt = new Date().toISOString();
         const key = this.createAnalysisExecutionDataKey(executionData.identity.analysisId);
-        const serializedPayload = payload?.serializedPayload ?? serializeAnalysisExecutionData(executionData);
-        const compressedPayload = payload?.compressedPayload ?? (await compressSerializedAnalysisExecutionData(serializedPayload));
+        const compressedPayload = await compressSerializedAnalysisExecutionData(serializeAnalysisExecutionData(executionData));
 
         await this.stateStore.setValueWithTtl(key, compressedPayload, ANALYSIS_EXECUTION_DATA_TTL_SECONDS);
 

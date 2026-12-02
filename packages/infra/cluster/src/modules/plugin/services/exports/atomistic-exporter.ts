@@ -30,18 +30,26 @@ const buildCategoryPalette = (
 
 const NEUTRAL_COLOR: [number, number, number] = [0.5, 0.5, 0.5];
 
-const normalizeExplicitColor = (value: AtomisticAtom['color']): [number, number, number] | null => {
-    if (!value) {
+// Colors may arrive as 0-1 floats or 0-255 bytes; any channel above 1 means bytes.
+const normalizeColorComponents = (
+    r: number | null,
+    g: number | null,
+    b: number | null
+): [number, number, number] | null => {
+    if (r === null || g === null || b === null) {
         return null;
     }
 
-    const scale = value[0] > 1 || value[1] > 1 || value[2] > 1 ? 255 : 1;
+    const scale = r > 1 || g > 1 || b > 1 ? 255 : 1;
     return [
-        Math.min(1, Math.max(0, value[0] / scale)),
-        Math.min(1, Math.max(0, value[1] / scale)),
-        Math.min(1, Math.max(0, value[2] / scale))
+        Math.min(1, Math.max(0, r / scale)),
+        Math.min(1, Math.max(0, g / scale)),
+        Math.min(1, Math.max(0, b / scale))
     ];
 };
+
+const normalizeExplicitColor = (value: AtomisticAtom['color']): [number, number, number] | null =>
+    value ? normalizeColorComponents(value[0], value[1], value[2]) : null;
 
 const colorForAtom = (
     atom: AtomisticAtom,
@@ -57,9 +65,33 @@ const colorForAtom = (
 interface PointCloudData {
     positions: Float32Array;
     colors: Float32Array;
-    min: [number, number, number];
-    max: [number, number, number];
 }
+
+const createPointCloud = (pointCount: number) => {
+    const cloud: PointCloudData = {
+        positions: new Float32Array(pointCount * 3),
+        colors: new Float32Array(pointCount * 3)
+    };
+    let offset = 0;
+
+    const push = (x: number, y: number, z: number, color: [number, number, number]): void => {
+        const { positions, colors } = cloud;
+        const base = offset * 3;
+        positions[base] = x;
+        positions[base + 1] = y;
+        positions[base + 2] = z;
+        colors[base] = color[0];
+        colors[base + 1] = color[1];
+        colors[base + 2] = color[2];
+        offset += 1;
+    };
+
+    return {
+        cloud,
+        push,
+        isFull: (): boolean => offset >= pointCount
+    };
+};
 
 const buildPointCloudDataDirect = async (
     exportData: Record<string, AtomisticAtom[]>,
@@ -73,11 +105,7 @@ const buildPointCloudDataDirect = async (
 
     const palette = buildCategoryPalette(entries.map(([typeName]) => typeName), declaredColors);
 
-    const positions = new Float32Array(totalAtoms * 3);
-    const colors = new Float32Array(totalAtoms * 3);
-    const min: [number, number, number] = [Infinity, Infinity, Infinity];
-    const max: [number, number, number] = [-Infinity, -Infinity, -Infinity];
-    let offset = 0;
+    const { cloud, push } = createPointCloud(totalAtoms);
     let sinceLastYield = 0;
 
     for (let entryIndex = 0; entryIndex < entries.length; entryIndex += 1) {
@@ -86,21 +114,7 @@ const buildPointCloudDataDirect = async (
 
         for (const atom of atoms) {
             const [x, y, z] = atom.pos;
-            const base = offset * 3;
-            const color = colorForAtom(atom, fallbackColor);
-            positions[base] = x;
-            positions[base + 1] = y;
-            positions[base + 2] = z;
-            colors[base] = color[0];
-            colors[base + 1] = color[1];
-            colors[base + 2] = color[2];
-            min[0] = Math.min(min[0], x);
-            min[1] = Math.min(min[1], y);
-            min[2] = Math.min(min[2], z);
-            max[0] = Math.max(max[0], x);
-            max[1] = Math.max(max[1], y);
-            max[2] = Math.max(max[2], z);
-            offset += 1;
+            push(x, y, z, colorForAtom(atom, fallbackColor));
             sinceLastYield += 1;
             if (sinceLastYield >= YIELD_INTERVAL) {
                 sinceLastYield = 0;
@@ -109,12 +123,7 @@ const buildPointCloudDataDirect = async (
         }
     }
 
-    return {
-        positions,
-        colors,
-        min,
-        max
-    };
+    return cloud;
 };
 
 const COLOR_COLUMN_PRECEDENCE = ['color', 'structure_color', 'rgb', 'base_color'] as const;
@@ -143,23 +152,6 @@ const resolveColorColumnSources = (
     }
 
     return sources;
-};
-
-const normalizeColorComponents = (
-    r: number | null,
-    g: number | null,
-    b: number | null
-): [number, number, number] | null => {
-    if (r === null || g === null || b === null) {
-        return null;
-    }
-
-    const scale = r > 1 || g > 1 || b > 1 ? 255 : 1;
-    return [
-        Math.min(1, Math.max(0, r / scale)),
-        Math.min(1, Math.max(0, g / scale)),
-        Math.min(1, Math.max(0, b / scale))
-    ];
 };
 
 const toNullableNumber = (value: unknown): number | null => {
@@ -211,11 +203,7 @@ const buildPointCloudFromParquet = async (
                     `TRY_CAST(${expression} AS DOUBLE) AS c${sourceIndex}_${component}`))
             .join(', ');
 
-        const positions = new Float32Array(totalAtoms * 3);
-        const colors = new Float32Array(totalAtoms * 3);
-        const min: [number, number, number] = [Infinity, Infinity, Infinity];
-        const max: [number, number, number] = [-Infinity, -Infinity, -Infinity];
-        let offset = 0;
+        const { cloud, push, isFull } = createPointCloud(totalAtoms);
 
         const fallbackColors = buildCategoryPalette(buckets.map((bucket) => bucket.name), declaredColors);
         const firstBucketColor = fallbackColors.get(buckets[0].name) ?? NEUTRAL_COLOR;
@@ -249,7 +237,7 @@ const buildPointCloudFromParquet = async (
             );
 
             for (let row = 0; row < rows; row += 1) {
-                if (offset >= totalAtoms) break;
+                if (isFull()) break;
 
                 const bucketName = String(bucketVector.getItem(row) ?? '');
                 if (bucketName !== currentBucketName) {
@@ -270,33 +258,13 @@ const buildPointCloudFromParquet = async (
                         toNullableNumber(colorVectors[base + 2]?.getItem(row))
                     );
                 }
-                const resolved = color ?? fallbackColor;
-
-                const base = offset * 3;
-                positions[base] = x;
-                positions[base + 1] = y;
-                positions[base + 2] = z;
-                colors[base] = resolved[0];
-                colors[base + 1] = resolved[1];
-                colors[base + 2] = resolved[2];
-                min[0] = Math.min(min[0], x);
-                min[1] = Math.min(min[1], y);
-                min[2] = Math.min(min[2], z);
-                max[0] = Math.max(max[0], x);
-                max[1] = Math.max(max[1], y);
-                max[2] = Math.max(max[2], z);
-                offset += 1;
+                push(x, y, z, color ?? fallbackColor);
             }
 
             await yieldToEventLoop();
         }
 
-        return {
-            positions,
-            colors,
-            min,
-            max
-        };
+        return cloud;
     } finally {
         connection.closeSync();
     }

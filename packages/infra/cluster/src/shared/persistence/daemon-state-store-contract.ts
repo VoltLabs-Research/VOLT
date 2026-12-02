@@ -1,7 +1,6 @@
 export interface DaemonStateStore {
     setKeyIfAbsent(key: string, value: string, ttlSeconds?: number): Promise<boolean>;
     decrementKey(key: string): Promise<number>;
-    deleteKey(key: string): Promise<number>;
     deleteKeys(keys: string[]): Promise<number>;
     getValue(key: string): Promise<string | null>;
     setValueWithTtl(key: string, value: string, ttlSeconds: number): Promise<void>;

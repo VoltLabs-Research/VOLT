@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { singleton } from '@shared/utilities/singleton';
+import { shareInFlight } from '@shared/utilities/share-in-flight';
 import type {
     PluginExecutionRuntime,
     PluginExecutionRuntimeInput
@@ -107,7 +108,7 @@ export class PluginBinaryCache {
             requirementsFile
         );
 
-        return this.provisionOnce(this.pythonRuntimePromises, runtimeKey, async () => {
+        return shareInFlight(this.pythonRuntimePromises, runtimeKey, async () => {
             await this.prefetchWarmImage(binaryObjectPath, source);
             const provisioned = await providePythonRuntime({
                 runtimeKey,
@@ -139,7 +140,7 @@ export class PluginBinaryCache {
             entrypointScript
         );
 
-        return this.provisionOnce(this.packagedRuntimePromises, runtimeKey, async () => {
+        return shareInFlight(this.packagedRuntimePromises, runtimeKey, async () => {
             const provisioned = await providePackagedRuntime({
                 runtimeKey,
                 artifactPath,
@@ -168,24 +169,6 @@ export class PluginBinaryCache {
                 binaryObjectPath
             }, '@plugin-binary-cache: warm prefetch failed');
         });
-    }
-
-    private provisionOnce(
-        runtimePromises: Map<string, Promise<PluginExecutionRuntime>>,
-        runtimeKey: string,
-        provision: () => Promise<PluginExecutionRuntime>
-    ): Promise<PluginExecutionRuntime> {
-        const existingPromise = runtimePromises.get(runtimeKey);
-        if (existingPromise) {
-            return existingPromise;
-        }
-
-        const nextPromise = provision().finally(() => {
-            runtimePromises.delete(runtimeKey);
-        });
-
-        runtimePromises.set(runtimeKey, nextPromise);
-        return nextPromise;
     }
 }
 

@@ -4,6 +4,7 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { pipeline } from 'node:stream/promises';
 import { logger } from '@shared/logger';
+import { shareInFlight } from '@shared/utilities/share-in-flight';
 import { DAEMON_PATHS } from '@core/config/paths';
 import type { ClusterObjectStore } from '@shared/contracts/types/cluster-object-store';
 import { assertNativePluginBinary } from '@modules/plugin/services/binaries/native-plugin-binary';
@@ -55,18 +56,7 @@ export class PluginArtifactDownloader {
 
     public getLocalPath(binaryObjectPath: string, source: PluginArtifactSource): Promise<string> {
         const cacheKey = buildArtifactCacheKey(binaryObjectPath, source.ownerClusterId, source.expectedHash);
-        const existingPromise = this.downloadsInFlight.get(cacheKey);
-        if (existingPromise) {
-            return existingPromise;
-        }
-
-        const nextPromise = this.fetchArtifact(binaryObjectPath, source, cacheKey)
-            .finally(() => {
-                this.downloadsInFlight.delete(cacheKey);
-            });
-
-        this.downloadsInFlight.set(cacheKey, nextPromise);
-        return nextPromise;
+        return shareInFlight(this.downloadsInFlight, cacheKey, () => this.fetchArtifact(binaryObjectPath, source, cacheKey));
     }
 
     private async fetchArtifact(

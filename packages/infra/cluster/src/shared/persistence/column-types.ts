@@ -1,4 +1,4 @@
-import type { ColumnType } from 'typeorm';
+import type { ColumnOptions, ColumnType } from 'typeorm';
 import { getDatabaseDialect } from '@shared/persistence/dialect';
 
 const dialect = getDatabaseDialect();
@@ -7,7 +7,14 @@ export const JSON_COLUMN_TYPE: ColumnType = dialect === 'sqlite' ? 'simple-json'
 
 export const TIMESTAMP_COLUMN_TYPE: ColumnType = dialect === 'sqlite' ? 'datetime' : 'timestamptz';
 
-export const BIG_INTEGER_COLUMN_TYPE: ColumnType = dialect === 'sqlite' ? 'integer' : 'bigint';
+// Postgres returns bigint as a string; the columns that use this hold values well inside a double.
+export const BIG_INTEGER_NUMBER_COLUMN: ColumnOptions = {
+    type: dialect === 'sqlite' ? 'integer' : 'bigint',
+    transformer: {
+        to: (value: number): number => value,
+        from: (value: string | number): number => Number(value)
+    }
+};
 
 export const AUTO_INCREMENT_COLUMN_TYPE: 'integer' | 'bigint' = dialect === 'sqlite' ? 'integer' : 'bigint';
 

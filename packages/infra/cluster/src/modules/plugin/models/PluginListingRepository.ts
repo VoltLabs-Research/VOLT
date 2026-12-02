@@ -7,7 +7,6 @@ import { singleton } from '@shared/utilities/singleton';
 import { mapLimited } from '@shared/utilities/map-limited';
 import { chunked } from '@shared/persistence/sqlite-sql';
 import type { EntityManager, ObjectLiteral, Repository } from 'typeorm';
-import type { PluginSubListingRowDocument } from '@modules/plugin/models/plugin-sub-listing-row-model';
 import type { PaginatedResult } from '@shared/contracts/types/pagination';
 import type {
     BulkUpsertOperation,
@@ -123,7 +122,7 @@ class TypeOrmPluginListingRepository {
         };
     }
 
-    listPluginSubListings(filter: PluginSubListingFilter): Promise<PaginatedResult<PluginSubListingRowDocument>> {
+    listPluginSubListings(filter: PluginSubListingFilter): Promise<PaginatedResult<PluginSubListingRow>> {
         return readPage({
             repository: this.subListings,
             where: {

@@ -4,6 +4,7 @@ import { getConfig } from '@core/config/daemon';
 import { logger } from '@shared/logger';
 import { errorMessage } from '@shared/utilities/error-message';
 import { mapLimited } from '@shared/utilities/map-limited';
+import { shareInFlight } from '@shared/utilities/share-in-flight';
 import { isObjectNotFoundError } from '@shared/contracts/types/cluster-object-store';
 import type { MissingObjectResolver } from '@shared/contracts/types/object-gateway';
 import { getFilesystemObjectStore, type FilesystemObjectStore } from '@shared/storage/FilesystemObjectStore';
@@ -57,12 +58,7 @@ export class LegacyModelMigration implements MissingObjectResolver {
             return Promise.resolve(false);
         }
 
-        const running = this.inFlight.get(objectKey);
-        if (running) return running;
-
-        const conversion = this.convert(objectKey).finally(() => this.inFlight.delete(objectKey));
-        this.inFlight.set(objectKey, conversion);
-        return conversion;
+        return shareInFlight(this.inFlight, objectKey, () => this.convert(objectKey));
     }
 
     /** Removes the legacy object behind a current model key, if there is one. Resolves true when it did. */

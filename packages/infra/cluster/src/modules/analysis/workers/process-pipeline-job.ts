@@ -41,7 +41,7 @@ import { throwIfAborted } from '@shared/queues/job-cancellation';
 import { toRemovedJobTombstoneKey } from '@shared/persistence/daemon-state-keys';
 import { isComputeStage, toPipelineStageJobId } from '@shared/queues/pipeline-stage-jobs';
 
-interface ProcessPipelineJobDependencies {
+export interface ProcessPipelineJobDependencies {
     analysisDataStore: AnalysisDataStore;
     analysisEnvironment: AnalysisEnvironment;
     artifactUploadQueue: ArtifactUploadQueue;

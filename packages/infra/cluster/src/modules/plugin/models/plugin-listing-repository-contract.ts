@@ -1,5 +1,5 @@
 import type { PaginatedResult } from '@shared/contracts/types/pagination';
-import type { PluginListingRowDocument } from '@modules/plugin/models/plugin-listing-row-model';
+import type { PluginListingRow } from '@modules/plugin/models/plugin-listing-row-model';
 import type { JsonObject } from '@shared/contracts/types/json';
 
 export type PluginListingTransferRow = JsonObject;
@@ -50,7 +50,7 @@ export interface ReplaceSubListingRowsInput {
     rowBatches: AsyncIterable<PluginListingTransferRow[]>;
 }
 
-export interface ListingPaginatedResult extends PaginatedResult<PluginListingRowDocument> {
+export interface ListingPaginatedResult extends PaginatedResult<PluginListingRow> {
     columns: string[];
     subListingNames: string[];
 }

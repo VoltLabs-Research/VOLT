@@ -20,7 +20,7 @@ export class TrajectoryAutoPreviewClaimStore {
     }
 
     async releaseRasterization(trajectoryId: string): Promise<void> {
-        await this.stateStore.deleteKey(toAutoPreviewRasterClaimKey(trajectoryId));
+        await this.stateStore.deleteKeys([toAutoPreviewRasterClaimKey(trajectoryId)]);
     }
 };
 

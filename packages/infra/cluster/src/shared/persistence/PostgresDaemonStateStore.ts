@@ -37,10 +37,6 @@ export class PostgresDaemonStateStore implements DaemonStateStore {
         return Number(rows[0]?.value ?? -1);
     }
 
-    deleteKey(key: string): Promise<number> {
-        return this.deleteKeys([key]);
-    }
-
     async deleteKeys(keys: string[]): Promise<number> {
         if (keys.length === 0) {
             return 0;

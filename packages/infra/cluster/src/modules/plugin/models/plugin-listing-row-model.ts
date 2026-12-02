@@ -1,5 +1,5 @@
 import { Column, Entity, Index, PrimaryColumn } from 'typeorm';
-import { BIG_INTEGER_COLUMN_TYPE, JSON_COLUMN_TYPE, jsonColumnDefault } from '@shared/persistence/column-types';
+import { BIG_INTEGER_NUMBER_COLUMN, JSON_COLUMN_TYPE, jsonColumnDefault } from '@shared/persistence/column-types';
 import type { JsonObject } from '@shared/contracts/types/json';
 
 @Entity('plugin_listing_rows')
@@ -29,13 +29,7 @@ export class PluginListingRow {
     @Column('varchar')
     exposureName!: string;
 
-    @Column({
-        type: BIG_INTEGER_COLUMN_TYPE,
-        transformer: {
-            to: (value: number): number => value,
-            from: (value: string | number): number => Number(value)
-        }
-    })
+    @Column(BIG_INTEGER_NUMBER_COLUMN)
     timestep!: number;
 
     @Column({
@@ -57,4 +51,3 @@ export const buildPluginListingRowId = (
     timestep: number
 ): string => `${analysis}:${exposureId}:${timestep}`;
 
-export type PluginListingRowDocument = PluginListingRow;

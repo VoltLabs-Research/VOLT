@@ -1,14 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { resolvePanelBlocks } from '@modules/plugin/services/exports/panel-exporter';
 import { buildObjectPath } from '@modules/plugin/services/exports/export-node-processor-shared';
-import type {
-    PanelBlockDeclaration,
-    PanelExportOptions
-} from '@modules/plugin/services/exports/export-node-processor-types';
+import type { IPanelExportOptions, PanelBlock } from '@volt/contracts/modules/plugin/panel';
 import type { JsonObject } from '@shared/contracts/types/json';
 import { Exporter, WorkflowExportType } from '@volt/contracts/modules/plugin/enums';
 
-const options = (blocks: PanelBlockDeclaration[]): PanelExportOptions => ({ blocks });
+const options = (blocks: PanelBlock[]): IPanelExportOptions => ({ blocks });
 
 // Shaped like what polyhedral-template-matching writes.
 const ptmPayload: JsonObject = {
@@ -36,7 +33,7 @@ const ptmPayload: JsonObject = {
     }
 };
 
-const TABLE_BLOCK: PanelBlockDeclaration = {
+const TABLE_BLOCK: PanelBlock = {
     kind: 'table',
     title: 'Structure analysis results',
     source: 'structure_counts.rows',
@@ -56,7 +53,7 @@ const TABLE_BLOCK: PanelBlockDeclaration = {
     ]
 };
 
-const INTERVAL_CHART_BLOCK: PanelBlockDeclaration = {
+const INTERVAL_CHART_BLOCK: PanelBlock = {
     kind: 'chart',
     title: 'RMSD distribution',
     chartType: 'line',
@@ -74,7 +71,7 @@ const INTERVAL_CHART_BLOCK: PanelBlockDeclaration = {
     }]
 };
 
-const CATEGORY_CHART_BLOCK: PanelBlockDeclaration = {
+const CATEGORY_CHART_BLOCK: PanelBlock = {
     kind: 'chart',
     title: 'Chemical ordering',
     chartType: 'bar',
@@ -219,7 +216,7 @@ describe('resolvePanelBlocks', () => {
             options([{
                 kind: 'histogram-3d',
                 title: 'From the future'
-            } as unknown as PanelBlockDeclaration])
+            } as unknown as PanelBlock])
         );
 
         expect(unknown?.kind).toBe('omitted');

@@ -3,7 +3,6 @@ import { getAnalysisDataStore } from '@modules/analysis/services/AnalysisDataSto
 import { getAnalysisQueueAdmissionController } from '@modules/analysis/services/AnalysisQueueAdmissionController';
 import { ANALYSIS_QUEUE_NAME } from '@core/constants/queue-names';
 import { serializeDaemonTraceContext } from '@shared/observability/daemon-instrumentation';
-import { compressSerializedAnalysisExecutionData, serializeAnalysisExecutionData } from '@shared/utilities/analysis-execution-data';
 import { WorkflowEngine, getWorkflowEngine } from '@modules/analysis/services/workflow/WorkflowEngine';
 import type { AnalysisQueueAdmissionController } from '@modules/analysis/services/AnalysisQueueAdmissionController';
 import { planAnalysisWorkflow } from '@modules/analysis/services/plan-analysis-workflow';
@@ -28,12 +27,7 @@ export class AnalysisDispatcher {
             serializedTraceContext
         });
 
-        const serializedExecutionData = serializeAnalysisExecutionData(executionData);
-        const executionDataCompressed = await compressSerializedAnalysisExecutionData(serializedExecutionData);
-        const executionDataReference = await this.analysisDataStore.store(executionData, {
-            serializedPayload: serializedExecutionData,
-            compressedPayload: executionDataCompressed
-        });
+        const executionDataReference = await this.analysisDataStore.store(executionData);
         const queuedPayloads = jobs.map((job) => ({
             ...job,
             executionDataReference

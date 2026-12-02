@@ -1,15 +1,15 @@
 import { singleton } from '@shared/utilities/singleton';
 import { getObjectStore } from '@shared/storage/ClusterObjectStore';
-import { createReadStream, createWriteStream } from 'node:fs';
+import { createReadStream } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { createHash } from 'node:crypto';
-import { pipeline } from 'node:stream/promises';
 import { Worker } from 'node:worker_threads';
 import { DuckDBConnection, DuckDBTypeId } from '@duckdb/node-api';
 
 import { DAEMON_PATHS } from '@core/config/paths';
 import { logger } from '@shared/logger';
+import { shareInFlight } from '@shared/utilities/share-in-flight';
+import { downloadSignedObject } from '@shared/storage/download-signed-object';
 import type { ClusterObjectStore } from '@shared/contracts/types/cluster-object-store';
 import { toTrajectoryFrameError } from '@modules/trajectory/services/storage/trajectory-not-found-error';
 import type {
@@ -411,53 +411,22 @@ export class ParquetTrajectoryFrameStore implements TrajectoryFrameStore {
         this.elementMetadataCache.set(`${ownerClusterId}::${trajectoryId}`, metadata);
     }
 
-    private async resolveLocalParquet(ownerClusterId: string, trajectoryId: string): Promise<string> {
+    private resolveLocalParquet(ownerClusterId: string, trajectoryId: string): Promise<string> {
         const objectKey = toTrajectoryParquetObjectKey(trajectoryId);
-        const cacheKey = `${ownerClusterId}::${objectKey}`;
-        const existing = this.localParquetPromises.get(cacheKey);
-        if (existing) return existing;
-
-        const promise = this.downloadParquetIfNeeded(ownerClusterId, objectKey);
-        this.localParquetPromises.set(cacheKey, promise);
-        try {
-            return await promise;
-        } finally {
-            this.localParquetPromises.delete(cacheKey);
-        }
-    }
-
-    private async downloadParquetIfNeeded(ownerClusterId: string, objectKey: string): Promise<string> {
-        await fs.mkdir(DAEMON_PATHS.trajectoryParquetCache, { recursive: true });
-        const cacheId = createHash('sha256').update(`${ownerClusterId}::${objectKey}`).digest('hex');
-        const filePath = path.join(DAEMON_PATHS.trajectoryParquetCache, `${cacheId}.parquet`);
-        const signaturePath = `${filePath}.signature`;
-
-        const head = await this.objectStore.head(ownerClusterId, TEAM_CLUSTER_OBJECT_STORE_BUCKET.Trajectories, objectKey);
-        const signature = head.etag
-            ?? `${head.contentLength ?? 0}:${head.lastModified?.getTime() ?? 0}`;
-
-        try {
-            const [existingSignature] = await Promise.all([
-                fs.readFile(signaturePath, 'utf8'),
-                fs.access(filePath)
-            ]);
-            if (existingSignature === signature) {
-                return filePath;
+        return shareInFlight(this.localParquetPromises, `${ownerClusterId}::${objectKey}`, async () => {
+            const { filePath, reused } = await downloadSignedObject({
+                objectStore: this.objectStore,
+                ownerClusterId,
+                bucket: TEAM_CLUSTER_OBJECT_STORE_BUCKET.Trajectories,
+                objectKey,
+                directory: DAEMON_PATHS.trajectoryParquetCache,
+                extension: '.parquet'
+            });
+            if (!reused) {
+                logger.debug(`@trajectory-parquet-store: cached ${objectKey} at ${filePath}`);
             }
-        } catch { }
-
-        const response = await this.objectStore.getStream(
-            ownerClusterId,
-            TEAM_CLUSTER_OBJECT_STORE_BUCKET.Trajectories,
-            objectKey,
-            { skipMetadata: true }
-        );
-        const tempPath = `${filePath}.${process.pid}.${Date.now()}.tmp`;
-        await pipeline(response.stream, createWriteStream(tempPath));
-        await fs.rename(tempPath, filePath);
-        await fs.writeFile(signaturePath, signature);
-        logger.debug(`@trajectory-parquet-store: cached ${objectKey} at ${filePath}`);
-        return filePath;
+            return filePath;
+        });
     }
 
     private invalidateCaches(ownerClusterId: string, trajectoryId: string): void {
