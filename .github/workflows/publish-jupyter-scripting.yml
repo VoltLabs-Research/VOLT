@@ -7,6 +7,7 @@ on:
     paths:
       - '.github/workflows/publish-jupyter-scripting.yml'
       - 'packages/infra/cluster/image-contexts/jupyter-scripting/**'
+      - 'packages/sdk/python/**'
   workflow_dispatch:
 
 env:
@@ -50,6 +51,8 @@ jobs:
         with:
           context: ./packages/infra/cluster/image-contexts/jupyter-scripting
           file: ./packages/infra/cluster/image-contexts/jupyter-scripting/Dockerfile
+          build-contexts: |
+            voltsdk=./packages/sdk/python
           platforms: linux/amd64
           push: true
           tags: ${{ steps.meta.outputs.tags }}

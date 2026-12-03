@@ -130,7 +130,8 @@ override it with `volt_url=...` or `VOLT_APP_URL` if needed.
 
 ## SpatialAssembler
 
-Volt exporter payloads can also be rendered locally from Python:
+Volt exporter payloads can also be rendered locally from Python. It needs the
+native GLB encoder, an extra: `pip install "voltsdk[spatial]"`.
 
 ```python
 from voltsdk import SpatialAssembler, open_in_volt
