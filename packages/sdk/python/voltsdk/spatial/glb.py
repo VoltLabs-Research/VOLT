@@ -6,7 +6,12 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-import volt_spatial_assembler as _native
+try:
+    import volt_spatial_assembler as _native
+except ImportError as error:
+    raise ImportError(
+        'voltsdk.spatial needs the native GLB encoder: pip install "voltsdk[spatial]"'
+    ) from error
 
 from .colors import _DEFAULT_MESH_MATERIAL
 

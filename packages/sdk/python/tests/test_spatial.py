@@ -10,7 +10,10 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-import volt_spatial_assembler
+try:
+    import volt_spatial_assembler
+except ImportError:
+    raise unittest.SkipTest('needs the native encoder: pip install "voltsdk[spatial]"')
 
 from voltsdk.plugins.plugin import PluginRun
 from voltsdk.spatial import SpatialAssembler

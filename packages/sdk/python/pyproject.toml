@@ -17,13 +17,14 @@ dependencies = [
     "requests>=2.31.0",
     "zstandard>=0.22.0",
     "semver>=3.0.0",
-    # Native, with no build for Pyodide, where the rest of the SDK runs (notebooks in the browser).
-    "volt-spatial-assembler>=2.0.0; sys_platform != 'emscripten'",
 ]
 
 [project.optional-dependencies]
 ovito = ["ovito>=3.9.0"]
-all = ["ovito>=3.9.0"]
+# The native GLB encoder, only for turning a plugin's exports into a model here; the API client
+# and open_in_volt run without it, as they do in the browser, where it has no build.
+spatial = ["volt-spatial-assembler>=2.0.0"]
+all = ["ovito>=3.9.0", "volt-spatial-assembler>=2.0.0"]
 
 [tool.setuptools.dynamic]
 version = { attr = "voltsdk.__version__" }
