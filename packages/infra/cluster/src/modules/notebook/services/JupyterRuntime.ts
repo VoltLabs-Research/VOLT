@@ -14,6 +14,7 @@ import { createHash } from 'node:crypto';
 import type { NotebookContainerResources } from '@shared/contracts/types/http-notebook';
 import type { DaemonConfig } from '@core/config/daemon';
 import path from 'node:path';
+import type Docker from 'dockerode';
 import os from 'node:os';
 import type {
     CreateNotebookSessionRequest,
@@ -96,7 +97,7 @@ export class JupyterRuntime {
             }
 
             savedNotebook = await this.readNotebookFile(existingContainerId, input.notebook.notebookPath);
-            if (!(await this.shouldRecreateContainer(existingContainerId, input))) {
+            if (!(await this.shouldRecreateContainer(container, input))) {
                 return {
                     containerId: existingContainerId,
                     savedNotebook,
@@ -315,32 +316,29 @@ export class JupyterRuntime {
         return `volt-jupyter-${notebookId}`;
     }
 
+    // A container made from an older build of the image, or with other settings, is made again; the
+    // image's tag alone does not tell, since a new build moves the same tag.
     private async shouldRecreateContainer(
-        containerId: string,
+        container: Docker.ContainerInspectInfo,
         input: CreateNotebookSessionRequest
     ): Promise<boolean> {
-        const currentFingerprint = await this.readContainerEnvValue(containerId, RUNTIME_FINGERPRINT_ENV_KEY);
+        if (container.Image !== await this.dockerRuntime.ensureImage(this.config.jupyter.image)) {
+            return true;
+        }
+
+        const currentFingerprint = readEnvValue(container, RUNTIME_FINGERPRINT_ENV_KEY);
         if (currentFingerprint === null) {
             return false;
         }
 
         return currentFingerprint !== this.buildRuntimeFingerprint(input);
     }
-
-    private async readContainerEnvValue(containerId: string, key: string): Promise<string | null> {
-        try {
-            const environment = (await this.dockerRuntime.getContainer(containerId)).Config.Env;
-            if (!environment) {
-                return null;
-            }
-
-            const prefix = `${key}=`;
-            const entry = environment.find((value) => value.startsWith(prefix));
-            return entry ? entry.slice(prefix.length) : null;
-        } catch {
-            return null;
-        }
-    }
 }
+
+const readEnvValue = (container: Docker.ContainerInspectInfo, key: string): string | null => {
+    const prefix = `${key}=`;
+    const entry = container.Config.Env?.find((value) => value.startsWith(prefix));
+    return entry ? entry.slice(prefix.length) : null;
+};
 
 export const getJupyterRuntime = singleton((): JupyterRuntime => new JupyterRuntime(getConfig(), getDockerRuntime()));
