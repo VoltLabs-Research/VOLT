@@ -13,8 +13,13 @@ FROM node:22-bookworm-slim AS landing
 RUN npm install -g pnpm@10
 WORKDIR /app
 COPY pnpm-lock.yaml pnpm-workspace.yaml package.json ./
+# The landing picks the release with @volt/contracts, whose sources it compiles; the
+# daemon client is only there because contracts depends on it.
 COPY packages/apps/landing/package.json packages/apps/landing/
+COPY packages/shared/contracts/package.json packages/shared/contracts/
+COPY packages/sdk/daemon-cluster-client/package.json packages/sdk/daemon-cluster-client/
 RUN pnpm install --frozen-lockfile --filter volt-landing...
+COPY packages/shared/contracts packages/shared/contracts
 COPY packages/apps/landing packages/apps/landing
 # Served from /landing/ so its assets never collide with the client's in /assets.
 RUN pnpm --filter volt-landing exec tsc -b \
