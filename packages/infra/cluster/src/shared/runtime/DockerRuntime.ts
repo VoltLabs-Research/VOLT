@@ -73,12 +73,13 @@ export class DockerRuntime {
 };
     }
 
+    // The id of the image `imageName` runs now, pulling it when missing or moved.
+    readonly ensureImage = (imageName: string): Promise<string> => ensureDockerImage(this.docker, imageName);
+
     async createContainer(input: CreateContainerRequest): Promise<Docker.ContainerInspectInfo> {
         const { exposedPorts, portBindings } = this.getPortsFromRequest(input);
 
-
-        await ensureDockerImage(this.docker, input.image);
-
+        await this.ensureImage(input.image);
 
         const container = await this.docker.createContainer({
             Image: input.image,
