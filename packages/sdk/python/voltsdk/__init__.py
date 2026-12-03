@@ -31,14 +31,12 @@ _LAZY = {
     "VoltClient": (".client", "VoltClient"),
     "msgpack_as_df": (".io.msgpack", "msgpack_as_df"),
     "open_in_volt": (".viewer", "open_in_volt"),
-    "SpatialAssembler": (".spatial", "SpatialAssembler"),
 }
 
 if TYPE_CHECKING:
 
     from .client import VoltClient
     from .io.msgpack import msgpack_as_df
-    from .spatial import SpatialAssembler
     from .viewer import open_in_volt
 
 __version__ = "4.0.0"
@@ -55,7 +53,6 @@ __all__ = [
     "VoltValidationError",
     "msgpack_as_df",
     "open_in_volt",
-    "SpatialAssembler",
     "Plugin",
     "PluginArtifact",
     "PluginError",

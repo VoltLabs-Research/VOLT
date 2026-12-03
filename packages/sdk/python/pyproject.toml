@@ -21,10 +21,7 @@ dependencies = [
 
 [project.optional-dependencies]
 ovito = ["ovito>=3.9.0"]
-# The native GLB encoder, only for turning a plugin's exports into a model here; the API client
-# and open_in_volt run without it, as they do in the browser, where it has no build.
-spatial = ["volt-spatial-assembler>=2.0.0"]
-all = ["ovito>=3.9.0", "volt-spatial-assembler>=2.0.0"]
+all = ["ovito>=3.9.0"]
 
 [tool.setuptools.dynamic]
 version = { attr = "voltsdk.__version__" }
@@ -38,7 +35,6 @@ packages = [
     "voltsdk.resources",
     "voltsdk.io",
     "voltsdk.integrations",
-    "voltsdk.spatial",
 ]
 
 [tool.setuptools.package-data]

@@ -41,23 +41,12 @@ class PluginArtifact(os.PathLike[str]):
     def df(self, key: str | None = None):
         return _artifact_df(self.path, key)
 
-    def glb(
-        self,
-        *,
-        output_path: str | os.PathLike[str] | None = None,
-        exporter: str | None = None,
-        **options: Any,
-    ) -> Path:
-        if _is_glb_artifact(self.path):
-            return self.path
-
-        from ..spatial import SpatialAssembler
-
-        target = Path(output_path).expanduser().resolve() if output_path else _default_glb_output_path(self.path)
-        result = SpatialAssembler().glb(self.path, output_path=target, exporter=exporter, **options)
-        if not isinstance(result, Path):
-            raise PluginError('SpatialAssembler did not return a file path.')
-        return result
+    def glb(self) -> Path:
+        # A model is what the plugin wrote as one; turning other exports into one is the daemon's
+        # (SpatialAssembler), which runs on VOLT, not in the SDK.
+        if not _is_glb_artifact(self.path):
+            raise PluginError(f'Artifact {self.path.name!r} is not a GLB model.')
+        return self.path
 
     def open_in_volt(
         self,
@@ -434,12 +423,6 @@ def _canonical_artifact_name(prefix: str, filename: str) -> str:
 def _is_glb_artifact(path: Path) -> bool:
     suffix = path.suffix.lower()
     return suffix in {'.glb', '.gltf'} or path.name.lower().endswith('.glb.gz')
-
-def _default_glb_output_path(path: Path) -> Path:
-    suffix = path.suffix.lower()
-    if suffix:
-        return path.with_suffix('.glb')
-    return path.with_name(f'{path.name}.glb')
 
 def _artifact_df(path: Path, key: str | None):
     suffix = path.suffix.lower()
