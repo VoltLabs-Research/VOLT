@@ -119,43 +119,13 @@ exposure.open_in_volt(5000)
 run['dislocations'].open_in_volt()
 ```
 
-For plugin artifacts, `open_in_volt(...)` auto-assembles supported `.json`
-and `.msgpack` exporter payloads into a sibling `.glb` when needed.
+For plugin artifacts, `open_in_volt(...)` opens the `.glb` models a plugin writes.
 
 For local files, VoltSDK serves them directly to `/canvas/glb` without creating
 fake analyses. In a Volt notebook it uses the Jupyter proxy; on a local machine
 it starts a tiny background file server. The browser still needs an authenticated
 Volt session. By default the viewer opens against `https://app.voltcloud.dev`;
 override it with `volt_url=...` or `VOLT_APP_URL` if needed.
-
-## SpatialAssembler
-
-Volt exporter payloads can also be rendered locally from Python. It needs the
-native GLB encoder, an extra: `pip install "voltsdk[spatial]"`.
-
-```python
-from voltsdk import SpatialAssembler, open_in_volt
-
-assembler = SpatialAssembler()
-glb_path = assembler.lines_glb(
-    'output/ptm-dxa_dislocations.json',
-    output_path='output/ptm-dxa_dislocations.glb',
-)
-
-open_in_volt(glb_path)
-```
-
-The Python API accepts either the full artifact file (`.json`, `.msgpack`, or a
-`.parquet` line entity table with `id`/`points` plus per-entity property columns)
-or the raw nested payload from `export.AtomisticExporter`, `export.MeshExporter`,
-or `export.LineExporter`.
-
-You can also let a `PluginRun` do the conversion directly:
-
-```python
-viewer_url = dxa_run['dislocations'].open_in_volt(open_browser=False)
-mesh_glb = dxa_run['defect_mesh'].glb()
-```
 
 ## Plugin hub
 
