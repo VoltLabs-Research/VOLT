@@ -13,8 +13,8 @@ USER ${NB_UID}
 # build gets it as the `voltsdk` context (packages/sdk/python).
 COPY --from=voltsdk --chown=${NB_UID}:${NB_GID} . /tmp/voltsdk
 
+# JupyterLab is the base image's, which its notebook package is pinned against.
 RUN python -m pip install --no-cache-dir \
-    jupyterlab==4.5.8 \
     minio==7.2.20 \
     pyarrow==24.0.0 \
     pandas==2.3.3 \
