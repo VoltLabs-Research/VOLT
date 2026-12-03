@@ -51,9 +51,11 @@ const run = async (): Promise<void> => {
     await execute('input', 'print("hi", input("Name? "))');
     await execute('files', 'import msgpack, os\nopen("shared.txt", "w").write("from the first kernel")\nos.getcwd()');
     report('completion', await kernel.complete('import os\nos.pa', 15));
-    const loop = execute('interrupt', 'while True:\n    pass');
-    setTimeout(() => kernel.interrupt(), 1000);
-    await loop;
+    // The kernel drops an interrupt that arrives before it takes the cell up, as one meant for the
+    // execution before; so the page keeps interrupting until the loop has stopped.
+    const interrupting = setInterval(() => kernel.interrupt(), 500);
+    await execute('interrupt', 'while True:\n    pass');
+    clearInterval(interrupting);
     await execute('after-interrupt', 'x + 1');
     kernel.shutdown();
 
