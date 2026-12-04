@@ -17,8 +17,8 @@ interface UnsubscribePayload{
     timestep: number;
 }
 
-// A frame's execution log as it is written, for an analysis of the tab's selected team. A tab that
-// already read the log up to a cursor gets what came after it first.
+// A frame's execution log as it is written, for an analysis of the tab's selected team. A tab first
+// gets what came after the cursor it read up to, or the whole log when it read none.
 @BrowserChannel()
 export default class AnalysisLogGateway extends BrowserGateway{
     @OnMessage(ANALYSIS_LOG_EVENTS.SUBSCRIBE)
@@ -29,27 +29,27 @@ export default class AnalysisLogGateway extends BrowserGateway{
         const analysis = await Analysis.findOneBy({ id: payload.analysisId });
         if (!analysis || analysis.team !== teamId) throw TeamErrors.MembershipForbidden();
 
-        this.connections.join(connection, analysisLogRoom(payload.analysisId, payload.timestep));
-        if (!payload.afterCursor) return;
-
-        const replay = await analysisExecutionLogService.getFrameLog({
+        // A tab that read nothing yet, as one whose frame was still queued, gets the log from its start.
+        await analysisExecutionLogService.followFrameLog({
             analysisId: payload.analysisId,
             teamId,
             trajectoryId: analysis.trajectory,
             timestep: payload.timestep,
             afterCursor: payload.afterCursor
-        });
-        if (replay.segments.length === 0 && !replay.sealed) return;
+        }, (replay) => {
+            this.connections.join(connection, analysisLogRoom(payload.analysisId, payload.timestep));
+            if (replay.segments.length === 0 && !replay.sealed) return;
 
-        connection.send(ANALYSIS_LOG_EVENTS.CHUNK, {
-            analysisId: replay.analysisId,
-            timestep: replay.timestep,
-            cursor: replay.nextCursor,
-            segments: replay.segments,
-            sealed: replay.sealed,
-            status: replay.status,
-            truncated: replay.truncated
-        } satisfies AnalysisLogChunk);
+            connection.send(ANALYSIS_LOG_EVENTS.CHUNK, {
+                analysisId: replay.analysisId,
+                timestep: replay.timestep,
+                cursor: replay.nextCursor,
+                segments: replay.segments,
+                sealed: replay.sealed,
+                status: replay.status,
+                truncated: replay.truncated
+            } satisfies AnalysisLogChunk);
+        });
     }
 
     @OnMessage(ANALYSIS_LOG_EVENTS.UNSUBSCRIBE)
