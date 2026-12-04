@@ -131,7 +131,7 @@ export const processPipelineJob = async (
                     break;
                 case 'plugin':
                     await (stage.cacheHit
-                        ? runCacheHitStage(run, stage, index, stageDir)
+                        ? runCacheHitStage(run, stage, stageDir)
                         : runComputeStage(run, stage, stageDir));
                     break;
             }
@@ -179,7 +179,6 @@ const readExpression = (config: AnalysisValueMap | undefined): string => {
 const runCacheHitStage = async (
     run: PipelineStageRun,
     stage: PipelinePlannedStage,
-    stageIndex: number,
     stageDir: string
 ): Promise<void> => {
     const { payload, deps, context, storageClusterId, workingDump } = run;
@@ -219,19 +218,8 @@ const runCacheHitStage = async (
             }
         }
     }
-
-    await createAnalysisStageReporter(
-        deps.daemonJobReporter,
-        buildStatusPayload(payload, sourceAnalysisId)
-    ).report({
-        stageKey: `${payload.jobId}:stage-${stageIndex}:cache`,
-        label: stage.pluginDisplayName ?? stage.pluginId ?? 'Cached stage',
-        stageType: 'system',
-        stageStatus: 'cached',
-        timestep: payload.timestep,
-        cacheHit: true,
-        detail: `Reused analysis ${sourceAnalysisId}`
-    });
+    // Nothing is reported: the stage has no analysis of its own, and the run lists it as cached.
+    // The analysis it reuses keeps its stages and the frame log of the job that computed it.
 };
 
 const runComputeStage = async (

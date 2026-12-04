@@ -57,7 +57,7 @@ class AnalysisExecutionLogService {
             return;
         }
 
-        const chunk = await analysisFrameLogRuntime.serialize(input.analysisId, input.timestep, async () => {
+        await analysisFrameLogRuntime.serialize(input.analysisId, input.timestep, async () => {
             const state = await this.loadFrameState(input);
             const current = state.record;
             const record = !current || current.jobId !== input.jobId
@@ -65,7 +65,7 @@ class AnalysisExecutionLogService {
                 : current;
 
             if (record.truncated) {
-                return null;
+                return;
             }
 
             const budget = takeSegmentsWithinBudget(record, segments);
@@ -82,7 +82,8 @@ class AnalysisExecutionLogService {
             state.record = updatedRecord;
             analysisFrameLogRuntime.schedulePersist(state);
 
-            return {
+            // In the frame's turn, as followFrameLog's replay is: a tab gets each segment once.
+            emitAnalysisLogChunk({
                 analysisId: input.analysisId,
                 timestep: input.timestep,
                 cursor: updatedRecord.nextCursor,
@@ -90,16 +91,12 @@ class AnalysisExecutionLogService {
                 sealed: updatedRecord.sealed,
                 status: updatedRecord.status,
                 truncated: updatedRecord.truncated
-            };
+            });
         });
-
-        if (chunk) {
-            emitAnalysisLogChunk(chunk);
-        }
     }
 
     async sealFrameLog(input: SealFrameLogInput): Promise<void> {
-        const chunk = await analysisFrameLogRuntime.serialize(input.analysisId, input.timestep, async () => {
+        await analysisFrameLogRuntime.serialize(input.analysisId, input.timestep, async () => {
             const state = await this.loadFrameState(input);
             const current = state.record;
             const record = !current || current.jobId !== input.jobId
@@ -118,7 +115,7 @@ class AnalysisExecutionLogService {
             await analysisFrameLogRuntime.flush(state);
             analysisFrameLogRuntime.discard(input.analysisId, input.timestep);
 
-            return {
+            emitAnalysisLogChunk({
                 analysisId: input.analysisId,
                 timestep: input.timestep,
                 cursor: updatedRecord.nextCursor,
@@ -126,15 +123,31 @@ class AnalysisExecutionLogService {
                 sealed: true,
                 status: input.status,
                 truncated: updatedRecord.truncated
-            };
+            });
         });
-
-        emitAnalysisLogChunk(chunk);
     }
 
     async getFrameLog(input: GetFrameLogInput): Promise<AnalysisFrameLogSnapshot> {
         await analysisFrameLogRuntime.waitForPendingMutations(input.analysisId, input.timestep);
+        return this.readSnapshot(input);
+    }
 
+    /**
+     * Hands `follow` what the frame's log holds past `afterCursor`, in the frame's turn: what is
+     * written before it runs is in that snapshot, and what is written after reaches the frame's room,
+     * so a tab that joins the room in `follow` reads each segment once and in order.
+     */
+    async followFrameLog(input: GetFrameLogInput, follow: (snapshot: AnalysisFrameLogSnapshot) => void): Promise<void> {
+        await analysisFrameLogRuntime.serialize(input.analysisId, input.timestep, async () => {
+            follow(await this.readSnapshot(input));
+        });
+    }
+
+    async clearRuntimeState(analysisId: string): Promise<void> {
+        await analysisFrameLogRuntime.drainAnalysis(analysisId);
+    }
+
+    private async readSnapshot(input: GetFrameLogInput): Promise<AnalysisFrameLogSnapshot> {
         const cached = analysisFrameLogRuntime.getCachedState(input.analysisId, input.timestep);
         const record = cached
             ? cached.record
@@ -143,10 +156,6 @@ class AnalysisExecutionLogService {
         return record
             ? buildFrameLogSnapshot(record, input.afterCursor)
             : buildPendingFrameLogSnapshot(input);
-    }
-
-    async clearRuntimeState(analysisId: string): Promise<void> {
-        await analysisFrameLogRuntime.drainAnalysis(analysisId);
     }
 
     private async loadFrameState(identity: AnalysisFrameLogIdentity): Promise<FrameLogRuntimeState> {

@@ -52,9 +52,12 @@ const useAnalysisFrameLog = ({
     const canCollaborate = useCanvasCanCollaborate();
     // The route follows the access mode, which the canvas learns after it opens.
     const accessMode = useCanvasAccessStore((state) => state.mode);
-    const effectiveLive = live && canCollaborate;
     const [state, setState] = useState<UseAnalysisFrameLogResult>(initialState);
     const [hasLoadedInitial, setHasLoadedInitial] = useState(false);
+    // Whether the frame's log can still grow: it was not sealed when read, or its frame has run since.
+    // Once followed it stays followed until the frame changes, so the lines a frame writes after it
+    // stops running (its last output, its artifact uploads) arrive without a reload.
+    const [following, setFollowing] = useState(false);
     const cursorRef = useRef<string | null>(null);
 
     useEffect(() => {
@@ -65,6 +68,7 @@ const useAnalysisFrameLog = ({
         if (!active || !analysisId || timestep === undefined) {
             setState(initialState);
             setHasLoadedInitial(false);
+            setFollowing(false);
             cursorRef.current = null;
             return;
         }
@@ -79,6 +83,7 @@ const useAnalysisFrameLog = ({
             nextCursor: null
         }));
         setHasLoadedInitial(false);
+        setFollowing(false);
         cursorRef.current = null;
 
         const trajectoryId = useCanvasAccessStore.getState().trajectoryId ?? '';
@@ -97,6 +102,7 @@ const useAnalysisFrameLog = ({
                 segments: response.segments,
                 nextCursor: response.nextCursor
             });
+            setFollowing(!response.sealed);
             setHasLoadedInitial(true);
         }).catch((error: unknown) => {
             if (cancelled) {
@@ -108,6 +114,7 @@ const useAnalysisFrameLog = ({
                 isLoading: false,
                 error: resolveErrorTitle(error, 'Failed to load frame log', canvasCopy)
             });
+            setFollowing(true);
             setHasLoadedInitial(true);
         });
 
@@ -133,7 +140,14 @@ const useAnalysisFrameLog = ({
         enabled: active && canCollaborate && hasLoadedInitial && !!analysisId && timestep !== undefined
     });
 
-    const liveSubscribeEnabled = active && effectiveLive && hasLoadedInitial && !!analysisId && timestep !== undefined;
+    // A sealed log whose frame runs again (a retry) is followed from then on.
+    useEffect(() => {
+        if (live && hasLoadedInitial) {
+            setFollowing(true);
+        }
+    }, [live, hasLoadedInitial]);
+
+    const liveSubscribeEnabled = active && canCollaborate && following && hasLoadedInitial && !!analysisId && timestep !== undefined;
     const liveRoomKey = liveSubscribeEnabled && analysisId && timestep !== undefined
         ? `${analysisId}:${timestep}`
         : null;
